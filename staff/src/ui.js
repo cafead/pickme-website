@@ -1,7 +1,7 @@
 // The app's building blocks. Everything that moves is here: buttons that press in, cards that rise into place,
 // a pulsing dot for things that wait, sheets that slide up, a toast that drops in.
 import React, { useEffect, useRef, useState, createContext, useContext, useCallback } from 'react';
-import { View, Text, Animated, Easing, Modal, ScrollView, TextInput, StyleSheet, Pressable as RNPressable, KeyboardAvoidingView, ActivityIndicator } from 'react-native';
+import { View, Text, Animated, Easing, Modal, ScrollView, TextInput, StyleSheet, Pressable as RNPressable, KeyboardAvoidingView, ActivityIndicator, Switch, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, shadow } from './theme';
@@ -189,6 +189,38 @@ export function ToastHost({ children }) {
         </Animated.View>
       ) : null}
     </ToastCtx.Provider>
+  );
+}
+// An on/off switch that buzzes when it is flipped (when Vibration is on), like every button.
+export function Toggle({ value, onValueChange, color = C.gold }) {
+  return <Switch value={value} onValueChange={(v) => { tap(); onValueChange(v); }} trackColor={{ true: color, false: '#CFC4B2' }} thumbColor="#fff" />;
+}
+// A round profile picture, or the first letter of the name.
+export function Avatar({ uri, name, size = 44, ring }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: ring ? 2 : 0, borderColor: '#E8D5A8' }}>
+      {uri ? <Image source={{ uri }} style={{ width: size, height: size }} /> : <Text style={{ color: '#fff', fontWeight: '800', fontSize: size * 0.42 }}>{String(name || '?').slice(0, 1).toUpperCase()}</Text>}
+    </View>
+  );
+}
+// Where the delivery is, as one line: the cafe on the left, the customer on the right, the scooter in between.
+// `back` = he is riding back to the cafe (the scooter faces the other way).
+export function RideBar({ progress = 0, back, label }) {
+  const v = useRef(new Animated.Value(progress)).current;
+  const [w, setW] = useState(0);
+  useEffect(() => { Animated.timing(v, { toValue: Math.max(0, Math.min(1, progress)), duration: 1200, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start(); }, [v, progress]);
+  return (
+    <View style={{ marginTop: 10 }}>
+      {label ? <Text style={{ color: C.muted, fontSize: 12, fontWeight: '700', marginBottom: 14 }}>{label}</Text> : <View style={{ height: 12 }} />}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={{ fontSize: 18 }}>☕</Text>
+        <View style={{ flex: 1, height: 8, borderRadius: 8, backgroundColor: '#E9DFCB' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+          <Animated.View style={{ height: 8, borderRadius: 8, backgroundColor: back ? C.blue : C.ok, width: v.interpolate({ inputRange: [0, 1], outputRange: [0, w] }) }} />
+          <Animated.Text style={{ position: 'absolute', top: -19, fontSize: 24, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-14, Math.max(0, w - 14)] }) }, { scaleX: back ? 1 : -1 }] }}>🛵</Animated.Text>
+        </View>
+        <Text style={{ fontSize: 18 }}>🏠</Text>
+      </View>
+    </View>
   );
 }
 // Re-draws every second (for countdowns).

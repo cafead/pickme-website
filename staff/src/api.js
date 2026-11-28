@@ -44,6 +44,20 @@ export const driverCash = () => get('/api/desk/driver-cash');
 export const driverRecord = (from, to) => get(`/api/desk/driver-record?from=${from || ''}&to=${to || ''}`);
 export const billsSummary = (from, to) => get(`/api/desk/bills-summary?from=${from}&to=${to}`);
 
+export const tabs = () => get('/api/desk/tabs');
+export const billSetup = () => get('/api/desk/bill-setup');
+export const cancelOrder = (o, reason, note) => post(`/api/desk/orders/${id(o)}/cancel`, { reason, note });
+export const summaryText = async () => { const r = await fetch(`${BASE}/api/desk/summary.txt`, { headers: { 'X-PM-Auth': token } }); return r.text(); };
+export const driverBack = () => post('/api/driver/back');
+// A profile photo from the phone.
+export async function uploadPhoto(uri, mime) {
+  const blob = await (await fetch(uri)).blob();
+  const r = await fetch(`${BASE}/api/desk/me/photo`, { method: 'POST', headers: { 'Content-Type': mime || blob.type || 'image/jpeg', 'X-PM-Auth': token }, body: blob });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'The photo could not be sent. Please try again.');
+  return data.photo;
+}
+
 // chat
 export const chats = () => get('/api/desk/chats');
 export const chat = (t) => get(`/api/desk/chats/${id(t)}`);

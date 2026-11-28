@@ -9,7 +9,8 @@ module.exports = ({ config }) => {
   const build = Number(process.env.BUILD_NUMBER) || 0;
   return {
     ...config,
-    version: build ? `1.0.${build}` : '1.0.0',
+    // Version 1.<build>: the number staff see (More > App) and the owner tracks. Build 3 = version 1.3.
+    version: build ? `1.${build}.0` : '1.0.0',
     android: { ...config.android, ...(build ? { versionCode: build } : {}), ...(googleServices ? { googleServicesFile: googleServices } : {}) },
     extra: { ...(config.extra || {}), build },
   };

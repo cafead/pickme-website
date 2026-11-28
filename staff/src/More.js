@@ -1,13 +1,14 @@
 // Everything else: billing and stock, sold out and points, totals, the driver's record, the printer, this phone's
 // alerts, updates, logging out.
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Switch, StyleSheet, Linking } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Linking } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as api from './api';
 import { useApp } from './store';
 import { C, rs, shadow } from './theme';
-import { Top, Card, Btn, Rise, Small, P, H2, Note, Press, Sheet, Chip, Bar, Field, useToast } from './ui';
-import { BUILD, ring, registerForPush } from './notify';
+import { Top, Card, Btn, Rise, Small, P, H2, Note, Press, Sheet, Chip, Bar, Field, Toggle, Avatar, useToast } from './ui';
+import { VERSION, ring, registerForPush } from './notify';
 import { vibeOn, setVibe } from './press';
 import * as printer from './printer';
 import { checkUpdate, installUpdate } from './update';
@@ -126,7 +127,9 @@ export function Record({ open, onClose }) {
 }
 
 export default function More({ openWeb, openTotals, openRecord }) {
-  const { session, logout, working, setWorking, pushProblem, data, refresh } = useApp();
+  const { session, logout, working, setWorking, pushProblem, data, refresh, photo, setPhoto } = useApp();
+  const [sum, setSum] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const toast = useToast();
   const [vibe, setV] = useState(vibeOn());
   const [saved, setSaved] = useState(null);
@@ -141,14 +144,30 @@ export default function More({ openWeb, openTotals, openRecord }) {
   const install = async () => { setProg(0); try { await installUpdate(upd, setProg); } catch (e) { toast(e.message, 'bad'); } setProg(-1); };
   const battery = () => IntentLauncher.startActivityAsync('android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', { data: 'package:np.com.pickmecafe.staff' }).catch(() => IntentLauncher.startActivityAsync('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').catch(() => Linking.openSettings()));
   const leaveOf = (d) => api.driverLeave(!d.leave, d.id).then(() => { toast(d.leave ? `${d.name} is back on duty` : `${d.name} set on leave`); refresh(); }).catch((e) => toast(e.message, 'bad'));
+  const choosePhoto = async () => {
+    try {
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6 });
+      if (r.canceled || !r.assets || !r.assets[0]) return;
+      setPhotoBusy(true);
+      setPhoto(await api.uploadPhoto(r.assets[0].uri, r.assets[0].mimeType || 'image/jpeg'));
+      toast('Profile picture saved');
+    } catch (e) { toast(e.message || 'The photo could not be saved', 'bad'); }
+    setPhotoBusy(false);
+  };
+  const showSum = async () => { setSum('Loading…'); try { setSum(await api.summaryText()); } catch (e) { setSum('Could not load the summary. Check the internet.'); } };
   let n = 0;
   return (
     <View style={{ flex: 1 }}>
-      <Top sub={owner ? 'Owner' : driver ? 'Delivery driver' : 'Counter staff'} title={session.name || 'Pick Me Cafe'} />
+      <Top sub={owner ? 'Owner' : driver ? 'Delivery driver' : 'Counter staff'} title={session.name || 'Pick Me Cafe'} right={(
+        <Press onPress={choosePhoto} scale={0.92} style={{ alignItems: 'center' }}>
+          <Avatar uri={photo ? api.imageUrl(photo) : ''} name={session.name} size={62} ring />
+          <Text style={{ color: '#D9BF86', fontSize: 11, fontWeight: '700', marginTop: 4 }}>{photoBusy ? 'Saving…' : photo ? 'Change photo' : 'Add photo'}</Text>
+        </Press>
+      )} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         {upd ? (
           <Rise><Card style={{ backgroundColor: C.blueSoft }}>
-            <H2>⬆️ Update ready (build {upd.build})</H2>
+            <H2>⬆️ Version {upd.version || `1.${upd.build}`} is ready</H2>
             {(upd.notes || []).slice(0, 4).map((x) => <Small key={x}>• {x}</Small>)}
             {prog >= 0 ? <View style={{ marginTop: 12 }}><Bar value={prog} color={C.blue} height={8} /><Small style={{ marginTop: 4 }}>Downloading {Math.round(prog * 100)}%… then tap Install.</Small></View> : <Btn kind="blue" title="Update now" style={{ marginTop: 12 }} onPress={install} />}
           </Card></Rise>
@@ -157,7 +176,9 @@ export default function More({ openWeb, openTotals, openRecord }) {
           <View style={s.grid}>
             <Tile n={n++} icon="🧾" title="Billing" sub="New bill, table tabs, print" onPress={() => openWeb('/bill', 'Billing')} />
             <Tile n={n++} icon="📊" title="Totals" sub="Day, week or any dates · cash and online" color="#2D6CDF" onPress={openTotals} />
-            <Tile n={n++} icon="📦" title="Stock" sub="Count what is left" color="#2F8F5B" onPress={() => openWeb('/bill#stock', 'Billing: stock')} />
+            <Tile n={n++} icon="💵" title="Cash drawer" sub="Open, take cash out, count and close" color="#D98A1B" onPress={() => openWeb('/bill#bills', 'Bills and cash drawer')} />
+            <Tile n={n++} icon="📋" title="Today's summary" sub="Sales, cancellations, discounts, stock" color="#4A3220" onPress={showSum} />
+            <Tile n={n++} icon="📦" title="Stock" sub="Cakes, pastries, ramen: what is left" color="#2F8F5B" onPress={() => openWeb('/bill#stock', 'Stock')} />
             <Tile n={n++} icon="🚫" title="Sold out · points" sub="Sold out today, points lookup" color="#C2412D" onPress={() => openWeb('/counter', 'Counter tools')} />
             <Tile n={n++} icon="🛵" title="Driver record" sub="Deliveries, km and cash" color="#7A4FD0" onPress={openRecord} />
             {owner ? <Tile n={n++} icon="⚙️" title="Admin" sub="Menu, prices, website, staff logins" color="#2B2118" onPress={() => openWeb('/admin', 'Admin')} /> : <Tile n={n++} icon="🌐" title="Website" sub="See what customers see" color="#2B2118" onPress={() => Linking.openURL(api.BASE)} />}
@@ -168,14 +189,14 @@ export default function More({ openWeb, openTotals, openRecord }) {
             <H2>Delivery</H2>
             <Small style={{ marginTop: 2 }}>{data.state.adminOff ? 'Switched off on the website (Admin › Delivery area and drivers).' : data.state.deliveryOff ? 'Closed for customers: the driver is on leave.' : 'Open for customers.'}</Small>
             {data.state.drivers.map((d) => (
-              <View key={d.id} style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>{d.name}</P><Small>{d.leave ? 'On leave' : 'On duty'}</Small></View><Switch value={!d.leave} onValueChange={() => leaveOf(d)} trackColor={{ true: C.ok, false: '#CFC4B2' }} thumbColor="#fff" /></View>
+              <View key={d.id} style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>{d.name}</P><Small>{d.leave ? 'On leave' : 'On duty'}</Small></View><Toggle value={!d.leave} onValueChange={() => leaveOf(d)} color={C.ok} /></View>
             ))}
           </Card>
         ) : null}
         <Card>
           <H2>This phone</H2>
-          {!driver ? <View style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>Working at the cafe</P><Small>Off = this phone does not ring for orders</Small></View><Switch value={working} onValueChange={setWorking} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" /></View> : null}
-          <View style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>Vibrate on every tap</P></View><Switch value={vibe} onValueChange={(v) => { setVibe(v); setV(v); }} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" /></View>
+          {!driver ? <View style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>Working at the cafe</P><Small>Off = this phone does not ring for orders</Small></View><Toggle value={working} onValueChange={setWorking} /></View> : null}
+          <View style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>Vibration</P></View><Toggle value={vibe} onValueChange={(v) => { setVibe(v); setV(v); }} /></View>
           {push ? <Note kind="warn" style={{ marginTop: 10 }}>Alerts with the app closed are not working on this phone yet: {push} The phone still rings while the app is open.</Note> : <Note kind="ok" style={{ marginTop: 10 }}>Alerts are set up on this phone.</Note>}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
             <Btn small kind="soft" title="Test the ring" style={{ flex: 1 }} onPress={() => ring('Test: new order', 'This is how a new order sounds.')} />
@@ -193,11 +214,14 @@ export default function More({ openWeb, openTotals, openRecord }) {
         ) : null}
         <Card>
           <H2>App</H2>
-          <Small style={{ marginTop: 2 }}>Pick Me Cafe Staff · build {BUILD || 'test'}</Small>
+          <P style={{ marginTop: 2, fontWeight: '700' }}>Pick Me Cafe Staff · version {VERSION}</P>
           <Btn small kind="soft" title="Check for an update" style={{ marginTop: 10 }} onPress={look} />
           <Btn small kind="line" title="Log out" style={{ marginTop: 8 }} onPress={logout} />
         </Card>
       </ScrollView>
+      <Sheet open={sum !== null} onClose={() => setSum(null)} title="Today's summary" tall>
+        <Text style={{ color: C.ink, fontSize: 14, lineHeight: 21 }} selectable>{sum}</Text>
+      </Sheet>
     </View>
   );
 }

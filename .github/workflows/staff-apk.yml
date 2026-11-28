@@ -62,11 +62,11 @@ jobs:
         run: |
           {
             echo 'body<<EOF_NOTES'
-            echo "Pick Me Cafe Staff, build ${{ github.run_number }}. For the cafe team only."
+            echo "Pick Me Cafe Staff, version 1.${{ github.run_number }}. For the cafe team only."
             echo
-            git log -1 --pretty=%B | sed -n '1p' | sed 's/^/- /'
+            cat NOTES.md
             echo
-            echo "Install: open https://pickmecafe.com.np/staff-app on the Android phone, open the download and allow installing. A newer build installs over the old one; you stay logged in."
+            echo "Install: open https://pickmecafe.com.np/staff-app on the Android phone, open the download and allow installing. A newer version installs over the old one; you stay logged in."
             echo 'EOF_NOTES'
           } >> "$GITHUB_OUTPUT"
 
@@ -74,7 +74,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: staff-${{ github.run_number }}
-          name: Pick Me Cafe Staff (build ${{ github.run_number }})
+          name: Pick Me Cafe Staff 1.${{ github.run_number }}
           make_latest: false
           files: PickMeCafeStaff.apk
           body: ${{ steps.notes.outputs.body }}

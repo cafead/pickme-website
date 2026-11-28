@@ -42,7 +42,10 @@
           "icon": "./assets/notification-icon.png",
           "color": "#A8843A",
           "defaultChannel": "orders",
-          "sounds": ["./assets/alarm.wav", "./assets/chat.wav"]
+          "sounds": [
+            "./assets/alarm.wav",
+            "./assets/chat.wav"
+          ]
         }
       ],
       [
@@ -61,6 +64,14 @@
           "locationWhenInUsePermission": "Only while you deliver: customers and the cafe see where the delivery is.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo for your profile picture.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ]
     ]

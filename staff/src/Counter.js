@@ -1,11 +1,11 @@
 // The counter: every order as it comes in, table calls, table bookings. A new order pulses red until somebody
 // acknowledges it with the time it takes; the card then says when to start making it and when the driver arrives.
 import React, { useMemo, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, Switch, StyleSheet, LayoutAnimation, Linking } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, StyleSheet, LayoutAnimation, Linking } from 'react-native';
 import * as api from './api';
 import { useApp } from './store';
 import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago, minsLeft } from './theme';
-import { Top, Card, Pill, Chip, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Press, Bar, useToast, useTick } from './ui';
+import { Top, Card, Pill, Chip, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Press, Bar, Toggle, Avatar, RideBar, Sheet, useToast, useTick } from './ui';
 import { quiet } from './notify';
 
 const NP_DAY = (iso) => new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(0, 10);
@@ -43,8 +43,8 @@ function OrderCard({ o, rides, onOpen, onAccept, n }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 22 }}>{TYPE_ICON[o.type]}</Text>
           <View style={{ flex: 1 }}>
-            <Text style={s.id}>{o.id}{o.tableNo ? ` · Table ${o.tableNo}` : ''}</Text>
-            <Small>{TYPE[o.type]}{o.hasWhole ? ' · Cake' : ''} · {ago(o.createdAt)}{o.name ? ` · ${o.name}` : ''}</Small>
+            <Text style={s.id}>{o.tableNo ? `Table ${o.tableNo} · ` : ''}{o.id}</Text>
+            <Small><Text style={{ color: C.blue, fontWeight: '800' }}>{o.source === 'app' ? 'APP' : 'ONLINE'}</Text> · {TYPE[o.type]}{o.hasWhole ? ' · Cake' : ''} · {ago(o.createdAt)}{o.name ? ` · ${o.name}` : ''}</Small>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             <Pill text={o.cancelledBy === 'customer' ? 'CANCELLED BY GUEST' : o.notDelivered ? 'NOT DELIVERED' : st.label.toUpperCase()} color={st.color} soft={st.soft} dot={fresh} />
@@ -54,6 +54,7 @@ function OrderCard({ o, rides, onOpen, onAccept, n }) {
         <Text style={s.lines} numberOfLines={2}>{(o.lines || []).map((l) => `${l.qty}× ${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ')}</Text>
         {st.step >= 0 && st.step < 4 ? <View style={{ marginTop: 10 }}><Bar value={(st.step + 1) / 4} color={st.color} height={5} /></View> : null}
         {plan ? <Text style={[s.plan, { color: plan.color }]}>{plan.text}</Text> : null}
+        {rides && rides[o.id] ? <RideBar progress={rides[o.id].progress} /> : null}
         {toCheck ? <Text style={[s.plan, { color: C.purple }]}>Online payment to check: call {o.phone}</Text> : null}
         {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Acknowledged by {o.ack.name}</Small> : null}
         {fresh ? (
@@ -70,8 +71,34 @@ function OrderCard({ o, rides, onOpen, onAccept, n }) {
   );
 }
 
-export default function Counter({ openOrder, openChat }) {
-  const { data, loaded, refresh, session, working, setWorking, offline } = useApp();
+// An order taken at the cafe (a table, or a takeaway for later): gold, so it is never mixed up with an online order (blue).
+function CafeCard({ t, n, onOpen }) {
+  const total = t.lines.reduce((a, l) => a + l.price * l.qty, 0);
+  const later = t.kind === 'later' && t.schedule;
+  return (
+    <Rise delay={Math.min(n, 6) * 55}>
+      <Card accent={C.gold} onPress={() => onOpen(t)} style={{ backgroundColor: '#FFFBF1' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={s.tableBadge}><Text style={s.tableN}>{t.kind === 'table' ? t.table : '🛍'}</Text></View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.id}>{t.kind === 'table' ? `Table ${t.table}` : later ? `Takeaway at ${t.schedule.time}` : t.title}</Text>
+            <Small><Text style={{ color: C.goldDark, fontWeight: '800' }}>CAFE</Text> · {ago(t.openedAt)}{t.name ? ` · ${t.name}` : ''}{t.byName ? ` · by ${String(t.byName).split(' ')[0]}` : ''}</Small>
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+            <Pill text={t.paid ? 'PAID' : 'NOT PAID'} color={t.paid ? C.ok : C.amber} soft={t.paid ? C.okSoft : C.amberSoft} />
+            <Text style={s.total}>{rs(total)}</Text>
+          </View>
+        </View>
+        <Text style={s.lines} numberOfLines={2}>{t.lines.map((l) => `${l.qty}× ${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ')}</Text>
+        <Text style={[s.plan, { color: C.goldDark }]}>{t.paid ? 'Tap when it is collected' : 'Tap to add items or take the payment'}</Text>
+      </Card>
+    </Rise>
+  );
+}
+
+export default function Counter({ openOrder, openChat, openWeb }) {
+  const { data, loaded, refresh, session, working, setWorking, offline, photo } = useApp();
+  const [pick, setPick] = useState(false);
   const toast = useToast();
   const [view, setView] = useState('live');
   const [busy, setBusy] = useState(false);
@@ -90,19 +117,27 @@ export default function Counter({ openOrder, openChat }) {
   };
   const act = async (fn, ok) => { try { await fn(); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); if (ok) toast(ok); } catch (e) { toast(e.message, 'bad'); } refresh(); };
   const tables = data.calls.length + books.length;
+  const cafes = data.tabs.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const openCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}`, t.kind === 'table' ? `Table ${t.table}` : 'Takeaway');
+  const start = (what) => { setPick(false); openWeb(`/bill#new=${what}`, what === 'takeaway' ? 'Takeaway' : what === 'later' ? 'Takeaway for later' : `Table ${what.slice(6)}`); };
+  const backs = Object.values(data.rides).filter((r) => r.back);
   return (
     <View style={{ flex: 1 }}>
       <Top sub={`${hello()}, ${String(session.name || '').split(' ')[0]}`} title="Counter" right={(
-        <View style={{ alignItems: 'center' }}>
-          <Switch value={working} onValueChange={(v) => { setWorking(v); toast(v ? 'Working: this phone rings for orders' : 'Off duty: this phone stays quiet'); }} trackColor={{ true: C.gold, false: '#6A5846' }} thumbColor="#fff" />
-          <Text style={{ color: working ? '#D9BF86' : '#A89886', fontSize: 11, fontWeight: '700' }}>{working ? 'WORKING' : 'OFF DUTY'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ alignItems: 'center' }}>
+            <Toggle value={working} onValueChange={(v) => { setWorking(v); toast(v ? 'Working: this phone rings for orders' : 'Off duty: this phone stays quiet'); }} />
+            <Text style={{ color: working ? '#D9BF86' : '#A89886', fontSize: 11, fontWeight: '700' }}>{working ? 'WORKING' : 'OFF DUTY'}</Text>
+          </View>
+          <Avatar uri={photo ? api.imageUrl(photo) : ''} name={session.name} size={46} ring />
         </View>
       )}>
         <View style={s.stats}>
           <Stat n={fresh} label="New" hot={fresh > 0} />
-          <Stat n={live.length - fresh} label="Making" />
-          <Stat n={out} label="On road" />
-          <Stat n={rs(sales).replace('Rs. ', '')} label="Rs today" wide />
+          <Stat n={cafes.filter((t) => !t.paid).length} label="Tables" />
+          <Stat n={live.length - fresh} label="Online" />
+          <Stat n={out} label="Riding" />
+          <Stat n={rs(sales).replace('Rs. ', '')} label="Rs today" />
         </View>
       </Top>
       {offline ? <View style={s.offline}><Text style={{ color: '#fff', fontWeight: '700', textAlign: 'center' }}>No internet: showing the last orders</Text></View> : null}
@@ -127,7 +162,11 @@ export default function Counter({ openOrder, openChat }) {
             ))}
           </Card></Rise>
         ) : null}
-        {loaded && view === 'live' ? (live.length ? live.map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} />) : <Empty icon="☕" title="All quiet" text="New orders show here and this phone rings. Pull down to check again." />) : null}
+        {loaded && view === 'live' ? backs.map((r) => <Card key={r.order} style={{ backgroundColor: C.blueSoft }}><H2>🛵 {r.driver} is coming back</H2><RideBar back progress={r.progress} /></Card>) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} />) : null}
+        {loaded && view === 'live' ? cafes.map((t, n) => <CafeCard key={t.id} t={t} n={n} onOpen={openCafe} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} />) : null}
+        {loaded && view === 'live' && !live.length && !cafes.length ? <Empty icon="☕" title="All quiet" text="Tap + to take an order. Online orders show here and this phone rings." /> : null}
         {loaded && view === 'done' ? (done.length ? done.map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} />) : <Empty icon="🌙" title="Nothing finished yet today" />) : null}
         {loaded && view === 'tables' ? (
           <>
@@ -156,6 +195,25 @@ export default function Counter({ openOrder, openChat }) {
           </>
         ) : null}
       </ScrollView>
+      <Press onPress={() => setPick(true)} style={s.fab} scale={0.9}><Text style={s.fabT}>+</Text></Press>
+      <Sheet open={pick} onClose={() => setPick(false)} title="New order">
+        <Small style={{ marginBottom: 10 }}>Which table is it for?</Small>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {Array.from({ length: data.tables }, (x, i) => i + 1).map((n) => {
+            const busy = data.tabs.find((t) => t.kind === 'table' && t.table === n);
+            return (
+              <Press key={n} onPress={() => (busy ? (setPick(false), openCafe(busy)) : start(`table:${n}`))} style={[s.tbl, busy && { backgroundColor: '#FFF1D6', borderColor: '#E2B85C' }]}>
+                <Text style={s.tblN}>{n}</Text>
+                <Text style={[s.tblS, busy && { color: '#8A5A00', fontWeight: '800' }]}>{busy ? rs(busy.lines.reduce((a, l) => a + l.price * l.qty, 0)) : 'free'}</Text>
+              </Press>
+            );
+          })}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+          <Btn kind="dark" icon="🛍" title="Takeaway" sub="pay now" style={{ flex: 1 }} onPress={() => start('takeaway')} />
+          <Btn kind="soft" icon="🕒" title="Takeaway later" sub="with a pick-up time" style={{ flex: 1 }} onPress={() => start('later')} />
+        </View>
+      </Sheet>
     </View>
   );
 }
@@ -180,4 +238,11 @@ const s = StyleSheet.create({
   minText: { color: '#fff', fontSize: 18, fontWeight: '800' },
   minSub: { color: '#D9BF86', fontSize: 10, fontWeight: '700' },
   offline: { backgroundColor: C.bad, paddingVertical: 6 },
+  tableBadge: { width: 46, height: 46, borderRadius: 14, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+  tableN: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  fab: { position: 'absolute', right: 18, bottom: 92, width: 64, height: 64, borderRadius: 32, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', elevation: 10, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  fabT: { color: '#fff', fontSize: 38, fontWeight: '300', marginTop: -4 },
+  tbl: { width: 74, height: 74, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  tblN: { fontSize: 26, fontWeight: '800', color: C.ink },
+  tblS: { fontSize: 11, color: C.muted, fontWeight: '600' },
 });

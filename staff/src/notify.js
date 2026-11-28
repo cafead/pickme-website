@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { registerPush, pushWorking, pushUnregister } from './api';
 
 export const BUILD = Number((Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.build) || 0);
+export const VERSION = BUILD ? `1.${BUILD}` : 'test';
 let pushToken = '';
 let ready = false;
 const tapped = new Set();
@@ -20,6 +21,8 @@ export async function setupNotifications() {
     const A = Notifications.AndroidImportance;
     await Notifications.setNotificationChannelAsync('alarm', { name: 'New orders, deliveries and table calls', importance: A.MAX, sound: 'alarm.wav', vibrationPattern: [0, 600, 300, 600, 300, 900], lightColor: '#C2412D', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC, audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION } });
     await Notifications.setNotificationChannelAsync('chat', { name: 'Messages from customers', importance: A.HIGH, sound: 'chat.wav', vibrationPattern: [0, 200, 120, 200], lightColor: '#B8913E' });
+    // Where the scooter is, as one line that keeps being replaced; shown on the lock screen, without a sound.
+    await Notifications.setNotificationChannelAsync('ride', { name: 'Delivery on the way (a line with the scooter)', importance: A.LOW, sound: null, vibrationPattern: null, lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC });
     await Notifications.setNotificationChannelAsync('orders', { name: 'Order updates', importance: A.DEFAULT, lightColor: '#B8913E' });
     Notifications.addNotificationResponseReceivedListener((r) => {
       const data = (r && r.notification && r.notification.request && r.notification.request.content && r.notification.request.content.data) || {};

@@ -10,7 +10,7 @@ import { TYPE, rs } from './theme';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
-const EMPTY = { orders: [], bookings: [], calls: [], drivers: [], rides: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
+const EMPTY = { tabs: [], tables: 5, orders: [], bookings: [], calls: [], drivers: [], rides: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
 
 export function Provider({ children }) {
   const [ready, setReady] = useState(false);
@@ -20,6 +20,7 @@ export function Provider({ children }) {
   const [offline, setOffline] = useState(false);
   const [working, setWorkingState] = useState(true);
   const [pushProblem, setPushProblem] = useState('');
+  const [photo, setPhoto] = useState('');
   const seen = useRef(null);
   const workRef = useRef(true);
   const sessionRef = useRef(null);
@@ -31,7 +32,7 @@ export function Provider({ children }) {
     seen.current = null;
     setLoaded(false);
     setData(EMPTY);
-    if (s) { await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s)).catch(() => {}); registerForPush().then(setPushProblem); } else await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
+    if (s) { await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s)).catch(() => {}); registerForPush().then(setPushProblem); api.me().then((m) => setPhoto(m.photo || '')).catch(() => {}); } else { setPhoto(''); await AsyncStorage.removeItem(SESSION_KEY).catch(() => {}); }
   }, []);
   const logout = useCallback(async () => { await forgetPush(); await stopSharing().catch(() => {}); api.driverStop().catch(() => {}); await setSession(null); }, [setSession]);
 
@@ -59,8 +60,8 @@ export function Provider({ children }) {
         }
         seen.current = ids;
       } else {
-        const [orders, bookings, calls, drivers, rides, chats, cash, state] = await Promise.all([api.orders(), api.bookings(), api.calls().catch(() => []), api.drivers().catch(() => []), api.rides().catch(() => ({})), api.chats().catch(() => ({ unread: 0, rows: [] })), api.driverCash().catch(() => ({ total: 0, rows: [] })), api.driverState().catch(() => ({}))]);
-        next = { ...EMPTY, orders, bookings, calls, drivers, rides, chats, cash, state };
+        const [tabs, setup, orders, bookings, calls, drivers, rides, chats, cash, state] = await Promise.all([api.tabs().catch(() => []), api.billSetup().catch(() => ({})), api.orders(), api.bookings(), api.calls().catch(() => []), api.drivers().catch(() => []), api.rides().catch(() => ({})), api.chats().catch(() => ({ unread: 0, rows: [] })), api.driverCash().catch(() => ({ total: 0, rows: [] })), api.driverState().catch(() => ({}))]);
+        next = { ...EMPTY, tabs, tables: Number(setup.tables) || 5, orders, bookings, calls, drivers, rides, chats, cash, state };
         const ids = new Set([...orders.filter((o) => o.status === 'pending').map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`)]);
         if (seen.current && workRef.current) {
           const fresh = [...ids].filter((k) => !seen.current.has(k));
@@ -91,6 +92,6 @@ export function Provider({ children }) {
     return () => { clearInterval(t); sub.remove(); };
   }, [session, refresh]);
 
-  const value = useMemo(() => ({ ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem }), [ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem]);
+  const value = useMemo(() => ({ photo, setPhoto, ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem }), [photo, ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

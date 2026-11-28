@@ -1,0 +1,9 @@
+- New order with the + button: a table, takeaway now, or takeaway for later
+- Billing: Frequent items first, swipe between sections, photo and prices per size, plus and minus
+- Take payment by Cash, Fonepay or eSewa: the QR shows full screen, then the bill prints
+- Customer phone for Pick Me points on every cafe order
+- Staff can add counter-only items, add notes and extras, move or merge tables
+- Cancel an order with a reason; a reason is asked when an item is taken off a saved order
+- Cash drawer: open, take cash out, count and close; today's summary
+- The rider as a line with a scooter, also on the lock screen
+- Profile pictures, Vibration switch, version numbers

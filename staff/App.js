@@ -47,7 +47,7 @@ function TabBar({ tabs, tab, setTab }) {
 }
 
 function Shell() {
-  const { ready, session, data } = useApp();
+  const { ready, session, data, refresh } = useApp();
   const driver = session && session.role === 'driver';
   const [tab, setTab] = useState('home');
   const [order, setOrder] = useState('');
@@ -83,9 +83,10 @@ function Shell() {
   if (!ready) return <View style={{ flex: 1, backgroundColor: C.dark, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.gold} size="large" /></View>;
   if (!session) return <Login />;
   const fresh = data.orders.filter((o) => o.status === 'pending').length + data.calls.length;
+  const openTabs = data.tabs.filter((t) => !t.paid).length;
   const tabs = driver
     ? [{ key: 'home', icon: '🛵', label: 'Deliveries', badge: (data.mine.active || []).length }, { key: 'more', icon: '☰', label: 'More' }]
-    : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh }, { key: 'bill', icon: '🧾', label: 'Billing' }, { key: 'chat', icon: '💬', label: 'Messages', badge: data.chats.unread }, { key: 'more', icon: '☰', label: 'More', badge: upd ? 1 : 0 }];
+    : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Messages', badge: data.chats.unread }, { key: 'more', icon: '☰', label: 'More', badge: upd ? 1 : 0 }];
   const go = (k) => {
     if (k === 'bill') return setWeb({ open: true, path: '/bill', title: 'Billing' });
     if (k === 'chat') return setChat({ open: true, thread: '' });
@@ -96,13 +97,13 @@ function Shell() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Animated.View style={{ flex: 1, opacity: fade }}>
-        {tab === 'home' ? (driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={(t) => setChat({ open: true, thread: t })} />) : null}
+        {tab === 'home' ? (driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={(t) => setChat({ open: true, thread: t })} openWeb={(path, title) => setWeb({ open: true, path, title })} />) : null}
         {tab === 'more' ? <More openWeb={(path, title) => setWeb({ open: true, path, title })} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /> : null}
       </Animated.View>
       {upd && tab === 'home' ? (
         <View style={s.update}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>New version ready</Text>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>Version {upd.version || `1.${upd.build}`} is ready</Text>
             {prog >= 0 ? <View style={{ marginTop: 6 }}><Bar value={prog} color="#fff" track="rgba(255,255,255,0.3)" /></View> : <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>Takes a minute. Tap Install when Android asks.</Text>}
           </View>
           {prog < 0 ? <Btn small kind="soft" title="Update" onPress={install} /> : <Text style={{ color: '#fff', fontWeight: '800' }}>{Math.round(prog * 100)}%</Text>}
@@ -111,7 +112,7 @@ function Shell() {
       <TabBar tabs={tabs} tab={tab} setTab={go} />
       {!driver ? <OrderSheet id={order} onClose={() => setOrder('')} openChat={(t) => { setOrder(''); setChat({ open: true, thread: t }); }} openBill={(id) => { setOrder(''); setWeb({ open: true, path: `/bill#order=${encodeURIComponent(id)}`, title: 'Billing' }); }} openMap={(o, l) => { setOrder(''); openMap(o, l); }} /> : null}
       {!driver ? <Chats open={chat.open} thread={chat.thread} onClose={() => setChat({ open: false, thread: '' })} onThread={(t) => setChat({ open: true, thread: t })} /> : null}
-      <WebPage open={web.open} path={web.path} title={web.title} onClose={() => setWeb((v) => ({ ...v, open: false }))} />
+      <WebPage open={web.open} path={web.path} title={web.title} onClose={() => { setWeb((v) => ({ ...v, open: false })); refresh(); }} />
       <Totals open={totals} onClose={() => setTotals(false)} />
       <Record open={record} onClose={() => setRecord(false)} />
     </View>

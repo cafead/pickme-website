@@ -5,7 +5,7 @@ import { View, Text, Image, Linking, Alert, StyleSheet, LayoutAnimation } from '
 import * as api from './api';
 import { useApp } from './store';
 import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago } from './theme';
-import { Sheet, Btn, Pill, Card, Small, P, H2, Note, Field, Press, Bar, useToast, useTick } from './ui';
+import { Sheet, Btn, Pill, Card, Small, P, H2, Note, Field, Press, Bar, RideBar, useToast, useTick } from './ui';
 import { QUICK, planLine } from './Counter';
 import { quiet } from './notify';
 
@@ -18,6 +18,8 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
   const toast = useToast();
   const [min, setMin] = useState('');
   const [busy, setBusy] = useState('');
+  const [why, setWhy] = useState(false);
+  const [note, setNote] = useState('');
   useTick(15000);
   const o = data.orders.find((x) => x.id === id);
   if (!o) return <Sheet open={Boolean(id)} onClose={onClose} title="Order"><P>This order is no longer in the list.</P></Sheet>;
@@ -33,7 +35,8 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
   };
   const accept = (m) => { if (!(m >= 1)) return toast('Type the minutes the order takes', 'bad'); run('acc', () => api.accept(o.id, m), 'Acknowledged'); setMin(''); };
   const retime = (m) => { if (!(m >= 1)) return toast('Type the minutes from now', 'bad'); run('time', () => api.newTime(o.id, m), 'New time saved: the customer sees it'); setMin(''); };
-  const cancel = () => Alert.alert('Cancel this order?', `${o.id} · ${rs(o.total)}`, [{ text: 'No', style: 'cancel' }, { text: 'Cancel the order', style: 'destructive', onPress: () => run('cancel', () => api.patchOrder(o.id, { status: 'cancelled' }), 'Order cancelled') }]);
+  const cancel = () => { setNote(''); setWhy(true); };
+  const cancelWith = (reason) => { if (reason === 'other' && !note.trim()) return toast('Write the reason', 'bad'); setWhy(false); run('cancel', () => api.cancelOrder(o.id, reason, note.trim()), 'Order cancelled: the customer sees the reason'); };
   const next = NEXT[o.status];
   const askPts = o.points && o.points.asked && o.points.approved === null && !closed;
   const chatRow = data.chats.rows.find((t) => t.id === o.id);
@@ -130,11 +133,11 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
         <Card>
           <H2>🛵 {o.driver ? `${o.driver.name} ${DSTEP[d.status] || ''}` : 'No driver yet'}</H2>
           {d.eta && !['picked', 'onway', 'delivered', 'returned'].includes(d.status) ? <Small style={{ marginTop: 4 }}>Said {d.eta.min} min at {clock(d.eta.at)}: at the cafe about {clock(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString())}</Small> : null}
+          {ride ? <RideBar progress={ride.progress} /> : null}
           {ride && ride.etaMin != null ? <Small style={{ marginTop: 4 }}>At the customer in about {ride.etaMin} min ({clock(ride.arriveAt)}){ride.startedAt ? ` · left at ${clock(ride.startedAt)}` : ''}</Small> : null}
           {d.km ? <Small style={{ marginTop: 4 }}>{d.km} km there and back</Small> : null}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
             {o.driver && o.driver.phone ? <Btn small kind="soft" icon="📞" title={`Call ${String(o.driver.name).split(' ')[0]}`} onPress={() => Linking.openURL(`tel:${o.driver.phone}`)} /> : null}
-            {['picked', 'onway'].includes(d.status) ? <Btn small kind="soft" icon="🗺" title="Live map" onPress={() => openMap(o, true)} /> : null}
             {!closed ? others.map((x) => <Btn key={x.id} small kind="line" title={`Give to ${x.name}`} onPress={() => run('drv', () => api.giveToDriver(o.id, x.id), `Given to ${x.name}`)} />) : null}
           </View>
           {o.payment.cashHeld ? <Btn kind="ok" icon="💵" title={`Cash received: ${rs(o.total)}`} style={{ marginTop: 12 }} onPress={() => run('cash', () => api.cashReceived(o.id), 'Cash received from the driver')} /> : null}
@@ -147,6 +150,15 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
           <Btn small kind="line" title="Cancel order" style={{ flex: 1 }} onPress={cancel} />
         </View>
       ) : null}
+      {o.cancelReason ? <Note kind="bad" style={{ marginBottom: 10 }}>Cancelled: {o.cancelReason}</Note> : null}
+      <Sheet open={why} onClose={() => setWhy(false)} title="Why is it cancelled?">
+        <Small style={{ marginBottom: 10 }}>{o.id} · {rs(o.total)}. The customer sees the reason on their order page.{o.paid ? ' This order is paid: only the owner can cancel it.' : ''}</Small>
+        <Btn kind="line" title="Customer did not answer" style={{ marginBottom: 8 }} onPress={() => cancelWith('noanswer')} />
+        <Btn kind="line" title="Customer asked" style={{ marginBottom: 8 }} onPress={() => cancelWith('asked')} />
+        <Btn kind="line" title="Item not available" style={{ marginBottom: 12 }} onPress={() => cancelWith('nostock')} />
+        <Field label="Another reason" value={note} onChangeText={setNote} placeholder="Write it here" maxLength={120} />
+        <Btn kind="danger" title="Cancel with this reason" onPress={() => cancelWith('other')} />
+      </Sheet>
       <Small style={{ marginBottom: 4, fontWeight: '700' }}>What happened</Small>
       {(o.log || []).slice(-12).map((l, n) => <Small key={n}>{clock(l.at)} · {l.what} · {String(l.by || '').replace(/^(staff|driver):/, '')}</Small>)}
     </Sheet>

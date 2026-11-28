@@ -2,7 +2,8 @@
 // set-up), the counter's sold-out and points tools, and the owner's admin. Bills are printed by this phone's
 // Bluetooth on the cafe's receipt printer.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Modal, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, Modal, ActivityIndicator, StyleSheet, Linking } from 'react-native';
+import * as Brightness from 'expo-brightness';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASE, getToken } from './api';
@@ -20,6 +21,14 @@ export default function WebPage({ open, onClose, path, title }) {
   const [saved, setSaved] = useState(null);
   const waiting = useRef(null);
   const web = useRef(null);
+  const dim = useRef(null);
+  // The payment QR shows at full brightness; the screen goes back to how it was afterwards.
+  const bright = async (on) => {
+    try {
+      if (on) { if (dim.current == null) dim.current = await Brightness.getBrightnessAsync(); await Brightness.setBrightnessAsync(1); } else if (dim.current != null) { await Brightness.setBrightnessAsync(dim.current); dim.current = null; }
+    } catch (e) { /* the screen stays as it is */ }
+  };
+  useEffect(() => { if (!open) bright(false); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const token = getToken();
   useEffect(() => { if (open) { setMsg(null); printer.savedPrinter().then(setSaved); } }, [open]);
 
@@ -39,23 +48,24 @@ export default function WebPage({ open, onClose, path, title }) {
     } catch (e) { if (e.choose) { setMsg(null); setChoose(true); look(); } else setMsg({ kind: 'bad', text: e.message }); }
   };
   const pick = async (d) => { await printer.choosePrinter(d); setSaved(d); setChoose(false); if (waiting.current) send(waiting.current); };
-  const onMessage = (raw) => { try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') send(m.data); else if (m.type === 'tap') tap(); } catch (e) { /* not ours */ } };
+  const onMessage = (raw) => { try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') send(m.data); else if (m.type === 'tap') tap(); else if (m.type === 'bright') bright(Boolean(m.on)); else if (m.type === 'open' && /^https:\/\/wa\.me\//.test(m.url || '')) Linking.openURL(m.url).catch(() => setMsg({ kind: 'bad', text: 'WhatsApp could not be opened on this phone.' })); } catch (e) { /* not ours */ } };
   // The login goes in both ways the website reads it: the token for the billing page, the cookie for the others.
   const inject = `window.PM_TOKEN = ${JSON.stringify(token)}; try { document.cookie = 'pm_auth=' + ${JSON.stringify(token)} + '; path=/; max-age=31536000; secure; samesite=lax'; } catch (e) {} true;`;
   const isBill = /^\/bill/.test(path || '');
+  const quit = () => { bright(false); onClose(); };
   return (
-    <Modal visible={open} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open} animationType="slide" onRequestClose={quit} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top }}>
         <View style={s.top}>
           <View style={{ flex: 1 }}>
             <Text style={s.title}>{title}</Text>
             {isBill ? <Press onPress={() => { setChoose(true); look(); }}><Text style={{ color: '#D9BF86', fontSize: 13 }}>{saved ? `🖨  ${saved.name} · change` : '🖨  Choose the printer'}</Text></Press> : null}
           </View>
-          <Btn small kind="soft" title="Close" onPress={onClose} />
+          <Btn small kind="soft" title="Close" onPress={quit} />
         </View>
         {msg ? <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Note kind={msg.kind}>{msg.text}</Note></View> : null}
         {open ? (
-          <WebView ref={web} source={{ uri: `${BASE}${path}`, headers: { 'X-PM-Auth': token, Cookie: `pm_auth=${token}` } }} injectedJavaScriptBeforeContentLoaded={inject} onMessage={(e) => onMessage(e.nativeEvent.data)}
+          <WebView key={path} ref={web} source={{ uri: `${BASE}${path}`, headers: { 'X-PM-Auth': token, Cookie: `pm_auth=${token}` } }} injectedJavaScriptBeforeContentLoaded={inject} onMessage={(e) => onMessage(e.nativeEvent.data)}
             style={{ flex: 1, backgroundColor: C.bg }} startInLoadingState renderLoading={() => <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.gold} size="large" /></View>}
             setSupportMultipleWindows={false} originWhitelist={['https://*']} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled pullToRefreshEnabled />
         ) : null}

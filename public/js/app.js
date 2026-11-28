@@ -2708,6 +2708,7 @@
   const clockText = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kathmandu', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\b(am|pm)\b/, (x) => x.toUpperCase());
   function timeHtml(o) {
     if (o.notDelivered) return '<p class="ocard-step is-cancel">Not delivered: we could not reach you at your address. Please call the cafe.</p>';
+    if (o.status === 'cancelled' && o.cancelReason) return `<p class="hint">Reason: ${esc(o.cancelReason)}. Questions? Call ${esc((S.c.brand || {}).phone || 'the cafe')}.</p>`;
     if (!o.prep || !o.prep.readyAt || !['acknowledged', 'preparing'].includes(o.status)) return '';
     return `<p class="ocard-time">${o.type === 'delivery' ? 'Leaves the cafe' : 'Ready'} about <b>${esc(clockText(o.prep.readyAt))}</b></p>`;
   }
@@ -2782,7 +2783,8 @@
     const moving = ['picked', 'onway'].includes(d.status);
     const eta = moving && d.etaMin != null ? `<p class="track-eta">Arriving in about <b>${d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</b>${d.arriveAt ? ` (around ${esc(clockText(d.arriveAt))})` : ''}</p>` : '';
     const knock = d.unreach ? `<p class="track-knock">Our driver is at your address and cannot reach you. Please answer your phone or come to the door. He waits until ${esc(clockText(d.unreach.until))}.</p>` : '';
-    return `<div class="track">${knock}<p class="track-line">🛵 <b>${esc(DSTEP[d.status] || '')}</b>${d.driver ? ` · ${esc(d.driver.name)}` : ''}${d.driver && d.driver.phone ? ` · <a href="tel:${esc(d.driver.phone)}">Call the driver</a>` : ''}</p>${eta}
+    const bar = moving ? `<div class="ridebar" role="img" aria-label="Your delivery is ${Math.round((d.progress || 0) * 100)} percent of the way"><span class="rb-end">☕</span><div class="rb-line"><i style="width:${Math.round((d.progress || 0) * 100)}%"></i><b style="left:${Math.round((d.progress || 0) * 100)}%">🛵</b></div><span class="rb-end">🏠</span></div>` : '';
+    return `<div class="track">${knock}<p class="track-line">🛵 <b>${esc(DSTEP[d.status] || '')}</b>${d.driver ? ` · ${esc(d.driver.name)}` : ''}${d.driver && d.driver.phone ? ` · <a href="tel:${esc(d.driver.phone)}">Call the driver</a>` : ''}</p>${bar}${eta}
       ${moving && FEATURE('driverTracking') ? `<div class="track-map" data-id="${esc(o.id)}" aria-label="Map showing your delivery"></div>${d.where ? `<p class="hint">Updated ${Math.max(0, Math.round((Date.now() - Date.parse(d.where.at)) / 1000))} seconds ago</p>` : '<p class="hint">The driver\'s location shows here once his phone shares it.</p>'}` : ''}</div>`;
   }
 

@@ -4,14 +4,14 @@
 //   3. at the door: cash, eSewa or Fonepay (the QR shows full screen at full brightness), then Done;
 //   4. nobody there: "Can't reach customer" starts 10 minutes, then the order goes back to the cafe.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, Switch, Linking, Image, Modal, Alert, StyleSheet, LayoutAnimation } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, Linking, Image, Modal, Alert, StyleSheet, LayoutAnimation } from 'react-native';
 import * as Brightness from 'expo-brightness';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
 import { C, rs, clock, minsLeft, shadow } from './theme';
-import { Top, Card, Pill, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Note, Press, Bar, Sheet, Field, useToast, useTick } from './ui';
+import { Top, Card, Pill, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Note, Press, Bar, Sheet, Field, Toggle, Avatar, useToast, useTick } from './ui';
 import { startSharing, stopSharing, isSharing } from './driverTask';
 import { quiet } from './notify';
 
@@ -152,7 +152,7 @@ function PaySheet({ o, onClose, onDone }) {
 }
 
 export default function Driver({ openRecord }) {
-  const { data, loaded, refresh, session, offline } = useApp();
+  const { data, loaded, refresh, session, offline, photo } = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState('');
   const [pull, setPull] = useState(false);
@@ -161,15 +161,17 @@ export default function Driver({ openRecord }) {
   const active = data.mine.active || [];
   const moving = active.some((o) => o.delivery && ['picked', 'onway'].includes(o.delivery.status));
   const leave = Boolean(data.state.leave);
+  const returning = Boolean(data.state.returning);
   // The location is shared exactly while a delivery is on the road.
   useEffect(() => {
     (async () => {
       const on = await isSharing();
-      if (moving && !on) { const why = await startSharing(session.token); if (why) toast(why, 'bad'); }
-      if (!moving && on && loaded) { await stopSharing(); api.driverStop().catch(() => {}); }
+      // Shared while a delivery is on the road, and on the way back to the cafe.
+      if ((moving || returning) && !on) { const why = await startSharing(session.token); if (why) toast(why, 'bad'); }
+      if (!moving && !returning && on && loaded) { await stopSharing(); api.driverStop().catch(() => {}); }
       setShare(await isSharing());
     })();
-  }, [moving, loaded, session.token, toast]);
+  }, [moving, returning, loaded, session.token, toast]);
   const run = async (key, fn, ok) => {
     setBusy(key); quiet();
     try { await fn(); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); if (ok) toast(ok); } catch (e) { toast(e.message, 'bad'); }
@@ -181,9 +183,12 @@ export default function Driver({ openRecord }) {
   return (
     <View style={{ flex: 1 }}>
       <Top sub={String(session.name || '').split(' ')[0]} title="Deliveries" right={(
-        <View style={{ alignItems: 'center' }}>
-          <Switch value={!leave} onValueChange={(v) => setLeave(!v)} trackColor={{ true: C.ok, false: '#6A5846' }} thumbColor="#fff" />
-          <Text style={{ color: leave ? '#E6A79C' : '#A9E0BF', fontSize: 11, fontWeight: '800' }}>{leave ? 'ON LEAVE' : 'ON DUTY'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ alignItems: 'center' }}>
+            <Toggle value={!leave} onValueChange={(v) => setLeave(!v)} color={C.ok} />
+            <Text style={{ color: leave ? '#E6A79C' : '#A9E0BF', fontSize: 11, fontWeight: '800' }}>{leave ? 'ON LEAVE' : 'ON DUTY'}</Text>
+          </View>
+          <Avatar uri={photo ? api.imageUrl(photo) : ''} name={session.name} size={46} ring />
         </View>
       )}>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
@@ -196,6 +201,7 @@ export default function Driver({ openRecord }) {
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={pull} onRefresh={async () => { setPull(true); await refresh(); setPull(false); }} colors={[C.gold]} />}>
         {leave ? <Note kind="warn" style={{ marginBottom: 12 }}>You are on leave. Customers cannot choose delivery until you switch back to On duty.</Note> : null}
         {data.state.adminOff ? <Note kind="warn" style={{ marginBottom: 12 }}>The owner has switched delivery off on the website.</Note> : null}
+        {returning && !moving ? <Card style={{ backgroundColor: C.blueSoft }}><H2>🛵 Riding back to the cafe</H2><Small style={{ marginTop: 4 }}>The counter sees you coming back. It stops by itself when you are there.</Small><Btn small kind="blue" title="I am back at the cafe" style={{ marginTop: 10 }} onPress={() => run('back', () => api.driverBack(), 'Welcome back')} /></Card> : null}
         {share ? <Note kind="ok" style={{ marginBottom: 12 }}>📡 Your location is shared with the customer and the cafe while you ride.</Note> : null}
         {data.cash.total > 0 ? <Note kind="warn" style={{ marginBottom: 12 }}>💵 You carry {rs(data.cash.total)} of the cafe's cash. Hand it to the counter: they tap "Cash received".</Note> : null}
         {!loaded ? <><Skeleton height={220} /><Skeleton height={120} /></> : null}
