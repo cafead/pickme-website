@@ -110,6 +110,30 @@
     #slip hr { border: 0; border-top: 1px dashed #000; }
   }
   @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } }
+  /* version 14 */
+  .acc { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .acc input { width: 64px; padding: 8px; border: 1px solid #cfc4b2; border-radius: 8px; font: inherit; }
+  .team { background: #F3F7FC; border: 1px solid #C9D8EA; border-radius: 10px; padding: 8px 10px; }
+  .team .warn, .held b { color: #9A2A1C; }
+  .held { background: #FFF3D6; border: 1px solid #E8CF8E; border-radius: 10px; padding: 8px 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .chat-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #B5402F; color: #fff; font-size: 12px; }
+  #chat-btn { position: fixed; right: 14px; bottom: 14px; z-index: 40; padding: 12px 16px; border-radius: 999px; border: 0; background: #2B2118; color: #fff; font: inherit; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer; }
+  #chat-btn.has { background: #B5402F; }
+  #chat-pane { position: fixed; inset: 0; z-index: 60; background: rgba(30,20,10,.45); display: grid; justify-items: end; }
+  .cp { width: min(440px, 100%); height: 100%; background: #FAF6EF; display: grid; grid-template-rows: auto 1fr auto; }
+  .cp > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #e4dccd; font-weight: 700; }
+  .cp-body { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .cp-row { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid #e4dccd; border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
+  .cp-row span { color: #5d5145; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cp-row small, .cp-empty { color: #8a7c6c; }
+  .cp .cm { max-width: 84%; }
+  .cp .cm p { margin: 0; padding: 9px 12px; border-radius: 14px; background: #fff; border: 1px solid #e4dccd; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cp .cm small { color: #8a7c6c; font-size: 11px; margin: 0 6px; }
+  .cp .cm.me { align-self: flex-end; text-align: right; }
+  .cp .cm.me p { background: #A8843A; color: #fff; border-color: #A8843A; text-align: left; }
+  .cp-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #e4dccd; background: #fff; }
+  .cp-form[hidden] { display: none; }
+  .cp-form input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #cfc4b2; border-radius: 999px; font: inherit; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -256,12 +280,14 @@
       <p>${contact(o)}</p>
       <p><b>For:</b> ${forWhen(o)}</p>
       ${line('Address', o.address)}
+      ${teamBox(o)}
       ${o.type === 'delivery' ? deliveryBox(o) : ''}
       <ul>${o.lines.map((l) => `<li><span>${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.extras && l.extras.length ? ` <em>+ ${esc(l.extras.join(', '))}</em>` : ''}</span><span>${rs(l.qty * l.price)}</span></li>`).join('')}${o.deliveryFee ? `<li><span>Delivery</span><span>${rs(o.deliveryFee)}</span></li>` : ''}</ul>
       ${line('On the cake', o.cakeMessage)}${line('Occasion', o.occasion)}${line('Notes', o.notes)}
       <p><b>Payment:</b> ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? '<span class="codbox">Cash on delivery' + (o.payment.change ? `, bring change for Rs. ${o.payment.change}` : '') + '</span>' : esc(o.payment.method)}${o.payment.txn ? `, code ${esc(o.payment.txn)}` : ''}${o.paid ? ' · checked' : ''}</p>
       <footer>
-        ${quick('orders', o, 'acknowledged', 'Acknowledge', o.status === 'pending')}${quick('orders', o, 'done', 'Mark done')}
+        ${o.status === 'pending' ? `<span class="acc"><b>Acknowledge, ready in</b>${[5, 10, 15, 20, 30].map((m) => `<button type="button" class="main" data-acc="${esc(o.id)}" data-min="${m}">${m}</button>`).join('')}<input type="number" min="1" max="600" placeholder="min" aria-label="Minutes" id="accmin-${esc(o.id)}"><button type="button" class="main" data-acc="${esc(o.id)}">OK</button></span>` : CLOSED.includes(o.status) ? '' : `<button type="button" data-moretime="${esc(o.id)}">New ready time</button>`}${quick('orders', o, 'done', 'Mark done')}
+        <button type="button" data-chat="${esc(o.id)}">Chat${chatCount(o.id)}</button>
         ${o.paid ? '' : `<button type="button" class="main" data-paid="${esc(o.id)}">Mark paid</button>`}
         <select data-patch="orders" data-id="${esc(o.id)}" data-key="status" aria-label="Status">${steps(ORDER_STEPS, o.status)}</select>
         ${o.paid ? `<button type="button" data-unpaid="${esc(o.id)}">Mark not paid</button>` : ''}
@@ -272,6 +298,77 @@
         <a class="btn" href="/bill#order=${encodeURIComponent(o.id)}">Bill and receipt printer</a>
         ${waBtn(o, `Hello ${o.name || ''}, your ${S.cafe} order ${o.id} is now ${o.status.toUpperCase()}.`)}
       </footer></article>`;
+  }
+  // Version 14: who acknowledged, the ready time, the driver's time to the cafe, the ride, cash with the driver.
+  const clock = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kathmandu', hour: 'numeric', minute: '2-digit', hour12: true });
+  function teamBox(o) {
+    const bits = [];
+    const d = o.delivery || {};
+    const live = !CLOSED.includes(o.status);
+    if (o.ack) bits.push(`Acknowledged by <b>${esc(o.ack.name)}</b>`);
+    if (live && o.prep && o.prep.readyAt) bits.push(o.status === 'acknowledged' && !o.prep.rang ? `<b class="warn">Start making at ${clock(o.prep.startAt)}</b>, ready ${clock(o.prep.readyAt)}` : `Ready about <b>${clock(o.prep.readyAt)}</b>`);
+    if (live && d.eta && !['picked', 'onway', 'delivered'].includes(d.status)) bits.push(`Driver at the cafe about <b>${clock(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString())}</b> (said ${d.eta.min} min)`);
+    if (live && o.driver && d.status === 'assigned' && !d.eta) bits.push(d.noAnswer ? '<b class="warn">The driver has not answered: decide without him, or call him</b>' : 'Waiting for the driver\'s time');
+    const r = (S.rides || {})[o.id];
+    if (r && r.etaMin != null) bits.push(`On the way: at the customer in about <b>${r.etaMin} min</b> (${clock(r.arriveAt)})`);
+    if (d.unreach && live) bits.push(`<b class="warn">The driver cannot reach the customer. Please call ${esc(o.phone)}.</b>`);
+    if (o.notDelivered) bits.push('<b class="warn">Not delivered: brought back to the cafe</b>');
+    const col = o.payment && o.payment.collected;
+    if (col) bits.push(`Paid at the door: <b>${col.method === 'cash' ? 'cash' : col.method === 'esewa' ? 'eSewa' : 'Fonepay'} Rs. ${col.amount}</b>`);
+    const held = o.payment && o.payment.cashHeld ? `<p class="held"><b>Cash with the driver: Rs. ${o.total}</b> <button type="button" class="main" data-cashin="${esc(o.id)}">Cash received</button></p>` : '';
+    return (bits.length ? `<p class="team">${bits.join(' · ')}</p>` : '') + held;
+  }
+  const chatCount = (id) => { const t = ((S.chats || {}).rows || []).find((x) => x.id === id); return t && t.unread ? ` <b class="chat-n">${t.unread}</b>` : t ? ' ·' : ''; };
+  function paintChatBtn() {
+    let b = document.getElementById('chat-btn');
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'chat-btn'; document.body.appendChild(b); b.addEventListener('click', () => openChat('')); }
+    const n = (S.chats || {}).unread || 0;
+    b.innerHTML = `💬 Messages${n ? ` <b class="chat-n">${n}</b>` : ''}`;
+    b.classList.toggle('has', n > 0);
+  }
+  const CH = { id: '', timer: 0 };
+  function closeChat() { clearInterval(CH.timer); const x = document.getElementById('chat-pane'); if (x) x.remove(); CH.id = ''; }
+  async function paintThread() {
+    const pane = document.getElementById('chat-pane');
+    if (!pane) return;
+    if (!CH.id) {
+      const rows = (S.chats || {}).rows || [];
+      pane.querySelector('.cp-body').innerHTML = rows.length ? rows.map((t) => `<button type="button" class="cp-row" data-thread="${esc(t.id)}"><b>${esc(t.kind === 'guest' ? (t.name || 'A guest') : t.id)}${t.kind === 'order' && t.name ? ` · ${esc(t.name)}` : ''}</b>${t.unread ? ` <b class="chat-n">${t.unread}</b>` : ''}<span>${t.last ? esc((t.last.from === 'staff' ? 'You: ' : '') + t.last.text) : ''}</span><small>${when(t.lastAt)}</small></button>`).join('') : '<p class="cp-empty">No messages from customers in the last 3 days.</p>';
+      pane.querySelector('.cp-form').hidden = true;
+      pane.querySelector('.cp-title').textContent = 'Messages';
+      return;
+    }
+    try {
+      const t = await api('GET', `/api/desk/chats/${encodeURIComponent(CH.id)}`);
+      const body = pane.querySelector('.cp-body');
+      const html = (t.msgs || []).map((m) => `<div class="cm ${m.from === 'staff' ? 'me' : 'them'}"><p>${esc(m.text)}</p><small>${m.from === 'staff' ? esc(m.name || '') + ' · ' : ''}${clock(m.at)}</small></div>`).join('') || '<p class="cp-empty">No messages yet. Write the first one.</p>';
+      if (body.dataset.html !== html) { body.innerHTML = html; body.dataset.html = html; body.scrollTop = body.scrollHeight; }
+      pane.querySelector('.cp-form').hidden = false;
+      pane.querySelector('.cp-title').innerHTML = `<button type="button" data-thread="">‹</button> ${esc(/^g-/.test(CH.id) ? (t.name || 'A guest') : CH.id)}${t.phone ? ` · <a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : ''}`;
+    } catch (e) { /* next tick */ }
+  }
+  function openChat(id) {
+    closeChat();
+    CH.id = id || '';
+    const pane = document.createElement('div');
+    pane.id = 'chat-pane';
+    pane.innerHTML = '<div class="cp"><header><span class="cp-title">Messages</span><button type="button" id="cp-close">Close</button></header><div class="cp-body"></div><form class="cp-form" hidden><input maxlength="600" placeholder="Answer the customer" autocomplete="off"><button class="main" type="submit">Send</button></form></div>';
+    document.body.appendChild(pane);
+    pane.addEventListener('click', (e) => {
+      if (e.target === pane || e.target.id === 'cp-close') return closeChat();
+      const row = e.target.closest('[data-thread]');
+      if (row) { CH.id = row.dataset.thread; pane.querySelector('.cp-body').dataset.html = ''; paintThread(); }
+    });
+    pane.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = pane.querySelector('input');
+      const text = input.value.trim();
+      if (!text || !CH.id) return;
+      input.value = '';
+      try { await api('POST', `/api/desk/chats/${encodeURIComponent(CH.id)}`, { text }); paintThread(); } catch (err) { input.value = text; if (err.message !== 'login') toast(err.message); }
+    });
+    paintThread();
+    CH.timer = setInterval(paintThread, 4000);
   }
   // Delivery: the pin on the map, and which driver takes it (version 12).
   const DSTEP = { assigned: 'given to the driver', picked: 'picked up', onway: 'on the way', delivered: 'delivered' };
@@ -336,8 +433,10 @@
   }
   async function load(quiet) {
     try {
-      const [o, b, calls, drivers] = await Promise.all([api('GET', '/api/desk/orders'), api('GET', '/api/desk/bookings'), api('GET', '/api/desk/calls').catch(() => []), api('GET', '/api/desk/drivers').catch(() => [])]);
-      S.orders = o; S.bookings = b; S.calls = calls; S.drivers = drivers;
+      const [o, b, calls, drivers, rides, chats] = await Promise.all([api('GET', '/api/desk/orders'), api('GET', '/api/desk/bookings'), api('GET', '/api/desk/calls').catch(() => []), api('GET', '/api/desk/drivers').catch(() => []), api('GET', '/api/desk/rides').catch(() => ({})), api('GET', '/api/desk/chats').catch(() => ({ unread: 0, rows: [] }))]);
+      S.orders = o; S.bookings = b; S.calls = calls; S.drivers = drivers; S.rides = rides;
+      if (S.chats && chats.unread > S.chats.unread) { toast('New message from a customer.', 8000); alertNew('New message from a customer'); }
+      S.chats = chats; paintChatBtn();
       const ids = new Set([...o, ...b].map((x) => x.id));
       const callIds = new Set(calls.map((c) => c.id));
       if (S.known) {
@@ -503,6 +602,23 @@
       api('PATCH', `/api/desk/orders/${confirm.dataset.confirm}`, body).then(() => { toast('Payment confirmed. The order is on its way to the kitchen.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); });
       return;
     }
+    const acc = e.target.closest('[data-acc]');
+    if (acc) {
+      const min = Number(acc.dataset.min || (document.getElementById('accmin-' + acc.dataset.acc) || {}).value);
+      if (!(min >= 1)) return toast('Type the minutes the order takes, then OK.');
+      api('POST', `/api/desk/orders/${acc.dataset.acc}/accept`, { readyMin: min }).then((o) => { toast(o.prep && !o.prep.rang ? `Acknowledged. Start making it at ${clock(o.prep.startAt)}: the counter rings then.` : `Acknowledged. Ready about ${clock(o.prep.readyAt)}.`, 7000); load(true); }).catch((err) => { if (err.message !== 'login') { toast(err.message); load(true); } });
+      return;
+    }
+    const more = e.target.closest('[data-moretime]');
+    if (more) {
+      const min = Number(window.prompt('Ready in how many minutes from now?', '10'));
+      if (min >= 1) api('POST', `/api/desk/orders/${more.dataset.moretime}/time`, { readyMin: min }).then(() => { toast('New time saved. The customer sees it.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); });
+      return;
+    }
+    const cashin = e.target.closest('[data-cashin]');
+    if (cashin) { api('POST', `/api/desk/orders/${cashin.dataset.cashin}/cash-received`).then(() => { toast('Cash received from the driver.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); }); return; }
+    const chatb = e.target.closest('[data-chat]');
+    if (chatb) { openChat(chatb.dataset.chat); return; }
     const q = e.target.closest('[data-quick]');
     const paid = e.target.closest('[data-paid]');
     const unpaid = e.target.closest('[data-unpaid]');

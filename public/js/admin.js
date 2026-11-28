@@ -239,6 +239,7 @@
       f('features.driverTracking', 'Customers see the driver on a map while he is on the way', 'toggle'),
     ] },
     { title: 'Delivery area and drivers', scroll: 'visit', note: 'Map pins outside this circle are refused (Hetauda only). The centre is the cafe. Find the numbers in Google Maps: press and hold on the cafe, the first line is latitude, longitude. Add driver logins in Security (role: Delivery driver). Drivers use yourwebsite/driver on their phone, or the app once it is updated.', fields: [
+      f('delivery.on', 'Delivery is available (off = customers cannot choose delivery; the driver can also set himself on leave in the staff app)', 'toggle'),
       f('delivery.lat', 'Cafe latitude', 'number', { step: 0.000001 }), f('delivery.lng', 'Cafe longitude', 'number', { step: 0.000001 }),
       f('delivery.radiusKm', 'Delivers up to how many km', 'number', { step: 0.5 }), f('payment.deliveryFee', 'Delivery charge in NPR', 'number'),
     ] },

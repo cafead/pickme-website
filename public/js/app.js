@@ -926,6 +926,7 @@
       <div class="modal modal--sheet" role="dialog" aria-label="Contact us">
         <header><h2>Talk to us</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>
         <div class="chat-list">
+          <button type="button" class="chat-row" data-act="cafechat">${ICON.chat}<span><strong>Chat with our staff here</strong><small>We answer during opening hours</small></span></button>
           <a class="chat-row chat-row--whatsapp" href="${esc(waLink(c, 'Hello ' + c.brand.name))}" target="_blank" rel="noopener">${ICON.whatsapp}<span><strong>WhatsApp</strong><small>${esc(c.brand.phone)}</small></span></a>
           <a class="chat-row" href="tel:${esc(digits(c.brand.phone))}">${ICON.phone}<span><strong>Call us</strong><small>${esc(c.brand.hoursText)}</small></span></a>
           ${links.map((x) => `<a class="chat-row chat-row--${esc(x.type)}" href="${esc(x.url)}" target="_blank" rel="noopener">${ICON[x.type] || ICON.link}<span><strong>${esc(SOCIAL_NAMES[x.type] || x.type)}</strong></span></a>`).join('')}
@@ -1386,7 +1387,8 @@
     // Every order starts as: at the cafe, now, pay later (a cake pre-order keeps its own choices).
     // 28 Nov 2026: "At the cafe" is preselected only for table-QR guests and for guests whose phone says they are at the cafe.
     // Anyone else (or when the location is not known) chooses At the cafe, Pickup or Delivery themselves.
-    const type = TABLE ? 'dinein' : (pre.type || (S.near === true ? 'dinein' : ''));
+    let type = TABLE ? 'dinein' : (pre.type || (S.near === true ? 'dinein' : ''));
+    if (type === 'delivery' && S.c.deliveryOff) type = '';
     const later = hasWhole || (!TABLE && pre.when === 'later') || !isOpen(c);
     const notice = Math.max(Number(c.cake.noticeHours) || 0, ...lines.map((l) => l.notice || 0));
     const wantsPhoto = lines.some((l) => l.photo);
@@ -1402,8 +1404,10 @@
           <fieldset class="f f--wide seg"><legend>How would you like it?</legend>
             <input type="radio" name="type" id="co-dinein" value="dinein"${type === 'dinein' ? ' checked' : ''}><label for="co-dinein">At the cafe</label>
             <input type="radio" name="type" id="co-pickup" value="pickup"${type === 'pickup' ? ' checked' : ''}><label for="co-pickup">Pickup</label>
-            <input type="radio" name="type" id="co-delivery" value="delivery"${type === 'delivery' ? ' checked' : ''}><label for="co-delivery">Delivery +${rs(c.payment.deliveryFee)}</label>
+            ${c.deliveryOff ? '' : `<input type="radio" name="type" id="co-delivery" value="delivery"${type === 'delivery' ? ' checked' : ''}><label for="co-delivery">Delivery +${rs(c.payment.deliveryFee)}</label>`}
           </fieldset>
+          ${c.deliveryOff ? '<p class="hint f--wide">Delivery is not available right now. You can order for pickup or at the cafe.</p>' : ''}
+          <p class="deliv-note f--wide" id="co-deliv-note" hidden></p>
           <label class="f" id="co-table"${type === 'dinein' ? '' : ' hidden'}><span>${TABLE ? 'Table number <small>(from the QR on your table)</small>' : 'Table number (optional)'}</span><input name="tableNo" id="co-tableno" maxlength="20" value="${esc(TABLE)}" inputmode="numeric"${TABLE ? ' class="is-table"' : ''}></label>
           <label class="f"><span id="co-phone-label">${phoneNeeded ? 'Phone' : 'Phone (optional)'}</span><input name="phone" id="co-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX"${phoneNeeded ? ' required' : ''}></label>
           <label class="f"><span>Your name (optional)</span><input name="name" id="co-name" autocomplete="name" maxlength="80"></label>
@@ -1643,6 +1647,7 @@
       $('#co-table').hidden = t !== 'dinein';
       paintPay(form);
       phoneRule(form);
+      deliveryNote(form);
       const m = $('input[name=method]:checked', form);
       if (m && !['later', 'cod'].includes(m.value)) $('#co-steps').innerHTML = paySteps('', payTotal());
     }
@@ -2123,7 +2128,9 @@
       <header><strong>${esc(o.id)}</strong><span>${esc(dateText(o.createdAt))}</span><b>${rs(o.total)}</b></header>
       <p class="ocard-type">${esc(TYPE_TEXT[o.type] || '')}${o.tableNo ? ` · table ${esc(o.tableNo)}` : ''}${o.paid ? ' · paid' : ''}</p>
       ${o.status === 'cancelled' ? '<p class="ocard-step is-cancel">Cancelled</p>' : `<ol class="steps" aria-label="Order status: ${esc(STEP_TEXT[o.status] || o.status)}">${FLOW.map((x, n) => `<li class="${n < i ? 'was' : n === i ? 'now' : ''}"><i></i><span>${STEP_TEXT[x]}</span></li>`).join('')}</ol>`}
+      ${timeHtml(o)}
       ${trackHtml(o)}
+      ${chatBtnHtml(o)}
       <ul class="ocard-lines">${(o.lines || []).map((l) => `<li>${l.qty} × ${esc(l.name)}${l.label ? ` <small>(${esc(l.label)})</small>` : ''}${l.extras && l.extras.length ? ` <small>+ ${esc(l.extras.join(', '))}</small>` : ''}</li>`).join('')}</ul>
       ${pts}${o.pointsEarned ? `<p class="hint ocard-earned">${ICON.gift}<span>${o.pointsEarned} points earned</span></p>` : ''}
       ${cancelCardHtml(o)}
@@ -2637,6 +2644,7 @@
       if (!S.mp) return;
       const p = S.mp.pin.getLatLng();
       S.coLoc = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6, acc: Math.round(S.mp.acc || 0) };
+      setTimeout(() => { const f = $('form[data-form=checkout]', layer()); if (f) deliveryNote(f); }, 400);
       try { sessionStorage.setItem('pm_pin', JSON.stringify(S.coLoc)); } catch (e) { /* no storage */ }
       closeMapPicker();
       paintPin();
@@ -2696,12 +2704,85 @@
     }
     for (const [id, m] of liveMaps) if (!document.body.contains(m.el)) { m.map.remove(); liveMaps.delete(id); }
   }
-  const DSTEP = { waiting: 'Waiting for a driver', assigned: 'A driver has your order', picked: 'Picked up from the cafe', onway: 'On the way to you', delivered: 'Delivered' };
+  /* Version 14: times on the order card, and chat with the cafe's staff */
+  const clockText = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kathmandu', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\b(am|pm)\b/, (x) => x.toUpperCase());
+  function timeHtml(o) {
+    if (o.notDelivered) return '<p class="ocard-step is-cancel">Not delivered: we could not reach you at your address. Please call the cafe.</p>';
+    if (!o.prep || !o.prep.readyAt || !['acknowledged', 'preparing'].includes(o.status)) return '';
+    return `<p class="ocard-time">${o.type === 'delivery' ? 'Leaves the cafe' : 'Ready'} about <b>${esc(clockText(o.prep.readyAt))}</b></p>`;
+  }
+  function chatBtnHtml(o) {
+    if (!o.key || (finished(o.status) && Date.now() - Date.parse(o.createdAt) > 6 * 3600e3)) return '';
+    const n = o.chat && o.chat.unread ? o.chat.unread : 0;
+    return `<p class="ocard-chat"><button type="button" class="btn btn--ghost btn--small" data-act="cafechat" data-id="${esc(o.id)}">💬 Chat with the cafe${n ? ` <b class="chat-n">${n}</b>` : ''}</button></p>`;
+  }
+  const CHAT = { id: '', key: '', timer: 0, count: -1 };
+  function closeChatRaw() { clearInterval(CHAT.timer); const b = $('#chatbox'); if (b) b.remove(); CHAT.id = ''; }
+  function closeChat() { if (!navBack('chat')) closeChatRaw(); }
+  async function loadChat(scroll) {
+    if (!CHAT.id) return;
+    try {
+      const r = await call('GET', `/api/chat/${encodeURIComponent(CHAT.id)}?key=${encodeURIComponent(CHAT.key)}&seen=1`);
+      const list = $('#chat-list');
+      if (!list || (r.msgs.length === CHAT.count && !scroll)) return;
+      CHAT.count = r.msgs.length;
+      list.innerHTML = r.msgs.length
+        ? r.msgs.map((m) => `<div class="cm cm--${m.from === 'staff' ? 'them' : 'me'}"><p>${esc(m.text)}</p><small>${m.from === 'staff' ? `${esc(m.by)} · ` : ''}${esc(clockText(m.at))}</small></div>`).join('')
+        : '<p class="hint chat-empty">Write to our staff here. We answer as soon as we can during opening hours. For anything urgent, please call us.</p>';
+      list.scrollTop = list.scrollHeight;
+      if (A.live[CHAT.id] && A.live[CHAT.id].chat) A.live[CHAT.id].chat.unread = 0;
+    } catch (e) { /* try again on the next tick */ }
+  }
+  // id = an order's code (needs its key), or nothing: a chat before ordering, kept by this browser.
+  function openChat(id) {
+    const o = id ? myOrders().find((x) => x.id === id) : null;
+    closeChatRaw();
+    CHAT.id = o ? o.id : `g-${DEVICE}`;
+    CHAT.key = o ? o.key : DEVICE;
+    CHAT.count = -1;
+    const box = document.createElement('div');
+    box.id = 'chatbox';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Chat with Pick Me Cafe');
+    box.innerHTML = `<div class="chat-in">
+        <header><div><strong>Chat with the cafe</strong><small>${o ? `Order ${esc(o.id)}` : 'Our staff answer here'}</small></div><a class="btn btn--ghost btn--small" href="tel:${esc(S.c.brand.phone || '')}">Call</a><button type="button" class="icon-btn" data-act="chatclose" aria-label="Close">${ICON.x}</button></header>
+        <div id="chat-list" class="cchat-list" aria-live="polite"></div>
+        <form id="chat-form" class="chat-form"><input id="chat-text" maxlength="600" placeholder="Type a message" autocomplete="off" aria-label="Your message"><button class="btn btn--gold" type="submit">Send</button></form>
+      </div>`;
+    document.body.appendChild(box);
+    navPush('chat', closeChatRaw);
+    $('#chat-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#chat-text');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      try { await call('POST', `/api/chat/${encodeURIComponent(CHAT.id)}`, { key: CHAT.key, text, name: store.get('pm_name', '') || '', phone: store.get('pm_phone', '') || '' }); loadChat(true); } catch (err) { input.value = text; toast(err.message); }
+    });
+    loadChat(true);
+    CHAT.timer = setInterval(() => { if (!document.hidden) loadChat(false); }, 4000);
+  }
+  Object.assign(ACT, { cafechat(el) { openChat(el.dataset.id || ''); }, chatclose() { closeChat(); } });
+  // Delivery: switched off (admin, or the driver is on leave), or every driver is out on a delivery.
+  async function deliveryNote(form) {
+    const box = $('#co-deliv-note', form);
+    if (!box) return;
+    const t = ($('input[name=type]:checked', form) || {}).value;
+    if (t !== 'delivery') { box.hidden = true; return; }
+    try {
+      const q = S.coLoc ? `?lat=${S.coLoc.lat}&lng=${S.coLoc.lng}` : '';
+      const r = await call('GET', `/api/delivery/estimate${q}`);
+      if (r.off || r.busy) { box.hidden = false; box.innerHTML = `<span>${esc(r.text)}</span>${r.busy ? ' <button type="button" class="btn btn--ghost btn--small" data-act="cafechat">💬 Chat with our staff</button>' : ''}`; } else box.hidden = true;
+    } catch (e) { box.hidden = true; }
+  }
+  const DSTEP = { returned: 'Not delivered', waiting: 'Waiting for a driver', assigned: 'A driver has your order', picked: 'Picked up from the cafe', onway: 'On the way to you', delivered: 'Delivered' };
   function trackHtml(o) {
     const d = o.delivery;
     if (!d || o.type !== 'delivery' || ['done', 'cancelled'].includes(o.status)) return '';
     const moving = ['picked', 'onway'].includes(d.status);
-    return `<div class="track"><p class="track-line">🛵 <b>${esc(DSTEP[d.status] || '')}</b>${d.driver ? ` · ${esc(d.driver.name)}` : ''}${d.driver && d.driver.phone ? ` · <a href="tel:${esc(d.driver.phone)}">Call the driver</a>` : ''}</p>
+    const eta = moving && d.etaMin != null ? `<p class="track-eta">Arriving in about <b>${d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</b>${d.arriveAt ? ` (around ${esc(clockText(d.arriveAt))})` : ''}</p>` : '';
+    const knock = d.unreach ? `<p class="track-knock">Our driver is at your address and cannot reach you. Please answer your phone or come to the door. He waits until ${esc(clockText(d.unreach.until))}.</p>` : '';
+    return `<div class="track">${knock}<p class="track-line">🛵 <b>${esc(DSTEP[d.status] || '')}</b>${d.driver ? ` · ${esc(d.driver.name)}` : ''}${d.driver && d.driver.phone ? ` · <a href="tel:${esc(d.driver.phone)}">Call the driver</a>` : ''}</p>${eta}
       ${moving && FEATURE('driverTracking') ? `<div class="track-map" data-id="${esc(o.id)}" aria-label="Map showing your delivery"></div>${d.where ? `<p class="hint">Updated ${Math.max(0, Math.round((Date.now() - Date.parse(d.where.at)) / 1000))} seconds ago</p>` : '<p class="hint">The driver\'s location shows here once his phone shares it.</p>'}` : ''}</div>`;
   }
 
