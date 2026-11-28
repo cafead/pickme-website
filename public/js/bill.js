@@ -149,14 +149,26 @@
     }).join('');
     if (!pg.dataset.bound) {
       pg.dataset.bound = '1';
-      pg.addEventListener('scroll', () => { clearTimeout(S.scrollT); S.scrollT = setTimeout(() => { const n = Math.round(pg.scrollLeft / Math.max(1, pg.clientWidth)); if (n !== S.sec) setSec(n); }, 60); }, { passive: true });
+      // The section names follow the finger: the nearest one lights up at once and the row of names slides along.
+      pg.addEventListener('scroll', () => {
+        if (S.raf) return;
+        S.raf = requestAnimationFrame(() => {
+          S.raf = 0;
+          const pos = pg.scrollLeft / Math.max(1, pg.clientWidth);
+          const n = Math.round(pos);
+          const chips = [...document.querySelectorAll('#chips button')];
+          if (n !== S.sec) { S.sec = n; chips.forEach((x, i) => x.classList.toggle('on', i === n)); }
+          const a = chips[Math.floor(pos)]; const b = chips[Math.min(chips.length - 1, Math.floor(pos) + 1)];
+          if (a && b && !S.chipLock) { const f = pos - Math.floor(pos); const mid = (x) => x.offsetLeft + x.offsetWidth / 2; const box = $('chips'); box.scrollLeft = mid(a) + (mid(b) - mid(a)) * f - box.clientWidth / 2; }
+        });
+      }, { passive: true });
     }
     paintCounts();
     pg.scrollLeft = S.sec * pg.clientWidth;
   }
   function setSec(n) {
     S.sec = n;
-    document.querySelectorAll('#chips button').forEach((x) => { const on = Number(x.dataset.sec) === n; x.classList.toggle('on', on); if (on) { const box = $('chips'); box.scrollTo({ left: x.offsetLeft - (box.clientWidth - x.offsetWidth) / 2, behavior: 'smooth' }); } });
+    document.querySelectorAll('#chips button').forEach((x) => x.classList.toggle('on', Number(x.dataset.sec) === n));
   }
   function goSec(n) { const pg = $('pages'); if (!pg) return; setSec(n); pg.scrollTo({ left: n * pg.clientWidth, behavior: 'smooth' }); }
   // Each price: a button to add it; once it is on the bill, minus / how many / plus.
@@ -217,6 +229,7 @@
     const more = S.moreOpen || b.dValue || b.pan || b.note;
     const isTab = Boolean(b.tabId);
     $('cart').innerHTML = `<h2><span>${esc(billTitle())}${isTab && b.saved && !b.dirty ? ' <small class="okay">saved</small>' : isTab && b.dirty && b.saved ? ' <small class="notyet">not saved yet</small>' : ''}</span><button type="button" class="quiet cart-x" data-do="close-cart">Back to items</button></h2>
+      ${(isTab && b.saved && !b.paid) || b.orderId ? `<p class="topcancel"><button type="button" class="danger" data-do="${b.orderId ? 'cancel-online' : 'drop-tab'}">✕ ${b.orderId ? 'Cancel this order' : 'Delete this order'}</button></p>` : ''}
       ${b.orderId ? `<p class="from-order">For order ${esc(b.orderId)}. Taking the payment marks the order paid.</p>` : ''}
       ${b.paid ? `<p class="pts">Paid: bill ${esc(b.paid)}. Waiting to be collected.</p>` : ''}
       ${b.lines.length ? `<ul>${b.lines.map((l, i) => `<li><span class="nm">${esc(l.name)} ${l.label ? `<small>${esc(l.label)}</small>` : ''}${l.note ? `<em class="lnote">${esc(l.note)}</em>` : ''}</span><span class="amt num">${rs(l.price * l.qty)}</span>
@@ -434,10 +447,10 @@
     const items = (ls) => ls.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.note ? ` [${esc(l.note)}]` : ''}`).join(', ');
     const cafeRow = (t) => `<article class="row cafe"><header><span class="badge">${t.kind === 'table' ? esc(t.table) : 'TA'}</span><strong>${esc(t.kind === 'table' ? `Table ${t.table}` : t.kind === 'later' && t.schedule ? `Takeaway at ${t12(t.schedule.time)}${t.schedule.date !== nepalDay(new Date().toISOString()) ? ` on ${t.schedule.date}` : ''}` : t.title)}</strong><span>${esc(t.name || '')}</span><span class="tag">Cafe order</span>${t.paid ? '<span class="tag ok">Paid</span>' : '<span class="tag wait">Not paid</span>'}<b class="num">${tabSum(t)}</b></header>
       <p class="soft">${items(t.lines)}${t.byName ? ` · by ${esc(t.byName)}` : ''}</p>
-      <footer><button type="button" class="main" data-open-tab="${esc(t.id)}">${t.paid ? 'Open' : 'Open: add items or take payment'}</button></footer></article>`;
+      <footer><button type="button" class="main" data-open-tab="${esc(t.id)}">${t.paid ? 'Open' : 'Open: add items or take payment'}</button>${t.paid ? '' : `<button type="button" class="danger" data-drop="${esc(t.id)}">✕ Delete order</button>`}</footer></article>`;
     const onRow = (o) => `<article class="row online" id="o-${esc(o.id)}"><header><span class="badge">${o.type === 'dinein' ? esc(o.tableNo || '–') : o.type === 'pickup' ? 'PU' : 'DL'}</span><strong>${esc(o.type === 'dinein' ? (o.tableNo ? `Table ${o.tableNo}` : 'At the cafe') : TYPE[o.type] || o.type)}</strong><span>${esc(o.id)} · ${esc(o.name || 'Guest')}</span><span class="tag">${o.source === 'app' ? 'App order' : 'Website order'}</span><span class="tag">${esc(NAMES[o.status] || o.status)}</span><span class="tag ${o.paid ? 'ok' : 'wait'}">${o.paid ? 'Paid' : 'Not paid'}</span><b class="num">${rs(o.total)}</b></header>
       <p class="soft">${items(o.lines)}</p>
-      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">Take payment and print the bill</button>` : ''}</footer></article>`;
+      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">Take payment and print the bill</button>` : ''}${o.status !== 'done' ? `<button type="button" class="danger" data-cancel-online="${esc(o.id)}">✕ Cancel order</button>` : ''}</footer></article>`;
     return `<p class="legend"><span class="dot cafe"></span> Cafe orders (tables and takeaway) <span class="dot online"></span> Website and app orders</p><div class="list">${cafes.length || online.length ? cafes.map(cafeRow).join('') + online.map(onRow).join('') : '<p class="box soft">No open orders.</p>'}</div>`;
   }
   function billOrder(id) {
@@ -990,11 +1003,25 @@
       return;
     }
     if (d.do === 'clear') { S.bill = fresh(); S.pts = null; changed(false); return; }
-    if (d.do === 'drop-tab') {
-      const why = await ask({ title: `Delete the order of ${billTitle()}?`, text: 'Everything on it is removed. Why?', options: ['Customer left', 'Entered by mistake', 'Customer changed their mind'], input: 'Another reason' });
+    if (d.do === 'drop-tab' || d.drop) {
+      const id = d.drop || S.bill.tabId;
+      const tab = S.tabs.find((v) => v.id === id);
+      const why = await ask({ title: `Delete the order of ${tab ? (tab.kind === 'table' ? `Table ${tab.table}` : tab.title) : billTitle()}?`, text: 'Everything on it is removed. Why?', options: ['Customer left', 'Entered by mistake', 'Customer changed their mind'], input: 'Another reason' });
       if (!why) return;
-      try { await api('DELETE', `/api/desk/tabs/${S.bill.tabId}?reason=${encodeURIComponent(why)}`); } catch (err) { return toast(err.message, true); }
-      S.bill = fresh(); S.pts = null; S.cartOpen = false; await loadTabs(); changed(false); return toast('Order deleted.');
+      try { await api('DELETE', `/api/desk/tabs/${id}?reason=${encodeURIComponent(why)}`); } catch (err) { return toast(err.message, true); }
+      if (S.bill.tabId === id) { S.bill = fresh(); S.pts = null; S.cartOpen = false; }
+      await loadTabs(); if (S.tab === 'orders') $('view').innerHTML = ordersView(); else changed(false);
+      return toast('Order deleted.');
+    }
+    if (d.do === 'cancel-online' || d.cancelOnline) {
+      const id = d.cancelOnline || S.bill.orderId;
+      const why = await ask({ title: `Cancel order ${id}?`, text: 'The customer sees the reason on their order page.', options: ['Customer did not answer', 'Customer asked', 'Item not available'], input: 'Another reason' });
+      if (!why) return;
+      const key = { 'Customer did not answer': 'noanswer', 'Customer asked': 'asked', 'Item not available': 'nostock' }[why];
+      try { await api('POST', `/api/desk/orders/${encodeURIComponent(id)}/cancel`, key ? { reason: key } : { reason: 'other', note: why }); } catch (err) { return toast(err.message, true); }
+      if (S.bill.orderId === id) { S.bill = fresh(); S.pts = null; S.cartOpen = false; }
+      await loadOrders(); if (S.tab === 'orders') $('view').innerHTML = ordersView(); else changed(false);
+      return toast('Order cancelled.');
     }
     if (d.do === 'open-cart') { S.cartOpen = true; paintDock(); window.scrollTo(0, 0); return; }
     if (d.do === 'close-cart') { S.cartOpen = false; paintDock(); return; }

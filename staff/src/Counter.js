@@ -5,7 +5,7 @@ import { View, Text, ScrollView, RefreshControl, StyleSheet, LayoutAnimation, Li
 import * as api from './api';
 import { useApp } from './store';
 import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago, minsLeft } from './theme';
-import { Top, Card, Pill, Chip, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Press, Bar, Toggle, Avatar, RideBar, Sheet, useToast, useTick } from './ui';
+import { Top, Card, Pill, Chip, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Press, Bar, Toggle, Avatar, RideBar, Sheet, Field, useToast, useTick } from './ui';
 import { quiet } from './notify';
 
 const NP_DAY = (iso) => new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(0, 10);
@@ -32,7 +32,7 @@ export function planLine(o, rides) {
   return null;
 }
 
-function OrderCard({ o, rides, onOpen, onAccept, n }) {
+function OrderCard({ o, rides, onOpen, onAccept, onCancel, n }) {
   const st = STATUS[o.status] || STATUS.pending;
   const plan = planLine(o, rides);
   const fresh = o.status === 'pending';
@@ -57,6 +57,7 @@ function OrderCard({ o, rides, onOpen, onAccept, n }) {
         {rides && rides[o.id] ? <RideBar progress={rides[o.id].progress} /> : null}
         {toCheck ? <Text style={[s.plan, { color: C.purple }]}>Online payment to check: call {o.phone}</Text> : null}
         {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Acknowledged by {o.ack.name}</Small> : null}
+        {!['done', 'cancelled'].includes(o.status) && onCancel ? <Press onPress={() => onCancel({ kind: 'online', id: o.id, title: o.id, total: o.total, paid: o.paid })} style={s.xbtn}><Text style={s.xbtnT}>✕ Cancel order</Text></Press> : null}
         {fresh ? (
           <View style={{ marginTop: 12 }}>
             <Small style={{ marginBottom: 6, fontWeight: '700', color: C.ink }}>Acknowledge · ready in</Small>
@@ -72,7 +73,7 @@ function OrderCard({ o, rides, onOpen, onAccept, n }) {
 }
 
 // An order taken at the cafe (a table, or a takeaway for later): gold, so it is never mixed up with an online order (blue).
-function CafeCard({ t, n, onOpen }) {
+function CafeCard({ t, n, onOpen, onCancel }) {
   const total = t.lines.reduce((a, l) => a + l.price * l.qty, 0);
   const later = t.kind === 'later' && t.schedule;
   return (
@@ -91,6 +92,7 @@ function CafeCard({ t, n, onOpen }) {
         </View>
         <Text style={s.lines} numberOfLines={2}>{t.lines.map((l) => `${l.qty}× ${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ')}</Text>
         <Text style={[s.plan, { color: C.goldDark }]}>{t.paid ? 'Tap when it is collected' : 'Tap to add items or take the payment'}</Text>
+        {!t.paid && onCancel ? <Press onPress={() => onCancel({ kind: 'cafe', id: t.id, title: t.kind === 'table' ? `Table ${t.table}` : t.title, total })} style={s.xbtn}><Text style={s.xbtnT}>✕ Delete order</Text></Press> : null}
       </Card>
     </Rise>
   );
@@ -99,6 +101,8 @@ function CafeCard({ t, n, onOpen }) {
 export default function Counter({ openOrder, openChat, openWeb }) {
   const { data, loaded, refresh, session, working, setWorking, offline, photo } = useApp();
   const [pick, setPick] = useState(false);
+  const [gone, setGone] = useState(null); // the order being cancelled: { kind, id, title, total }
+  const [why, setWhy] = useState('');
   const toast = useToast();
   const [view, setView] = useState('live');
   const [busy, setBusy] = useState(false);
@@ -116,6 +120,14 @@ export default function Counter({ openOrder, openChat, openWeb }) {
     refresh();
   };
   const act = async (fn, ok) => { try { await fn(); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); if (ok) toast(ok); } catch (e) { toast(e.message, 'bad'); } refresh(); };
+  const cancelWith = (reason) => {
+    const g = gone;
+    if (reason === 'other' && !why.trim()) return toast('Write the reason', 'bad');
+    setGone(null);
+    const text = { noanswer: 'Customer did not answer', asked: 'Customer asked', nostock: 'Item not available', left: 'Customer left', mistake: 'Entered by mistake' }[reason] || why.trim();
+    act(() => (g.kind === 'online' ? api.cancelOrder(g.id, ['noanswer', 'asked', 'nostock'].includes(reason) ? reason : 'other', ['noanswer', 'asked', 'nostock'].includes(reason) ? '' : text) : api.dropTab(g.id, text)), g.kind === 'online' ? 'Order cancelled' : 'Order deleted');
+  };
+  const askCancel = (g) => { setWhy(''); setGone(g); };
   const tables = data.calls.length + books.length;
   const cafes = data.tabs.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const openCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}`, t.kind === 'table' ? `Table ${t.table}` : 'Takeaway');
@@ -163,9 +175,9 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           </Card></Rise>
         ) : null}
         {loaded && view === 'live' ? backs.map((r) => <Card key={r.order} style={{ backgroundColor: C.blueSoft }}><H2>🛵 {r.driver} is coming back</H2><RideBar back progress={r.progress} /></Card>) : null}
-        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} />) : null}
-        {loaded && view === 'live' ? cafes.map((t, n) => <CafeCard key={t.id} t={t} n={n} onOpen={openCafe} />) : null}
-        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
+        {loaded && view === 'live' ? cafes.map((t, n) => <CafeCard key={t.id} t={t} n={n} onOpen={openCafe} onCancel={askCancel} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
         {loaded && view === 'live' && !live.length && !cafes.length ? <Empty icon="☕" title="All quiet" text="Tap + to take an order. Online orders show here and this phone rings." /> : null}
         {loaded && view === 'done' ? (done.length ? done.map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} />) : <Empty icon="🌙" title="Nothing finished yet today" />) : null}
         {loaded && view === 'tables' ? (
@@ -196,6 +208,12 @@ export default function Counter({ openOrder, openChat, openWeb }) {
         ) : null}
       </ScrollView>
       <Press onPress={() => setPick(true)} style={s.fab} scale={0.9}><Text style={s.fabT}>+</Text></Press>
+      <Sheet open={Boolean(gone)} onClose={() => setGone(null)} title={gone && gone.kind === 'online' ? 'Cancel this order?' : 'Delete this order?'}>
+        {gone ? <Small style={{ marginBottom: 12 }}>{gone.title} · {rs(gone.total)}. {gone.kind === 'online' ? `The customer sees the reason.${gone.paid ? ' It is paid: only the owner can cancel it.' : ''}` : 'Everything on it is removed.'} Why?</Small> : null}
+        {gone && gone.kind === 'online' ? <><Btn kind="line" title="Customer did not answer" style={{ marginBottom: 8 }} onPress={() => cancelWith('noanswer')} /><Btn kind="line" title="Customer asked" style={{ marginBottom: 8 }} onPress={() => cancelWith('asked')} /><Btn kind="line" title="Item not available" style={{ marginBottom: 12 }} onPress={() => cancelWith('nostock')} /></> : <><Btn kind="line" title="Customer left" style={{ marginBottom: 8 }} onPress={() => cancelWith('left')} /><Btn kind="line" title="Entered by mistake" style={{ marginBottom: 8 }} onPress={() => cancelWith('mistake')} /><Btn kind="line" title="Customer asked" style={{ marginBottom: 12 }} onPress={() => cancelWith('asked')} /></>}
+        <Field label="Another reason" value={why} onChangeText={setWhy} placeholder="Write it here" maxLength={120} />
+        <Btn kind="danger" title={gone && gone.kind === 'online' ? 'Cancel with this reason' : 'Delete with this reason'} onPress={() => cancelWith('other')} />
+      </Sheet>
       <Sheet open={pick} onClose={() => setPick(false)} title="New order">
         <Small style={{ marginBottom: 10 }}>Which table is it for?</Small>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -238,6 +256,8 @@ const s = StyleSheet.create({
   minText: { color: '#fff', fontSize: 18, fontWeight: '800' },
   minSub: { color: '#D9BF86', fontSize: 10, fontWeight: '700' },
   offline: { backgroundColor: C.bad, paddingVertical: 6 },
+  xbtn: { alignSelf: 'flex-end', marginTop: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: C.badSoft },
+  xbtnT: { color: C.bad, fontWeight: '800', fontSize: 13 },
   tableBadge: { width: 46, height: 46, borderRadius: 14, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
   tableN: { color: '#fff', fontSize: 22, fontWeight: '800' },
   fab: { position: 'absolute', right: 18, bottom: 92, width: 64, height: 64, borderRadius: 32, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', elevation: 10, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },

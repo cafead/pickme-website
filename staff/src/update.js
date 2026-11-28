@@ -13,7 +13,8 @@ export async function checkUpdate() {
 }
 export async function installUpdate(v, onProgress) {
   const file = `${FileSystem.cacheDirectory}PickMeCafeStaff-${v.build}.apk`;
-  const job = FileSystem.createDownloadResumable(v.url, file, {}, (p) => { if (p.totalBytesExpectedToWrite > 0) onProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite); });
+  // Some phones do not get the file's size from the download itself: the size the server knows is used then.
+  const job = FileSystem.createDownloadResumable(v.url, file, {}, (p) => { const total = p.totalBytesExpectedToWrite > 0 ? p.totalBytesExpectedToWrite : Number(v.size) || 0; onProgress(total ? Math.min(1, p.totalBytesWritten / total) : 0, p.totalBytesWritten, total); });
   const done = await job.downloadAsync();
   if (!done || (done.status && done.status >= 400)) throw new Error('The update could not be downloaded. Check the internet and try again.');
   const uri = await FileSystem.getContentUriAsync(done.uri);

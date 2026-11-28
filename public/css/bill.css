@@ -263,3 +263,7 @@ button.ok { background: #1E5631; border-color: #1E5631; }
   .ir .cells .cell { width: 64px; }
   .ir .cells { max-width: 140px; }
 }
+
+.topcancel { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+.topcancel button { min-height: 34px; font-size: .88rem; padding: 0 12px; }
+.row footer .danger { margin-left: auto; }

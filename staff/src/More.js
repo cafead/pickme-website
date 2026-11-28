@@ -11,7 +11,7 @@ import { Top, Card, Btn, Rise, Small, P, H2, Note, Press, Sheet, Chip, Bar, Fiel
 import { VERSION, ring, registerForPush } from './notify';
 import { vibeOn, setVibe } from './press';
 import * as printer from './printer';
-import { checkUpdate, installUpdate } from './update';
+import { checkUpdate } from './update';
 
 const np = (ms) => new Date(ms + 345 * 60e3).toISOString().slice(0, 10);
 
@@ -126,22 +126,20 @@ export function Record({ open, onClose }) {
   );
 }
 
-export default function More({ openWeb, openTotals, openRecord }) {
+export default function More({ openWeb, openTotals, openRecord, openUpdate, update }) {
   const { session, logout, working, setWorking, pushProblem, data, refresh, photo, setPhoto } = useApp();
   const [sum, setSum] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const toast = useToast();
   const [vibe, setV] = useState(vibeOn());
   const [saved, setSaved] = useState(null);
-  const [upd, setUpd] = useState(undefined); // undefined = not looked, null = up to date
-  const [prog, setProg] = useState(-1);
+  const upd = update;
   const [push, setPush] = useState(pushProblem);
   const driver = session.role === 'driver';
   const owner = session.role === 'admin';
   useEffect(() => { printer.savedPrinter().then(setSaved); }, []);
   useEffect(() => { setPush(pushProblem); }, [pushProblem]);
-  const look = async () => { setUpd(undefined); const v = await checkUpdate(); setUpd(v); if (!v) toast('This is the newest version'); };
-  const install = async () => { setProg(0); try { await installUpdate(upd, setProg); } catch (e) { toast(e.message, 'bad'); } setProg(-1); };
+  const look = async () => { const v = await checkUpdate(); if (v) openUpdate(); else toast('This is the newest version'); };
   const battery = () => IntentLauncher.startActivityAsync('android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', { data: 'package:np.com.pickmecafe.staff' }).catch(() => IntentLauncher.startActivityAsync('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').catch(() => Linking.openSettings()));
   const leaveOf = (d) => api.driverLeave(!d.leave, d.id).then(() => { toast(d.leave ? `${d.name} is back on duty` : `${d.name} set on leave`); refresh(); }).catch((e) => toast(e.message, 'bad'));
   const choosePhoto = async () => {
@@ -169,7 +167,7 @@ export default function More({ openWeb, openTotals, openRecord }) {
           <Rise><Card style={{ backgroundColor: C.blueSoft }}>
             <H2>⬆️ Version {upd.version || `1.${upd.build}`} is ready</H2>
             {(upd.notes || []).slice(0, 4).map((x) => <Small key={x}>• {x}</Small>)}
-            {prog >= 0 ? <View style={{ marginTop: 12 }}><Bar value={prog} color={C.blue} height={8} /><Small style={{ marginTop: 4 }}>Downloading {Math.round(prog * 100)}%… then tap Install.</Small></View> : <Btn kind="blue" title="Update now" style={{ marginTop: 12 }} onPress={install} />}
+            <Btn kind="blue" title="Update now" style={{ marginTop: 12 }} onPress={openUpdate} />
           </Card></Rise>
         ) : null}
         {!driver ? (

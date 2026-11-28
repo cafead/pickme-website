@@ -17,7 +17,8 @@ import Chats from './src/Chats';
 import Driver from './src/Driver';
 import More, { Totals, Record } from './src/More';
 import WebPage from './src/WebPage';
-import { checkUpdate, installUpdate } from './src/update';
+import { checkUpdate } from './src/update';
+import Updater from './src/Updater';
 import * as api from './src/api';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -56,7 +57,7 @@ function Shell() {
   const [totals, setTotals] = useState(false);
   const [record, setRecord] = useState(false);
   const [upd, setUpd] = useState(null);
-  const [prog, setProg] = useState(-1);
+  const [updOpen, setUpdOpen] = useState(false);
   const fade = useRef(new Animated.Value(0)).current;
 
   useEffect(() => { setupNotifications(); }, []);
@@ -93,26 +94,26 @@ function Shell() {
     setTab(k);
   };
   const openMap = (o, livePos) => setWeb({ open: true, path: livePos ? `/m/track?id=${encodeURIComponent(o.id)}&key=${encodeURIComponent(o.key)}` : `/m/track?id=${encodeURIComponent(o.id)}&key=${encodeURIComponent(o.key)}`, title: livePos ? `Live map · ${o.id}` : `Map · ${o.id}` });
-  const install = async () => { setProg(0); try { await installUpdate(upd, setProg); } catch (e) { /* shown in More */ } setProg(-1); };
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Animated.View style={{ flex: 1, opacity: fade }}>
         {tab === 'home' ? (driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={(t) => setChat({ open: true, thread: t })} openWeb={(path, title) => setWeb({ open: true, path, title })} />) : null}
-        {tab === 'more' ? <More openWeb={(path, title) => setWeb({ open: true, path, title })} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /> : null}
+        {tab === 'more' ? <More openUpdate={() => setUpdOpen(true)} update={upd} openWeb={(path, title) => setWeb({ open: true, path, title })} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /> : null}
       </Animated.View>
       {upd && tab === 'home' ? (
         <View style={s.update}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: '#fff', fontWeight: '800' }}>Version {upd.version || `1.${upd.build}`} is ready</Text>
-            {prog >= 0 ? <View style={{ marginTop: 6 }}><Bar value={prog} color="#fff" track="rgba(255,255,255,0.3)" /></View> : <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>Takes a minute. Tap Install when Android asks.</Text>}
+            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>Takes a minute. Tap Install when Android asks.</Text>
           </View>
-          {prog < 0 ? <Btn small kind="soft" title="Update" onPress={install} /> : <Text style={{ color: '#fff', fontWeight: '800' }}>{Math.round(prog * 100)}%</Text>}
+          <Btn small kind="soft" title="Update" onPress={() => setUpdOpen(true)} />
         </View>
       ) : null}
       <TabBar tabs={tabs} tab={tab} setTab={go} />
       {!driver ? <OrderSheet id={order} onClose={() => setOrder('')} openChat={(t) => { setOrder(''); setChat({ open: true, thread: t }); }} openBill={(id) => { setOrder(''); setWeb({ open: true, path: `/bill#order=${encodeURIComponent(id)}`, title: 'Billing' }); }} openMap={(o, l) => { setOrder(''); openMap(o, l); }} /> : null}
       {!driver ? <Chats open={chat.open} thread={chat.thread} onClose={() => setChat({ open: false, thread: '' })} onThread={(t) => setChat({ open: true, thread: t })} /> : null}
       <WebPage open={web.open} path={web.path} title={web.title} onClose={() => { setWeb((v) => ({ ...v, open: false })); refresh(); }} />
+      <Updater update={upd} open={updOpen} onClose={() => setUpdOpen(false)} />
       <Totals open={totals} onClose={() => setTotals(false)} />
       <Record open={record} onClose={() => setRecord(false)} />
     </View>

@@ -56,6 +56,7 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
         <Small style={{ flex: 1, textAlign: 'right' }}>{TYPE[o.type]}{o.tableNo ? ` · table ${o.tableNo}` : ''} · {ago(o.createdAt)}</Small>
       </View>
       {st.step >= 0 && st.step < 4 ? <Bar value={(st.step + 1) / 4} color={st.color} /> : null}
+      {!closed ? <Btn small kind="danger" icon="✕" title="Cancel this order" style={{ marginTop: 12, alignSelf: 'flex-end' }} onPress={cancel} /> : null}
       {plan ? <Note kind={plan.color === C.bad ? 'bad' : plan.color === C.ok ? 'ok' : plan.color === C.amber ? 'warn' : 'info'} style={{ marginTop: 12 }}>{plan.text}</Note> : null}
 
       {o.status === 'pending' ? (
