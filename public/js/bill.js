@@ -13,10 +13,12 @@
   const IN_APP = Boolean(window.ReactNativeWebView);
   const toApp = (m) => window.ReactNativeWebView.postMessage(JSON.stringify(m));
   const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-  const S = { me: null, content: null, setup: null, tab: 'new', cat: 'all', q: '', bill: fresh(), orders: [], tabs: [], bills: null, busy: false, pts: null, cartOpen: false, logo: null };
+  const S = { me: null, content: null, setup: null, tab: 'new', sec: 0, q: '', bill: fresh(), orders: [], tabs: [], bills: null, busy: false, pts: null, cartOpen: false, logo: null, freq: null, last: null, cash: null };
+  try { S.last = JSON.parse(localStorage.getItem('pm_last_bill') || 'null'); } catch (e) { S.last = null; }
 
   function fresh() {
-    return { lines: [], dKind: 'amount', dValue: '', dReason: '', name: '', pan: '', phone: '', table: '', note: '', payment: '', received: '', usePoints: '', orderId: '', tabId: '', tabTitle: '', ref: rid() };
+    // kind: takeaway (pay now) | table | later (a takeaway with a pick-up time) | tab (an older named tab)
+    return { kind: 'takeaway', tableNo: 0, schedule: null, paid: '', dirty: false, saved: false, lines: [], dKind: 'amount', dValue: '', dReason: '', name: '', pan: '', phone: '', table: '', note: '', payment: '', received: '', usePoints: '', orderId: '', tabId: '', tabTitle: '', ref: rid() };
   }
   /* A short buzz on every tap, so staff feel that the tap was taken (setting kept on this device). */
   const vibeOn = () => { try { return localStorage.getItem('pm_vibe') !== 'off'; } catch (e) { return true; } };
@@ -36,7 +38,7 @@
     try { r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined }); } catch (e) { throw new Error('No internet connection. Please check it and try again.'); }
     const data = await r.json().catch(() => ({}));
     if (r.status === 401 && !/auth\/login/.test(url)) { gate('Please log in.'); throw new Error('Please log in.'); }
-    if (!r.ok) { const e = new Error(data.error || 'Something went wrong. Please try again.'); e.code = data.code; throw e; }
+    if (!r.ok) { const e = new Error(data.error || 'Something went wrong. Please try again.'); e.code = data.code; e.data = data; throw e; }
     return data;
   }
   function gate(msg) {
@@ -46,19 +48,22 @@
 
   /* ---------- the things that can be sold ---------- */
   function catalogue() {
+    if (S.cat0 && S.cat0.menu === S.content.menu && S.cat0.items === S.setup.items) return S.cat0.out;
     const out = [];
     ((S.content.menu || {}).categories || []).forEach((g) => (g.items || []).forEach((it) => {
-      const prices = (it.prices || []).filter((p) => Number(p.price) > 0);
-      if (prices.length) out.push({ id: it.id, name: it.name, group: g.name, prices: prices.map((p) => ({ label: p.label || '', price: Number(p.price), key: `${it.id}|${p.label || ''}` })) });
+      const prices = (it.prices || []).filter((p) => Number(p.price) > 0 && !p.hidden);
+      if (prices.length) out.push({ id: it.id, name: it.name, group: g.name, groupId: g.id, image: it.image || '', prices: prices.map((p) => ({ label: p.label || '', price: Number(p.price), key: `${it.id}|${p.label || ''}` })) });
     }));
-    (S.setup.items || []).forEach((it) => out.push({ id: it.id, name: it.name, group: it.group || 'Other', prices: [{ label: '', price: Number(it.price), key: `${it.id}|` }] }));
+    // Counter-only items (from the set-up, or added by staff): never on the website or in the customers' app.
+    (S.setup.items || []).forEach((it) => out.push({ id: it.id, name: it.name, group: it.group || 'Other', counter: true, by: it.by || '', image: '', prices: [{ label: '', price: Number(it.price), key: `${it.id}|` }] }));
+    S.cat0 = { menu: S.content.menu, items: S.setup.items, out };
     return out;
   }
   const groups = () => [...new Set(catalogue().map((i) => i.group))];
   const left = (key) => { const n = (S.setup.stock || {})[key]; return Number.isFinite(n) ? n : null; };
   const onBill = (key) => S.bill.lines.filter((l) => l.key === key).reduce((n, l) => n + l.qty, 0);
   function addLine(key, name, label, price) {
-    const l = S.bill.lines.find((v) => v.key === key && v.name === name && v.label === label && v.price === price);
+    const l = S.bill.lines.find((v) => v.key === key && v.name === name && v.label === label && v.price === price && !v.note);
     if (l) l.qty += 1; else S.bill.lines.push({ key, name, label, price, qty: 1 });
     changed();
   }
@@ -69,101 +74,341 @@
     const points = Math.min(Math.max(0, Math.floor(Number(b.usePoints) || 0)), Math.floor(subtotal - discount));
     return { subtotal, discount, points, total: money(subtotal - discount - points), count: b.lines.reduce((n, l) => n + l.qty, 0) };
   }
-  // After any change to the bill: redraw what shows it, and keep an open tab saved.
-  function changed() {
+  // After any change to the bill: redraw what shows it. An order on a table is saved with "Save the order"
+  // (or by itself when staff go to another order), so a wrong tap can be taken back without a reason.
+  function changed(touch) {
+    if (touch !== false && S.bill.tabId) S.bill.dirty = true;
     if (S.tab !== 'new') return;
     paintCounts(); paintCart(); paintDock();
-    if (S.bill.tabId) { clearTimeout(S.tabT); S.tabT = setTimeout(saveTab, 700); }
   }
 
-  /* ---------- New bill ---------- */
+  /* ---------- New order / new bill (version 1.3) ----------
+   * Top: who the order is for (a table, takeaway now, takeaway later). Then the menu: "Frequent" first, the other
+   * sections reached by swiping sideways. Each item is one row: small photo, name, a price per size, how many. */
+  const t12 = (hm) => { const [h, m] = String(hm || '').split(':').map(Number); return Number.isFinite(h) ? `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` : ''; };
+  const safeImg = (u) => (/^(https?:\/\/|\/)/.test(u || '') ? u : '');
+  function sections() {
+    const all = catalogue();
+    const q = S.q.trim().toLowerCase();
+    if (q) return [{ id: '__q', name: 'Search', items: all.filter((i) => i.name.toLowerCase().includes(q)) }];
+    const byId = new Map(all.map((i) => [i.id, i]));
+    const out = [{ id: '__freq', name: '★ Frequent', items: ((S.freq || {}).ids || []).map((id) => byId.get(id)).filter(Boolean) }];
+    [...new Set(all.map((i) => i.group))].forEach((g) => out.push({ id: g, name: g, items: all.filter((i) => i.group === g) }));
+    return out;
+  }
+  // The size names of a section, shown once on top (Regular, Large). Sections with many different sizes show them per item.
+  function colsOf(sec) {
+    if (sec.id === '__freq' || sec.id === '__q') return null;
+    const n = new Map();
+    sec.items.forEach((i) => i.prices.forEach((p) => n.set(p.label, (n.get(p.label) || 0) + 1)));
+    const labels = [...n.keys()];
+    if (!labels.length) return null;
+    if (labels.length <= 3) return labels;
+    // Many different sizes in one section: the two most used are the columns; an item with other sizes shows its own names.
+    const top = labels.slice().sort((x, y) => n.get(y) - n.get(x)).slice(0, 2);
+    return labels.filter((l) => top.includes(l));
+  }
+  function itemRow(i, cols) {
+    const img = safeImg(i.image);
+    const th = `<span>${esc(i.name.slice(0, 1).toUpperCase())}</span>${img ? `<img loading="lazy" src="${esc(img)}" alt="">` : ''}`;
+    let cells = null;
+    if (cols && i.prices.length <= cols.length) {
+      // Each price sits under its own size name; a size the columns do not have takes a free column and shows its name.
+      const slot = cols.map((lab) => i.prices.findIndex((p) => p.label === lab));
+      const rest = i.prices.map((p, n) => n).filter((n) => !slot.includes(n));
+      const own = new Set(rest);
+      for (let c = cols.length - 1; c >= 0 && rest.length; c -= 1) if (slot[c] < 0) slot[c] = rest.pop();
+      if (!rest.length) cells = slot.map((n) => `<span class="cell${own.has(n) ? ' lab' : ''}" data-cell="${n >= 0 ? `${esc(i.id)}|${n}` : ''}"></span>`).join('');
+    }
+    const free = cells === null;
+    if (free) cells = `<span class="cells">${i.prices.map((p, n) => `<span class="cell lab" data-cell="${esc(i.id)}|${n}"></span>`).join('')}</span>`;
+    return `<div class="ir${free ? ' free' : ''}"><button type="button" class="th" data-info="${esc(i.id)}" aria-label="About ${esc(i.name)}">${th}</button><span class="nm">${esc(i.name)}</span>${cells}<b class="tot" data-tot="${esc(i.id)}"></b></div>`;
+  }
   function newView() {
-    const gs = groups();
-    return `<div id="tabstrip"></div><div class="pos">
-      <div class="box">
+    return `<div id="picker"></div><div class="pos">
+      <div class="box menu">
         <input id="q" type="search" placeholder="Search an item" value="${esc(S.q)}" autocomplete="off">
-        <div class="chips" id="chips"><button type="button" data-cat="all" class="${S.cat === 'all' ? 'on' : ''}">All</button>${gs.map((g) => `<button type="button" data-cat="${esc(g)}" class="${S.cat === g ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>
-        <div class="items" id="items"></div>
-        <form class="typed" id="typed"><input name="name" placeholder="Something not on the list" maxlength="100" required><input name="price" type="number" inputmode="decimal" min="0" step="any" placeholder="Price" required><button type="submit">Add</button></form>
+        <div class="chips" id="chips"></div>
+        <div class="pages" id="pages"></div>
+        <button type="button" class="quiet newitem" data-do="new-item">+ Add an item that is not on the list</button>
       </div>
       <div class="box cart" id="cart"></div>
     </div>
     <button type="button" class="dock" id="dock" data-do="open-cart"></button>`;
   }
   function paintItems() {
-    const q = S.q.trim().toLowerCase();
-    const list = catalogue().filter((i) => (q ? i.name.toLowerCase().includes(q) : S.cat === 'all' || i.group === S.cat));
-    $('items').innerHTML = list.length ? list.map((i) => `<div class="item"><b>${esc(i.name)}</b><div class="sizes">${i.prices.map((p, n) => {
-      const have = left(p.key);
-      return `<button type="button" data-add="${esc(i.id)}" data-n="${n}" data-key="${esc(p.key)}"${have === 0 ? ' class="gone"' : ''}>${p.label ? `<small>${esc(p.label)}</small>` : ''}${p.price}${have !== null ? `<i class="left">${have === 0 ? 'none left' : have + ' left'}</i>` : ''}<span class="n" hidden></span></button>`;
-    }).join('')}</div></div>`).join('') : '<p class="soft">Nothing found. Type it in the box below with its price.</p>';
+    const pg = $('pages'); if (!pg) return;
+    const secs = sections();
+    S.sec = Math.max(0, Math.min(S.sec || 0, secs.length - 1));
+    $('chips').innerHTML = secs.map((s, n) => `<button type="button" data-sec="${n}" class="${n === S.sec ? 'on' : ''}">${esc(s.name)}</button>`).join('');
+    pg.innerHTML = secs.map((s, n) => {
+      const cols = colsOf(s);
+      const head = cols ? `<div class="ir head"><span></span><span></span>${cols.map((l) => `<small>${esc(l || 'Price')}</small>`).join('')}<span></span></div>` : '';
+      const empty = s.id === '__freq' ? '<p class="soft pad">The ten most sold items show here by themselves after a few days. Tap an item\'s photo in any section to add it here.</p>' : '<p class="soft pad">Nothing found. Use "Add an item that is not on the list" below.</p>';
+      return `<section class="page" data-page="${n}" style="--n:${cols ? cols.length : 0}">${s.items.length ? head + s.items.map((i) => itemRow(i, cols)).join('') : empty}</section>`;
+    }).join('');
+    if (!pg.dataset.bound) {
+      pg.dataset.bound = '1';
+      pg.addEventListener('scroll', () => { clearTimeout(S.scrollT); S.scrollT = setTimeout(() => { const n = Math.round(pg.scrollLeft / Math.max(1, pg.clientWidth)); if (n !== S.sec) setSec(n); }, 60); }, { passive: true });
+    }
     paintCounts();
+    pg.scrollLeft = S.sec * pg.clientWidth;
   }
-  // The number on each item button: how many of it are on this bill.
+  function setSec(n) {
+    S.sec = n;
+    document.querySelectorAll('#chips button').forEach((x) => { const on = Number(x.dataset.sec) === n; x.classList.toggle('on', on); if (on) { const box = $('chips'); box.scrollTo({ left: x.offsetLeft - (box.clientWidth - x.offsetWidth) / 2, behavior: 'smooth' }); } });
+  }
+  function goSec(n) { const pg = $('pages'); if (!pg) return; setSec(n); pg.scrollTo({ left: n * pg.clientWidth, behavior: 'smooth' }); }
+  // Each price: a button to add it; once it is on the bill, minus / how many / plus.
   function paintCounts() {
-    document.querySelectorAll('#items [data-key]').forEach((b) => { const n = onBill(b.dataset.key); const tag = b.querySelector('.n'); tag.textContent = n; tag.hidden = !n; b.classList.toggle('has', n > 0); });
+    const items = new Map(catalogue().map((i) => [i.id, i]));
+    document.querySelectorAll('#pages [data-cell]').forEach((c) => {
+      const v = c.dataset.cell;
+      const cut = v.lastIndexOf('|');
+      const it = v ? items.get(v.slice(0, cut)) : null;
+      const n = Number(v.slice(cut + 1));
+      const p = it && it.prices[n];
+      if (!p) { if (c.innerHTML) c.innerHTML = ''; return; }
+      const have = left(p.key); const on = onBill(p.key);
+      const sig = `${on}|${have}`;
+      if (c.dataset.sig === sig) return;
+      c.dataset.sig = sig;
+      const lab = c.classList.contains('lab') && p.label ? `<small>${esc(p.label)}</small>` : '';
+      c.innerHTML = on
+        ? `${lab}<span class="step"><button type="button" data-less="${esc(p.key)}" aria-label="One less">−</button><b>${on}</b><button type="button" data-add="${esc(it.id)}" data-n="${n}" aria-label="One more">+</button></span>`
+        : `<button type="button" class="pc${have === 0 ? ' gone' : ''}" data-add="${esc(it.id)}" data-n="${n}">${lab}<span>${p.price}</span>${have !== null ? `<i>${have === 0 ? 'none left' : `${have} left`}</i>` : ''}</button>`;
+    });
+    document.querySelectorAll('#pages [data-tot]').forEach((t) => { const it = items.get(t.dataset.tot); const n = it ? it.prices.reduce((s, p) => s + onBill(p.key), 0) : 0; t.textContent = n || ''; t.parentNode.classList.toggle('has', n > 0); });
+  }
+  // Who the order is for.
+  const tabSum = (t) => rs(t.lines.reduce((a, l) => a + l.price * l.qty, 0));
+  const tableTab = (n) => S.tabs.find((v) => v.kind === 'table' && v.table === n);
+  function paintPicker() {
+    const el = $('picker'); if (!el) return;
+    const n = Number(S.setup.tables) || 5;
+    const b = S.bill;
+    let html = '';
+    for (let t = 1; t <= n; t += 1) { const tab = tableTab(t); html += `<button type="button" data-table="${t}" class="tb${tab ? ' busy' : ''}${b.kind === 'table' && b.tableNo === t ? ' on' : ''}"><b>${t}</b><small>${tab ? tabSum(tab) : 'free'}</small></button>`; }
+    html += `<button type="button" data-do="takeaway" class="tb wide${b.kind === 'takeaway' ? ' on' : ''}"><b>Takeaway</b><small>${b.orderId ? 'order ' + esc(b.orderId) : 'pay now'}</small></button><button type="button" data-do="later" class="tb wide"><b>Later</b><small>pick-up time</small></button>`;
+    html += S.tabs.filter((v) => !(v.kind === 'table' && v.table >= 1 && v.table <= n)).map((t) => `<button type="button" data-tab-open="${esc(t.id)}" class="tb wide busy${b.tabId === t.id ? ' on' : ''}"><b>${esc(t.kind === 'later' && t.schedule ? `${t12(t.schedule.time)} ${t.name || ''}` : t.title)}</b><small>${t.paid ? 'PAID · ' : ''}${tabSum(t)}</small></button>`).join('');
+    el.innerHTML = `<div class="picker"><span class="soft">Order for</span>${html}</div>`;
   }
   // Phones: the bill so far stays at the bottom of the screen; a tap opens the whole bill.
   function paintDock() {
     const d = $('dock'); if (!d) return;
     const t = totals(S.bill);
     const last = S.bill.lines.slice(-3).reverse().map((l) => `${l.qty}× ${esc(l.name)}`).join(', ');
-    d.innerHTML = t.count ? `<span class="dock-n">${t.count}</span><span class="dock-what">${last}${S.bill.lines.length > 3 ? '…' : ''}</span><b class="num">${rs(t.total)}</b><span class="dock-go">See bill</span>` : '<span class="dock-what">Tap items to add them to the bill</span>';
+    d.innerHTML = t.count ? `<span class="dock-n">${t.count}</span><span class="dock-what"><b>${esc(billTitle())}</b> · ${last}${S.bill.lines.length > 3 ? '…' : ''}</span><b class="num">${rs(t.total)}</b><span class="dock-go">See order</span>` : `<span class="dock-what"><b>${esc(billTitle())}</b> · tap a price to add it</span>`;
     d.classList.toggle('empty', !t.count);
     document.body.classList.toggle('cart-open', S.cartOpen);
   }
-  function paintTabs() {
-    const el = $('tabstrip'); if (!el) return;
-    el.innerHTML = S.tabs.length || S.bill.tabId ? `<div class="chips tabchips"><span class="soft">Open tabs:</span>${S.tabs.map((t) => `<button type="button" data-tab-open="${esc(t.id)}" class="${S.bill.tabId === t.id ? 'on' : ''}">${esc(t.title)} · ${rs(t.lines.reduce((n, l) => n + l.price * l.qty, 0))}</button>`).join('')}${S.bill.tabId ? '<button type="button" data-do="leave-tab">+ New bill</button>' : ''}</div>` : '';
-  }
+  function paintTabs() { paintPicker(); }
+  const billTitle = () => { const b = S.bill; return b.kind === 'table' ? `Table ${b.tableNo}` : b.kind === 'later' ? `Takeaway at ${b.schedule ? t12(b.schedule.time) : ''}${b.name ? ` · ${b.name}` : ''}` : b.orderId ? `Order ${b.orderId}` : b.tabId ? b.tabTitle : 'Takeaway'; };
   function paintCart() {
     const b = S.bill;
     const t = totals(b);
     const pays = S.setup.payments;
     if (!pays.includes(b.payment)) b.payment = pays[0];
-    const change = Number(b.received) > t.total ? money(Number(b.received) - t.total) : 0;
     const cap = Number(S.setup.maxDiscount);
     const over = t.subtotal > 0 && t.discount / t.subtotal * 100 > cap + 1e-9 && S.me.role !== 'admin';
     const L = S.content.loyalty || {};
     const ptsOn = !(S.content.features && S.content.features.points === false);
     const p = S.pts && S.pts.phone === (b.phone || '').replace(/\D/g, '').slice(-10) ? S.pts : null;
-    $('cart').innerHTML = `<h2>${b.tabId ? `Tab: ${esc(b.tabTitle)}` : 'This bill'}<button type="button" class="quiet cart-x" data-do="close-cart">Back to items</button></h2>
-      ${b.orderId ? `<p class="from-order">For order ${esc(b.orderId)}. Saving this bill marks the order paid.</p>` : ''}
-      ${b.lines.length ? `<ul>${b.lines.map((l, i) => `<li><span class="nm">${esc(l.name)} ${l.label ? `<small>${esc(l.label)}</small>` : ''}</span><span class="amt num">${rs(l.price * l.qty)}</span>
+    const more = S.moreOpen || b.dValue || b.pan || b.note;
+    const isTab = Boolean(b.tabId);
+    $('cart').innerHTML = `<h2><span>${esc(billTitle())}${isTab && b.saved && !b.dirty ? ' <small class="okay">saved</small>' : isTab && b.dirty && b.saved ? ' <small class="notyet">not saved yet</small>' : ''}</span><button type="button" class="quiet cart-x" data-do="close-cart">Back to items</button></h2>
+      ${b.orderId ? `<p class="from-order">For order ${esc(b.orderId)}. Taking the payment marks the order paid.</p>` : ''}
+      ${b.paid ? `<p class="pts">Paid: bill ${esc(b.paid)}. Waiting to be collected.</p>` : ''}
+      ${b.lines.length ? `<ul>${b.lines.map((l, i) => `<li><span class="nm">${esc(l.name)} ${l.label ? `<small>${esc(l.label)}</small>` : ''}${l.note ? `<em class="lnote">${esc(l.note)}</em>` : ''}</span><span class="amt num">${rs(l.price * l.qty)}</span>
         <span class="qty"><button type="button" data-qty="-1" data-i="${i}" aria-label="One less">−</button><span class="num">${l.qty}</span><button type="button" data-qty="1" data-i="${i}" aria-label="One more">+</button><small class="soft num">× ${l.price}</small></span>
-        <button type="button" class="quiet danger" data-del="${i}">Remove</button></li>`).join('')}</ul>` : '<p class="empty">Tap items to add them to the bill.</p>'}
+        <span class="lbtn"><button type="button" class="quiet" data-edit="${i}">Note, extras</button><button type="button" class="quiet danger" data-del="${i}">Remove</button></span></li>`).join('')}</ul>` : '<p class="empty">Tap a price to add it to the order.</p>'}
       <div class="fields">
+        <label class="wide">Customer phone (for Pick Me points)<input data-f="phone" type="tel" inputmode="tel" maxlength="20" value="${esc(b.phone)}" autocomplete="off" placeholder="98XXXXXXXX"></label>
+        ${ptsOn && p ? `<p class="wide pts">${esc(p.account && p.account.name ? p.account.name + ': ' : '')}<b>${p.balance}</b> points${b.orderId ? '' : ` · this bill earns <b>${Math.floor(t.total * Number(L.percent || 5) / 100)}</b>`}</p>${p.balance >= Number(L.minSpend || 50) && !b.orderId ? `<label class="wide">Use points (1 point = Rs ${Number(L.rupeesPerPoint) || 1}, up to ${Math.min(p.balance, Math.floor(t.subtotal - t.discount))})<input data-f="usePoints" type="number" inputmode="numeric" min="0" step="1" value="${esc(b.usePoints)}" placeholder="0"></label>` : ''}` : ''}
+        <label class="wide">Customer name<input data-f="name" maxlength="80" value="${esc(b.name)}" autocomplete="off"></label>
+      </div>
+      <details class="more"${more ? ' open' : ''}><summary>Discount, PAN number, note on the bill</summary><div class="fields">
         <label>Discount<select data-f="dKind"><option value="amount"${b.dKind === 'amount' ? ' selected' : ''}>Rs off</option><option value="percent"${b.dKind === 'percent' ? ' selected' : ''}>% off</option></select></label>
         <label>How much<input data-f="dValue" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.dValue)}" placeholder="0"></label>
-        ${over ? `<p class="wide warn">More than ${cap}% off: the owner's password is asked when you save.</p>` : ''}
-        <label class="wide">Customer name<input data-f="name" maxlength="80" value="${esc(b.name)}" autocomplete="off"></label>
+        ${over ? `<p class="wide warn">More than ${cap}% off: the owner's password is asked when you take the payment.</p>` : ''}
         <label>Customer PAN (9 digits)<input data-f="pan" inputmode="numeric" maxlength="9" value="${esc(b.pan)}" autocomplete="off"></label>
-        <label>Phone (for points)<input data-f="phone" type="tel" maxlength="20" value="${esc(b.phone)}" autocomplete="off"></label>
-        ${ptsOn && p ? `<p class="wide pts">${esc(p.account && p.account.name ? p.account.name + ': ' : '')}<b>${p.balance}</b> points${b.orderId ? '' : ` · this bill earns <b>${Math.floor(t.total * Number(L.percent || 5) / 100)}</b>`}</p>${p.balance >= Number(L.minSpend || 50) && !b.orderId ? `<label class="wide">Use points (1 point = Rs ${Number(L.rupeesPerPoint || 1)})<input data-f="usePoints" type="number" inputmode="numeric" min="0" max="${p.balance}" step="1" value="${esc(b.usePoints)}" placeholder="0 to ${p.balance}"></label>` : ''}` : ''}
-        <label>Table<input data-f="table" maxlength="12" value="${esc(b.table)}" autocomplete="off"></label>
         <label>Note on the bill<input data-f="note" maxlength="200" value="${esc(b.note)}" autocomplete="off"></label>
-      </div>
+      </div></details>
       <div class="sum num"><div><span>Subtotal</span><span>${rs(t.subtotal)}</span></div>${t.discount ? `<div><span>Discount</span><span>− ${rs(t.discount)}</span></div>` : ''}${t.points ? `<div><span>Points used</span><span>− ${rs(t.points)}</span></div>` : ''}<div class="total"><span>Total</span><span>${rs(t.total)}</span></div></div>
-      <p class="soft" style="margin-bottom:6px">Paid by</p>
-      <div class="pay">${pays.map((x) => `<button type="button" data-pay="${esc(x)}" class="${b.payment === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
-      <div class="fields" style="margin-top:10px"><label>Money received<input data-f="received" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.received)}" placeholder="optional"></label><label>Change to give<input value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div>
-      <div class="actions" style="margin-top:12px"><button type="button" class="main" data-do="save-print"${b.lines.length ? '' : ' disabled'}>Save and print</button><button type="button" data-do="save"${b.lines.length ? '' : ' disabled'}>Save, no print</button>
-        ${b.tabId ? '<button type="button" data-do="leave-tab">Keep the tab open</button><button type="button" class="danger" data-do="drop-tab">Delete this tab</button>' : `<button type="button" data-do="keep-tab"${b.lines.length && !b.orderId ? '' : ' disabled'}>Keep open as a table tab</button><button type="button" class="danger" data-do="clear">Clear</button>`}</div>`;
-    paintTabs();
+      <div class="actions" style="margin-top:12px">${b.paid
+    ? '<button type="button" class="main" data-do="collected">Collected: take it off the list</button>'
+    : isTab
+      ? `<button type="button" class="main" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save the order'}</button><button type="button" class="pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.saved ? '<button type="button" data-do="move">Move to another table</button><button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
+      : `<button type="button" class="main pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.lines.length ? '<button type="button" class="danger" data-do="clear">Clear</button>' : S.last && S.last.length ? '<button type="button" data-do="repeat">Repeat the last bill</button>' : ''}`}</div>`;
+    paintPicker();
   }
 
-  /* ---------- table tabs ---------- */
-  async function loadTabs() { try { S.tabs = await api('GET', '/api/desk/tabs'); paintTabs(); } catch (e) { /* next time */ } }
-  async function saveTab() {
+  /* ---------- asking something in a small sheet (a reason, a table, a time) ---------- */
+  function ask({ title, text, options, input, fields, ok }) {
+    return new Promise((resolve) => {
+      const opts = (options || []).map((o) => `<button type="button" data-ask="${esc(o)}">${esc(o)}</button>`).join('');
+      $('sheet').innerHTML = `<div><form id="ask-form" class="btns"><h2 style="font-size:1.1rem">${esc(title)}</h2>${text ? `<p class="soft">${esc(text)}</p>` : ''}${opts ? `<div class="askopts">${opts}</div>` : ''}${input ? `<input name="v" placeholder="${esc(input.label || input)}" maxlength="120" autocomplete="off"${input.type ? ` type="${input.type}" inputmode="decimal" step="any"` : ''}>` : ''}${(fields || []).map((f) => `<label>${esc(f.label)}<input name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value || '')}"${f.required ? ' required' : ''}${f.type === 'number' ? ' inputmode="decimal" step="any" min="0"' : ''} maxlength="100" autocomplete="off"${f.list ? ` list="ask-${f.name}"` : ''}>${f.list ? `<datalist id="ask-${f.name}">${f.list.map((v) => `<option value="${esc(v)}">`).join('')}</datalist>` : ''}</label>`).join('')}${input || fields ? `<button class="main" type="submit">${esc(ok || 'OK')}</button>` : ''}<button type="button" data-ask="">Cancel</button></form></div>`;
+      $('sheet').hidden = false;
+      S.askDone = (v) => { $('sheet').hidden = true; S.askDone = null; resolve(v); };
+      setTimeout(() => { const i = document.querySelector('#ask-form input'); if (i && !options) i.focus(); }, 60);
+    });
+  }
+
+  /* ---------- cafe orders: a table, or a takeaway for later, kept open until it is paid ---------- */
+  async function loadTabs() { try { S.tabs = await api('GET', '/api/desk/tabs'); if (S.tab === 'new') paintPicker(); countOrders(); if (S.tab === 'orders' && $('sheet').hidden) $('view').innerHTML = ordersView(); } catch (e) { /* next time */ } }
+  async function saveTab(reason) {
     const b = S.bill;
-    if (!b.tabId) return;
-    try { await api('PUT', `/api/desk/tabs/${b.tabId}`, { title: b.tabTitle, lines: b.lines, name: b.name, pan: b.pan, phone: b.phone, note: b.note }); await loadTabs(); } catch (e) { toast(e.message, true); }
+    if (!b.tabId) return false;
+    if (!b.lines.length) { toast('Add at least one item first.', true); return false; }
+    try {
+      await api('PUT', `/api/desk/tabs/${b.tabId}`, { title: b.tabTitle, kind: b.kind === 'table' ? 'table' : b.kind === 'later' ? 'later' : 'tab', table: b.tableNo, schedule: b.schedule, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), name: b.name, pan: b.pan, phone: b.phone, note: b.note, reason, paid: b.paid });
+      b.dirty = false; b.saved = true;
+      await loadTabs();
+      if (S.tab === 'new') { paintCart(); paintDock(); }
+      return true;
+    } catch (e) {
+      if (e.code === 'reason') {
+        const r = await ask({ title: 'Why is it taken off the order?', text: ((e.data && e.data.removed) || []).map((x) => `${x.qty} × ${x.name}`).join(', '), options: ['Tapped by mistake', 'Customer changed their mind', 'Not available'], input: 'Another reason' });
+        if (!r) return false;
+        return saveTab(r);
+      }
+      if (e.code === 'busy') { await loadTabs(); }
+      toast(e.message, true); return false;
+    }
+  }
+  // Before going to another order: what was added to this one is kept.
+  async function leaveBill() {
+    const b = S.bill;
+    if (b.tabId && b.dirty && b.lines.length && !b.paid) return saveTab();
+    return true;
   }
   function openTab(id) {
-    const t = S.tabs.find((v) => v.id === id); if (!t) return;
+    const t = S.tabs.find((v) => v.id === id); if (!t) return false;
     const b = fresh();
-    Object.assign(b, { lines: t.lines.map((l) => ({ ...l })), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '', table: t.title, tabId: t.id, tabTitle: t.title });
-    S.bill = b; lookPoints(); changed();
+    Object.assign(b, { kind: t.kind === 'table' ? 'table' : t.kind === 'later' ? 'later' : 'tab', tableNo: t.table || 0, schedule: t.schedule || null, paid: t.paid || '', saved: true, lines: t.lines.map((l) => ({ ...l })), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '', table: t.kind === 'table' ? String(t.table) : '', tabId: t.id, tabTitle: t.title });
+    S.bill = b; S.pts = null; lookPoints(); changed(false);
+    return true;
+  }
+  async function pickTable(n) {
+    if (!(await leaveBill())) return;
+    const tab = tableTab(n);
+    if (tab) { openTab(tab.id); return; }
+    const b = fresh();
+    Object.assign(b, { kind: 'table', tableNo: n, table: String(n), tabId: 't_' + rid(), tabTitle: `Table ${n}` });
+    S.bill = b; S.pts = null; changed(false);
+  }
+  async function newLater() {
+    if (!(await leaveBill())) return;
+    const r = await ask({ title: 'Takeaway for later', text: 'When does the customer come for it?', fields: [{ name: 'name', label: 'Customer name', required: true }, { name: 'phone', label: 'Phone', type: 'tel' }, { name: 'date', label: 'Day', type: 'date', value: nepalDay(new Date().toISOString()), required: true }, { name: 'time', label: 'Time', type: 'time', required: true }], ok: 'Choose the items' });
+    if (!r) return;
+    const b = fresh();
+    Object.assign(b, { kind: 'later', schedule: { date: r.date, time: r.time }, name: r.name, phone: r.phone || '', tabId: 't_' + rid(), tabTitle: `Takeaway ${r.time} ${r.name}`.slice(0, 30) });
+    S.bill = b; S.pts = null; lookPoints(); changed(false);
+  }
+  async function newTakeaway() { if (!(await leaveBill())) return; S.bill = fresh(); S.pts = null; changed(false); }
+
+  /* ---------- an item's little sheet: add it to Frequent ---------- */
+  function openInfo(id) {
+    const it = catalogue().find((i) => i.id === id); if (!it) return;
+    const f = S.freq || { top: [], added: [] };
+    const added = f.added.includes(id); const top = f.top.includes(id);
+    const img = safeImg(it.image);
+    $('sheet').innerHTML = `<div class="info">${img ? `<img src="${esc(img)}" alt="">` : ''}<h2 style="font-size:1.15rem">${esc(it.name)}</h2><p class="soft">${esc(it.group)}${it.by ? ` · added by ${esc(it.by)} (counter only, not on the website)` : it.counter ? ' · counter only, not on the website' : ''}</p><p>${it.prices.map((p) => `${p.label ? esc(p.label) + ' ' : ''}<b>${rs(p.price)}</b>`).join(' · ')}</p><div class="btns">${top && !added ? '<p class="pts">One of the ten most sold: it is in Frequent by itself.</p>' : `<button type="button" class="main" data-freq="${esc(id)}" data-on="${added ? '0' : '1'}">${added ? 'Take it off Frequent' : 'Add to Frequent (for all staff)'}</button>`}<button type="button" data-do="close-sheet">Close</button></div></div>`;
+    $('sheet').hidden = false;
+  }
+  async function loadFreq() { try { S.freq = await api('GET', '/api/desk/frequent'); } catch (e) { S.freq = S.freq || { ids: [], top: [], added: [] }; } }
+
+  /* ---------- a line's note and extras (less sugar, extra shot...) ---------- */
+  const ruleHit = (list, name, label) => String(list || '').split(',').some((e) => { const [n, z] = e.split('|'); const low = (x) => String(x || '').trim().toLowerCase(); return low(n) && low(n) === low(name) && (z === undefined || !low(z) || low(z) === low(label)); });
+  function extrasFor(groupId, itemName, label) {
+    const x = S.content.extras || {};
+    if (x.show === false) return [];
+    const out = [];
+    for (const g of x.groups || []) {
+      if (g.show === false || !(g.categories || []).includes(groupId)) continue;
+      for (const o of g.options || []) {
+        if (o.show === false || !o.id || !o.name || out.some((y) => y.id === o.id)) continue;
+        if (o.only && String(o.only).trim() && !ruleHit(o.only, itemName, label)) continue;
+        if (o.skip && ruleHit(o.skip, itemName, label)) continue;
+        out.push(o);
+      }
+    }
+    return out;
+  }
+  function openLine(i) {
+    const l = S.bill.lines[i]; if (!l) return;
+    const it = l.key ? catalogue().find((v) => v.id === l.key.split('|')[0]) : null;
+    const opts = it && it.groupId ? extrasFor(it.groupId, it.name, l.label) : [];
+    const chosen = l.extras || [];
+    $('sheet').innerHTML = `<div><form id="line-form" class="btns" data-i="${i}"><h2 style="font-size:1.1rem">${esc((l.base || l).name)}${l.label ? ` <small>${esc(l.label)}</small>` : ''}</h2>
+      ${opts.length ? `<div class="xopts">${opts.map((o) => `<label class="check"><input type="checkbox" name="x" value="${esc(o.id)}"${chosen.includes(o.id) ? ' checked' : ''}> ${esc(o.name)}${Number(o.price) ? ` <small>+ ${Number(o.price)}</small>` : ''}</label>`).join('')}</div>` : ''}
+      <label>Note for this item<input name="note" maxlength="80" value="${esc(l.note || '')}" placeholder="less ice, no onion…" autocomplete="off"></label>
+      <button class="main" type="submit">OK</button><button type="button" data-do="close-sheet">Cancel</button></form></div>`;
+    $('sheet').hidden = false;
+  }
+  function applyLine(f) {
+    const l = S.bill.lines[Number(f.dataset.i)]; if (!l) return;
+    const it = l.key ? catalogue().find((v) => v.id === l.key.split('|')[0]) : null;
+    const opts = it && it.groupId ? extrasFor(it.groupId, it.name, l.label) : [];
+    const ids = [...f.querySelectorAll('[name=x]:checked')].map((x) => x.value);
+    const picked = opts.filter((o) => ids.includes(o.id));
+    if (opts.length) {
+      l.base = l.base || { name: l.name, price: l.price };
+      l.extras = picked.map((o) => o.id);
+      l.name = l.base.name + (picked.length ? ` + ${picked.map((o) => o.name).join(', ')}` : '');
+      l.price = money(l.base.price + picked.reduce((n, o) => n + (Number(o.price) || 0), 0));
+    }
+    l.note = f.note.value.trim();
+    $('sheet').hidden = true;
+    changed();
+  }
+
+  /* ---------- taking the payment: cash, or the cafe's eSewa / Fonepay QR full screen ---------- */
+  function qrOf(m) {
+    const key = /esewa/i.test(m) ? 'esewa' : /fone/i.test(m) ? 'fonepay' : '';
+    const p = key ? (S.content.payment || {})[key] : null;
+    return p && p.enabled !== false && safeImg(p.qr) ? p : null;
+  }
+  function openPay() {
+    const b = S.bill;
+    if (!b.lines.length) return;
+    if (b.pan && !/^\d{9}$/.test(b.pan.trim())) return toast('A PAN number has 9 digits. Check it, or leave it empty.', true);
+    S.pay = { method: b.payment || S.setup.payments[0], keep: false };
+    paintPay();
+  }
+  function paintPay() {
+    const b = S.bill; const t = totals(b); const m = S.pay.method;
+    const qr = qrOf(m);
+    const cashy = /cash/i.test(m);
+    const change = Number(b.received) > t.total ? money(Number(b.received) - t.total) : 0;
+    const notes = [...new Set([t.total, 100, 500, 1000, 5000].filter((v) => v >= t.total))].slice(0, 4);
+    $('sheet').innerHTML = `<div class="paybox"><p class="soft" style="text-align:center">${esc(billTitle())}</p><h2 class="paytotal">${rs(t.total)}</h2>
+      <div class="pay big">${S.setup.payments.map((x) => `<button type="button" data-paym="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
+      ${cashy ? `<div class="fields"><label>Money received<input id="pay-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.received)}" placeholder="${t.total}"></label><label>Change to give<input id="pay-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div><div class="askopts">${notes.map((v) => `<button type="button" data-rec="${v}">${v === t.total ? 'Exact' : v}</button>`).join('')}</div>` : ''}
+      ${!cashy && !qr && /esewa|fone/i.test(m) ? `<p class="warn">There is no ${esc(m)} QR picture on the website yet (Admin, Payment). Take the payment the usual way, then tap Paid.</p>` : ''}
+      ${b.kind === 'later' ? `<label class="check"><input type="checkbox" id="pay-keep"${S.pay.keep ? ' checked' : ''}> The customer collects it later (keep it on the list as PAID)</label>` : ''}
+      <div class="btns">${qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}<button type="button" data-do="pay-noprint">Paid: save without printing</button><button type="button" data-do="close-sheet">Back</button></div></div>`;
+    $('sheet').hidden = false;
+  }
+  function closeQr() { const q = $('qrbox'); if (q) q.remove(); if (IN_APP) toApp({ type: 'bright', on: false }); }
+  function openQr() {
+    const b = S.bill; const t = totals(b); const p = qrOf(S.pay.method);
+    if (!p) return;
+    closeQr();
+    const box = document.createElement('div');
+    box.id = 'qrbox';
+    box.innerHTML = `<div><p class="qr-name">${esc(p.name || S.pay.method)}${p.account ? ` · ${esc(p.account)}` : ''}</p><p class="soft">Amount to pay</p><p class="qr-amt">${rs(t.total)}</p><img src="${esc(safeImg(p.qr))}" alt="${esc(S.pay.method)} QR code"><p class="soft">When the customer's phone shows the payment went through, tap the green button.</p><button type="button" class="main ok" data-do="qr-done">Customer paid: done</button><button type="button" data-do="qr-back">Back</button></div>`;
+    document.body.appendChild(box);
+    if (IN_APP) toApp({ type: 'bright', on: true });
+  }
+  function doPay(andPrint) {
+    const b = S.bill;
+    b.payment = S.pay.method;
+    const rec = $('pay-rec'); if (rec) b.received = rec.value;
+    const keep = $('pay-keep'); S.pay.keep = Boolean(keep && keep.checked);
+    closeQr();
+    $('sheet').hidden = true;
+    return saveBill(andPrint, S.pay.keep);
   }
 
   /* ---------- Pick Me points for the guest's phone ---------- */
@@ -181,11 +426,19 @@
   const nepalDay = (iso) => new Date(new Date(iso).getTime() + 345 * 60000).toISOString().slice(0, 10);
   const toBill = (o) => !o.paid && !o.billNo && o.status !== 'cancelled';
   const shownOrders = () => S.orders.filter((o) => o.status !== 'cancelled' && (toBill(o) || nepalDay(o.createdAt) === nepalDay(new Date().toISOString())));
+  const activeOnline = () => S.orders.filter((o) => o.status !== 'cancelled' && (o.status !== 'done' || toBill(o)));
+  function countOrders() { const n = S.tabs.filter((t) => !t.paid).length + S.orders.filter(toBill).length; const el = $('n-orders'); if (el) { el.textContent = n; el.hidden = !n; } }
   function ordersView() {
-    const list = shownOrders();
-    return `<div class="list">${list.length ? list.map((o) => `<article class="row" id="o-${esc(o.id)}"><header><strong>${esc(o.id)}</strong><span>${esc(o.name || 'Guest')}</span><span class="tag">${esc(TYPE[o.type] || o.type)}${o.tableNo ? ` · table ${esc(o.tableNo)}` : ''}</span><span class="tag">${esc(NAMES[o.status] || o.status)}</span><span class="tag${o.paid ? '' : ' bad'}">${o.paid ? (o.billNo ? `Bill ${esc(o.billNo)}` : 'Paid') : 'Not paid'}</span><b class="num">${rs(o.total)}</b></header>
-      <p class="soft">${o.lines.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}`).join(', ')}</p>
-      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">Make the bill</button>` : ''}<button type="button" data-print-order="${esc(o.id)}">Print the order</button></footer></article>`).join('') : '<p class="box soft">No website or app orders today.</p>'}</div>`;
+    const cafes = S.tabs.slice().sort((a, b) => String(a.openedAt).localeCompare(String(b.openedAt)));
+    const online = activeOnline();
+    const items = (ls) => ls.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.note ? ` [${esc(l.note)}]` : ''}`).join(', ');
+    const cafeRow = (t) => `<article class="row cafe"><header><span class="badge">${t.kind === 'table' ? esc(t.table) : 'TA'}</span><strong>${esc(t.kind === 'table' ? `Table ${t.table}` : t.kind === 'later' && t.schedule ? `Takeaway at ${t12(t.schedule.time)}${t.schedule.date !== nepalDay(new Date().toISOString()) ? ` on ${t.schedule.date}` : ''}` : t.title)}</strong><span>${esc(t.name || '')}</span><span class="tag">Cafe order</span>${t.paid ? '<span class="tag ok">Paid</span>' : '<span class="tag wait">Not paid</span>'}<b class="num">${tabSum(t)}</b></header>
+      <p class="soft">${items(t.lines)}${t.byName ? ` · by ${esc(t.byName)}` : ''}</p>
+      <footer><button type="button" class="main" data-open-tab="${esc(t.id)}">${t.paid ? 'Open' : 'Open: add items or take payment'}</button></footer></article>`;
+    const onRow = (o) => `<article class="row online" id="o-${esc(o.id)}"><header><span class="badge">${o.type === 'dinein' ? esc(o.tableNo || '–') : o.type === 'pickup' ? 'PU' : 'DL'}</span><strong>${esc(o.type === 'dinein' ? (o.tableNo ? `Table ${o.tableNo}` : 'At the cafe') : TYPE[o.type] || o.type)}</strong><span>${esc(o.id)} · ${esc(o.name || 'Guest')}</span><span class="tag">${o.source === 'app' ? 'App order' : 'Website order'}</span><span class="tag">${esc(NAMES[o.status] || o.status)}</span><span class="tag ${o.paid ? 'ok' : 'wait'}">${o.paid ? 'Paid' : 'Not paid'}</span><b class="num">${rs(o.total)}</b></header>
+      <p class="soft">${items(o.lines)}</p>
+      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">Take payment and print the bill</button>` : ''}</footer></article>`;
+    return `<p class="legend"><span class="dot cafe"></span> Cafe orders (tables and takeaway) <span class="dot online"></span> Website and app orders</p><div class="list">${cafes.length || online.length ? cafes.map(cafeRow).join('') + online.map(onRow).join('') : '<p class="box soft">No open orders.</p>'}</div>`;
   }
   function billOrder(id) {
     const o = S.orders.find((v) => v.id === id);
@@ -196,6 +449,7 @@
     const used = o.points && Number(o.points.used) > 0 ? Number(o.points.value || o.points.used) : 0;
     if (used) { b.dKind = 'amount'; b.dValue = String(used); b.dReason = 'Pick Me points'; }
     b.name = o.name || ''; b.phone = o.phone || ''; b.table = o.tableNo || ''; b.orderId = o.id;
+    b.kind = 'takeaway'; if (o.type === 'dinein' && o.tableNo) b.table = String(o.tableNo);
     S.bill = b; S.cartOpen = true;
     show('new');
   }
@@ -208,8 +462,8 @@
     const s = d.summary;
     const owner = S.me.role === 'admin';
     return `<div class="today"><label>Day <input type="date" id="day" value="${esc(d.date)}"></label><span><b class="num">${s.count}</b> bills</span><span>Total <b class="num">${rs(s.total)}</b></span>${Object.entries(s.byPayment).map(([k, v]) => `<span>${esc(k)} <b class="num">${rs(v)}</b></span>`).join('')}${s.discount ? `<span>Discounts <b class="num">${rs(s.discount)}</b></span>` : ''}${s.cancelled ? `<span>${s.cancelled} cancelled</span>` : ''}<button type="button" data-do="day-report">Print the day's report</button></div>
-      ${totalsHtml()}
-      <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag">${esc(b.payment)}</span>${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
+      ${cashHtml()}${totalsHtml()}
+      <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag">${esc(b.payment)}</span>${b.byName ? `<span class="soft">${esc(b.byName)}</span>` : ''}${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
         <p class="soft">${b.lines.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}`).join(', ')}${b.cancelled ? ` · cancelled: ${esc(b.cancelled.reason)}` : ''}</p>
         <footer><button type="button" data-open="${esc(b.id)}">See and print</button>${owner && !b.cancelled ? `<button type="button" class="danger" data-cancel="${esc(b.id)}">Cancel this bill</button>` : ''}</footer></article>`).join('') : '<p class="box soft">No bills on this day.</p>'}</div>`;
   }
@@ -236,10 +490,13 @@
   function stockView() {
     const st = S.setup.stock || {};
     const all = [];
-    catalogue().forEach((i) => i.prices.forEach((p) => all.push({ key: p.key, name: i.name + (p.label ? ` (${p.label})` : '') })));
+    // Only things that come in pieces are counted (cakes, pastries, ramen...), never drinks made to order.
+    const groupsOn = Array.isArray(S.setup.stockGroups) ? S.setup.stockGroups : null;
+    const pieces = (i) => (groupsOn ? groupsOn.includes(i.group) : /cake|pastr|ramen|brownie|muffin|croissant|donut|doughnut|cookie/i.test(`${i.group} ${i.name}`));
+    catalogue().forEach((i) => i.prices.forEach((p) => { if (pieces(i) || st[p.key] !== undefined) all.push({ key: p.key, name: i.name + (p.label ? ` (${p.label})` : '') }); }));
     const counted = all.filter((x) => st[x.key] !== undefined);
     return `<div class="setup"><div class="box"><h2>Counted items</h2>
-      <p class="help">Type how many are left of things you count, like cake slices. Every bill and every website or app order takes them off. At 0 the website and the app show it as sold out by themselves. Things that are not listed here are never counted.</p>
+      <p class="help">Type how many are left of things you count, like cake slices. Every bill and every website or app order takes them off. At 0 the website and the app show it as sold out by themselves. Only things that come in pieces can be counted (cakes, pastries, ramen); coffee and other drinks are never counted. When one runs low, the staff phones get a notice.</p>
       ${counted.length ? `<table class="stock"><tbody>${counted.map((x) => `<tr><td>${esc(x.name)}</td><td style="width:110px"><input type="number" min="0" step="1" inputmode="numeric" data-stock="${esc(x.key)}" value="${st[x.key]}" aria-label="Left"></td><td><button type="button" class="quiet danger" data-unstock="${esc(x.key)}" aria-label="Stop counting">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="soft">Nothing is counted yet.</p>'}
       <form id="stock-form" class="typed" style="grid-template-columns:1fr 110px auto"><select name="key" required><option value="">Count another item…</option>${all.filter((x) => st[x.key] === undefined).map((x) => `<option value="${esc(x.key)}">${esc(x.name)}</option>`).join('')}</select><input name="left" type="number" min="0" step="1" inputmode="numeric" placeholder="How many" required><button type="submit">Add</button></form>
     </div></div>`;
@@ -278,6 +535,7 @@
         <p class="help">Website menu items are already in billing with their website prices, and a price changed on the website changes here within a minute. Add here what is not on the website: candles, party items and so on.</p>
         <table id="extra"><tbody>${(s.items || []).map(rowHtml).join('')}</tbody></table>
         <p style="margin:8px 0 14px"><button type="button" data-do="add-row">Add a line</button></p>
+        <div class="fields"><label>How many tables the cafe has<input name="tables" type="number" min="1" max="60" step="1" value="${esc(s.tables || 5)}"></label><label>Low-stock notice at this many left<input name="lowStock" type="number" min="0" max="999" step="1" value="${esc(s.lowStock ?? 3)}"></label><label class="wide">Menu sections that are counted in Stock, with commas (empty = cakes, pastries and ramen by themselves)<input name="stockGroups" maxlength="400" value="${esc((s.stockGroups || []).join(', '))}" placeholder="${esc(groups().slice(0, 3).join(', '))}"></label></div>
         <div class="actions"><button class="main" type="submit">Save the set-up</button><button type="button" data-do="test-print">Print a test bill</button></div>
       </form>
       <form class="box" id="csv-form"><h2>Download bills for your accountant</h2>
@@ -340,7 +598,7 @@
     if (b.customer.pan) rows.push(['two', 'Customer PAN', b.customer.pan]);
     if (b.customer.phone) rows.push(['two', 'Phone', b.customer.phone]);
     rows.push(['rule']);
-    b.lines.forEach((l) => { rows.push(['text', l.name + (l.label ? ` (${l.label})` : '')], ['two', `  ${l.qty} x ${l.price}`, money(l.price * l.qty).toFixed(2)]); });
+    b.lines.forEach((l) => { rows.push(['text', l.name + (l.label ? ` (${l.label})` : '')]); if (l.note) rows.push(['text', `  (${l.note})`]); rows.push(['two', `  ${l.qty} x ${l.price}`, money(l.price * l.qty).toFixed(2)]); });
     rows.push(['rule'], ['two', 'Subtotal', b.subtotal.toFixed(2)]);
     if (b.discount.amount) rows.push(['two', 'Discount' + (b.discount.kind === 'percent' ? ` ${b.discount.value}%` : ''), '-' + b.discount.amount.toFixed(2)]);
     if (b.points && b.points.used) rows.push(['two', `Points used (${b.points.used})`, '-' + Number(b.points.value).toFixed(2)]);
@@ -528,8 +786,8 @@
     }
   }
   // Shows a paper on the screen with the ways to print it. printNow sends it straight to the printer when one is known.
-  function openPaper(rows, { label, done, printNow } = {}) {
-    S.open = { rows, label };
+  function openPaper(rows, { label, done, printNow, bill } = {}) {
+    S.open = { rows, label, done, bill };
     const android = /Android/i.test(navigator.userAgent);
     const hasBt = Boolean(navigator.bluetooth);
     $('sheet').innerHTML = `<div><div class="slip">${rowsHtml(rows)}</div><div class="btns">
@@ -537,6 +795,7 @@
       ${!IN_APP && android ? '<button type="button" class="main" data-print="rawbt">Print (with the RawBT printer app)</button>' : ''}
       ${!IN_APP && hasBt ? `<button type="button"${android ? '' : ' class="main"'} data-print="bt">Print by Bluetooth${android ? ' (the logo can fail)' : ''}</button>` : ''}
       ${!IN_APP ? `<button type="button"${hasBt || android ? '' : ' class="main"'} data-print="win">Print with this device's print window</button>` : ''}
+      ${bill ? '<button type="button" data-do="wa">Send by WhatsApp instead</button>' : ''}
       <button type="button" data-do="close-sheet">${done || 'Close'}</button></div></div>`;
     $('sheet').hidden = false;
     if (printNow && (IN_APP || (hasBt && BT.device))) print(rows, IN_APP ? 'app' : 'bt', label);
@@ -557,16 +816,15 @@
     if (tab !== 'new') { S.cartOpen = false; document.body.classList.remove('cart-open'); }
     document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
     const v = $('view');
-    if (tab === 'new') { v.innerHTML = newView(); paintItems(); paintCart(); paintDock(); }
+    if (tab === 'new') { v.innerHTML = newView(); paintItems(); paintCart(); paintDock(); paintPicker(); }
     else if (tab === 'orders') { v.innerHTML = ordersView(); }
-    else if (tab === 'bills') { v.innerHTML = billsView(); try { await Promise.all([loadBills(S.bills && S.bills.date), loadTotals(S.range || 'today', (S.totals || {}).from, (S.totals || {}).to)]); if (S.tab === 'bills') v.innerHTML = billsView(); } catch (e) { toast(e.message, true); } }
+    else if (tab === 'bills') { v.innerHTML = billsView(); try { await Promise.all([loadCash(), loadBills(S.bills && S.bills.date), loadTotals(S.range || 'today', (S.totals || {}).from, (S.totals || {}).to)]); if (S.tab === 'bills') v.innerHTML = billsView(); } catch (e) { toast(e.message, true); } }
     else if (tab === 'stock') { v.innerHTML = stockView(); }
     else if (tab === 'setup') { v.innerHTML = setupView(); }
   }
   async function loadOrders() {
     try { S.orders = await api('GET', '/api/desk/orders'); } catch (e) { return; }
-    const n = S.orders.filter(toBill).length;
-    $('n-orders').textContent = n; $('n-orders').hidden = !n;
+    countOrders();
     if (S.tab === 'orders' && $('sheet').hidden) $('view').innerHTML = ordersView();
   }
   // Prices, items and stock follow the website: fetched again every minute.
@@ -576,19 +834,19 @@
       const was = JSON.stringify([S.content.menu, S.setup.items, S.setup.stock]);
       S.content = c;
       if (S.tab !== 'setup') { const logoWas = JSON.stringify([S.setup.logo, S.setup.logoText, S.setup.logoWidth]); S.setup = s; if (logoWas !== JSON.stringify([s.logo, s.logoText, s.logoWidth])) loadLogo(); }
-      if (S.tab === 'new' && was !== JSON.stringify([c.menu, s.items, s.stock])) paintItems();
+      if (S.tab === 'new' && was !== JSON.stringify([c.menu, s.items, s.stock])) { const pg = $('pages'); if (was.length && pg && JSON.stringify([c.menu, s.items]) === JSON.stringify(JSON.parse(was).slice(0, 2))) paintCounts(); else paintItems(); paintPicker(); }
       if (S.tab === 'stock' && !document.activeElement.matches('input, select')) $('view').innerHTML = stockView();
     } catch (e) { /* next minute */ }
   }
-  async function saveBill(andPrint) {
+  async function saveBill(andPrint, keepPaid) {
     if (S.busy) return;
     const b = S.bill;
     if (b.pan && !/^\d{9}$/.test(b.pan.trim())) return toast('A PAN number has 9 digits. Check it, or leave it empty.', true);
     S.busy = true;
     const body = {
-      ref: b.ref, lines: b.lines, discount: { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason },
+      ref: b.ref, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), discount: { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason },
       customer: { name: b.name, pan: b.pan.trim(), phone: b.phone }, table: b.table, note: b.note, payment: b.payment, received: Number(b.received) || 0,
-      orderId: b.orderId, tabId: b.tabId, usePoints: Math.floor(Number(b.usePoints) || 0),
+      orderId: b.orderId, tabId: keepPaid ? '' : b.tabId, usePoints: Math.floor(Number(b.usePoints) || 0),
     };
     try {
       let saved;
@@ -600,23 +858,57 @@
           body.ownerPassword = pw;
         }
       }
-      clearTimeout(S.tabT);
+      // A takeaway that is paid now and collected later stays on the list, marked paid.
+      if (keepPaid && b.tabId) { b.paid = saved.no; b.dirty = false; await saveTab(); }
+      if (!b.orderId) { S.last = body.lines; try { localStorage.setItem('pm_last_bill', JSON.stringify(S.last)); } catch (e) { /* private mode */ } }
       S.bill = fresh(); S.pts = null; S.cartOpen = false;
-      changed();
+      changed(false);
       toast(`Bill ${saved.no} saved.`);
-      openPaper(billRows(saved, false), { label: saved.no, done: 'Done, new bill', printNow: andPrint });
-      loadOrders(); loadTabs(); refresh();
+      openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved });
+      loadOrders(); loadTabs(); refresh(); loadFreq();
     } catch (e) { toast(e.message, true); }
     S.busy = false;
   }
-  async function keepTab() {
-    const b = S.bill;
-    let title = (b.table || '').trim();
-    if (!title) { title = (window.prompt('Table number or a name for this tab:') || '').trim(); if (!title) return; }
-    b.tabId = 't_' + rid(); b.tabTitle = /^\d+$/.test(title) ? `Table ${title}` : title; b.table = b.table || title;
-    await saveTab();
-    S.bill = fresh(); S.pts = null; S.cartOpen = false; changed();
-    toast('Tab kept open. Tap it at the top to add more or to take the payment.');
+  // The bill as plain words, for WhatsApp.
+  const rowsText = (rows) => rows.map((r) => (r[0] === 'logo' ? cafe().name : r[0] === 'rule' ? '----------------' : r[0] === 'two' || r[0] === 'big' ? `${r[1]}: ${r[2]}` : r[1] || '')).filter((v, n, all) => v || all[n - 1]).join('\n');
+  async function sendWhatsApp() {
+    const o = S.open; if (!o) return;
+    let phone = ((o.bill && o.bill.customer && o.bill.customer.phone) || '').replace(/\D/g, '');
+    if (phone.length < 10) { const v = await ask({ title: 'Send the bill by WhatsApp', input: { label: "Customer's WhatsApp number", type: 'tel' }, ok: 'Open WhatsApp' }); if (!v) { reopenPaper(); return; } phone = String(v).replace(/\D/g, ''); reopenPaper(); }
+    if (phone.length < 10) return toast('That number does not look right.', true);
+    const url = `https://wa.me/${phone.length === 10 ? '977' + phone : phone}?text=${encodeURIComponent(rowsText(o.rows))}`;
+    if (IN_APP) toApp({ type: 'open', url }); else window.open(url, '_blank', 'noopener');
+  }
+  function reopenPaper() { const o = S.open; if (o) openPaper(o.rows, { label: o.label, done: o.done, bill: o.bill }); }
+
+  /* ---------- the cash drawer and the day's summary (Bills tab) ---------- */
+  const hm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' });
+  function cashHtml() {
+    const c = S.cash; if (!c) return '';
+    const o = c.open; const last = c.last && c.last[0];
+    const lastLine = last ? `<p class="soft">Last count (${hm(last.closedAt)}, ${esc(last.closedBy)}): should be ${rs(last.expected)}, counted ${rs(last.counted)}: <b class="${last.diff < 0 ? 'bad' : ''}">${last.diff === 0 ? 'exact' : last.diff > 0 ? `over by ${rs(last.diff)}` : `short by ${rs(-last.diff)}`}</b></p>` : '';
+    return `<div class="totals cashbox"><div class="tot-top"><b>Cash drawer</b>${o ? `<span class="tag ok">Open since ${hm(o.openedAt)} · ${esc(o.openedBy)}</span>` : '<span class="tag wait">Not opened today</span>'}<button type="button" data-do="summary">Today's summary</button></div>
+      ${o ? `<div class="tot-nums"><span>Started with <b class="num">${rs(o.float)}</b></span><span>Cash bills <b class="num">${rs(o.sales)}</b></span>${o.drivers ? `<span>From the driver <b class="num">${rs(o.drivers)}</b></span>` : ''}<span>Taken out <b class="num">${rs(o.out)}</b></span><span>Should hold <b class="num">${rs(o.expected)}</b></span></div>
+        ${(o.payouts || []).length ? `<p class="soft">${o.payouts.map((p) => `${rs(p.amount)} ${esc(p.reason)} (${esc(p.by)})`).join(' · ')}</p>` : ''}
+        <div class="tot-top"><button type="button" data-do="cash-out">Take cash out</button><button type="button" class="main" data-do="cash-close">Count the cash and close</button></div>`
+    : `<div class="tot-top"><button type="button" class="main" data-do="cash-open">Open the drawer: type the cash in it</button></div>${lastLine}`}</div>`;
+  }
+  async function loadCash() { try { S.cash = await api('GET', '/api/desk/cash'); } catch (e) { /* later */ } }
+  async function cashDo(what) {
+    try {
+      if (what === 'cash-open') { const v = await ask({ title: 'Open the cash drawer', text: 'Count the cash that is in the drawer now.', input: { label: 'Rupees in the drawer', type: 'number' }, ok: 'Open' }); if (v === '' || v == null) return; await api('POST', '/api/desk/cash/open', { float: Number(v) }); toast('Drawer opened.'); }
+      if (what === 'cash-out') { const v = await ask({ title: 'Take cash out', fields: [{ name: 'amount', label: 'How much', type: 'number', required: true }, { name: 'reason', label: 'What for (milk, gas, supplier…)', required: true }], ok: 'Record it' }); if (!v) return; await api('POST', '/api/desk/cash/out', { amount: Number(v.amount), reason: v.reason }); toast('Recorded.'); }
+      if (what === 'cash-close') { const v = await ask({ title: 'Count the cash and close', text: 'Count all the cash in the drawer and type the total.', input: { label: 'Rupees counted', type: 'number' }, ok: 'Close the drawer' }); if (v === '' || v == null) return; const r = await api('POST', '/api/desk/cash/close', { counted: Number(v) }); const d = r.closed.diff; toast(d === 0 ? 'The cash is exact.' : d > 0 ? `Over by ${rs(d)}.` : `Short by ${rs(-d)}.`, d < 0); }
+      await loadCash(); if (S.tab === 'bills') $('view').innerHTML = billsView();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function showSummary() {
+    try {
+      const headers = window.PM_TOKEN ? { 'X-PM-Auth': window.PM_TOKEN } : {};
+      const text = await (await fetch('/api/desk/summary.txt', { headers })).text();
+      $('sheet').innerHTML = `<div><pre class="sumtext">${esc(text)}</pre><div class="btns"><button type="button" data-do="close-sheet">Close</button></div></div>`;
+      $('sheet').hidden = false;
+    } catch (e) { toast('Could not load the summary.', true); }
   }
 
   document.addEventListener('click', async (e) => {
@@ -624,8 +916,23 @@
     if (!t) return;
     buzz();
     const d = t.dataset;
-    if (d.tab) return show(d.tab);
-    if (d.cat) { S.cat = d.cat; S.q = ''; $('q').value = ''; document.querySelectorAll('#chips button').forEach((x) => x.classList.toggle('on', x.dataset.cat === S.cat)); return paintItems(); }
+    if (d.ask !== undefined) { if (S.askDone) S.askDone(d.ask); return; }
+    if (d.tab) { if (S.tab === 'new' && d.tab !== 'new') await leaveBill(); return show(d.tab); }
+    if (d.sec) return goSec(Number(d.sec));
+    if (d.table) return pickTable(Number(d.table));
+    if (d.info) return openInfo(d.info);
+    if (d.freq) { try { const r = await api('POST', '/api/desk/frequent', { id: d.freq, on: d.on === '1' }); await loadFreq(); S.freq.added = r.added; $('sheet').hidden = true; paintItems(); toast(d.on === '1' ? 'Added to Frequent for all staff.' : 'Taken off Frequent.'); } catch (err) { toast(err.message, true); } return; }
+    if (d.less) {
+      let i = -1;
+      S.bill.lines.forEach((l, n) => { if (l.key === d.less && (i < 0 || !l.note)) i = n; });
+      if (i < 0) return;
+      S.bill.lines[i].qty -= 1; if (S.bill.lines[i].qty < 1) S.bill.lines.splice(i, 1);
+      return changed();
+    }
+    if (d.edit) return openLine(Number(d.edit));
+    if (d.openTab) { await show('new'); openTab(d.openTab); S.cartOpen = true; paintDock(); return; }
+    if (d.paym) { S.pay.method = d.paym; const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return paintPay(); }
+    if (d.rec) { S.bill.received = d.rec; return paintPay(); }
     if (d.add) {
       const it = catalogue().find((i) => i.id === d.add); const p = it && it.prices[Number(d.n)];
       if (!p) return;
@@ -642,7 +949,7 @@
     }
     if (d.del) { S.bill.lines.splice(Number(d.del), 1); return changed(); }
     if (d.pay) { S.bill.payment = d.pay; return paintCart(); }
-    if (d.tabOpen) return openTab(d.tabOpen);
+    if (d.tabOpen) { if (await leaveBill()) openTab(d.tabOpen); return; }
     if (d.billOrder) return billOrder(d.billOrder);
     if (d.printOrder) { const o = S.orders.find((v) => v.id === d.printOrder); if (o) openPaper(orderRows(o), { label: o.id, printNow: true }); return; }
     if (d.print) return print(S.open.rows, d.print, S.open.label);
@@ -654,12 +961,41 @@
       return;
     }
     if (d.unstock) { try { S.setup.stock = (await api('POST', '/api/desk/stock', { key: d.unstock, left: null })).stock; show('stock'); } catch (err) { toast(err.message, true); } return; }
-    if (d.do === 'save-print') return saveBill(true);
-    if (d.do === 'save') return saveBill(false);
-    if (d.do === 'clear') { if (!S.bill.lines.length || window.confirm('Clear this bill?')) { S.bill = fresh(); S.pts = null; changed(); } return; }
-    if (d.do === 'keep-tab') return keepTab();
-    if (d.do === 'leave-tab') { clearTimeout(S.tabT); await saveTab(); S.bill = fresh(); S.pts = null; S.cartOpen = false; return changed(); }
-    if (d.do === 'drop-tab') { if (!window.confirm(`Delete the tab "${S.bill.tabTitle}" and everything on it?`)) return; clearTimeout(S.tabT); try { await api('DELETE', `/api/desk/tabs/${S.bill.tabId}`); } catch (err) { return toast(err.message, true); } S.bill = fresh(); S.cartOpen = false; await loadTabs(); return changed(); }
+    if (d.do === 'pay') return openPay();
+    if (d.do === 'pay-qr') { const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return openQr(); }
+    if (d.do === 'qr-back') return closeQr();
+    if (d.do === 'qr-done') { closeQr(); const b0 = S.bill; b0.payment = S.pay.method; $('sheet').hidden = true; return saveBill(true, S.pay.keep); }
+    if (d.do === 'pay-done') return doPay(true);
+    if (d.do === 'pay-noprint') return doPay(false);
+    if (d.do === 'save-order') { if (await saveTab()) toast(`${billTitle()}: order saved.`); return; }
+    if (d.do === 'takeaway') return newTakeaway();
+    if (d.do === 'later') return newLater();
+    if (d.do === 'repeat') { S.bill.lines = (S.last || []).map((l) => ({ ...l })); return changed(); }
+    if (d.do === 'wa') return sendWhatsApp();
+    if (d.do === 'summary') return showSummary();
+    if (['cash-open', 'cash-out', 'cash-close'].includes(d.do)) return cashDo(d.do);
+    if (d.do === 'move') {
+      if (!(await leaveBill())) return;
+      const n = Number(S.setup.tables) || 5;
+      const v = await ask({ title: 'Move to which table?', text: 'If that table has an order, the two become one.', options: Array.from({ length: n }, (x, i) => String(i + 1)).filter((x) => Number(x) !== S.bill.tableNo) });
+      if (!v) return;
+      try { const r = await api('POST', `/api/desk/tabs/${S.bill.tabId}/move`, { table: Number(v) }); await loadTabs(); openTab(r.id); toast(`Now on table ${v}.`); } catch (err) { toast(err.message, true); }
+      return;
+    }
+    if (d.do === 'collected') { try { await api('DELETE', `/api/desk/tabs/${S.bill.tabId}?done=1`); } catch (err) { return toast(err.message, true); } S.bill = fresh(); S.pts = null; S.cartOpen = false; await loadTabs(); changed(false); return toast('Collected.'); }
+    if (d.do === 'new-item') {
+      const v = await ask({ title: 'Add an item', text: 'It shows in billing for all staff. It is never shown on the website or in the customers\' app.', fields: [{ name: 'name', label: 'Name', required: true }, { name: 'price', label: 'Price in Rs', type: 'number', required: true }, { name: 'group', label: 'Section (for example Party, Other)', list: groups(), value: (S.secs || [])[S.sec] && !/^__/.test(((S.secs || [])[S.sec] || {}).id || '') ? S.secs[S.sec].name : 'Other' }], ok: 'Add it' });
+      if (!v) return;
+      try { const r = await api('POST', '/api/desk/items', { name: v.name, price: Number(v.price), group: v.group }); S.setup.items = r.items; S.cat0 = null; paintItems(); addLine(`${r.item.id}|`, r.item.name, '', Number(r.item.price)); toast(r.existed ? 'That item was already on the list. Added to the order.' : 'Item added for all staff, and to this order.'); } catch (err) { toast(err.message, true); }
+      return;
+    }
+    if (d.do === 'clear') { S.bill = fresh(); S.pts = null; changed(false); return; }
+    if (d.do === 'drop-tab') {
+      const why = await ask({ title: `Delete the order of ${billTitle()}?`, text: 'Everything on it is removed. Why?', options: ['Customer left', 'Entered by mistake', 'Customer changed their mind'], input: 'Another reason' });
+      if (!why) return;
+      try { await api('DELETE', `/api/desk/tabs/${S.bill.tabId}?reason=${encodeURIComponent(why)}`); } catch (err) { return toast(err.message, true); }
+      S.bill = fresh(); S.pts = null; S.cartOpen = false; await loadTabs(); changed(false); return toast('Order deleted.');
+    }
     if (d.do === 'open-cart') { S.cartOpen = true; paintDock(); window.scrollTo(0, 0); return; }
     if (d.do === 'close-cart') { S.cartOpen = false; paintDock(); return; }
     if (d.do === 'close-sheet') { $('sheet').hidden = true; return; }
@@ -675,13 +1011,17 @@
     if (d.do === 'add-row') { document.querySelector('#extra tbody').insertAdjacentHTML('beforeend', rowHtml({})); return; }
     if (d.do === 'del-row') { t.closest('tr').remove(); return; }
   });
+  // A photo that does not load leaves the item's first letter.
+  document.addEventListener('error', (e) => { const t = e.target; if (t && t.tagName === 'IMG' && t.parentNode && t.parentNode.classList.contains('th')) t.remove(); }, true);
+  document.addEventListener('toggle', (e) => { if (e.target.classList && e.target.classList.contains('more')) S.moreOpen = e.target.open; }, true);
   document.addEventListener('input', (e) => {
     const t = e.target;
-    if (t.id === 'q') { S.q = t.value; return paintItems(); }
+    if (t.id === 'q') { S.q = t.value; S.sec = 0; return paintItems(); }
+    if (t.id === 'pay-rec') { const tot = totals(S.bill).total; const c = $('pay-change'); if (c) c.value = Number(t.value) > tot ? rs(money(Number(t.value) - tot)) : ''; return; }
     if (t.dataset.f) {
       const f = t.dataset.f;
       S.bill[f] = t.value;
-      if (S.bill.tabId) { clearTimeout(S.tabT); S.tabT = setTimeout(saveTab, 1200); }
+      if (S.bill.tabId) S.bill.dirty = true;
       if (f === 'phone') { clearTimeout(S.pt); S.pt = setTimeout(lookPoints, 500); }
       // The totals depend on these; redraw after a pause and put the cursor back.
       if (['dValue', 'received', 'usePoints'].includes(f)) { clearTimeout(S.rt); S.rt = setTimeout(() => { const had = document.activeElement === t; paintCart(); paintDock(); if (had) { const n = document.querySelector(`[data-f="${f}"]`); if (n) n.focus(); } }, 700); }
@@ -712,10 +1052,14 @@
   document.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
-    if (f.id === 'typed') {
-      const price = Number(f.price.value);
-      if (!f.name.value.trim() || !(price >= 0)) return;
-      addLine('', f.name.value.trim(), '', money(price)); f.reset();
+    if (f.id === 'ask-form') {
+      if (!S.askDone) return;
+      const v = f.querySelector('[name=v]');
+      if (v) return S.askDone(v.value.trim());
+      const out = {}; f.querySelectorAll('input[name]').forEach((i) => { out[i.name] = i.value.trim(); });
+      S.askDone(out);
+    } else if (f.id === 'line-form') {
+      applyLine(f);
     } else if (f.id === 'owner-form') {
       if (S.ownerDone) S.ownerDone(f.pw.value);
     } else if (f.id === 'stock-form') {
@@ -728,7 +1072,7 @@
     } else if (f.id === 'setup-form') {
       const items = [...document.querySelectorAll('#extra tbody tr')].map((tr) => { const g = (c) => tr.querySelector(`[data-c="${c}"]`).value; return { id: g('id'), name: g('name').trim(), group: g('group').trim(), price: Number(g('price')) }; }).filter((it) => it.name);
       try {
-        S.setup = await api('PUT', '/api/admin/bill-setup', { header: f.header.value, footer: f.footer.value, paper: Number(f.paper.value), cols: Number(f.cols.value), margin: Number(f.margin.value), maxDiscount: Number(f.maxDiscount.value), show: { miti: f.miti.checked, ad: f.ad.checked }, logo: f.logo.value, logoText: f.logoText.value, logoWidth: Number(f.logoWidth.value) * 8, name: f.name.value, address: f.address.value, phone: f.phone.value, payments: f.payments.value.split(','), items });
+        S.setup = await api('PUT', '/api/admin/bill-setup', { header: f.header.value, footer: f.footer.value, paper: Number(f.paper.value), cols: Number(f.cols.value), margin: Number(f.margin.value), maxDiscount: Number(f.maxDiscount.value), tables: Number(f.tables.value), lowStock: Number(f.lowStock.value), ...(f.stockGroups.value.trim() ? { stockGroups: f.stockGroups.value.split(',').map((v) => v.trim()).filter(Boolean) } : {}), show: { miti: f.miti.checked, ad: f.ad.checked }, logo: f.logo.value, logoText: f.logoText.value, logoWidth: Number(f.logoWidth.value) * 8, name: f.name.value, address: f.address.value, phone: f.phone.value, payments: f.payments.value.split(','), items });
         await loadLogo();
         toast('Set-up saved.'); show('setup');
       } catch (err) { toast(err.message, true); }
@@ -753,16 +1097,24 @@
     if (IN_APP) { $('to-counter').hidden = true; $('logout').hidden = true; }
     try { [S.content, S.setup] = await Promise.all([api('GET', '/api/content'), api('GET', '/api/desk/bill-setup')]); } catch (e) { return toast(e.message, true); }
     await loadLogo();
-    await loadOrders();
-    const m = /^#order=(.+)$/.exec(window.location.hash);
+    await Promise.all([loadOrders(), loadTabs(), loadFreq()]);
+    const hash = decodeURIComponent(window.location.hash.slice(1));
+    if (hash) window.history.replaceState(null, '', window.location.pathname);
+    const m = /^order=(.+)$/.exec(hash);
+    const nw = /^new=(.+)$/.exec(hash);
+    const tb = /^tab=(.+)$/.exec(hash);
     if (m) {
-      const id = decodeURIComponent(m[1]);
-      window.history.replaceState(null, '', window.location.pathname);
-      const o = S.orders.find((v) => v.id === id);
-      if (o && toBill(o)) billOrder(id); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
-    } else show('new');
-    loadTabs();
-    clearInterval(S.poll); S.poll = setInterval(() => { loadOrders(); loadTabs(); }, 20000);
+      const o = S.orders.find((v) => v.id === m[1]);
+      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
+    } else if (['stock', 'bills', 'orders'].includes(hash)) show(hash);
+    else {
+      await show('new');
+      if (tb && openTab(tb[1])) { S.cartOpen = true; paintDock(); }
+      else if (nw && /^table:\d+$/.test(nw[1])) await pickTable(Number(nw[1].slice(6)));
+      else if (nw && nw[1] === 'later') await newLater();
+    }
+    clearInterval(S.poll); S.poll = setInterval(() => { loadOrders(); loadTabs(); }, 15000);
+    clearInterval(S.poll3); S.poll3 = setInterval(async () => { await loadFreq(); }, 10 * 60000);
     clearInterval(S.poll2); S.poll2 = setInterval(refresh, 60000);
   }
   window.PM_BILL = { rowsBytes, billRows, loadLogo, state: S }; // for tests

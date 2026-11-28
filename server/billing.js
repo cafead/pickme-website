@@ -155,6 +155,7 @@ module.exports = function billing(x) {
       old.lines.forEach((l) => was.set(lineId(l), (was.get(lineId(l)) || 0) + l.qty));
       for (const l of old.lines) { const k = lineId(l); if (!was.has(k)) continue; const less = was.get(k) - (now.get(k) || 0); was.delete(k); if (less > 0) removed.push({ name: l.name + (l.label ? ` (${l.label})` : ''), qty: less, amount: money(less * l.price) }); }
     }
+    if (old && old.paid && (removed.length || lines.length !== old.lines.length)) return bad(res, 'This order is already paid. Make a new one for anything more.');
     const reason = str(b.reason, 120);
     if (removed.length && !reason) return res.status(409).json({ error: 'Why is it taken off the order?', code: 'reason', removed });
     let schedule = old ? old.schedule || null : null;
@@ -162,6 +163,8 @@ module.exports = function billing(x) {
     const tab = {
       id: req.params.id, title, kind, ...(table ? { table } : {}), lines, name: str(b.name, 80), pan: str(b.pan, 20), phone: str(b.phone, 20), note: str(b.note, 200),
       ...(schedule ? { schedule } : {}), ...(old && old.rang ? { rang: old.rang } : {}),
+      // A takeaway for later that was paid when it was ordered stays on the list (as paid) until it is collected.
+      ...(/^PM-\d{5,}$/.test(b.paid || '') ? { paid: b.paid } : old && old.paid ? { paid: old.paid } : {}),
       by: old ? old.by : who(req), byName: old ? old.byName || '' : nameOf(req), openedAt: old ? old.openedAt : new Date().toISOString(), at: new Date().toISOString(),
     };
     if (at >= 0) list[at] = tab; else list.push(tab);
@@ -197,7 +200,7 @@ module.exports = function billing(x) {
     if (t) {
       await tabs.set(tabs.get().filter((v) => v.id !== req.params.id)); audit(who(req), 'tab-dropped', `${t.title} (${t.lines.length} lines)`);
       const amount = money(t.lines.reduce((n, l) => n + l.price * l.qty, 0));
-      if (t.lines.length && x.deskLog) await x.deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Order of ${t.title} deleted (${t.lines.length} lines)${req.query.reason ? `: ${str(req.query.reason, 120)}` : ''}`, amount });
+      if (t.lines.length && x.deskLog && !(t.paid && req.query.done === '1')) await x.deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Order of ${t.title} deleted (${t.lines.length} lines)${req.query.reason ? `: ${str(req.query.reason, 120)}` : ''}`, amount });
     }
     res.json({ ok: true });
   });
