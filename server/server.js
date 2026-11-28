@@ -523,6 +523,20 @@ function sniffImage(buf, allowSvg) {
 const PROOF_NAME = /^[a-f0-9]{24}\.(png|jpg|webp)$/;
 const proofExists = (f) => PROOF_NAME.test(f) && fs.existsSync(path.join(PROOFS, f));
 
+// An email to the owner for things that must not wait (nobody acknowledged an order, a delivery came back).
+// Goes to OWNER_EMAIL, or else the address already used for alerts or for the nightly backups.
+async function ownerEmail(subject, text) {
+  const to = process.env.OWNER_EMAIL || process.env.NOTIFY_EMAIL || process.env.BACKUP_EMAIL;
+  if (!process.env.RESEND_API_KEY || !to) return;
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Pick Me Cafe <onboarding@resend.dev>', to: to.split(',').map((x) => x.trim()), subject, text }),
+    });
+    if (!r.ok) console.error('Owner email failed:', r.status, await r.text());
+  } catch (e) { console.error('Owner email failed:', e.message); }
+}
 /* ---------- alerts (optional) ---------- */
 async function notify(subject, text) {
   const jobs = [];
@@ -1530,7 +1544,7 @@ DELIV = require('./delivery')({
   onSpot: (id, spot) => { if (TEAM) TEAM.onSpot(id, spot).catch(() => {}); },
 });
 TEAM = require('./team')({
-  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify, DELIV, NP_OFFSET,
+  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET,
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
 });
 // Version 13: bills made at the counter (server/billing.js).
