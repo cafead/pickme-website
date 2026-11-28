@@ -33,9 +33,6 @@ export default function Home({ go, openEvent }) {
 
       <View style={st_.hero}>
         <Photo uri={h.image} style={StyleSheet.absoluteFill} />
-        <View style={st_.heroShade} />
-        {/* A soft fade from clear to dark toward the bottom: stacked bands, each a little darker. */}
-        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => <View key={i} pointerEvents="none" style={[st_.heroFoot, { height: `${i * 7}%` }]} />)}
         <View style={{ padding: 20 }}>
           <Text style={st_.heroScript}>{h.script || 'Welcome to'}</Text>
           <Text style={st_.heroTitle}>{h.title || 'Pick Me Cafe'}</Text>
@@ -231,11 +228,9 @@ const st_ = StyleSheet.create({
   open: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   hero: { marginHorizontal: 16, height: 230, borderRadius: 26, overflow: 'hidden', justifyContent: 'flex-end', ...shadow, backgroundColor: C.goldSoft },
   // A light shade on the photo and a darker band behind the words, so they read on any photo.
-  heroShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(43,33,24,0.22)' },
-  heroFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(28,20,13,0.08)' },
-  heroScript: { textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6, fontFamily: SERIF, fontStyle: 'italic', color: '#F3E6C6', fontSize: 18 },
-  heroTitle: { textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6, fontFamily: SERIF, color: '#fff', fontSize: 34, letterSpacing: 1 },
-  heroLine: { textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6, color: '#F7EEDB', fontSize: 15, marginTop: 4 },
+  heroScript: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10, fontFamily: SERIF, fontStyle: 'italic', color: '#F3E6C6', fontSize: 18 },
+  heroTitle: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10, fontFamily: SERIF, color: '#fff', fontSize: 34, letterSpacing: 1 },
+  heroLine: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10, color: '#F7EEDB', fontSize: 15, marginTop: 4 },
   actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 16 },
   action: { flex: 1, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.line, alignItems: 'center', paddingVertical: 16, gap: 6 },
   actionText: { color: C.brown, fontSize: 14, fontWeight: '600' },
