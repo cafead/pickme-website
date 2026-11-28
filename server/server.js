@@ -310,6 +310,7 @@ let CUST = null;
 let BILLS = null; // billing and stock (version 13), set further down
 // Version 12: drivers, delivery tracking and push notifications (server/delivery.js).
 let DELIV = null;
+let TEAM = null; // version 14: driver times, chat, door payments (server/team.js)
 
 /* ---------- activity log ---------- */
 function audit(by, action, ref) {
@@ -825,7 +826,7 @@ app.get('/manifest.webmanifest', (req, res) => {
 
 /* public: content and reviews */
 const soldOutNow = () => [...new Set([...(CUST ? CUST.soldOutIds() : []), ...(BILLS ? BILLS.stockOutIds() : [])])];
-app.get('/api/content', (req, res) => res.json(Object.assign({}, content.get(), { soldOut: soldOutNow() })));
+app.get('/api/content', (req, res) => res.json(Object.assign({}, content.get(), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()) })));
 app.get('/api/reviews', (req, res) => {
   res.json(reviews.get().filter((r) => r.approved).map(({ id, name, rating, text, favorite, source, createdAt }) => ({ id, name, rating, text, favorite, source, createdAt })));
 });
@@ -962,6 +963,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   // Guests ordering at their table need nothing but their order. Everyone else leaves a phone number.
   if (type !== 'dinein' && !PHONE.test(phone)) return bad(res, 'Please enter your phone number so we can reach you.');
   if (phone && !PHONE.test(phone)) return bad(res, 'That phone number does not look right. Please check it.');
+  if (type === 'delivery' && TEAM && TEAM.deliveryOff()) return bad(res, TEAM.OFF_TEXT);
   const address = type === 'delivery' ? str(b.address, 300) : '';
   // The delivery spot chosen on the map (version 12). Deliveries are inside the delivery area only.
   let location = null;
@@ -1077,6 +1079,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   await CUST.afterPlace(order);
   if (BILLS) await BILLS.takeStock(order.lines.map((l) => ({ key: `${l.itemId}|${l.label || ''}`, qty: l.qty }))).catch(() => {});
   DELIV.onNewOrder(order);
+  if (TEAM) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
   audit('public', 'order-placed', order.id);
   notify(`New order ${order.id}: Rs. ${order.total}`, orderText(order));
   res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, text: orderText(order) });
@@ -1125,10 +1128,11 @@ app.get('/api/orders/:id/status', limit('status', 600, 15 * 60e3), (req, res) =>
   if (!o || !sameKey(o.key, str(req.query.key, 40))) return res.status(404).json({ error: 'We could not find that order.' });
   const last = (o.log || [])[(o.log || []).length - 1];
   res.json({
+    ...(TEAM ? TEAM.statusExtra(o) : {}),
     id: o.id, status: o.status, paid: Boolean(o.paid), type: o.type, total: o.total, createdAt: o.createdAt, cancelLeft: cancelLeft(o), cancelledBy: o.cancelledBy || '',
     updatedAt: last ? last.at : o.createdAt, schedule: o.schedule, hasWhole: Boolean(o.hasWhole), tableNo: o.tableNo || '',
     points: o.points ? { used: o.points.used || 0, asked: o.points.asked || 0, approved: o.points.approved } : null, pointsEarned: o.pointsEarned || 0,
-    payment: { method: o.payment.method, change: o.payment.change || 0 }, delivery: DELIV.trackFor(o),
+    payment: { method: o.payment.method, change: o.payment.change || 0 }, delivery: TEAM ? TEAM.trackExtra(o, DELIV.trackFor(o)) : DELIV.trackFor(o),
     subtotal: o.subtotal, deliveryFee: o.deliveryFee || 0,
     lines: (o.lines || []).map((l) => ({ itemId: l.itemId, name: l.name, label: l.label, qty: l.qty, price: l.price, extras: l.extras || [], extraIds: l.extraIds || [], whole: Boolean(l.whole) })),
   });
@@ -1233,6 +1237,7 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   }
   const next = fillDefaults(c, freshDefaults());
   delete next.soldOut;
+  delete next.deliveryOff;
   next.fixes = Object.assign({}, current.fixes, next.fixes);
   tidyEvents(next);
   ensurePrintMenu(next);
@@ -1450,7 +1455,7 @@ function listRoutes(base, name, store, fields, guard) {
         row.log.push({ at: row.updatedAt, by: who(req), what });
       }
     }
-    if (name === 'orders' && row.status !== before) { await CUST.onStatus(row, before, who(req)); DELIV.onStatus(row); }
+    if (name === 'orders' && row.status !== before) { if (TEAM) TEAM.onDeskStatus(row, before); await CUST.onStatus(row, before, who(req)); DELIV.onStatus(row); }
     await store.set(list);
     audit(who(req), `${name}-updated ${done.join(' ')}`, row.id);
     res.json(row);
@@ -1521,6 +1526,12 @@ DELIV = require('./delivery')({
   app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, readSession, staffPublic,
   readCust: (req) => CUST.readCust(req),
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
+  onDeliveryStep: (o, step, req) => TEAM && TEAM.onDeliveryStep(o, step, req),
+  onSpot: (id, spot) => { if (TEAM) TEAM.onSpot(id, spot).catch(() => {}); },
+});
+TEAM = require('./team')({
+  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify, DELIV, NP_OFFSET,
+  onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
 });
 // Version 13: bills made at the counter (server/billing.js).
 BILLS = require('./billing')({
@@ -1580,6 +1591,7 @@ async function restoreBackup(buf, by) {
   const saved = read('content.json');
   if (saved && saved.brand && saved.menu) {
     delete saved.soldOut;
+    delete saved.deliveryOff;
     const current = content.get();
     if (!listHistory().length) await addHistory({ at: new Date().toISOString(), by, note: 'Website before the backup was restored', changes: [] }, current);
     const next = fillDefaults(saved, freshDefaults());

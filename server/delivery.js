@@ -21,12 +21,50 @@ module.exports = function delivery(x) {
   const STEPS = ['assigned', 'picked', 'onway', 'delivered'];
   const STEP_TEXT = { assigned: 'Given to the driver', picked: 'Picked up', onway: 'On the way', delivered: 'Delivered' };
 
-  /* ---------- push (Expo) ---------- */
+  /* ---------- push ----------
+   * Two kinds of phone token: Expo push tokens (the customer app) and Firebase tokens straight from the phone
+   * (the staff app, "Pick Me Cafe Staff": rows with type 'fcm'). Firebase needs FCM_SERVICE_ACCOUNT on Railway
+   * (the service-account JSON of the Firebase project); without it those phones only ring while the app is open.
+   */
   const EXPO = /^Expo(nent)?PushToken\[[\w-]+\]$/;
+  const FCM = /^[\w:-]{100,400}$/;
+  let fcmAuth = null; // { token, exp, project }
+  async function fcmToken() {
+    if (!process.env.FCM_SERVICE_ACCOUNT) return null;
+    if (fcmAuth && fcmAuth.exp > Date.now() + 60e3) return fcmAuth;
+    const sa = JSON.parse(process.env.FCM_SERVICE_ACCOUNT);
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const body = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`;
+    const jwt = `${body}.${crypto.createSign('RSA-SHA256').update(body).sign(sa.private_key).toString('base64url')}`;
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${jwt}` });
+    const out = await r.json();
+    if (!out.access_token) throw new Error(`Firebase login failed: ${JSON.stringify(out).slice(0, 200)}`);
+    fcmAuth = { token: out.access_token, exp: Date.now() + (out.expires_in || 3600) * 1000, project: sa.project_id };
+    return fcmAuth;
+  }
+  async function pushFcm(list, title, body, data) {
+    if (!list.length) return;
+    const a = await fcmToken();
+    if (!a) return;
+    const channel = (data && data.channel) || 'orders';
+    const flat = {};
+    Object.entries(data || {}).forEach(([k, v]) => { flat[k] = String(v); });
+    const dead = new Set();
+    await Promise.all(list.map(async (t) => {
+      const message = { token: t, notification: { title, body }, data: flat, android: { priority: 'HIGH', ttl: '600s', notification: { channel_id: channel, sound: channel === 'alarm' ? 'alarm' : 'default', tag: flat.id ? `${flat.kind || 'pm'}-${flat.id}` : undefined, default_vibrate_timings: channel !== 'alarm', ...(channel === 'alarm' ? { vibrate_timings: ['0s', '0.6s', '0.3s', '0.6s', '0.3s', '0.9s'], notification_priority: 'PRIORITY_MAX', visibility: 'PUBLIC' } : {}) } } };
+      const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
+      if (r.status === 404 || r.status === 400) { const e = await r.json().catch(() => ({})); if (/UNREGISTERED|not a valid FCM|registration token/i.test(JSON.stringify(e))) dead.add(t); else console.error('Push (Firebase) refused:', JSON.stringify(e).slice(0, 300)); }
+    }));
+    if (dead.size) await tokens.set(tokens.get().filter((t) => !dead.has(t.token)));
+  }
   async function push(list, title, body, data) {
+    const fcm = [...new Set(list.filter((t) => t.type === 'fcm').map((t) => t.token))];
+    pushFcm(fcm, title, body, data).catch((e) => console.error('Push (Firebase) failed:', e.message));
     const to = [...new Set(list.map((t) => t.token))].filter((t) => EXPO.test(t));
     if (!to.length) return;
-    const messages = to.map((t) => ({ to: t, title, body, data: data || {}, sound: 'default', priority: 'high', channelId: (data && data.channel) || 'orders' }));
+    const expoChannel = (data && data.channel) === 'deliveries' ? 'deliveries' : 'orders';
+    const messages = to.map((t) => ({ to: t, title, body, data: data || {}, sound: 'default', priority: 'high', channelId: expoChannel }));
     try {
       for (let i = 0; i < messages.length; i += 90) {
         const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(messages.slice(i, i + 90)) });
@@ -45,39 +83,40 @@ module.exports = function delivery(x) {
 
   // A phone app sends its push token. Staff and drivers are known from their login; customers by device and account.
   app.post('/api/push/register', limit('pushreg', 60, 15 * 60e3), json, async (req, res) => {
-    const token = str(req.body.token, 200);
-    if (!EXPO.test(token)) return bad(res, 'That is not a push token.');
+    const token = str(req.body.token, 400);
+    const fcm = req.body.type === 'fcm' && FCM.test(token);
+    if (!fcm && !EXPO.test(token)) return bad(res, 'That is not a push token.');
     const s = readSession(req);
     const c = x.readCust(req);
     const kind = s && s.role === 'driver' ? 'driver' : s ? 'staff' : 'customer';
-    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), off: req.body.off === true, at: new Date().toISOString() };
+    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), off: req.body.off === true, at: new Date().toISOString() };
     await tokens.set([row, ...tokens.get().filter((t) => !(t.token === token && t.kind === kind))].slice(0, 2000));
     res.json({ ok: true, kind });
   });
   app.post('/api/push/working', json, async (req, res) => {
     const s = readSession(req);
     if (!s) return res.sendStatus(401);
-    const token = str(req.body.token, 200);
+    const token = str(req.body.token, 400);
     const list = tokens.get();
     const row = list.find((t) => t.token === token && t.kind !== 'customer');
     if (row) { row.off = !req.body.on; await tokens.set(list); }
     res.json({ ok: true, on: Boolean(req.body.on) });
   });
   app.post('/api/push/unregister', json, async (req, res) => {
-    const token = str(req.body.token, 200);
+    const token = str(req.body.token, 400);
     await tokens.set(tokens.get().filter((t) => t.token !== token || (req.body.kind && t.kind !== req.body.kind)));
     res.json({ ok: true });
   });
 
   /* ---------- hooks called from server.js and customers.js ---------- */
   function onNewOrder(o) {
-    push(staffTokens(), `New order ${o.id}`, `${o.type === 'delivery' ? 'Delivery' : o.type === 'pickup' ? 'Pickup' : 'At the cafe'}${o.tableNo ? `, table ${o.tableNo}` : ''} · Rs. ${o.total}`, { kind: 'order', id: o.id, channel: 'orders' });
+    push(staffTokens(), `New order ${o.id}`, `${o.type === 'delivery' ? 'Delivery' : o.type === 'pickup' ? 'Pickup' : 'At the cafe'}${o.tableNo ? `, table ${o.tableNo}` : ''} · Rs. ${o.total}`, { kind: 'order', id: o.id, channel: 'alarm' });
   }
   function onCustomerCancel(o) {
-    push(staffTokens(), `Order ${o.id} CANCELLED`, 'The customer cancelled it. Do not make it.', { kind: 'order', id: o.id, channel: 'orders' });
+    push(staffTokens(), `Order ${o.id} CANCELLED`, 'The customer cancelled it. Do not make it.', { kind: 'cancel', id: o.id, channel: 'alarm' });
   }
   function onTableCall(c) {
-    push(staffTokens(), `Table ${c.table}: ${c.label}`, 'Tap Done on the counter screen when it is sorted.', { kind: 'call', id: c.id, channel: 'orders' });
+    push(staffTokens(), `Table ${c.table}: ${c.label}`, 'Tap Done on the counter screen when it is sorted.', { kind: 'call', id: c.id, channel: 'alarm' });
   }
   const STATUS_PUSH = { acknowledged: 'Our staff have seen your order.', preparing: 'We are making your order.', ready: 'Your order is ready.', done: 'Your order is done. Thank you!', cancelled: 'Your order was cancelled. Please call us if this is a surprise.' };
   function onStatus(o) {
@@ -106,7 +145,7 @@ module.exports = function delivery(x) {
       o.driver = { id: d.id, name: d.name, phone: d.phone || '' };
       o.delivery = Object.assign({}, o.delivery, { status: 'assigned', assignedAt: new Date().toISOString() });
       o.log.push({ at: new Date().toISOString(), by, what: `Given to driver ${d.name}` });
-      push(driverTokens(d.id), 'New delivery', `${o.id} · ${o.address || 'see the map'} · Rs. ${o.total}${o.payment.method === 'cod' ? ' cash' : ''}`, { kind: 'delivery', id: o.id, channel: 'deliveries' });
+      push(driverTokens(d.id), 'New delivery', `${o.id} · ${o.address || 'see the map'} · Rs. ${o.total}${o.payment.method === 'cod' ? ' cash' : ''}`, { kind: 'delivery', id: o.id, channel: 'alarm' });
     } else {
       o.log.push({ at: new Date().toISOString(), by, what: `Taken back from driver ${o.driver ? o.driver.name : ''}` });
       delete o.driver;
@@ -121,7 +160,8 @@ module.exports = function delivery(x) {
     id: o.id, key: o.key, status: o.status, paid: Boolean(o.paid), createdAt: o.createdAt, name: o.name, phone: o.phone, address: o.address, notes: o.notes,
     location: o.location || null, total: o.total, payment: { method: o.payment.method, change: o.payment.change || 0 }, schedule: o.schedule,
     lines: (o.lines || []).map((l) => ({ name: l.name, label: l.label, qty: l.qty, extras: l.extras || [] })),
-    delivery: o.delivery || null, driver: o.driver || null,
+    delivery: o.delivery || null, driver: o.driver || null, prep: o.prep || null, ack: o.ack || null, type: o.type,
+    collected: o.payment.collected || null, cashHeld: Boolean(o.payment.cashHeld),
   });
   // The driver's list: his deliveries still to do, then today's delivered ones.
   app.get('/api/driver/orders', driverOnly, (req, res) => {
@@ -152,6 +192,7 @@ module.exports = function delivery(x) {
       o.status = 'done';
       if (req.body.cash && !o.paid) { o.paid = true; o.log.push({ at: new Date().toISOString(), by, what: 'Cash collected' }); }
     }
+    if (x.onDeliveryStep) await x.onDeliveryStep(o, step, req);
     if (o.status !== before) { await x.onStatusChange(o, before, by); onStatus(o); }
     if (step === 'onway') push(customerTokens(o), `Order ${o.id}`, `${o.driver.name} is on the way with your order.`, { kind: 'status', id: o.id, channel: 'orders' });
     await orders.set(list);
@@ -167,6 +208,7 @@ module.exports = function delivery(x) {
     const all = spots.get();
     all[myId(req)] = spot;
     await spots.set(all);
+    if (x.onSpot) x.onSpot(myId(req), spot);
     res.json({ ok: true });
   });
   app.post('/api/driver/stop', driverOnly, async (req, res) => {
@@ -189,5 +231,5 @@ module.exports = function delivery(x) {
     return out;
   }
 
-  return { push, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers };
+  return { push, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers, driverView, myId, tokens, spots, staffTokens, driverTokens, customerTokens };
 };

@@ -1,0 +1,593 @@
+'use strict';
+/*
+ * Version 14 (28 Nov 2026): the cafe team's work on deliveries, for the "Pick Me Cafe Staff" Android app and the website.
+ *
+ * - Delivery on/off: the admin switch (content.delivery.on) and the driver's own "on leave". Off = customers cannot
+ *   choose delivery. With no driver login at all, delivery stays as before (staff deliver).
+ * - A new delivery goes to the driver by itself (one driver; with more, the one with the fewest deliveries).
+ * - The driver answers with his time to reach the cafe; the counter acknowledges with the time the order takes;
+ *   the server works out when to start making it, and rings the counter then.
+ * - Rings again every 30 seconds while nobody acknowledges; the owner gets an email after 3 minutes.
+ * - Chat between a customer and the cafe staff (per order, or before ordering by the browser's device id).
+ * - At the door: cash, eSewa or Fonepay collected by the driver; cash stays "with the driver" until the counter
+ *   takes it. Customer not reachable: 10 minutes, then back to the cafe as "Not delivered".
+ * - Road times from the free OSRM service (straight line x 1.4 at 22 km/h when it does not answer).
+ * - Driver record (deliveries, km, cash) and the staff app's "new version" notice (GitHub releases "staff-N").
+ */
+module.exports = function team(x) {
+  const { app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify, DELIV, NP_OFFSET } = x;
+  const state = new Store('team.json', { leave: {}, latest: null });
+  const chats = new Store('chats.json', {});
+  const deskGuard = allow('admin', 'staff');
+  const driverGuard = allow('driver', 'admin', 'staff');
+  const teamGuard = allow('admin', 'staff', 'driver');
+  const adminGuard = allow('admin');
+  const now = () => new Date().toISOString();
+  const ms = (iso) => Date.parse(iso) || 0;
+  const open = (o) => !['done', 'cancelled'].includes(o.status);
+  const logLine = (o, by, what) => { o.log = Array.isArray(o.log) ? o.log : []; o.log.push({ at: now(), by, what }); };
+  const t12 = (iso) => {
+    const d = new Date(ms(iso) + NP_OFFSET);
+    const h = d.getUTCHours();
+    return `${((h + 11) % 12) + 1}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  };
+  // When the order is wanted: now, or the day and time the guest chose (Nepal time).
+  const dueAt = (o) => (o.schedule && o.schedule.date && o.schedule.time ? Date.parse(`${o.schedule.date}T${o.schedule.time}:00+05:45`) || ms(o.createdAt) : ms(o.createdAt));
+
+  /* ---------- delivery on / off ---------- */
+  const drivers = () => DELIV.drivers();
+  const onLeave = (id) => Boolean((state.get().leave || {})[id]);
+  const freeDrivers = () => drivers().filter((d) => !onLeave(d.id));
+  function deliveryOff() {
+    const d = content.get().delivery || {};
+    if (d.on === false) return 'off';
+    if (drivers().length && !freeDrivers().length) return 'leave';
+    return '';
+  }
+  const OFF_TEXT = 'Delivery is not available right now. You can still order for pickup or at the cafe.';
+
+  /* ---------- road times ---------- */
+  const cafe = () => { const d = content.get().delivery || {}; return Number(d.lat) && Number(d.lng) ? { lat: Number(d.lat), lng: Number(d.lng) } : null; };
+  const flat = (a, b) => {
+    const r = (v) => (v * Math.PI) / 180;
+    const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+    return 6371 * 2 * Math.asin(Math.sqrt(h));
+  };
+  const routes = new Map(); // "lat,lng>lat,lng" (3 decimals) -> { min, km, at }
+  async function route(a, b) {
+    if (!a || !b) return { min: 12, km: 3, guess: true };
+    const key = `${a.lat.toFixed(3)},${a.lng.toFixed(3)}>${b.lat.toFixed(3)},${b.lng.toFixed(3)}`;
+    const hit = routes.get(key);
+    if (hit && Date.now() - hit.at < 6 * 3600e3) return hit;
+    const km = flat(a, b) * 1.4;
+    let out = { min: Math.max(1, Math.round((km / 22) * 60)), km: Math.round(km * 10) / 10, guess: true, at: Date.now() };
+    if (process.env.ROUTES !== 'off') {
+      try {
+        const c = new AbortController();
+        const timer = setTimeout(() => c.abort(), 2500);
+        const r = await fetch(`${process.env.OSRM_URL || 'https://router.project-osrm.org'}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`, { signal: c.signal, headers: { 'User-Agent': 'pickmecafe.com.np' } });
+        clearTimeout(timer);
+        const j = await r.json();
+        const leg = j && j.routes && j.routes[0];
+        // A motorbike in town is a little slower than the map's car time.
+        if (leg && leg.distance >= 0) out = { min: Math.max(1, Math.round((leg.duration * 1.25) / 60)), km: Math.round(leg.distance / 100) / 10, at: Date.now() };
+      } catch (e) { /* keeps the straight-line guess */ }
+    }
+    if (routes.size > 3000) routes.clear();
+    routes.set(key, out);
+    return out;
+  }
+  const spotOf = (id) => {
+    const s = DELIV.spots.get()[id];
+    return s && Date.now() - ms(s.at) < 10 * 60e3 ? s : null;
+  };
+  const activeOf = (driverId) => orders.get().filter((o) => o.type === 'delivery' && o.driver && o.driver.id === driverId && open(o) && !(o.delivery && o.delivery.status === 'returned'))
+    .sort((a, b) => dueAt(a) - dueAt(b));
+
+  // How long until a driver could be at a new customer's door, when he is already out (owner's rule, 28 Nov 2026):
+  // the rest of the current trip + 5 minutes to hand over + the ride back + the ride to the new customer.
+  async function busyEstimate(dest) {
+    const free = freeDrivers();
+    if (!free.length) return null;
+    let best = null;
+    for (const d of free) {
+      const mine = activeOf(d.id).filter((o) => dueAt(o) - Date.now() < 60 * 60e3);
+      if (!mine.length) return null; // somebody is free
+      let min = 0;
+      let at = spotOf(d.id) || cafe();
+      for (const o of mine) {
+        const st = (o.delivery && o.delivery.status) || 'assigned';
+        if (o.location) {
+          if (!['picked', 'onway'].includes(st)) { min += (await route(at, cafe())).min; at = cafe(); }
+          min += (await route(at, o.location)).min + 5;
+          at = o.location;
+        } else min += 15;
+      }
+      min += (await route(at, cafe())).min;
+      if (dest) min += (await route(cafe(), dest)).min;
+      if (best === null || min < best) best = min;
+    }
+    return best;
+  }
+  app.get('/api/delivery/estimate', limit('estimate', 300, 15 * 60e3), async (req, res) => {
+    const off = deliveryOff();
+    if (off) return res.json({ off: true, text: OFF_TEXT });
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const dest = Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat, lng } : null;
+    const busy = await busyEstimate(dest).catch(() => null);
+    if (busy === null) {
+      const ride = dest && cafe() ? (await route(cafe(), dest)).min : null;
+      return res.json({ off: false, busy: false, rideMin: ride });
+    }
+    const minutes = Math.ceil(busy / 5) * 5;
+    res.json({ off: false, busy: true, minutes, text: `Taking longer than usual: all delivery drivers are busy. Your order would reach you in about ${minutes} minutes. You can chat with our staff for more information.` });
+  });
+
+  /* ---------- a new order ---------- */
+  async function assign(o, d, by) {
+    o.driver = { id: d.id, name: d.name, phone: d.phone || '' };
+    o.delivery = Object.assign({}, o.delivery, { status: 'assigned', assignedAt: now() });
+    logLine(o, by, `Given to driver ${d.name}`);
+  }
+  // Called right after an order is stored. Gives a delivery to the driver and rings his phone.
+  async function onNewOrder(order) {
+    if (order.type !== 'delivery') return;
+    const free = freeDrivers();
+    if (!free.length) return;
+    const d = free.map((y) => ({ y, n: activeOf(y.id).length })).sort((a, b) => a.n - b.n)[0].y;
+    const list = orders.get();
+    const o = list.find((y) => y.id === order.id);
+    if (!o || o.driver) return;
+    await assign(o, d, 'auto');
+    await orders.set(list);
+    if (dueAt(o) - Date.now() < 60 * 60e3) ringDriver(o);
+  }
+  const ringDriver = (o) => DELIV.push(DELIV.driverTokens(o.driver.id), `New delivery ${o.id}`, `${o.address || 'See the map'} · Rs. ${o.total}${o.payment.method === 'cod' ? ' cash' : ''}. Tap to say when you can be at the cafe.`, { kind: 'delivery', id: o.id, channel: 'alarm' });
+
+  /* ---------- the driver's time, the counter's time ---------- */
+  function plan(o) {
+    const p = o.prep;
+    if (!p || !p.min) return;
+    const eta = o.type === 'delivery' && o.delivery && o.delivery.eta ? ms(o.delivery.eta.at) + o.delivery.eta.min * 60e3 : 0;
+    const base = Math.max(Date.now(), dueAt(o) - p.min * 60e3);
+    const earliest = (['preparing', 'ready'].includes(o.status) ? ms(p.at) : base) + p.min * 60e3;
+    const readyAt = Math.max(earliest, ['preparing', 'ready'].includes(o.status) ? 0 : eta);
+    p.readyAt = new Date(readyAt).toISOString();
+    p.startAt = new Date(readyAt - p.min * 60e3).toISOString();
+    if (ms(p.startAt) - Date.now() < 60e3) p.rang = true; else delete p.rang;
+  }
+  const mine = (req) => DELIV.myId(req);
+  const firstName = (req) => String((req.session && req.session.name) || 'Owner').split(' ')[0];
+
+  app.post('/api/driver/orders/:id/eta', driverGuard, json, async (req, res) => {
+    const min = Math.round(Number(req.body.minutes));
+    if (!(min >= 0 && min <= 180)) return bad(res, 'Please give the minutes you need to reach the cafe.');
+    const list = orders.get();
+    const o = list.find((y) => y.id === req.params.id);
+    if (!o || !o.driver) return res.sendStatus(404);
+    if (req.session.role === 'driver' && o.driver.id !== mine(req)) return res.sendStatus(403);
+    const again = Boolean(o.delivery && o.delivery.eta);
+    o.delivery = Object.assign({}, o.delivery, { eta: { min, at: now() } });
+    delete o.delivery.noAnswer;
+    logLine(o, who(req), `Driver: ${min} min to the cafe`);
+    if (o.status === 'acknowledged') plan(o);
+    await orders.set(list);
+    DELIV.push(DELIV.staffTokens(), `${o.driver.name}: ${min ? `${min} min to the cafe` : 'at the cafe'}`, `${again ? 'New time for' : 'Delivery'} ${o.id}.${o.status === 'pending' ? ' Acknowledge it and enter the time it takes.' : o.prep && !o.prep.rang ? ` Start making it at ${t12(o.prep.startAt)}.` : ''}`, { kind: 'eta', id: o.id, channel: again ? 'orders' : 'alarm' });
+    res.json(DELIV.driverView(o));
+  });
+
+  // The counter acknowledges an order and says how long it takes. One person acknowledges; the others see who did.
+  app.post('/api/desk/orders/:id/accept', deskGuard, json, async (req, res) => {
+    const min = Math.round(Number(req.body.readyMin));
+    const list = orders.get();
+    const o = list.find((y) => y.id === req.params.id);
+    if (!o) return res.sendStatus(404);
+    if (o.status !== 'pending') return res.status(409).json({ error: o.ack ? `Already acknowledged by ${o.ack.name}.` : 'This order is already acknowledged.', order: o });
+    if (!(min >= 1 && min <= 600)) return bad(res, 'Please enter how many minutes the order takes.');
+    const before = o.status;
+    o.status = 'acknowledged';
+    o.ack = { by: who(req), name: firstName(req), at: now() };
+    o.prep = { min, at: now(), by: who(req) };
+    plan(o);
+    o.updatedAt = now(); o.updatedBy = who(req);
+    logLine(o, who(req), `Acknowledged, takes ${min} min (ready about ${t12(o.prep.readyAt)})`);
+    await x.onStatusChange(o, before, who(req));
+    await orders.set(list);
+    audit(who(req), 'order-accepted', o.id);
+    DELIV.push(DELIV.customerTokens(o), `Order ${o.id} accepted`, `It will be ready about ${t12(o.prep.readyAt)}.`, { kind: 'status', id: o.id, channel: 'orders' });
+    // The other staff phones stop ringing.
+    DELIV.push(DELIV.staffTokens(), `${o.id}: acknowledged by ${o.ack.name}`, o.prep.rang ? `Ready about ${t12(o.prep.readyAt)}.` : `Start making it at ${t12(o.prep.startAt)}.`, { kind: 'order', id: o.id, channel: 'orders' });
+    res.json(o);
+  });
+  // More (or less) time, at any stage before it is ready.
+  app.post('/api/desk/orders/:id/time', deskGuard, json, async (req, res) => {
+    const min = Math.round(Number(req.body.readyMin));
+    const list = orders.get();
+    const o = list.find((y) => y.id === req.params.id);
+    if (!o || !open(o)) return res.sendStatus(404);
+    if (!(min >= 1 && min <= 600)) return bad(res, 'Please enter how many minutes from now.');
+    o.prep = { min, at: now(), by: who(req) };
+    if (['preparing', 'ready'].includes(o.status)) { o.prep.readyAt = new Date(Date.now() + min * 60e3).toISOString(); o.prep.startAt = now(); o.prep.rang = true; } else plan(o);
+    logLine(o, who(req), `New time: ready about ${t12(o.prep.readyAt)}`);
+    await orders.set(list);
+    DELIV.push(DELIV.customerTokens(o), `Order ${o.id}`, `New time: it will be ready about ${t12(o.prep.readyAt)}.`, { kind: 'status', id: o.id, channel: 'orders' });
+    if (o.driver) DELIV.push(DELIV.driverTokens(o.driver.id), `${o.id}: ready about ${t12(o.prep.readyAt)}`, 'The cafe changed the time.', { kind: 'delivery', id: o.id, channel: 'orders' });
+    res.json(o);
+  });
+
+  /* ---------- at the customer's door ---------- */
+  const driverOrder = (req, res) => {
+    const list = orders.get();
+    const o = list.find((y) => y.id === req.params.id);
+    if (!o || !o.driver) { res.sendStatus(404); return {}; }
+    if (req.session.role === 'driver' && o.driver.id !== mine(req)) { res.sendStatus(403); return {}; }
+    return { list, o };
+  };
+  // What the driver shows the customer: the cafe's eSewa and Fonepay QR codes.
+  app.get('/api/driver/pay', driverGuard, (req, res) => {
+    const p = content.get().payment || {};
+    const one = (k) => (p[k] && p[k].enabled !== false && p[k].qr ? { name: p[k].name || k, qr: p[k].qr, account: p[k].account || '' } : null);
+    res.json({ esewa: one('esewa'), fonepay: one('fonepay') });
+  });
+  app.post('/api/driver/orders/:id/collect', driverGuard, json, async (req, res) => {
+    const method = ['cash', 'esewa', 'fonepay'].includes(req.body.method) ? req.body.method : '';
+    const { list, o } = driverOrder(req, res);
+    if (!o) return;
+    if (!method) return bad(res, 'Choose cash, eSewa or Fonepay.');
+    if (!o.paid) {
+      o.paid = true;
+      o.payment.collected = { method, amount: o.total, at: now(), by: who(req), driverId: o.driver.id };
+      if (method === 'cash') o.payment.cashHeld = true;
+      logLine(o, who(req), method === 'cash' ? `Cash collected by the driver: Rs. ${o.total}` : `Paid to the cafe's ${method === 'esewa' ? 'eSewa' : 'Fonepay'} QR at the door (driver saw the customer's success screen)`);
+      await orders.set(list);
+      audit(who(req), `collected-${method}`, o.id);
+    }
+    res.json(DELIV.driverView(o));
+  });
+  app.post('/api/driver/orders/:id/unreachable', driverGuard, json, async (req, res) => {
+    const { list, o } = driverOrder(req, res);
+    if (!o) return;
+    if (req.body.reached) {
+      if (o.delivery) delete o.delivery.unreach;
+      logLine(o, who(req), 'Customer reached');
+    } else if (!(o.delivery && o.delivery.unreach)) {
+      o.delivery = Object.assign({}, o.delivery, { unreach: { at: now() } });
+      logLine(o, who(req), 'Driver cannot reach the customer (10 minutes to wait)');
+      DELIV.push(DELIV.staffTokens(), `${o.id}: driver cannot reach the customer`, `Please call ${o.name || 'the customer'} on ${o.phone}. ${o.driver.name} waits 10 minutes, then brings the order back.`, { kind: 'unreach', id: o.id, channel: 'alarm' });
+      DELIV.push(DELIV.customerTokens(o), 'Your delivery is at your door', `${o.driver.name} is at your address and cannot reach you. Please answer your phone or come to the door.`, { kind: 'status', id: o.id, channel: 'orders' });
+    }
+    await orders.set(list);
+    res.json(DELIV.driverView(o));
+  });
+  app.post('/api/driver/orders/:id/return', driverGuard, async (req, res) => {
+    const { list, o } = driverOrder(req, res);
+    if (!o) return;
+    const u = o.delivery && o.delivery.unreach;
+    if (!u) return bad(res, 'Tap "Can\'t reach customer" first.');
+    const left = Math.ceil((ms(u.at) + 10 * 60e3 - Date.now()) / 1000);
+    if (left > 5 && req.session.role === 'driver') return bad(res, `Please wait ${Math.ceil(left / 60)} more minute${left > 60 ? 's' : ''}, and keep trying to call.`);
+    const before = o.status;
+    o.delivery = Object.assign({}, o.delivery, { status: 'returned', returnedAt: now() });
+    o.status = 'cancelled';
+    o.notDelivered = true;
+    o.cancelledBy = 'undelivered';
+    logLine(o, who(req), 'Not delivered: the customer could not be reached. Order brought back to the cafe.');
+    await x.onStatusChange(o, before, who(req));
+    await orders.set(list);
+    audit(who(req), 'delivery-returned', o.id);
+    DELIV.push(DELIV.staffTokens(), `${o.id}: NOT delivered`, `${o.driver.name} is bringing it back. The customer could not be reached.`, { kind: 'order', id: o.id, channel: 'orders' });
+    DELIV.push(DELIV.customerTokens(o), `Order ${o.id} was not delivered`, 'We could not reach you at your address. Please call the cafe.', { kind: 'status', id: o.id, channel: 'orders' });
+    notify(`Order ${o.id} NOT delivered`, `The driver (${o.driver.name}) waited 10 minutes and could not reach ${o.name || 'the customer'} (${o.phone}). The order (Rs. ${o.total}) came back to the cafe.`);
+    res.json(DELIV.driverView(o));
+  });
+  // Cash the driver is carrying, and the counter taking it.
+  app.get('/api/desk/driver-cash', teamGuard, (req, res) => {
+    const id = req.session.role === 'driver' ? mine(req) : '';
+    const rows = orders.get().filter((o) => o.payment && o.payment.cashHeld && (!id || (o.driver && o.driver.id === id)))
+      .map((o) => ({ id: o.id, total: o.total, at: o.payment.collected.at, driver: o.driver ? o.driver.name : '', name: o.name }));
+    res.json({ total: rows.reduce((s, r) => s + r.total, 0), rows });
+  });
+  app.post('/api/desk/orders/:id/cash-received', deskGuard, async (req, res) => {
+    const list = orders.get();
+    const o = list.find((y) => y.id === req.params.id);
+    if (!o || !o.payment || !o.payment.cashHeld) return res.sendStatus(404);
+    delete o.payment.cashHeld;
+    o.payment.cashReceived = { at: now(), by: who(req) };
+    logLine(o, who(req), `Cash received from the driver: Rs. ${o.total}`);
+    await orders.set(list);
+    audit(who(req), 'driver-cash-received', o.id);
+    res.json(o);
+  });
+  // Called by delivery.js on each step of the driver.
+  const trips = new Map(); // order id -> km ridden with it (kept in memory; a restart falls back to the road distance)
+  async function onDeliveryStep(o, step, req) {
+    if (step === 'picked' || step === 'onway') {
+      if (!trips.has(o.id)) trips.set(o.id, { km: 0, last: spotOf(o.driver.id) });
+      if (o.delivery) delete o.delivery.unreach;
+    }
+    if (step === 'delivered') {
+      const t = trips.get(o.id);
+      trips.delete(o.id);
+      let km = t && t.km > 0.2 ? t.km : 0;
+      if (!km && o.location && cafe()) km = (await route(cafe(), o.location)).km;
+      // There and back.
+      o.delivery.km = Math.round(km * 2 * 10) / 10;
+      if (o.delivery) delete o.delivery.unreach;
+      const m = req && req.body && req.body.method;
+      if (!o.paid && ['cash', 'esewa', 'fonepay'].includes(m)) {
+        o.paid = true;
+        o.payment.collected = { method: m, amount: o.total, at: now(), by: who(req), driverId: o.driver.id };
+        if (m === 'cash') o.payment.cashHeld = true;
+      } else if (o.paid && req && req.body && req.body.cash && !o.payment.collected) {
+        // The older driver page: "cash collected" ticked on Delivered.
+        o.payment.collected = { method: 'cash', amount: o.total, at: now(), by: who(req), driverId: o.driver.id };
+        o.payment.cashHeld = true;
+      }
+    }
+  }
+  // The driver's phone sent where it is: add up the ride, and keep the arrival time fresh.
+  const arrive = new Map(); // order id -> { min, at }
+  async function onSpot(driverId, spot) {
+    for (const o of activeOf(driverId)) {
+      const st = o.delivery && o.delivery.status;
+      if (!['picked', 'onway'].includes(st)) continue;
+      const t = trips.get(o.id) || { km: 0, last: null };
+      if (t.last) { const d = flat(t.last, spot); if (d > 0.01 && d < 3) t.km += d; }
+      t.last = spot;
+      trips.set(o.id, t);
+      const a = arrive.get(o.id);
+      if (o.location && (!a || Date.now() - a.at > 45e3)) {
+        arrive.set(o.id, { min: a ? a.min : null, at: Date.now() });
+        route(spot, o.location).then((r) => arrive.set(o.id, { min: r.min, at: Date.now() })).catch(() => {});
+      }
+    }
+  }
+
+  /* ---------- the driver's own switch ---------- */
+  app.get('/api/driver/state', teamGuard, (req, res) => {
+    const id = mine(req);
+    res.json({ leave: onLeave(id), deliveryOff: deliveryOff(), adminOff: (content.get().delivery || {}).on === false, drivers: drivers().map((d) => ({ id: d.id, name: d.name, leave: onLeave(d.id) })) });
+  });
+  app.post('/api/driver/leave', teamGuard, json, async (req, res) => {
+    // A driver sets his own; the counter and the owner can set any driver's.
+    const id = req.session.role === 'driver' ? mine(req) : str(req.body.driverId, 60);
+    if (!drivers().some((d) => d.id === id)) return bad(res, 'That driver login is switched off or removed.');
+    const s = state.get();
+    s.leave = s.leave || {};
+    if (req.body.on) s.leave[id] = { at: now(), by: who(req) }; else delete s.leave[id];
+    await state.set(s);
+    audit(who(req), req.body.on ? 'driver-on-leave' : 'driver-back', id);
+    res.json({ leave: Boolean(req.body.on), deliveryOff: deliveryOff() });
+  });
+
+  /* ---------- chat with the cafe ---------- */
+  const DEVICE = /^[a-f0-9]{16,64}$/;
+  function thread(id, key) {
+    // An order's chat needs the order's private key; a chat before ordering is kept by the browser's device id.
+    if (/^g-/.test(id)) return DEVICE.test(id.slice(2)) && key === id.slice(2) ? { id, kind: 'guest' } : null;
+    const o = orders.get().find((y) => y.id === id);
+    return o && typeof key === 'string' && key.length > 0 && key === o.key ? { id, kind: 'order', o } : null;
+  }
+  const view = (t) => ({ msgs: (t ? t.msgs : []).map((m) => ({ id: m.id, at: m.at, from: m.from, by: m.from === 'staff' ? m.name || 'Pick Me Cafe' : '', text: m.text })) });
+  async function addMsg(id, base, msg) {
+    const all = chats.get();
+    const week = Date.now() - 14 * 86400e3;
+    for (const k of Object.keys(all)) if (ms(all[k].lastAt) < week) delete all[k];
+    const t = all[id] || Object.assign({ id, msgs: [], seenStaff: '', seenCust: '' }, base);
+    Object.assign(t, base);
+    const m = Object.assign({ id: `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, at: now() }, msg);
+    t.msgs = [...t.msgs, m].slice(-300);
+    t.lastAt = m.at;
+    if (m.from === 'staff') t.seenStaff = m.at; else t.seenCust = m.at;
+    all[id] = t;
+    await chats.set(all);
+    return t;
+  }
+  app.get('/api/chat/:id', limit('chat', 1500, 15 * 60e3), async (req, res) => {
+    const t = thread(req.params.id, str(req.query.key, 64));
+    if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
+    const all = chats.get();
+    const row = all[t.id];
+    if (row && req.query.seen === '1' && row.seenCust !== row.lastAt) { row.seenCust = row.lastAt; await chats.set(all); }
+    res.json(view(row));
+  });
+  app.post('/api/chat/:id', limit('chatsend', 80, 15 * 60e3), json, async (req, res) => {
+    const t = thread(req.params.id, str(req.body.key, 64));
+    if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
+    const text = str(req.body.text, 600);
+    if (!text) return bad(res, 'Please type a message.');
+    const name = t.o ? t.o.name : str(req.body.name, 60);
+    const row = await addMsg(t.id, { kind: t.kind, name: name || '', phone: t.o ? t.o.phone : str(req.body.phone, 20), device: t.kind === 'guest' ? t.id.slice(2) : (t.o.device || '') }, { from: 'customer', text });
+    DELIV.push(DELIV.staffTokens(), `Message${t.o ? ` · ${t.id}` : ''}${name ? ` · ${name}` : ''}`, text.slice(0, 140), { kind: 'chat', id: t.id, channel: 'chat' });
+    res.json(view(row));
+  });
+  const unreadOf = (t) => t.msgs.filter((m) => m.from === 'customer' && m.at > (t.seenStaff || '')).length;
+  app.get('/api/desk/chats', deskGuard, (req, res) => {
+    const since = Date.now() - 3 * 86400e3;
+    const rows = Object.values(chats.get()).filter((t) => ms(t.lastAt) > since).sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).slice(0, 80)
+      .map((t) => ({ id: t.id, kind: t.kind, name: t.name || '', phone: t.phone || '', lastAt: t.lastAt, last: t.msgs.length ? { from: t.msgs[t.msgs.length - 1].from, text: t.msgs[t.msgs.length - 1].text.slice(0, 90) } : null, unread: unreadOf(t) }));
+    res.json({ unread: rows.reduce((s, r) => s + r.unread, 0), rows });
+  });
+  app.get('/api/desk/chats/:id', deskGuard, async (req, res) => {
+    const all = chats.get();
+    const t = all[req.params.id];
+    if (!t) return res.json({ id: req.params.id, msgs: [] });
+    if (t.seenStaff !== t.lastAt) { t.seenStaff = t.lastAt; await chats.set(all); }
+    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: t.msgs });
+  });
+  app.post('/api/desk/chats/:id', deskGuard, json, async (req, res) => {
+    const text = str(req.body.text, 600);
+    if (!text) return bad(res, 'Please type a message.');
+    const id = req.params.id;
+    const o = orders.get().find((y) => y.id === id);
+    if (!o && !chats.get()[id]) return res.sendStatus(404);
+    const t = await addMsg(id, o ? { kind: 'order', name: o.name || '', phone: o.phone || '', device: o.device || '' } : {}, { from: 'staff', by: who(req), name: firstName(req), text });
+    const to = o ? DELIV.customerTokens(o) : DELIV.tokens.get().filter((k) => k.kind === 'customer' && t.device && k.device === t.device);
+    DELIV.push(to, 'Pick Me Cafe', text.slice(0, 140), { kind: 'chat', id, channel: 'orders' });
+    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: t.msgs });
+  });
+
+  /* ---------- what the customer's order page gets ---------- */
+  const WHAT = [[/^Acknowledged|^Marked acknowledged/, 'acknowledged'], [/^Marked preparing/, 'preparing'], [/^Marked ready/, 'ready'], [/^Picked up/, 'picked'], [/^On the way/, 'onway'], [/^Delivered|^Marked done/, 'done']];
+  function statusExtra(o) {
+    const times = { placed: o.createdAt };
+    for (const l of o.log || []) for (const [re, k] of WHAT) if (re.test(l.what || '') && !times[k]) times[k] = l.at;
+    const t = chats.get()[o.id];
+    const out = {
+      times,
+      prep: o.prep && open(o) ? { min: o.prep.min, readyAt: o.prep.readyAt } : null,
+      notDelivered: Boolean(o.notDelivered),
+      chat: { count: t ? t.msgs.length : 0, unread: t ? t.msgs.filter((m) => m.from === 'staff' && m.at > (t.seenCust || '')).length : 0 },
+    };
+    return out;
+  }
+  // Added to the "delivery" part of the status (made by delivery.js).
+  function trackExtra(o, track) {
+    if (!track) return track;
+    const d = o.delivery || {};
+    if (d.eta && !['picked', 'onway', 'delivered', 'returned'].includes(d.status)) track.toCafe = { min: d.eta.min, at: d.eta.at };
+    if (d.unreach) track.unreach = { at: d.unreach.at, until: new Date(ms(d.unreach.at) + 10 * 60e3).toISOString() };
+    const a = arrive.get(o.id);
+    if (['picked', 'onway'].includes(d.status) && a && a.min !== null && Date.now() - a.at < 5 * 60e3) {
+      track.etaMin = a.min;
+      track.arriveAt = new Date(a.at + a.min * 60e3).toISOString();
+    }
+    if (d.status === 'picked' || d.status === 'onway') track.startedAt = d.pickedAt || d.onwayAt || '';
+    return track;
+  }
+  // The counter's list: the arrival time of each delivery that is out.
+  app.get('/api/desk/rides', deskGuard, (req, res) => {
+    const out = {};
+    for (const o of orders.get().slice(0, 200)) {
+      const st = o.delivery && o.delivery.status;
+      if (!o.driver || !open(o) || !['picked', 'onway'].includes(st)) continue;
+      const a = arrive.get(o.id);
+      out[o.id] = { where: spotOf(o.driver.id), destination: o.location || null, etaMin: a && a.min !== null ? a.min : null, arriveAt: a && a.min !== null ? new Date(a.at + a.min * 60e3).toISOString() : '', startedAt: o.delivery.pickedAt || o.delivery.onwayAt || '' };
+    }
+    res.json(out);
+  });
+
+  /* ---------- the driver's record (for his pay) ---------- */
+  app.get('/api/desk/driver-record', teamGuard, (req, res) => {
+    const day = (iso) => new Date(ms(iso) + NP_OFFSET).toISOString().slice(0, 10);
+    const today = day(now());
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : `${today.slice(0, 8)}01`;
+    const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : today;
+    const only = req.session.role === 'driver' ? mine(req) : str(req.query.driver, 60);
+    const days = {};
+    const sum = { count: 0, km: 0, cash: 0, online: 0, notDelivered: 0 };
+    for (const o of orders.get()) {
+      if (o.type !== 'delivery' || !o.driver || (only && o.driver.id !== only)) continue;
+      const d = o.delivery || {};
+      const at = d.deliveredAt || d.returnedAt;
+      if (!at || !(d.status === 'delivered' || d.status === 'returned')) continue;
+      const k = day(at);
+      if (k < from || k > to) continue;
+      const row = days[k] || (days[k] = { day: k, count: 0, km: 0, cash: 0, online: 0, notDelivered: 0 });
+      const col = o.payment && o.payment.collected;
+      const add = (r) => {
+        if (d.status === 'returned') r.notDelivered += 1; else r.count += 1;
+        r.km = Math.round((r.km + (d.km || 0)) * 10) / 10;
+        if (col && col.method === 'cash') r.cash += col.amount; else if (col) r.online += col.amount;
+      };
+      add(row); add(sum);
+    }
+    res.json({ from, to, sum, days: Object.values(days).sort((a, b) => (a.day < b.day ? 1 : -1)) });
+  });
+
+  /* ---------- the staff app's own version ---------- */
+  const REPO = process.env.GITHUB_REPO || 'cafead/pickme-website';
+  async function checkRelease() {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=15`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'pickmecafe.com.np' } });
+      if (!r.ok) return;
+      const rel = (await r.json()).filter((y) => /^staff-\d+$/.test(y.tag_name) && !y.draft).sort((a, b) => Number(b.tag_name.slice(6)) - Number(a.tag_name.slice(6)))[0];
+      if (!rel) return;
+      const build = Number(rel.tag_name.slice(6));
+      const apk = (rel.assets || []).find((a) => /\.apk$/.test(a.name));
+      if (!apk) return;
+      const s = state.get();
+      if (s.latest && s.latest.build >= build) return;
+      const first = !s.latest;
+      s.latest = { build, url: apk.browser_download_url, size: apk.size, at: rel.published_at, notes: String(rel.body || '').split('\n').filter((l) => /^- /.test(l)).slice(0, 8).map((l) => l.slice(2)) };
+      await state.set(s);
+      if (first) return;
+      // Every phone with the staff app that is on an older build.
+      const to = DELIV.tokens.get().filter((t) => t.app === 'team' && (t.build || 0) < build);
+      DELIV.push(to, 'Update for Pick Me Cafe Staff', 'A new version is ready. Open the app and tap Update.', { kind: 'update', id: String(build), channel: 'orders' });
+    } catch (e) { /* GitHub did not answer: next time */ }
+  }
+  app.get('/api/team/version', (req, res) => res.json(state.get().latest || { build: 0 }));
+  // "Check now" (the app calls it when it opens; at most one look at GitHub a minute).
+  let lastLook = 0;
+  app.post('/api/team/version/check', teamGuard, async (req, res) => {
+    if (Date.now() - lastLook > 60e3) { lastLook = Date.now(); await checkRelease(); }
+    res.json(state.get().latest || { build: 0 });
+  });
+
+  /* ---------- the clock: rings again, start times, the owner's email ---------- */
+  const rung = new Map(); // "kind:order" -> last ring (ms)
+  const due = (k, every) => { const t = rung.get(k) || 0; if (Date.now() - t < every) return false; rung.set(k, Date.now()); return true; };
+  async function tick() {
+    const list = orders.get();
+    let changed = false;
+    const t = Date.now();
+    for (const o of list.slice(0, 300)) {
+      if (!open(o)) continue;
+      const age = t - ms(o.createdAt);
+      if (age > 6 * 3600e3 && !o.schedule) continue;
+      // Nobody at the counter has acknowledged it.
+      if (o.status === 'pending' && age > 28e3 && age < 20 * 60e3 && due(`ack:${o.id}`, 30e3)) {
+        const mins = Math.floor(age / 60e3);
+        DELIV.push(DELIV.staffTokens(), `Order ${o.id} is waiting`, `${mins ? `${mins} min` : 'Half a minute'} and nobody has acknowledged it. Rs. ${o.total}.`, { kind: 'order', id: o.id, channel: 'alarm' });
+      }
+      if (o.status === 'pending' && age > 3 * 60e3 && age < 60 * 60e3 && !(o.alerts && o.alerts.owner)) {
+        o.alerts = Object.assign({}, o.alerts, { owner: now() });
+        changed = true;
+        notify(`Nobody has acknowledged order ${o.id} for 3 minutes`, `Order ${o.id} (Rs. ${o.total}, ${o.type}${o.name ? `, ${o.name}` : ''}${o.phone ? `, ${o.phone}` : ''}) was placed at ${t12(o.createdAt)} and no staff member has acknowledged it yet. Please call the cafe.`);
+      }
+      // The driver has not said when he can be at the cafe (deliveries wanted within the hour).
+      const d = o.delivery || {};
+      if (o.type === 'delivery' && o.driver && d.status === 'assigned' && !d.eta && dueAt(o) - t < 60 * 60e3) {
+        const since = t - Math.max(ms(d.assignedAt), dueAt(o) - 60 * 60e3);
+        if (since > 25e3 && since < 10 * 60e3 && due(`eta:${o.id}`, 30e3)) ringDriver(o);
+        if (since > 2 * 60e3 && !d.noAnswer) {
+          o.delivery.noAnswer = now();
+          changed = true;
+          DELIV.push(DELIV.staffTokens(), `${o.driver.name} has not answered for ${o.id}`, 'Decide without him: acknowledge the order and plan the time, or call him.', { kind: 'eta', id: o.id, channel: 'alarm' });
+        }
+      }
+      // Time to start making it.
+      if (o.status === 'acknowledged' && o.prep && !o.prep.rang && ms(o.prep.startAt) - t < 30e3) {
+        o.prep.rang = true;
+        changed = true;
+        DELIV.push(DELIV.staffTokens(), `Start making ${o.id} now`, `It should be ready at ${t12(o.prep.readyAt)}${o.driver ? ` when ${o.driver.name} arrives` : ''}.`, { kind: 'start', id: o.id, channel: 'alarm' });
+      }
+      // The 10 minutes at the door are over.
+      if (d.unreach && !d.unreach.told && t - ms(d.unreach.at) > 10 * 60e3) {
+        o.delivery.unreach.told = true;
+        changed = true;
+        if (o.driver) DELIV.push(DELIV.driverTokens(o.driver.id), `${o.id}: 10 minutes are over`, 'You can bring the order back to the cafe now.', { kind: 'delivery', id: o.id, channel: 'alarm' });
+      }
+    }
+    if (changed) await orders.set(list);
+    for (const [k, v] of rung) if (t - v > 3600e3) rung.delete(k);
+  }
+  if (process.env.TEAM_CLOCK !== 'off') {
+    setInterval(() => tick().catch((e) => console.error('Team clock:', e.message)), 15e3).unref();
+    setInterval(checkRelease, 10 * 60e3).unref();
+    setTimeout(checkRelease, 20e3).unref();
+  }
+
+  // The counter moved an order on with the plain status buttons.
+  function onDeskStatus(o, before) {
+    if (o.status === 'preparing' && before !== 'preparing' && o.prep && o.prep.min) {
+      o.prep.at = now(); o.prep.startAt = now(); o.prep.rang = true;
+      o.prep.readyAt = new Date(Date.now() + o.prep.min * 60e3).toISOString();
+    }
+    if (o.status === 'acknowledged' && before === 'pending' && !o.ack) o.ack = { by: o.updatedBy || '', name: String(o.updatedBy || 'owner').replace(/^staff:/, ''), at: now() };
+  }
+
+  return { onDeskStatus, deliveryOff, OFF_TEXT, onNewOrder, onDeliveryStep, onSpot, statusExtra, trackExtra, tick, plan, checkRelease };
+};
