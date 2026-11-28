@@ -1,5 +1,3 @@
-- Owner dashboard: menu and prices, events, photos, reviews, closed notice, payment QR, hours, delivery, extras, points, staff and passwords, backups, sales, bills, customers, bookings, print menu, table QR codes
-- While editing: swipe right to see the website with your changes before saving, swipe left to come back
-- Staff can ask the owner to approve a bigger discount; the owner approves on her phone
-- Daily summary for any past day
-- The website's tools inside the app now stay logged in
+- The gold highlight in the bottom bar now sits exactly under the tab you are on
+- iPhone version for TestFlight (printing stays on Android phones)
+- Cake add-ons (fountain candle, tiara...) show on cake orders and bills

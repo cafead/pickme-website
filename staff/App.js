@@ -33,7 +33,7 @@ function TabBar({ tabs, tab, setTab }) {
   useEffect(() => { Animated.spring(x, { toValue: i, useNativeDriver: true, speed: 18, bounciness: 7 }).start(); }, [i, x]);
   const each = w / tabs.length;
   return (
-    <View style={[s.bar, { paddingBottom: inset.bottom + 8 }]} onLayout={(e) => setW(e.nativeEvent.layout.width - 24)}>
+    <View style={[s.bar, { paddingBottom: inset.bottom + 8 }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {w ? <Animated.View style={[s.blob, { width: each - 12, transform: [{ translateX: x.interpolate({ inputRange: [0, Math.max(1, tabs.length - 1)], outputRange: [6, 6 + each * Math.max(1, tabs.length - 1)] }) }] }]} /> : null}
       {tabs.map((t) => (
         <Press key={t.key} onPress={() => setTab(t.key)} style={s.tab} scale={0.9}>

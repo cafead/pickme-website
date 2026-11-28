@@ -92,6 +92,7 @@ module.exports = function customers(x) {
   const custPublic = (c) => ({
     id: c.id, username: c.username || '', email: c.email || '', phone: c.phone || '', name: c.name || '', address: c.address || '',
     birthday: c.birthday || '', emailVerified: Boolean(c.emailVerified), phoneVerified: Boolean(c.phoneVerified),
+    addresses: Array.isArray(c.addresses) ? c.addresses : [], hidden: Array.isArray(c.hidden) ? c.hidden : [],
     hasPassword: Boolean(c.hash), google: Boolean(c.google), apple: Boolean(c.apple), prefs: Object.assign({ orderUpdates: true, offers: false }, c.prefs || {}), createdAt: c.createdAt,
   });
   function issueCust(c) {
@@ -383,7 +384,8 @@ module.exports = function customers(x) {
   }
   const pointsView = (phone) => { const r = pointsOf(phone); return { balance: r.balance, next: r.next, earned: r.earned, spent: r.spent, expired: r.expired }; };
   function meView(c, device) {
-    const list = visibleOrders(c, c.phone, device);
+    const gone = new Set(Array.isArray(c.hidden) ? c.hidden : []);
+    const list = visibleOrders(c, c.phone, device).filter((o) => !gone.has(o.id));
     const fromHere = Boolean(c.phone && list.some((o) => normPhone(o.phone) === c.phone && o.device === deviceOf(device)));
     return {
       me: custPublic(c), orders: list.map(orderView),
@@ -418,16 +420,29 @@ module.exports = function customers(x) {
       if (b.birthday && !(m && Number(m[1]) >= 1 && Number(m[1]) <= 12 && Number(m[2]) >= 1 && Number(m[2]) <= 31)) return bad(res, 'Please choose the month and day of your birthday.');
       c.birthday = b.birthday || '';
     }
+    // Several delivery addresses (version 1.0.5 of the app): { id, label, text, lat, lng }, at most 10.
+    if (Array.isArray(b.addresses)) {
+      c.addresses = b.addresses.slice(0, 10).map((a) => {
+        const lat = Number(a && a.lat); const lng = Number(a && a.lng);
+        return { id: str(a && a.id, 40) || crypto.randomBytes(4).toString('hex'), label: str(a && a.label, 40), text: str(a && a.text, 300), ...(Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat, lng } : {}) };
+      }).filter((a) => a.text);
+      if (c.addresses[0]) c.address = c.addresses[0].text;
+    }
+    // Past orders the customer removed from their list (the cafe keeps them).
+    if (Array.isArray(b.hide)) c.hidden = [...new Set([...(Array.isArray(c.hidden) ? c.hidden : []), ...b.hide.map((x) => str(x, 40)).filter(Boolean)])].slice(-300);
+    let fresh = '';
     if (b.prefs && typeof b.prefs === 'object') c.prefs = { orderUpdates: b.prefs.orderUpdates !== false, offers: Boolean(b.prefs.offers) };
     if (typeof b.password === 'string' && b.password) {
       if (b.password.length < MIN_PW) return bad(res, SHORT_PW);
       if (c.hash && !checkHash(c, b.current)) return res.status(401).json({ error: 'Your current password is not right.' });
       Object.assign(c, makeHash(b.password));
       c.v = (c.v || 0) + 1;
-      custCookie(req, res, issueCust(c));
+      fresh = issueCust(c);
+      custCookie(req, res, fresh);
     }
     await people.set(people.get());
-    res.json(meView(c, b.device));
+    // A new password signs out other phones; this phone gets a new token so it stays signed in.
+    res.json(Object.assign(meView(c, b.device), fresh ? { token: fresh } : {}));
   });
   // Change the account's email (with a code sent to the new address).
   app.post('/api/account/email', needCust, json, async (req, res) => {

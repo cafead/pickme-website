@@ -551,7 +551,7 @@ module.exports = function team(x) {
       await state.set(s);
       if (first) return;
       // Every phone with the staff app that is on an older build.
-      const to = DELIV.tokens.get().filter((t) => t.app === 'team' && (t.build || 0) < build);
+      const to = DELIV.tokens.get().filter((t) => t.app === 'team' && t.platform !== 'ios' && (t.build || 0) < build); // iPhones update from TestFlight
       DELIV.push(to, `Pick Me Cafe Staff ${s.latest.version} is ready`, `${(s.latest.notes || []).slice(0, 2).join('. ') || 'A new version is ready'}. Open the app and tap Update.`.slice(0, 180), { kind: 'update', id: String(build), channel: 'orders' });
     } catch (e) { /* GitHub did not answer: next time */ }
   }

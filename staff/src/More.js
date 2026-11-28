@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as api from './api';
 import { useApp } from './store';
@@ -200,7 +201,7 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
             <Btn small kind="soft" title="Test the ring" style={{ flex: 1 }} onPress={() => ring('Test: new order', 'This is how a new order sounds.')} />
             <Btn small kind="soft" title="Set up again" style={{ flex: 1 }} onPress={async () => { const p = await registerForPush(); setPush(p); toast(p ? 'Still not working' : 'Alerts are set up', p ? 'bad' : 'ok'); }} />
           </View>
-          <Btn small kind="line" title="Let the app run in the background (battery)" style={{ marginTop: 8 }} onPress={battery} />
+          {Platform.OS === 'android' ? <Btn small kind="line" title="Let the app run in the background (battery)" style={{ marginTop: 8 }} onPress={battery} /> : null}
           <Small style={{ marginTop: 6 }}>Choose "Allow" so Android does not put the app to sleep and miss an order.</Small>
         </Card>
         {!driver ? (

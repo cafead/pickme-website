@@ -1,11 +1,13 @@
 // The app's own updates. A new APK built on GitHub (release "staff-N") is announced by the server; the app shows
 // "Update available", downloads the file and opens Android's installer (Android always asks for one tap on Install).
+import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { version } from './api';
 import { BUILD } from './notify';
 
 export async function checkUpdate() {
+  if (Platform.OS !== 'android') return null; // iPhone updates come from TestFlight
   try {
     const v = await version();
     return v && v.build > BUILD && BUILD > 0 && v.url ? v : null;

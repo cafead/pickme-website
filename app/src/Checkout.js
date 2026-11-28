@@ -14,7 +14,8 @@ import { Sheet, Button, Chip, Field, DatePick, TimePick, Note, Small, Body, Phot
 
 // The cart, then the order details: dine-in, pickup or delivery, when, contact and payment.
 export default function Checkout({ open, onClose, onPlaced, startAt }) {
-  const { content: c, cart, setQty, clearCart, profile, setProfile, addOrder, device, account, cfg, refreshAccount } = useApp();
+  const { content: c, cart, setQty, clearCart, profile, setProfile, addOrder, device, account, cfg, refreshAccount, addresses, saveAddresses } = useApp();
+  const [saveAddr, setSaveAddr] = useState(true);
   const on = (k) => ((c.features || {})[k] !== false);
   const [step, setStep] = useState(startAt || 'cart');
   // Every order starts as: at the cafe, now, pay later.
@@ -148,7 +149,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
     try {
       const r = await placeOrder({
         type, name: name.trim(), phone: phone.trim(), address: type === 'delivery' ? address.trim() : '', tableNo: type === 'dinein' ? table.trim() : '',
-        lines: cart.map((l) => ({ itemId: l.itemId, label: l.label, qty: l.qty, extras: l.extras || [] })),
+        lines: cart.map((l) => ({ itemId: l.itemId, label: l.label, qty: l.qty, extras: l.extras || [], ...(l.addons ? { addons: l.addons } : {}) })),
         when: later ? 'later' : 'now', date: later ? day.ad : '', time: later ? time : '', dateBs: later ? day.bs : '',
         cakeMessage: hasWhole ? cakeMessage.trim() : '', occasion: hasWhole ? occasion.trim() : '',
         notes: notes.trim(), method, txn: !['later', 'cod'].includes(method) ? txn.trim() : '',
@@ -156,7 +157,10 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         change: method === 'cod' ? change : 0, usePoints: canPts && usePts ? ptsUse : 0,
         refPhoto: hasWhole && ref ? ref.file : '',
       });
-      setProfile({ name: name.trim(), phone: phone.trim() || profile.phone, address: address.trim() || profile.address });
+      setProfile((x) => ({ ...x, name: name.trim(), phone: phone.trim() || x.phone, address: address.trim() || x.address }));
+      if (type === 'delivery' && saveAddr && address.trim() && !addresses.some((a) => a.text === address.trim()) && addresses.length < 10) {
+        saveAddresses([...addresses, { id: Math.random().toString(36).slice(2, 10), label: addresses.length ? '' : 'Home', text: address.trim(), ...(loc ? { lat: loc.lat, lng: loc.lng } : {}) }]).catch(() => {});
+      }
       addOrder({
         kind: 'order', id: r.id, key: r.key, status: 'pending', total: r.total, type, tableNo: type === 'dinein' ? table.trim() : '', createdAt: new Date().toISOString(),
         lines: cart.map((l) => ({ name: l.name, label: l.label, qty: l.qty, extras: l.extraNames || [] })),
@@ -222,12 +226,19 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>🛵 Delivery charge {rs(pay.deliveryFee)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
       {type === 'delivery' && pinOn ? (
         <View style={{ marginTop: 10 }}>
-          {loc ? <Note kind="ok">📍 Delivery spot set on the map · {loc.km} km from the cafe</Note> : null}
+          {loc ? <Note kind="ok">📍 Delivery spot set on the map{loc.km ? ` · ${loc.km} km from the cafe` : ''}</Note> : null}
           <Button kind="soft" icon="📍" title={loc ? 'Change the spot' : 'Choose the delivery spot on the map'} onPress={() => setMapOpen(true)} style={{ marginTop: loc ? 8 : 0 }} />
           {!loc ? <Small style={{ marginTop: 6 }}>Helps our driver find you. You can also just write the address.</Small> : null}
         </View>
       ) : null}
-      {type === 'dinein' ? <View style={{ marginTop: 12 }}><Field label="Table number (optional)" value={table} onChangeText={setTable} keyboardType="number-pad" maxLength={20} /></View> : null}
+      {type === 'dinein' ? (
+        <View style={{ marginTop: 12 }}>
+          <Text style={[s.h, { marginTop: 0 }]}>Your table (optional)</Text>
+          <View style={s.wrap}>
+            {Array.from({ length: Number(c.tables) || 5 }, (_, i) => String(i + 1)).map((n) => <Chip key={n} text={`Table ${n}`} on={table === n} onPress={() => setTable(table === n ? '' : n)} />)}
+          </View>
+        </View>
+      ) : null}
 
       {!hasWhole ? (
         <>
@@ -265,7 +276,18 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       <View style={{ marginTop: 16 }}>
         <Field label="Your name" value={name} onChangeText={setName} placeholder="Optional" maxLength={80} />
         <Field label={!['later', 'cod'].includes(method) ? 'Phone (we call to confirm the payment)' : type === 'dinein' ? 'Phone (optional)' : 'Phone'} value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" keyboardType="phone-pad" maxLength={20} />
+        {type === 'delivery' && addresses.length ? (
+          <View style={{ marginBottom: 10 }}>
+            <Text style={[s.h, { marginTop: 0 }]}>Saved addresses</Text>
+            <View style={s.wrap}>
+              {addresses.map((a, i) => <Chip key={a.id} text={a.label || `Address ${i + 1}`} sub={a.text.length > 28 ? `${a.text.slice(0, 28)}…` : a.text} on={address.trim() === a.text} onPress={() => { setAddress(a.text); if (a.lat && a.lng && !loc) setLoc({ lat: a.lat, lng: a.lng, km: '' }); }} />)}
+            </View>
+          </View>
+        ) : null}
         {type === 'delivery' ? <Field label="Delivery address" value={address} onChangeText={setAddress} placeholder="Tole, landmark, ward" multiline maxLength={300} /> : null}
+        {type === 'delivery' && address.trim().length >= 5 && !addresses.some((a) => a.text === address.trim()) && addresses.length < 10 ? (
+          <Chip text="Save this address for next time" on={saveAddr} onPress={() => setSaveAddr(!saveAddr)} style={{ alignSelf: 'flex-start', marginBottom: 12 }} />
+        ) : null}
         <Field label="Note for the cafe (optional)" value={notes} onChangeText={setNotes} placeholder="Less spicy, extra napkins…" multiline maxLength={500} />
       </View>
 

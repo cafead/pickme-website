@@ -189,6 +189,9 @@
         f('name', 'Name'), f('note', 'Small note under the name (optional)'), f('price', 'Extra price in NPR (0 for free)', 'number'),
         f('perPound', 'Price is per pound of cake', 'toggle', { def: false }), f('notice', 'Hours of notice this choice needs (0 = the normal notice)', 'number'), f('show', 'Show', 'toggle'),
       ] }),
+      f('cake.addons', 'Add-ons with a whole cake (fountain candle, tiara...). Guests choose how many. One shows once it has a price.', 'list', { title: (o) => `${o.name}: ${Number(o.price) > 0 ? `Rs. ${o.price} each` : 'no price yet, not shown'}${o.show === false ? ' (hidden)' : ''}`, add: 'Add an add-on', blank: () => ({ id: uid('add'), name: 'New add-on', price: 0, show: true }), fields: [
+        f('name', 'Name'), f('price', 'Price in NPR for one', 'number'), f('show', 'Show', 'toggle'),
+      ] }),
     ] },
     { title: 'Table booking', scroll: 'booking', fields: [
       f('booking.script', 'Handwritten line'), f('booking.title', 'Title'), f('booking.text', 'Text', 'area'), f('booking.image', 'Photo', 'image'),

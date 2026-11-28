@@ -17,9 +17,19 @@ const statusOf = (o) => {
 };
 const color = (o) => (['cancelled', 'declined'].includes(o.status) ? C.bad : ['ready', 'confirmed', 'done', 'seated'].includes(o.status) ? C.ok : C.goldDark);
 
+// Removing past orders asks first: they leave this list (and the account's list), the cafe keeps its own record.
+export function askRemove(ids, onYes) {
+  const many = ids.length > 1;
+  const title = many ? `Delete ${ids.length} past orders?` : 'Delete this order?';
+  const text = `${many ? 'They are' : 'It is'} removed from your list on every phone you sign in on. The cafe keeps its own record, and your points stay.`;
+  if (Platform.OS === 'web') { if (window.confirm(`${title} ${text}`)) onYes(); return; } // eslint-disable-line no-alert
+  Alert.alert(title, text, [{ text: 'Keep', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: onYes }]);
+}
+
 export default function Orders({ openOrder, go }) {
-  const { orders, checkOrders } = useApp();
+  const { orders, checkOrders, removeOrder } = useApp();
   const [busy, setBusy] = useState(false);
+  const past = orders.filter(finished).map((o) => o.id);
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }}
       refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await checkOrders(); setBusy(false); }} colors={[C.gold]} />}>
@@ -34,7 +44,7 @@ export default function Orders({ openOrder, go }) {
       {orders.map((o) => {
         const info = statusOf(o);
         return (
-          <Pressable key={o.id} onPress={() => openOrder(o.id)} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+          <Pressable key={o.id} onPress={() => openOrder(o.id)} onLongPress={finished(o) ? () => askRemove([o.id], () => removeOrder(o.id)) : undefined} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]} accessibilityRole="button">
             <View style={{ flex: 1 }}>
               <Text style={s.id}>{o.kind === 'booking' ? `Table for ${o.people}` : o.hasWhole ? 'Cake order' : TYPE[o.type] || 'Order'} · {o.id}</Text>
               <Small>{o.kind === 'booking' ? `${o.bs || o.date} at ${t12(o.time)}` : `${(o.lines || []).map((l) => `${l.qty}× ${l.name}`).join(', ').slice(0, 70)}`}</Small>
@@ -44,6 +54,12 @@ export default function Orders({ openOrder, go }) {
           </Pressable>
         );
       })}
+      {past.length ? (
+        <View style={{ marginTop: 8, alignItems: 'center' }}>
+          <Small>Press and hold a finished order to delete it.</Small>
+          <Button kind="line" title={`Delete all ${past.length} past orders`} style={{ marginTop: 10, alignSelf: 'stretch' }} onPress={() => askRemove(past, () => removeOrder(past))} />
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -67,7 +83,7 @@ export function OrderSheet({ id, onClose, openChat }) {
     <Sheet open={Boolean(id)} onClose={onClose} title={o.kind === 'booking' ? 'Your table booking' : o.hasWhole ? 'Your cake order' : 'Your order'}
       footer={<View style={{ flexDirection: 'row', gap: 10 }}>
         <Button kind="soft" title="Call the cafe" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${phone}`)} />
-        {finished(o) ? <Button kind="line" title="Remove" style={{ flex: 1 }} onPress={() => { removeOrder(o.id); onClose(); }} /> : null}
+        {finished(o) ? <Button kind="line" title="Delete" style={{ flex: 1 }} onPress={() => askRemove([o.id], () => { removeOrder(o.id); onClose(); })} /> : null}
       </View>}>
       <Text style={s.big}>{o.id}</Text>
       <View style={[s.status, { borderColor: color(o) }]}>

@@ -63,7 +63,8 @@
           "locationAlwaysAndWhenInUsePermission": "Only while you deliver: customers and the cafe see where the delivery is, also with the screen off.",
           "locationWhenInUsePermission": "Only while you deliver: customers and the cafe see where the delivery is.",
           "isAndroidBackgroundLocationEnabled": true,
-          "isAndroidForegroundServiceEnabled": true
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true
         }
       ],
       [
@@ -74,6 +75,27 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "owner": "pick-me-cafe",
+    "ios": {
+      "bundleIdentifier": "np.com.pickmecafe.staff",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "Only while you deliver: customers and the cafe see where the delivery is.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Only while you deliver: customers and the cafe see where the delivery is, also with the screen off.",
+        "NSPhotoLibraryUsageDescription": "Choose a photo for your profile picture.",
+        "UIBackgroundModes": [
+          "location",
+          "remote-notification"
+        ]
+      },
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
   }
 }

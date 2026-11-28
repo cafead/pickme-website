@@ -6,11 +6,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as api from './api';
 import { notify, registerForPush } from './notify';
 import { STATUS, BOOKING_STATUS, finished } from './logic';
+import { bioSaved, bioOff } from './bio';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
-const KEYS = { content: 'pm.content', cart: 'pm.cart', profile: 'pm.profile', orders: 'pm.orders', device: 'pm.device', cust: 'pm.cust', staff: 'pm.staff' };
+const KEYS = { content: 'pm.content', cart: 'pm.cart', profile: 'pm.profile', orders: 'pm.orders', device: 'pm.device', cust: 'pm.cust', staff: 'pm.staff', hidden: 'pm.hidden' };
 const load = async (k, fallback) => {
   try { const v = await AsyncStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
 };
@@ -28,6 +29,9 @@ export function AppProvider({ children }) {
   const [cfg, setCfg] = useState(null);
   const [account, setAccount] = useState(null); // { me, points, canSpend }
   const [custToken, setCustToken] = useState('');
+  const [hidden, setHidden] = useState([]); // ids of past orders the guest removed from the list
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
 
@@ -49,7 +53,8 @@ export function AppProvider({ children }) {
     if (!Array.isArray(list) || !list.length) return;
     setOrders((mine) => {
       const have = new Set(mine.map((o) => o.id));
-      const add = list.filter((o) => o.key && !have.has(o.id)).map((o) => ({ ...o, kind: 'order' }));
+      const gone = new Set(hiddenRef.current);
+      const add = list.filter((o) => o.key && !have.has(o.id) && !gone.has(o.id)).map((o) => ({ ...o, kind: 'order' }));
       return add.length ? [...mine, ...add].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 60) : mine;
     });
   }, []);
@@ -64,7 +69,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     (async () => {
-      const [c, ct, p, o, d, cu] = await Promise.all([load(KEYS.content, null), load(KEYS.cart, []), load(KEYS.profile, null), load(KEYS.orders, []), load(KEYS.device, ''), load(KEYS.cust, '')]);
+      const [c, ct, p, o, d, cu, hd] = await Promise.all([load(KEYS.content, null), load(KEYS.cart, []), load(KEYS.profile, null), load(KEYS.orders, []), load(KEYS.device, ''), load(KEYS.cust, ''), load(KEYS.hidden, [])]);
       const dev = /^[a-f0-9]{32}$/.test(d || '') ? d : newDevice();
       if (dev !== d) save(KEYS.device, dev);
       setDevice(dev);
@@ -72,6 +77,7 @@ export function AppProvider({ children }) {
       setCart(ct);
       if (p) setProfile(p);
       setOrders(o);
+      if (Array.isArray(hd)) { setHidden(hd); hiddenRef.current = hd; }
       api.setTokens({ cust: cu });
       AsyncStorage.multiRemove([KEYS.staff, 'pm.working', 'pm.printer']).catch(() => {}); // left by versions with the staff screens
       setCustToken(cu || '');
@@ -89,6 +95,7 @@ export function AppProvider({ children }) {
   useEffect(() => { if (ready) save(KEYS.cart, cart); }, [cart, ready]);
   useEffect(() => { if (ready) save(KEYS.profile, profile); }, [profile, ready]);
   useEffect(() => { if (ready) save(KEYS.orders, orders); }, [orders, ready]);
+  useEffect(() => { if (ready) save(KEYS.hidden, hidden.slice(-300)); }, [hidden, ready]);
 
   // Signing in or out of a customer account.
   const signedIn = useCallback(async (res) => {
@@ -102,11 +109,24 @@ export function AppProvider({ children }) {
         setAccount(me);
         mergeOrders(me.orders);
         if (me.me.phone) setProfile((p) => ({ ...p, phone: p.phone || me.me.phone, name: p.name || me.me.name, address: p.address || me.me.address }));
+        // Addresses kept on this phone before signing in go to the account, if it has none yet.
+        setProfile((p) => { if (!(me.me.addresses || []).length && (p.addresses || []).length) api.updateMe({ addresses: p.addresses, device }).catch(() => {}); return p; });
       }
       registerForPush(device);
     } else setAccount(null);
   }, [device, mergeOrders]);
-  const signOut = useCallback(async () => { await api.signOutCustomer().catch(() => {}); signedIn(null); }, [signedIn]);
+  // With Face ID / fingerprint sign-in on, signing out keeps the token for the next quick sign-in (only on this phone).
+  const signOut = useCallback(async (forget) => {
+    if (forget) await bioOff();
+    if (forget || !(await bioSaved())) await api.signOutCustomer().catch(() => {});
+    signedIn(null);
+  }, [signedIn]);
+  // Delivery addresses: the account's when signed in, else the ones kept on this phone.
+  const addresses = (account && account.me && account.me.addresses) || profile.addresses || [];
+  const saveAddresses = useCallback(async (list) => {
+    setProfile((p) => ({ ...p, addresses: list, address: list[0] ? list[0].text : p.address }));
+    if (custToken) { const r = await api.updateMe({ addresses: list, device }); if (r && r.me) setAccount((a) => (a ? { ...a, me: r.me } : a)); }
+  }, [custToken, device]);
 
   // Follow open orders and bookings. When one changes, update it and show a notification.
   const check = useCallback(async () => {
@@ -154,15 +174,21 @@ export function AppProvider({ children }) {
   const setQty = useCallback((uid, qty) => setCart((list) => (qty <= 0 ? list.filter((l) => l.uid !== uid) : list.map((l) => (l.uid === uid ? { ...l, qty: Math.min(50, qty) } : l)))), []);
   const clearCart = useCallback(() => setCart([]), []);
   const addOrder = useCallback((o) => setOrders((list) => [o, ...list].slice(0, 60)), []);
-  const removeOrder = useCallback((id) => setOrders((list) => list.filter((o) => o.id !== id)), []);
+  // Removing past orders from the list (the cafe keeps them). Removed ones do not come back from the account.
+  const removeOrder = useCallback((ids) => {
+    const list = Array.isArray(ids) ? ids : [ids];
+    setOrders((x) => x.filter((o) => !list.includes(o.id)));
+    setHidden((h) => [...new Set([...h, ...list])]);
+    if (custToken) api.updateMe({ hide: list, device }).catch(() => {});
+  }, [custToken, device]);
 
   const value = useMemo(() => ({
     content, loadError, refresh, ready, platform: Platform.OS,
     cart, addToCart, setQty, clearCart,
     profile, setProfile,
     orders, addOrder, removeOrder, checkOrders: check,
-    device, cfg, account, custToken, signedIn, signOut, refreshAccount,
-  }), [content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount]);
+    device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses,
+  }), [content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses]);
 
   return React.createElement(Ctx.Provider, { value }, children);
 }

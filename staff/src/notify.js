@@ -2,6 +2,7 @@
 // cafe's own ring), "chat" (a customer wrote) and "orders" (quiet updates). The server sends them through Firebase,
 // so the phone rings with the app closed too; while the app is open it also rings by itself when it sees something new.
 import { Vibration } from 'react-native';
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
@@ -56,10 +57,14 @@ export async function registerForPush() {
   if (!Device.isDevice) return 'This is not a real phone.';
   try {
     if (!(await askPermission())) return 'Notifications are not allowed for this app in the phone settings.';
-    const t = await Notifications.getDevicePushTokenAsync();
+    // Android: the phone's own Firebase address (the server sends through Firebase). iPhone: an Expo address
+    // (the server sends through Expo, which uses Apple's push service).
+    const ios = Platform.OS === 'ios';
+    const projectId = Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.eas && Constants.expoConfig.extra.eas.projectId;
+    const t = ios ? await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined) : await Notifications.getDevicePushTokenAsync();
     if (!t || !t.data) return 'The phone gave no notification address.';
     pushToken = t.data;
-    await registerPush(t.data, BUILD, !(await isWorking()));
+    await registerPush(t.data, BUILD, !(await isWorking()), ios);
     return '';
   } catch (e) { return String((e && e.message) || 'Notifications could not be set up.'); }
 }

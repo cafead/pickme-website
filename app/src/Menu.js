@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, TextInput, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet, RefreshControl, useWindowDimensions } from 'react-native';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
 import { useApp } from './store';
@@ -8,41 +8,47 @@ import { Photo, Script, Title, Small, Body, Sheet, Button, Chip } from './ui';
 
 const MARK = { veg: 'Veg', nonveg: 'Non-veg', eggless: 'Eggless', sugarfree: 'Sugar-free', nuts: 'Nuts', spicy: 'Spicy' };
 
+// One page per menu group, swiped sideways; the group chips follow the swipe as it happens.
+// While searching, every match shows on one list.
 export default function Menu({ go, pickItem }) {
   const { content: c, refresh } = useApp();
   const groups = useMemo(() => menuGroups(c), [c]);
+  const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
-  const scroll = useRef(null);
-  const pos = useRef({});
-  // The group chips: the chosen one slides to the middle, so the next group shows beside it.
+  const pages = useRef(null);
   const bar = useRef(null);
   const chipAt = useRef({});
   const barW = useRef(0);
-  const quietUntil = useRef(0);
-  const [sel, setSel] = useState(null);
-  const centre = (id) => {
-    const k = chipAt.current[id];
+  const [at, setAt] = useState(0);
+  const centre = (i) => {
+    const g = groups[i];
+    const k = g && chipAt.current[g.id];
     if (!k || !bar.current) return;
     bar.current.scrollTo({ x: Math.max(0, k.x - (barW.current - k.w) / 2), animated: true });
   };
-  const choose = (id) => {
-    setSel(id);
-    centre(id);
-    quietUntil.current = Date.now() + 700;
-    if (scroll.current) scroll.current.scrollTo({ y: (pos.current[id] || 0) - 4, animated: true });
+  const choose = (i) => {
+    setAt(i);
+    centre(i);
+    if (pages.current) pages.current.scrollTo({ x: i * width, animated: true });
   };
-  const follow = (y) => {
-    if (Date.now() < quietUntil.current) return;
-    let cur = null;
-    for (const g of groups) if ((pos.current[g.id] ?? Infinity) <= y + 40) cur = g.id;
-    if (cur && cur !== sel) { setSel(cur); centre(cur); }
+  // The chip changes as soon as the next page is more than half in view, not when the swipe ends.
+  const onSwipe = (e) => {
+    const i = Math.max(0, Math.min(groups.length - 1, Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width))));
+    if (i !== at) { setAt(i); centre(i); }
   };
   const term = q.trim().toLowerCase();
-
-  const shown = term
+  const found = term
     ? groups.map((g) => ({ ...g, items: g.items.filter((it) => `${it.name} ${it.desc || ''}`.toLowerCase().includes(term)) })).filter((g) => g.items.length)
-    : groups;
+    : [];
+  const pull = <RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />;
+  const groupView = (g) => (
+    <View key={g.id}>
+      {term ? <Text style={st.group}>{g.special ? '✦ ' : ''}{g.name}</Text> : null}
+      {g.note ? <Small style={{ marginBottom: 8 }}>{g.note}</Small> : null}
+      {g.items.map((it) => <Item key={it.id} it={it} g={g} onPick={(p) => pickItem(it, g.id, p)} onCake={() => go('cake', it.id)} />)}
+    </View>
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -51,28 +57,31 @@ export default function Menu({ go, pickItem }) {
         <Title>{(c.menu || {}).title || 'Our Menu'}</Title>
         <TextInput value={q} onChangeText={setQ} placeholder="Search the menu (latte, cheesecake…)" placeholderTextColor="#B3A593" style={st.search} />
       </View>
-      {!term ? (
-        <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 10 }}
-          onLayout={(e) => { barW.current = e.nativeEvent.layout.width; }}>
-          {groups.map((g) => (
-            <View key={g.id} onLayout={(e) => { const l = e.nativeEvent.layout; chipAt.current[g.id] = { x: l.x, w: l.width }; }}>
-              <Chip text={(g.special ? '✦ ' : '') + g.name} on={sel === g.id} onPress={() => choose(g.id)} />
-            </View>
-          ))}
+      {term ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled">
+          {found.map(groupView)}
+          {!found.length ? <Body style={{ marginTop: 30, textAlign: 'center' }}>Nothing matches “{q}”.</Body> : null}
         </ScrollView>
-      ) : null}
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 150 }}
-        scrollEventThrottle={100} onScroll={term ? undefined : (e) => follow(e.nativeEvent.contentOffset.y)}
-        refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
-        {shown.map((g) => (
-          <View key={g.id} onLayout={(e) => { pos.current[g.id] = e.nativeEvent.layout.y; }} style={{ marginTop: 14 }}>
-            <Text style={st.group}>{g.special ? '✦ ' : ''}{g.name}</Text>
-            {g.note ? <Small style={{ marginBottom: 8 }}>{g.note}</Small> : null}
-            {g.items.map((it) => <Item key={it.id} it={it} g={g} onPick={(p) => pickItem(it, g.id, p)} onCake={() => go('cake', it.id)} />)}
-          </View>
-        ))}
-        {!shown.length ? <Body style={{ marginTop: 30, textAlign: 'center' }}>Nothing matches “{q}”.</Body> : null}
-      </ScrollView>
+      ) : (
+        <>
+          <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 10 }}
+            onLayout={(e) => { barW.current = e.nativeEvent.layout.width; }}>
+            {groups.map((g, i) => (
+              <View key={g.id} onLayout={(e) => { const l = e.nativeEvent.layout; chipAt.current[g.id] = { x: l.x, w: l.width }; }}>
+                <Chip text={(g.special ? '✦ ' : '') + g.name} on={at === i} onPress={() => choose(i)} />
+              </View>
+            ))}
+          </ScrollView>
+          <ScrollView ref={pages} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ flex: 1 }}
+            scrollEventThrottle={16} onScroll={onSwipe} decelerationRate="fast">
+            {groups.map((g) => (
+              <ScrollView key={g.id} style={{ width }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 150 }} nestedScrollEnabled refreshControl={pull}>
+                {groupView(g)}
+              </ScrollView>
+            ))}
+          </ScrollView>
+        </>
+      )}
     </View>
   );
 }

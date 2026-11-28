@@ -22,7 +22,8 @@
               "com.googleusercontent.apps.869345460609-8hf0t5vcv1ijshkqf8juo06tal6pfi83"
             ]
           }
-        ]
+        ],
+        "NSFaceIDUsageDescription": "Pick Me Cafe uses Face ID to sign you in quickly, only if you switch it on."
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -97,7 +98,14 @@
       ],
       "expo-apple-authentication",
       "expo-web-browser",
-      "expo-updates"
+      "expo-updates",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Pick Me Cafe uses Face ID to sign you in quickly, only if you switch it on."
+        }
+      ],
+      "expo-secure-store"
     ],
     "owner": "pick-me-cafe",
     "extra": {

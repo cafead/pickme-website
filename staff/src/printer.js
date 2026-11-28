@@ -20,6 +20,7 @@ export const choosePrinter = (p) => AsyncStorage.setItem(KEY, JSON.stringify({ i
 
 // The devices paired in the phone's Bluetooth settings.
 export async function paired() {
+  if (Platform.OS === 'ios') throw new Error('The receipt printer works with Android phones only (Apple does not let apps use classic Bluetooth).');
   if (!Classic) throw new Error('Printing is not in this build of the app.');
   await allow();
   try { return await Classic.paired(); } catch (e) { throw new Error(e.message || 'Could not read the paired Bluetooth devices.'); }
@@ -28,6 +29,7 @@ export async function paired() {
 let printing = false;
 // Sends a bill (base64 printer commands) to the remembered printer. One print at a time.
 export async function print(b64) {
+  if (Platform.OS === 'ios') throw new Error('The receipt printer works with Android phones only (Apple does not let apps use classic Bluetooth). Print from an Android phone, or send the bill by WhatsApp.');
   if (!Classic) throw new Error('Printing is not in this build of the app.');
   const p = await savedPrinter();
   if (!p) { const e = new Error('Choose the printer first.'); e.choose = true; throw e; }

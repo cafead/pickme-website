@@ -309,6 +309,9 @@
     return out;
   }
   const cakeOpts = () => ((S.c.cake || {}).options || []).filter((o) => o.show !== false && o.id && o.name);
+  // Add-ons with a whole cake, chosen by number (shown once the owner gives them a price).
+  const cakeAddons = () => ((S.c.cake || {}).addons || []).filter((o) => o.show !== false && o.id && o.name && Number(o.price) > 0);
+  const addonKey = (a) => Object.keys(a || {}).sort().map((k) => `${k}*${a[k]}`).join(',');
   function pounds(label) {
     const t = String(label || '').toLowerCase().replace(/(\d)\s*(?:½|1\/2|and a half|and half|& half)/, '$1.5').replace(/½/, '0.5').replace(/(^|\D)1\/2/, (m, a) => `${a}0.5`);
     if (/half/.test(t)) return 0.5;
@@ -317,7 +320,7 @@
     return m[2] === 'kg' ? Number(m[1]) * 2.2 : Number(m[1]);
   }
   const optCost = (o, label) => Math.round(Math.max(0, Number(o.price) || 0) * (o.perPound ? pounds(label) : 1));
-  const lineKey = (l) => `${l.itemId}|${l.label}|${(l.extras || []).slice().sort().join(',')}`;
+  const lineKey = (l) => `${l.itemId}|${l.label}|${(l.extras || []).slice().sort().join(',')}|${addonKey(l.addons)}`;
   function cartLines() {
     return S.cart.map((l) => {
       const f = findPrice(l.itemId, l.label);
@@ -326,9 +329,12 @@
       const allowed = whole ? cakeOpts() : extrasOf(f.group, f.item.name, f.price.label || '');
       const picked = (l.extras || []).map((id) => allowed.find((o) => o.id === id)).filter(Boolean);
       if (picked.length !== (l.extras || []).length) return null;
-      const add = picked.reduce((sum, o) => sum + optCost(o, f.price.label), 0);
+      const ads = whole ? Object.entries(l.addons || {}).map(([id, n]) => ({ o: cakeAddons().find((x) => x.id === id), n: Math.round(Number(n)) })).filter((x) => x.n >= 1) : [];
+      if (ads.some((x) => !x.o)) return null;
+      const add = picked.reduce((sum, o) => sum + optCost(o, f.price.label), 0) + ads.reduce((sum, x) => sum + Number(x.o.price) * x.n, 0);
       return {
-        key: lineKey(l), itemId: l.itemId, label: l.label, qty: l.qty, extras: picked.map((o) => o.id), extraNames: picked.map((o) => o.name),
+        key: lineKey(l), itemId: l.itemId, label: l.label, qty: l.qty, extras: picked.map((o) => o.id), addons: ads.length ? Object.fromEntries(ads.map((x) => [x.o.id, x.n])) : undefined,
+        extraNames: [...picked.map((o) => o.name), ...ads.map((x) => (x.n > 1 ? `${x.o.name} × ${x.n}` : x.o.name))],
         notice: whole ? Math.max(0, ...picked.map((o) => Number(o.notice) || 0)) : 0, photo: picked.some((o) => o.id === 'photo'),
         name: f.item.name, group: f.group, price: Number(f.price.price) + add, whole,
       };
@@ -346,8 +352,8 @@
     const pill = $('.order-pill');
     if (pill) { pill.hidden = !n; $('span', pill).textContent = `View order · ${n} item${n === 1 ? '' : 's'} · ${rs(total)}`; }
   }
-  function addToCart(itemId, label, qty, replace, extras) {
-    const want = { itemId, label, extras: (extras || []).slice() };
+  function addToCart(itemId, label, qty, replace, extras, addons) {
+    const want = { itemId, label, extras: (extras || []).slice(), ...(addons && Object.keys(addons).length ? { addons } : {}) };
     const line = S.cart.find((l) => lineKey(l) === lineKey(want));
     if (line) line.qty = replace ? qty : Math.min(50, line.qty + qty);
     else S.cart.push(Object.assign(want, { qty }));
@@ -644,7 +650,7 @@
     const size = cake.sizes.find((z) => z.label === sizeEl.value) || cake.sizes[0];
     const picked = $$('input[name=opt]:checked', form).map((el) => cakeOpts().find((o) => o.id === el.value)).filter(Boolean);
     const qty = Math.max(1, Math.min(20, Number($('#cake-qty').value) || 1));
-    const each = size.price + picked.reduce((sum, o) => sum + optCost(o, size.label), 0);
+    const each = size.price + picked.reduce((sum, o) => sum + optCost(o, size.label), 0) + cakeAddons().reduce((sum, o) => sum + Number(o.price) * (Number(($(`[data-addon="${o.id}"]`, form) || {}).value) || 0), 0);
     out.textContent = rs(each * qty);
     const base = Number(S.c.cake.noticeHours) || 0;
     const extra = picked.filter((o) => Number(o.notice) > base);
@@ -690,6 +696,7 @@
           </select></label>
           <fieldset class="f f--wide sizes" id="cake-sizes"><legend>Size</legend>${sizeChoices(cakes[0])}</fieldset>
           ${opts.length ? `<fieldset class="f f--wide cake-opts"><legend>Make it special</legend>${opts.map((o) => `<label class="copt"><input type="checkbox" name="opt" value="${esc(o.id)}"><span><strong>${esc(o.name)}</strong>${o.note ? `<small>${esc(o.note)}</small>` : ''}</span><b>${optPrice(o)}</b></label>`).join('')}</fieldset>` : ''}
+          ${cakeAddons().length ? `<fieldset class="f f--wide cake-opts cake-adds"><legend>Add to each cake</legend>${cakeAddons().map((o) => `<div class="copt cadd"><span><strong>${esc(o.name)}</strong><small>${rs(o.price)} each</small></span><span class="stepper"><button type="button" data-act="addon-step" data-d="-1" aria-label="One less ${esc(o.name)}">−</button><input type="number" min="0" max="20" value="0" inputmode="numeric" data-addon="${esc(o.id)}" aria-label="${esc(o.name)}, how many"><button type="button" data-act="addon-step" data-d="1" aria-label="One more ${esc(o.name)}">+</button></span></div>`).join('')}</fieldset>` : ''}
           <label class="f"><span>How many cakes</span><input name="qty" id="cake-qty" type="number" min="1" max="20" value="1" inputmode="numeric" required></label>
           <label class="f"><span>Occasion (optional)</span><input name="occasion" id="cake-occasion" maxlength="80" placeholder="Birthday, anniversary"></label>
           <label class="f f--wide"><span>Name or message on the cake (optional)</span><input name="cakeMessage" id="cake-msg" maxlength="120" placeholder="Happy Birthday Aarav"></label>
@@ -1408,7 +1415,7 @@
           </fieldset>
           ${c.deliveryOff ? '<p class="hint f--wide">Delivery is not available right now. You can order for pickup or at the cafe.</p>' : ''}
           <p class="deliv-note f--wide" id="co-deliv-note" hidden></p>
-          <label class="f" id="co-table"${type === 'dinein' ? '' : ' hidden'}><span>${TABLE ? 'Table number <small>(from the QR on your table)</small>' : 'Table number (optional)'}</span><input name="tableNo" id="co-tableno" maxlength="20" value="${esc(TABLE)}" inputmode="numeric"${TABLE ? ' class="is-table"' : ''}></label>
+          <label class="f" id="co-table"${type === 'dinein' ? '' : ' hidden'}><span>${TABLE ? 'Table number <small>(from the QR on your table)</small>' : 'Table number (optional)'}</span>${TABLE ? `<input name="tableNo" id="co-tableno" maxlength="20" value="${esc(TABLE)}" inputmode="numeric" class="is-table">` : `<select name="tableNo" id="co-tableno"><option value="">Choose your table</option>${Array.from({ length: Number(c.tables) || 5 }, (_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join('')}</select>`}</label>
           <label class="f"><span id="co-phone-label">${phoneNeeded ? 'Phone' : 'Phone (optional)'}</span><input name="phone" id="co-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX"${phoneNeeded ? ' required' : ''}></label>
           <label class="f"><span>Your name (optional)</span><input name="name" id="co-name" autocomplete="name" maxlength="80"></label>
           <label class="f f--wide" id="co-addr"${type === 'delivery' ? '' : ' hidden'}><span>Delivery address (optional, we will call if it is missing)</span><textarea name="address" id="co-address" rows="2" maxlength="300" placeholder="Tole, landmark, ward"></textarea><small class="hint">${esc(c.payment.deliveryNote)}</small></label>
@@ -1547,7 +1554,9 @@
       if (!d.cakeId || d.size === undefined) throw new Error('Please choose a cake and a size.');
       if (!d.date || !d.time) throw new Error('Please choose a date and time.');
       const opts = $$('input[name=opt]:checked', form).map((el) => el.value);
-      addToCart(d.cakeId, d.size, Math.max(1, Math.min(20, Number(d.qty) || 1)), true, opts);
+      const addons = {};
+      $$('[data-addon]', form).forEach((el) => { const n = Math.round(Number(el.value)); if (n >= 1) addons[el.dataset.addon] = Math.min(20, n); });
+      addToCart(d.cakeId, d.size, Math.max(1, Math.min(20, Number(d.qty) || 1)), true, opts, addons);
       S.preset = { when: 'later', type: 'pickup', date: d.date, time: d.time, cakeMessage: d.cakeMessage, occasion: d.occasion, refPhoto: S.cakePhoto || '' };
       openCheckout();
     },
@@ -1588,7 +1597,7 @@
         cakeMessage: d.cakeMessage, occasion: d.occasion, refPhoto, notes: d.notes, method: d.method, proof, txn: payNow ? d.txn : '',
         location: d.type === 'delivery' && S.coLoc ? S.coLoc : null, change: d.method === 'cod' ? Number(d.change) || 0 : 0,
         device: DEVICE, usePoints: form.elements.usePoints && form.elements.usePoints.checked ? Number(form.elements.usePoints.value) || 0 : 0,
-        lines: cartLines().map((l) => ({ itemId: l.itemId, label: l.label, qty: l.qty, extras: l.extras })),
+        lines: cartLines().map((l) => ({ itemId: l.itemId, label: l.label, qty: l.qty, extras: l.extras, ...(l.addons ? { addons: l.addons } : {}) })),
       });
       S.cart = [];
       S.preset = null;
@@ -1673,7 +1682,7 @@
   }
   let searchTimer = null;
   document.addEventListener('input', (e) => {
-    if (e.target.id === 'cake-qty') cakeTotal();
+    if (e.target.id === 'cake-qty' || (e.target.dataset && e.target.dataset.addon)) cakeTotal();
     if (e.target.id === 'menu-q') { S.q = e.target.value; clearTimeout(searchTimer); searchTimer = setTimeout(redrawMenu, 120); }
     if (e.target.name === 'x') extrasTotal();
     if (e.target.closest && e.target.closest('form[data-form=checkout]')) saveDraft(true);
@@ -1772,6 +1781,11 @@
     },
     'lb-step'(el) { stepLightbox(Number(el.dataset.d)); },
     album(el) { S.album = Number(el.dataset.i) || 0; const sec = $('#moments'); if (sec) { sec.outerHTML = R.moments(S.c); initSliders(); $$('#moments .rv').forEach((x) => x.classList.add('in')); } },
+    'addon-step'(el) {
+      const inp = el.parentNode.querySelector('[data-addon]');
+      inp.value = Math.max(0, Math.min(20, (Number(inp.value) || 0) + Number(el.dataset.d)));
+      cakeTotal();
+    },
     'sl-step'(el) {
       const track = $('.sl-track', el.closest('.slider'));
       const item = $('.sl-item', track);

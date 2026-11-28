@@ -1008,3 +1008,10 @@ button.chat-row { width: 100%; font: inherit; text-align: left; cursor: pointer;
 .rb-line i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px; background: #A8843A; transition: width 1.2s ease; }
 .rb-line b { position: absolute; top: 50%; transform: translate(-50%, -62%) scaleX(-1); font-size: 1.5rem; line-height: 1; transition: left 1.2s ease; }
 @media (prefers-reduced-motion: reduce) { .rb-line i, .rb-line b { transition: none; } }
+
+/* Add-ons with a whole cake: a number for each */
+.cadd { cursor: default; }
+.cadd .stepper { flex: none; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: #fff; }
+.cadd .stepper button { width: 40px; height: 40px; border: 0; background: none; font-size: 1.2rem; color: var(--ink); cursor: pointer; border-radius: 999px; }
+.cadd .stepper input { width: 34px !important; height: 36px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; text-align: center; font: inherit; font-weight: 600; background: none !important; -moz-appearance: textfield; accent-color: auto; }
+.cadd .stepper input::-webkit-outer-spin-button, .cadd .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

@@ -93,6 +93,8 @@ export function wholeCakes(c) {
   return out;
 }
 export const cakeOptions = (c) => (((c.cake || {}).options) || []).filter((o) => o.show !== false && o.id && o.name);
+// Add-ons with a whole cake (fountain candle, tiara...), chosen by number; shown once the owner gives them a price.
+export const cakeAddons = (c) => (((c.cake || {}).addons) || []).filter((o) => o.show !== false && o.id && o.name && Number(o.price) > 0);
 export function pounds(label) {
   const t = String(label || '').toLowerCase().replace(/(\d)\s*(?:½|1\/2|and a half|and half|& half)/, '$1.5').replace(/½/, '0.5').replace(/(^|\D)1\/2/, (m, a) => `${a}0.5`);
   if (/half/.test(t)) return 0.5;

@@ -842,7 +842,9 @@ app.get('/manifest.webmanifest', (req, res) => {
 
 /* public: content and reviews */
 const soldOutNow = () => [...new Set([...(CUST ? CUST.soldOutIds() : []), ...(BILLS ? BILLS.stockOutIds() : [])])];
-app.get('/api/content', (req, res) => res.json(Object.assign({}, content.get(), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()) })));
+// tables: how many tables the cafe has (billing set-up), for the table number chooser on the website and in the app.
+const tableCount = () => { try { return Math.max(1, Math.min(60, Number(BILLS && BILLS.SETUP().tables) || 5)); } catch (e) { return 5; } };
+app.get('/api/content', (req, res) => res.json(Object.assign({}, content.get(), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount() })));
 app.get('/api/reviews', (req, res) => {
   res.json(reviews.get().filter((r) => r.approved).map(({ id, name, rating, text, favorite, source, createdAt }) => ({ id, name, rating, text, favorite, source, createdAt })));
 });
@@ -930,6 +932,8 @@ function pounds(label) {
   return m[2] === 'kg' ? Number(m[1]) * 2.2 : Number(m[1]);
 }
 const cakeOptions = () => ((content.get().cake || {}).options || []).filter((o) => o.show !== false && o.id && o.name);
+// Add-ons with a whole cake (fountain candle, tiara...): shown once the owner gives them a price.
+const cakeAddons = () => ((content.get().cake || {}).addons || []).filter((o) => o.show !== false && o.id && o.name && Number(o.price) > 0);
 const t12 = (t) => { const [h, m] = String(t).split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const lineName = (l) => `${l.name}${l.label ? ` (${l.label})` : ''}${l.extras && l.extras.length ? ` + ${l.extras.join(', ')}` : ''}`;
 const nepalDate = () => new Date(Date.now() + NP_OFFSET).toISOString().slice(0, 10);
@@ -1023,8 +1027,21 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
       picked.push(o.name);
       if (whole) extraNotice = Math.max(extraNotice, Number(o.notice) || 0);
     }
+    // Add-ons for each whole cake, by number: { id: how many }.
+    const addons = {};
+    if (whole && l.addons && typeof l.addons === 'object' && !Array.isArray(l.addons)) {
+      for (const [id, n] of Object.entries(l.addons).slice(0, 20)) {
+        const k = Math.round(Number(n));
+        if (!(k >= 1)) continue;
+        const o = cakeAddons().find((x) => x.id === id);
+        if (!o || k > 20) return bad(res, changedMsg);
+        add += Math.round(Number(o.price) * k);
+        picked.push(k > 1 ? `${o.name} × ${k}` : o.name);
+        addons[o.id] = k;
+      }
+    }
     if (found.hours) timed.push({ name: found.item.name, ...found.hours });
-    lines.push({ itemId: found.item.id, name: found.item.name, label: found.price.label || '', extras: picked, extraIds: asked, price: Number(found.price.price) + add, qty, whole });
+    lines.push({ itemId: found.item.id, name: found.item.name, label: found.price.label || '', extras: picked, extraIds: asked, ...(Object.keys(addons).length ? { addons } : {}), price: Number(found.price.price) + add, qty, whole });
   }
 
   let schedule = null;
@@ -1265,7 +1282,7 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   }
   const next = fillDefaults(c, freshDefaults());
   delete next.soldOut;
-  delete next.deliveryOff;
+  delete next.deliveryOff; delete next.tables;
   next.fixes = Object.assign({}, current.fixes, next.fixes);
   tidyEvents(next);
   ensurePrintMenu(next);
@@ -1626,7 +1643,7 @@ async function restoreBackup(buf, by) {
   const saved = read('content.json');
   if (saved && saved.brand && saved.menu) {
     delete saved.soldOut;
-    delete saved.deliveryOff;
+    delete saved.deliveryOff; delete saved.tables;
     const current = content.get();
     if (!listHistory().length) await addHistory({ at: new Date().toISOString(), by, note: 'Website before the backup was restored', changes: [] }, current);
     const next = fillDefaults(saved, freshDefaults());

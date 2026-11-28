@@ -303,6 +303,15 @@ module.exports = {
       { id: 'sugarfree', name: 'Sugar-free', note: '', price: 100, perPound: true, notice: 0, show: false },
       { id: 'photo', name: 'Photo printed on top', note: 'Add your photo at the next step', price: 300, perPound: false, notice: 48, show: false },
     ],
+    // Things sold with a whole cake (not with a slice), chosen by number. One shows to guests once it has a price.
+    addons: [
+      { id: 'fountain', name: 'Fountain candle', price: 0, show: true },
+      { id: 'spray', name: 'Party spray', price: 0, show: true },
+      { id: 'popper', name: 'Party popper', price: 0, show: true },
+      { id: 'tiara', name: 'Tiara', price: 0, show: true },
+      { id: 'hat', name: 'Birthday hat', price: 0, show: true },
+      { id: 'number-candle', name: 'Number candle', price: 0, show: true },
+    ],
   },
   booking: {
     script: 'Save your seat',
