@@ -1,20 +1,10 @@
 // Notifications on the phone: local ones when the app sees a change itself ("Your order is ready"), and
-// push notifications from the cafe's server (new orders for staff, new deliveries for drivers, order updates
-// for customers) once push is set up for the app (Apple push key and Firebase in EAS).
+// push notifications from the cafe's server (order updates, messages from the cafe, the rider on the way).
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { registerPush, pushWorking } from './api';
-
-// Staff: "Working at the cafe" (kept on this phone). Off = no order alerts on this phone.
-let pushToken = '';
-export const isWorking = async () => (await AsyncStorage.getItem('pm.working').catch(() => null)) !== 'off';
-export async function setWorking(on) {
-  await AsyncStorage.setItem('pm.working', on ? 'on' : 'off').catch(() => {});
-  if (pushToken) await pushWorking(pushToken, on).catch(() => {});
-}
+import { registerPush } from './api';
 
 let ready = false;
 
@@ -29,11 +19,12 @@ export async function setupNotifications() {
       importance: Notifications.AndroidImportance.HIGH,
       lightColor: '#A8843A',
     });
-    await Notifications.setNotificationChannelAsync('deliveries', {
-      name: 'New deliveries (drivers)',
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 400, 200, 400],
-      lightColor: '#1D5FA8',
+    // The rider on a line (☕━━🛵┄┄🏠): quiet, replaces itself, shown on the lock screen.
+    await Notifications.setNotificationChannelAsync('ride', {
+      name: 'Your delivery on the way',
+      importance: Notifications.AndroidImportance.LOW,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      showBadge: false,
     });
     ready = true;
   } catch (e) { /* notifications are a bonus; the app works without them */ }
@@ -59,8 +50,8 @@ export async function notify(title, body) {
   } catch (e) { /* ignore */ }
 }
 
-// Sends this phone's push token to the cafe's server. The server knows from the login whether it is a
-// customer, staff or a driver. Quietly does nothing when push is not set up yet or not allowed.
+// Sends this phone's push address to the cafe's server (order updates, messages from the cafe).
+// Quietly does nothing when push is not set up yet or not allowed.
 export async function registerForPush(device) {
   if (Platform.OS === 'web' || !Device.isDevice) return;
   try {
@@ -68,6 +59,13 @@ export async function registerForPush(device) {
     if (!perm.granted) return;
     const projectId = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.eas && Constants.expoConfig.extra.eas.projectId) || (Constants.easConfig && Constants.easConfig.projectId);
     const t = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-    if (t && t.data) { pushToken = t.data; await registerPush(t.data, device, Platform.OS, !(await isWorking())); }
+    if (t && t.data) await registerPush(t.data, device, Platform.OS);
   } catch (e) { /* push not set up yet (Apple key / Firebase), or offline */ }
+  // Android: the phone's own Firebase address, used only for the rider line (a notice that replaces itself).
+  if (Platform.OS === 'android') {
+    try {
+      const f = await Notifications.getDevicePushTokenAsync();
+      if (f && f.data) await registerPush(f.data, device, 'android', { type: 'fcm', only: 'ride' });
+    } catch (e) { /* no Firebase on this build */ }
+  }
 }

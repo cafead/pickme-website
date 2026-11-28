@@ -5,7 +5,7 @@ import { View, Text, StyleSheet, Modal, Image, ScrollView, useWindowDimensions }
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
 import { useApp } from './store';
-import { placeOrder, uploadPhoto, lookup } from './api';
+import { placeOrder, uploadPhoto, lookup, deliveryEstimate } from './api';
 import { MapPicker } from './MapView';
 import { askPermission } from './notify';
 import { rs, openState, servedNow } from './logic';
@@ -45,6 +45,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const [ref, setRef] = useState(null); // { uri, file }
   const [refBusy, setRefBusy] = useState(false);
   const [guestPts, setGuestPts] = useState({});
+  const [est, setEst] = useState(null); // delivery right now: { off } or { busy, text } or { rideMin }
 
   const pay = c.payment || {};
   const hasWhole = cart.some((l) => l.whole);
@@ -121,6 +122,17 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
     })();
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Delivery right now: switched off (driver on leave), or every driver busy (the server works out the minutes).
+  const locKey = loc ? `${loc.lat},${loc.lng}` : '';
+  useEffect(() => {
+    if (!open || type !== 'delivery') return undefined;
+    let live = true;
+    deliveryEstimate(loc).then((r) => { if (live) { setEst(r); if (r && r.off) setType(''); } }).catch(() => {});
+    return () => { live = false; };
+  }, [open, type, locKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const noDelivery = Boolean(c.deliveryOff || (est && est.off));
+  useEffect(() => { if (noDelivery && type === 'delivery') setType(''); }, [noDelivery, type]);
+
   const close = () => { setErr(''); onClose(); setTimeout(() => setStep('cart'), 300); };
 
   const send = async () => {
@@ -164,7 +176,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   if (step === 'cart') {
     return (
       <Sheet open={open} onClose={close} title="Your order"
-        footer={cart.length ? <View style={{ gap: 6 }}><Small style={{ textAlign: 'center' }}>Delivery (inside Hetauda) adds {rs(pay.deliveryFee)}.</Small><Button title={`Continue · ${rs(subtotal)}`} onPress={() => setStep('details')} /></View> : null}>
+        footer={cart.length ? <View style={{ gap: 6 }}>{c.deliveryOff ? null : <Small style={{ textAlign: 'center' }}>Delivery (inside Hetauda) adds {rs(pay.deliveryFee)}.</Small>}<Button title={`Continue · ${rs(subtotal)}`} onPress={() => setStep('details')} /></View> : null}>
         {!cart.length ? <Body style={{ paddingVertical: 30, textAlign: 'center' }}>Your order is empty. Add something from the menu.</Body> : null}
         {cart.map((l) => (
           <View key={l.uid} style={s.line}>
@@ -202,8 +214,11 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
 
       <Text style={s.h}>How</Text>
       <View style={s.wrap}>
-        {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ['delivery', 'Delivery']].map(([k, t]) => <Chip key={k} text={t} on={type === k} onPress={() => setType(k)} />)}
+        {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ...(noDelivery ? [] : [['delivery', 'Delivery']])].map(([k, t]) => <Chip key={k} text={t} on={type === k} onPress={() => setType(k)} />)}
       </View>
+      {noDelivery ? <Small style={{ marginTop: 8 }}>Delivery is not available right now. You can order for pickup or at the cafe.</Small> : null}
+      {type === 'delivery' && est && est.busy ? <View style={{ marginTop: 8 }}><Note kind="bad">{est.text}</Note></View> : null}
+      {type === 'delivery' && est && !est.busy && est.rideMin ? <Small style={{ marginTop: 8 }}>About {est.rideMin} minutes' ride from the cafe to you, after your order is ready.</Small> : null}
       {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>🛵 Delivery charge {rs(pay.deliveryFee)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
       {type === 'delivery' && pinOn ? (
         <View style={{ marginTop: 10 }}>

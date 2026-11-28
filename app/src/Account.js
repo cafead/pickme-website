@@ -1,5 +1,5 @@
 // The "Me" tab: an optional customer account (orders on every phone, points, settings, delete account), points
-// by phone number for guests, and the login for cafe staff and the delivery driver.
+// by phone number for guests, and chat with the cafe.
 import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Platform, Alert, Linking, BackHandler, Switch } from 'react-native';
 import { Pressable, vibeOn, setVibe } from './press';
@@ -17,7 +17,7 @@ try { Google = require('expo-auth-session/providers/google'); require('expo-web-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDate = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
 
-export default function Account({ go }) {
+export default function Account({ go, openChat }) {
   const { account, cfg, refreshAccount } = useApp();
   const on = !cfg || cfg.on !== false;
   return (
@@ -26,8 +26,12 @@ export default function Account({ go }) {
       <Title style={{ marginBottom: 12 }}>{account && account.me ? `Hello${account.me.name ? `, ${account.me.name.split(' ')[0]}` : ''}` : 'Me'}</Title>
       {on ? (account && account.me ? <SignedIn refresh={refreshAccount} go={go} /> : <SignedOut />) : null}
       {!(account && account.me) && cfg && cfg.points ? <GuestPoints /> : null}
+      <Card style={{ marginTop: 16 }}>
+        <Text style={s.h}>Questions?</Text>
+        <Body>Ask our staff anything: an order, a cake, a table.</Body>
+        <Button kind="soft" icon="💬" title="Chat with the cafe" style={{ marginTop: 10 }} onPress={() => openChat(null)} />
+      </Card>
       <VibeRow />
-      <StaffLogin />
       <Text style={[s.link, { marginTop: 18, textAlign: 'center', fontWeight: '400' }]} onPress={() => Linking.openURL(`${api.BASE}/privacy`)}>Privacy policy</Text>
     </ScrollView>
   );
@@ -35,7 +39,7 @@ export default function Account({ go }) {
 
 /* ---------- not signed in ---------- */
 function SignedOut() {
-  const { cfg, signedIn, setStaff } = useApp();
+  const { cfg, signedIn } = useApp();
   const [mode, setMode] = useState('in'); // in | new | reset
   const [step, setStep] = useState(1);
   const [id, setId] = useState('');
@@ -64,15 +68,9 @@ function SignedOut() {
   const run = async (fn) => { setErr(''); setMsg(''); setBusy(true); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
   const done = async (r) => { await askPermission(); await signedIn(r); };
 
-  // One ordinary sign-in box. A cafe staff or driver login typed here signs in as staff or driver (no staff wording for customers).
   const signIn = () => run(async () => {
     if (!id.trim() || !pw) throw new Error('Please enter your login ID and password.');
-    try { await done(await api.signIn(id.trim(), pw)); } catch (e) {
-      let r = null;
-      try { r = await api.staffLogin(id.trim(), pw); } catch (e2) { r = null; }
-      if (r && r.token) { await askPermission(); setStaff({ token: r.token, role: r.role, name: r.name }); return; }
-      throw e;
-    }
+    await done(await api.signIn(id.trim(), pw));
   });
   const sendCode = (purpose) => run(async () => { if (!to.trim()) throw new Error(`Please enter your ${toLabel.toLowerCase()}.`); const r = await api.sendCode(to.trim(), purpose); setMsg(`We sent a 6-digit code to ${r.to}.`); setStep(2); });
   const check = (purpose) => run(async () => { const r = await api.verifyCode(to.trim(), code.trim(), purpose); setTicket(r.ticket); setMsg(''); setStep(3); });
@@ -289,27 +287,14 @@ function GuestPoints() {
   );
 }
 
-// Staff and the delivery driver log in with the ID and password the owner gives them in the website admin.
 // Vibration on every tap, for the whole app (kept on this phone).
 function VibeRow() {
   const [on, setOn] = useState(vibeOn());
   if (Platform.OS === 'web') return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 22 }}>
-      <View style={{ flex: 1 }}><Body style={{ fontWeight: '700' }}>Vibrate on every tap</Body><Small>A short buzz so you feel that a tap was taken.</Small></View>
+      <View style={{ flex: 1 }}><Body style={{ fontWeight: '700' }}>Vibration</Body><Small>A short buzz on every tap.</Small></View>
       <Switch value={on} onValueChange={(v) => { setOn(v); setVibe(v); }} trackColor={{ true: C.gold }} />
-    </View>
-  );
-}
-
-// Shown only to a logged-in staff member or driver. There is no staff or driver login button for customers (28 Nov 2026):
-// they sign in through the ordinary sign-in box above.
-function StaffLogin() {
-  const { staff } = useApp();
-  if (!(staff && staff.token)) return null;
-  return (
-    <View style={{ marginTop: 22 }}>
-      <Small>Logged in as cafe {staff.role === 'driver' ? 'driver' : 'staff'}{staff.name ? `: ${staff.name}` : ''}. Your {staff.role === 'driver' ? 'deliveries are' : 'counter is'} in the first tab below. You stay logged in until you log out there.</Small>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 // App state: the website content, the cart, the guest's details and their orders, kept on the phone.
-// Version 1.0.2 adds the optional customer account, points, and the staff or driver login.
+// Version 1.0.2 added the optional customer account and points. Since 1.0.4 staff and the driver use their own app.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,7 +11,6 @@ const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 const KEYS = { content: 'pm.content', cart: 'pm.cart', profile: 'pm.profile', orders: 'pm.orders', device: 'pm.device', cust: 'pm.cust', staff: 'pm.staff' };
-export const STAFF_KEY = KEYS.staff;
 const load = async (k, fallback) => {
   try { const v = await AsyncStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
 };
@@ -29,7 +28,6 @@ export function AppProvider({ children }) {
   const [cfg, setCfg] = useState(null);
   const [account, setAccount] = useState(null); // { me, points, canSpend }
   const [custToken, setCustToken] = useState('');
-  const [staff, setStaffState] = useState(null); // { token, role: 'staff' | 'driver' | 'admin', name }
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
 
@@ -66,7 +64,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     (async () => {
-      const [c, ct, p, o, d, cu, sf] = await Promise.all([load(KEYS.content, null), load(KEYS.cart, []), load(KEYS.profile, null), load(KEYS.orders, []), load(KEYS.device, ''), load(KEYS.cust, ''), load(KEYS.staff, null)]);
+      const [c, ct, p, o, d, cu] = await Promise.all([load(KEYS.content, null), load(KEYS.cart, []), load(KEYS.profile, null), load(KEYS.orders, []), load(KEYS.device, ''), load(KEYS.cust, '')]);
       const dev = /^[a-f0-9]{32}$/.test(d || '') ? d : newDevice();
       if (dev !== d) save(KEYS.device, dev);
       setDevice(dev);
@@ -74,9 +72,9 @@ export function AppProvider({ children }) {
       setCart(ct);
       if (p) setProfile(p);
       setOrders(o);
-      api.setTokens({ cust: cu, staff: sf && sf.token });
+      api.setTokens({ cust: cu });
+      AsyncStorage.multiRemove([KEYS.staff, 'pm.working', 'pm.printer']).catch(() => {}); // left by versions with the staff screens
       setCustToken(cu || '');
-      if (sf && sf.token) setStaffState(sf);
       setReady(true);
       refresh();
       try {
@@ -110,14 +108,6 @@ export function AppProvider({ children }) {
   }, [device, mergeOrders]);
   const signOut = useCallback(async () => { await api.signOutCustomer().catch(() => {}); signedIn(null); }, [signedIn]);
 
-  // Staff or driver login (kept on this phone until they log out).
-  const setStaff = useCallback((s) => {
-    api.setTokens({ staff: s ? s.token : '' });
-    setStaffState(s);
-    if (s) save(KEYS.staff, s); else AsyncStorage.removeItem(KEYS.staff).catch(() => {});
-    if (s) registerForPush(device);
-  }, [device]);
-
   // Follow open orders and bookings. When one changes, update it and show a notification.
   const check = useCallback(async () => {
     const open = ordersRef.current.filter((o) => !finished(o));
@@ -126,6 +116,9 @@ export function AppProvider({ children }) {
     await Promise.all(open.map(async (o) => {
       try {
         const s = o.kind === 'booking' ? await api.bookingStatus(o.id, o.key) : await api.orderStatus(o.id, o.key);
+        // A new message from the cafe's staff in this order's chat.
+        const unread = s.chat ? s.chat.unread : 0;
+        if (unread > (o.chat ? o.chat.unread : 0)) notify('Pick Me Cafe sent you a message', `About order ${o.id}. Open the order to read it.`);
         if (s.status && s.status !== o.status) updates[o.id] = s;
         else if (s.status) updates[o.id] = { ...s, quiet: true };
       } catch (e) { /* offline or not found: try again later */ }
@@ -169,8 +162,7 @@ export function AppProvider({ children }) {
     profile, setProfile,
     orders, addOrder, removeOrder, checkOrders: check,
     device, cfg, account, custToken, signedIn, signOut, refreshAccount,
-    staff, setStaff,
-  }), [content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount, staff, setStaff]);
+  }), [content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount]);
 
   return React.createElement(Ctx.Provider, { value }, children);
 }

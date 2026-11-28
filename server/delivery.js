@@ -79,7 +79,9 @@ module.exports = function delivery(x) {
   // A staff phone gets order alerts only while its "Working at the cafe" switch is on.
   const staffTokens = () => tokens.get().filter((t) => t.kind === 'staff' && !t.off);
   const driverTokens = (id) => tokens.get().filter((t) => t.kind === 'driver' && t.staffId === id);
-  const customerTokens = (o) => tokens.get().filter((t) => t.kind === 'customer' && ((o.device && t.device === o.device) || (o.customerId && t.customerId === o.customerId)));
+  // A customer's Android phone also gives its Firebase address marked only: 'ride': it gets nothing but the rider line (a quiet notice that replaces itself).
+  const customerTokens = (o) => tokens.get().filter((t) => t.kind === 'customer' && !t.only && ((o.device && t.device === o.device) || (o.customerId && t.customerId === o.customerId)));
+  const rideTokens = (o) => tokens.get().filter((t) => t.kind === 'customer' && t.only === 'ride' && ((o.device && t.device === o.device) || (o.customerId && t.customerId === o.customerId)));
 
   // A phone app sends its push token. Staff and drivers are known from their login; customers by device and account.
   app.post('/api/push/register', limit('pushreg', 60, 15 * 60e3), json, async (req, res) => {
@@ -89,7 +91,7 @@ module.exports = function delivery(x) {
     const s = readSession(req);
     const c = x.readCust(req);
     const kind = s && s.role === 'driver' ? 'driver' : s ? 'staff' : 'customer';
-    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), off: req.body.off === true, at: new Date().toISOString() };
+    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), off: req.body.off === true, at: new Date().toISOString() };
     await tokens.set([row, ...tokens.get().filter((t) => !(t.token === token && t.kind === kind))].slice(0, 2000));
     res.json({ ok: true, kind });
   });
@@ -231,5 +233,5 @@ module.exports = function delivery(x) {
     return out;
   }
 
-  return { push, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers, driverView, myId, tokens, spots, staffTokens, driverTokens, customerTokens };
+  return { push, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers, driverView, myId, tokens, spots, staffTokens, driverTokens, customerTokens, rideTokens };
 };

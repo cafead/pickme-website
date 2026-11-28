@@ -13,13 +13,10 @@ export const imageUrl = (u) => {
   return BASE + (u.startsWith('/') ? '' : '/') + u;
 };
 
-// Version 1.0.2: a customer account token (Authorization: Bearer) and a staff or driver token (X-PM-Auth).
-const T = { cust: '', staff: '' };
-export function setTokens(t) {
-  if (t.cust !== undefined) T.cust = t.cust || '';
-  if (t.staff !== undefined) T.staff = t.staff || '';
-}
-const authHeaders = () => ({ ...(T.cust ? { Authorization: `Bearer ${T.cust}` } : {}), ...(T.staff ? { 'X-PM-Auth': T.staff } : {}) });
+// A customer account token (Authorization: Bearer). Staff and the driver use the separate Pick Me Cafe Staff app.
+const T = { cust: '' };
+export function setTokens(t) { if (t.cust !== undefined) T.cust = t.cust || ''; }
+const authHeaders = () => (T.cust ? { Authorization: `Bearer ${T.cust}` } : {});
 
 async function request(path, options = {}) {
   let res;
@@ -66,34 +63,14 @@ export const googleSignIn = (credential) => post('/api/account/google', { creden
 export const appleSignIn = (body) => post('/api/account/apple', body);
 export const tableCall = (table, kind) => post('/api/table-call', { table, kind });
 
-// Cafe staff and delivery drivers (the same logins as the website's counter screen).
-export const staffLogin = (username, password) => post('/api/auth/login', { username, password, remember: true, app: true });
-export const staffMe = () => request('/api/auth/me');
-export const staffLogout = () => post('/api/auth/logout');
-export const deskOrders = () => request('/api/desk/orders');
-export const deskCalls = () => request('/api/desk/calls');
-export const deskBookings = () => request('/api/desk/bookings');
-export const patchBooking = (id, body) => request(`/api/desk/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
-export const deskDrivers = () => request('/api/desk/drivers');
-export const patchOrder = (id, body) => request(`/api/desk/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
-export const callDone = (id) => post(`/api/desk/calls/${encodeURIComponent(id)}/done`);
-export const approvePoints = (id, approve) => post(`/api/desk/orders/${encodeURIComponent(id)}/points`, { approve });
-export const giveToDriver = (id, driverId) => post(`/api/desk/orders/${encodeURIComponent(id)}/driver`, { driverId });
-export const driverOrders = () => request('/api/driver/orders');
-export const driverStep = (id, step, cash) => post(`/api/driver/orders/${encodeURIComponent(id)}/step`, { step, cash });
-export const driverStop = () => post('/api/driver/stop');
-// Called from the background location task too, so it takes the token directly.
-export async function sendDriverLocation(token, p) {
-  await fetch(`${BASE}/api/driver/location`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-PM-Auth': token },
-    body: JSON.stringify({ lat: p.latitude, lng: p.longitude, acc: p.accuracy, heading: p.heading, speed: p.speed }),
-  });
-}
+// Notifications: the Expo address for everything; on Android also the phone's Firebase address for the rider line only.
+export const registerPush = (token, device, platform, extra) => post('/api/push/register', { token, device, platform, ...(extra || {}) });
 
-export const registerPush = (token, device, platform, off) => post('/api/push/register', { token, device, platform, off: Boolean(off) });
-// "Working at the cafe" switch: off = this phone gets no order alerts.
-export const pushWorking = (token, on) => post('/api/push/working', { token, on: Boolean(on) });
+// Chat with the cafe's staff: about one order (its id and key), or before ordering (kept by this phone's id).
+export const chatGet = (id, key, seen) => request(`/api/chat/${encodeURIComponent(id)}?key=${encodeURIComponent(key)}${seen ? '&seen=1' : ''}`);
+export const chatSend = (id, key, text, name, phone) => post(`/api/chat/${encodeURIComponent(id)}`, { key, text, name, phone });
+// Delivery right now: off, or every driver busy (with the minutes it would take).
+export const deliveryEstimate = (loc) => request(`/api/delivery/estimate${loc ? `?lat=${loc.lat}&lng=${loc.lng}` : ''}`);
 
 // A photo from the phone (a cake picture to copy, or a payment screenshot). Returns the stored file name.
 export async function uploadPhoto(uri, mime) {

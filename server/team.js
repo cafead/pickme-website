@@ -318,6 +318,8 @@ module.exports = function team(x) {
     if (last && Math.abs(last.p - p) < 0.05 && Date.now() - last.at < 5 * 60e3) return;
     lastBar.set(k, { at: Date.now(), p });
     DELIV.push(DELIV.staffTokens().filter((t) => t.type === 'fcm'), `${o.driver.name}: ${back ? 'coming back to the cafe' : `on the way with ${o.id}`}`, `${barText(p, back)}${extra ? `  ${extra}` : ''}`, { kind: 'ride', id: k, channel: 'ride' });
+    // The customer's own phone (customers' app, Android): the same line on the lock screen.
+    if (!back && o.key && DELIV.rideTokens) DELIV.push(DELIV.rideTokens(o), `${o.driver.name} is on the way with your order`, `${barText(p, false)}${extra ? `  ${extra}` : ''}`, { kind: 'ride', id: o.id, channel: 'ride' });
   }
   async function onDeliveryStep(o, step, req) {
     if (step === 'picked' || step === 'onway') {

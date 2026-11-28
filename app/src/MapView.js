@@ -86,13 +86,3 @@ export function MapPicker({ open, onClose, onPick, content, start }) {
     </Sheet>
   );
 }
-
-// Follow the delivery: the driver's scooter and the drop-off, refreshed by the page every 8 seconds.
-export function TrackMap({ id, orderKey, height = 260 }) {
-  const url = `${BASE}/m/track?id=${encodeURIComponent(id)}&key=${encodeURIComponent(orderKey)}`;
-  return (
-    <View style={{ height, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: C.line, marginTop: 12 }}>
-      <Frame url={url} />
-    </View>
-  );
-}

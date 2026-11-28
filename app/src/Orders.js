@@ -1,15 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Linking, RefreshControl, Alert, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, Linking, RefreshControl, Alert, Platform, Animated, Easing } from 'react-native';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
 import { useApp } from './store';
 import { STATUS, BOOKING_STATUS, rs, t12, finished } from './logic';
 import { Script, Title, Body, Small, Sheet, Button, Card, Note } from './ui';
-import { TrackMap } from './MapView';
 import { tableCall, cancelOrder } from './api';
 
 const TYPE = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery' };
+const clock = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const h = d.getHours(); return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const statusOf = (o) => {
+  if (o.kind !== 'booking' && o.notDelivered) return { label: 'Not delivered', text: 'We could not reach you at your address. Please call the cafe.' };
   // A delivery that has left the cafe reads "On the way", not "Ready".
   if (o.kind !== 'booking' && o.type === 'delivery' && o.status === 'ready' && o.delivery && ['picked', 'onway'].includes(o.delivery.status)) return { label: 'On the way', text: 'Your order has left the cafe.' };
   return (o.kind === 'booking' ? BOOKING_STATUS : STATUS)[o.status] || { label: o.status || 'Sent', text: '' };
@@ -48,7 +49,7 @@ export default function Orders({ openOrder, go }) {
 }
 
 // One order or booking, with its live status.
-export function OrderSheet({ id, onClose }) {
+export function OrderSheet({ id, onClose, openChat }) {
   const { orders, checkOrders, removeOrder, content: c } = useApp();
   const o = orders.find((x) => x.id === id);
   useEffect(() => { if (id) checkOrders(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,6 +60,8 @@ export function OrderSheet({ id, onClose }) {
   const phone = (c.brand || {}).phone;
   const d = o.delivery;
   const DSTEP = { waiting: 'Waiting for a driver', assigned: 'A driver has your order', picked: 'Picked up from the cafe', onway: 'On the way to you', delivered: 'Delivered' };
+  const moving = d && ['picked', 'onway'].includes(d.status);
+  const unread = o.chat ? o.chat.unread : 0;
   const tableOn = ((c.features || {}).tableButtons !== false) && o.kind !== 'booking' && o.type === 'dinein' && o.tableNo && !finished(o);
   return (
     <Sheet open={Boolean(id)} onClose={onClose} title={o.kind === 'booking' ? 'Your table booking' : o.hasWhole ? 'Your cake order' : 'Your order'}
@@ -84,10 +87,18 @@ export function OrderSheet({ id, onClose }) {
       {o.type === 'delivery' && d && !finished(o) ? (
         <Card style={{ marginTop: 14 }}>
           <Text style={s.id}>🛵 {DSTEP[d.status] || 'Delivery'}{d.driver ? ` · ${d.driver.name}` : ''}</Text>
-          {d.destination || d.where ? <TrackMap id={o.id} orderKey={o.key} /> : null}
+          {moving ? <RideBar progress={d.progress || 0} /> : null}
+          {moving && d.etaMin != null && !d.unreach ? <Body style={{ marginTop: 8 }}>Arriving in about <Text style={{ fontWeight: '700' }}>{d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</Text>{d.arriveAt ? ` (around ${clock(d.arriveAt)})` : ''}</Body> : null}
+          {!moving && d.toCafe && d.status !== 'delivered' ? <Small style={{ marginTop: 6 }}>Our driver reaches the cafe in about {d.toCafe.min} minutes to pick it up.</Small> : null}
+          {d.unreach ? <View style={{ marginTop: 10 }}><Note kind="bad">Our driver is at your address and cannot reach you. Please answer your phone or come to the door. He waits until {clock(d.unreach.until)}.</Note></View> : null}
           {d.driver && d.driver.phone ? <Button kind="soft" title={`Call ${d.driver.name}`} style={{ marginTop: 10 }} onPress={() => Linking.openURL(`tel:${d.driver.phone}`)} /> : null}
         </Card>
       ) : null}
+      {o.kind !== 'booking' && o.prep && o.prep.readyAt && ['acknowledged', 'preparing'].includes(o.status) ? (
+        <View style={s.time}><Text style={{ color: C.brown, fontSize: 15 }}>{o.type === 'delivery' ? 'Leaves the cafe' : 'Ready'} about <Text style={{ fontWeight: '700' }}>{clock(o.prep.readyAt)}</Text></Text></View>
+      ) : null}
+      {o.kind !== 'booking' && o.status === 'cancelled' && o.cancelReason ? <View style={{ marginTop: 12 }}><Note kind="bad">Reason: {o.cancelReason}. Questions? Please call the cafe.</Note></View> : null}
+      {o.kind !== 'booking' && o.key ? <Button kind="soft" icon="💬" title={unread ? `Chat with the cafe · ${unread} new` : 'Chat with the cafe'} style={{ marginTop: 12 }} onPress={() => openChat(o)} /> : null}
       {o.kind !== 'booking' ? <CancelBox o={o} /> : null}
       {tableOn ? <TableButtons table={o.tableNo} /> : null}
       {o.kind === 'booking' ? (
@@ -105,6 +116,23 @@ export function OrderSheet({ id, onClose }) {
       )}
       <Small style={{ marginTop: 12 }}>This page updates by itself. You also get a notification when the status changes while the app is open or was used recently.</Small>
     </Sheet>
+  );
+}
+
+// The rider as a line: the scooter moves from the cafe to your door as he comes closer (no map needed).
+function RideBar({ progress }) {
+  const v = useRef(new Animated.Value(progress)).current;
+  const [w, setW] = useState(0);
+  useEffect(() => { Animated.timing(v, { toValue: Math.max(0, Math.min(1, progress)), duration: 1200, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start(); }, [v, progress]);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26 }} accessibilityLabel={`The driver is ${Math.round(progress * 100)} percent of the way to you`}>
+      <Text style={{ fontSize: 18 }}>☕</Text>
+      <View style={{ flex: 1, height: 8, borderRadius: 8, backgroundColor: '#E9DFCB' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        <Animated.View style={{ height: 8, borderRadius: 8, backgroundColor: C.ok, width: v.interpolate({ inputRange: [0, 1], outputRange: [0, w] }) }} />
+        <Animated.Text style={{ position: 'absolute', top: -19, fontSize: 24, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-14, Math.max(0, w - 14)] }) }, { scaleX: -1 }] }}>🛵</Animated.Text>
+      </View>
+      <Text style={{ fontSize: 18 }}>🏠</Text>
+    </View>
   );
 }
 
@@ -168,4 +196,5 @@ const s = StyleSheet.create({
   steps: { flexDirection: 'row', marginTop: 16 },
   dot: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   stepText: { color: C.muted, fontSize: 12, marginTop: 4 },
+  time: { marginTop: 12, backgroundColor: '#FBF3DF', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center' },
 });

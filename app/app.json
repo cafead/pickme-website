@@ -11,11 +11,9 @@
       "bundleIdentifier": "np.com.pickmecafe.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Pick Me Cafe uses your location to put the delivery pin on your door, and for our delivery driver to show customers where their delivery is.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Only for Pick Me Cafe's delivery driver: while he delivers, his location is shared so the customer can follow the delivery, also with the screen off. Customers are never tracked.",
+        "NSLocationWhenInUseUsageDescription": "Pick Me Cafe uses your location to put the delivery pin on your door, and to see whether you are at the cafe when you order.",
         "NSPhotoLibraryUsageDescription": "Choose a picture of the cake you want, so the cafe can make one like it.",
         "UIBackgroundModes": [
-          "location",
           "remote-notification"
         ],
         "CFBundleURLTypes": [
@@ -24,8 +22,7 @@
               "com.googleusercontent.apps.869345460609-8hf0t5vcv1ijshkqf8juo06tal6pfi83"
             ]
           }
-        ],
-        "NSBluetoothAlwaysUsageDescription": "Pick Me Cafe staff print bills on the cafe's Bluetooth receipt printer."
+        ]
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -44,11 +41,16 @@
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
-        "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_LOCATION",
         "VIBRATE",
         "POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN"
       ]
     },
     "web": {
@@ -79,11 +81,10 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Only for Pick Me Cafe's delivery driver: while he delivers, his location is shared so the customer can follow the delivery, also with the screen off. Customers are never tracked.",
-          "locationWhenInUsePermission": "Pick Me Cafe uses your location to put the delivery pin on your door, and for our delivery driver to show customers where their delivery is.",
-          "isIosBackgroundLocationEnabled": true,
-          "isAndroidBackgroundLocationEnabled": true,
-          "isAndroidForegroundServiceEnabled": true
+          "locationWhenInUsePermission": "Pick Me Cafe uses your location to put the delivery pin on your door, and to see whether you are at the cafe when you order.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       [
@@ -96,15 +97,7 @@
       ],
       "expo-apple-authentication",
       "expo-web-browser",
-      "expo-updates",
-      [
-        "react-native-ble-plx",
-        {
-          "isBackgroundEnabled": false,
-          "neverForLocation": true,
-          "bluetoothAlwaysPermission": "Pick Me Cafe staff print bills on the cafe's Bluetooth receipt printer."
-        }
-      ]
+      "expo-updates"
     ],
     "owner": "pick-me-cafe",
     "extra": {

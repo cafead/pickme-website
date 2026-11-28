@@ -15,9 +15,7 @@ import Book from './src/Book';
 import Orders, { OrderSheet } from './src/Orders';
 import Checkout from './src/Checkout';
 import Account from './src/Account';
-import Staff from './src/Staff';
-import Driver from './src/Driver';
-import './src/driverTask'; // the driver's background location task must be known when the app starts
+import { ChatSheet } from './src/Chat';
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '⌂' },
@@ -41,7 +39,7 @@ export default function App() {
 }
 
 function Shell() {
-  const { content, loadError, refresh, ready, cart, addToCart, orders, staff } = useApp();
+  const { content, loadError, refresh, ready, cart, addToCart, orders, device, profile } = useApp();
   const inset = useSafeAreaInsets();
   const [tab, setTabState] = useState('home');
   // The tabs the guest came through, so the Android Back button goes one tab back, then out of the app.
@@ -58,13 +56,13 @@ function Shell() {
   const [cartOpen, setCartOpen] = useState(false);
   const [cartStep, setCartStep] = useState('cart');
   const [orderId, setOrderId] = useState(null);
+  const [chat, setChat] = useState(null); // { id, key, title }
   const [toast, setToast] = useState('');
   const fade = useRef(new Animated.Value(0)).current;
 
   const go = useCallback((t, id) => { setTab(t); if (t === 'cake' && id) setCakeId(id); }, [setTab]);
-  // Logging in as staff opens the staff tab (also when the app starts); logging out leaves it.
-  const staffToken = staff && staff.token;
-  useEffect(() => { if (staffToken) setTab('staff'); else setTabState((cur) => (cur === 'staff' ? 'me' : cur)); }, [staffToken, setTab]);
+  // Chat with the cafe's staff: about an order, or before ordering (kept by this phone's id).
+  const openChat = useCallback((o) => setChat(o && o.id ? { id: o.id, key: o.key, title: `Order ${o.id}` } : { id: `g-${device}`, key: device, title: '' }), [device]);
   const say = useCallback((text) => {
     setToast(text);
     Animated.sequence([Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }), Animated.delay(1600), Animated.timing(fade, { toValue: 0, duration: 250, useNativeDriver: true })]).start();
@@ -73,7 +71,7 @@ function Shell() {
   // Android back button: close what is open, then go back to Home.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (pick || event || cartOpen || orderId) return false; // the open sheet closes itself
+      if (pick || event || cartOpen || orderId || chat) return false; // the open sheet closes itself
       if (tabs.current.length > 1) {
         tabs.current = tabs.current.slice(0, -1);
         setTabState(tabs.current[tabs.current.length - 1]);
@@ -83,7 +81,7 @@ function Shell() {
       return false;
     });
     return () => sub.remove();
-  }, [tab, pick, event, cartOpen, orderId]);
+  }, [tab, pick, event, cartOpen, orderId, chat]);
 
   if (!content) {
     return (
@@ -100,10 +98,7 @@ function Shell() {
     );
   }
 
-  // Cafe staff and the delivery driver get one more tab after they log in (in the Me tab). The rest of the app
-  // stays as it is, and the staff screen keeps checking for new orders while another tab is open.
-  const isStaff = Boolean(staff && staff.token);
-  const tabList = isStaff ? [{ id: 'staff', label: staff.role === 'driver' ? 'Deliveries' : 'Counter', icon: '🔔' }, ...TABS] : TABS;
+  const tabList = TABS;
 
   const count = cart.reduce((s, l) => s + l.qty, 0);
   const total = cart.reduce((s, l) => s + l.qty * l.price, 0);
@@ -118,11 +113,10 @@ function Shell() {
         {tab === 'cake' ? <Cake preselect={cakeId} startCheckout={(line) => { addToCart(line); setCartStep('details'); setCartOpen(true); }} /> : null}
         {tab === 'book' ? <Book openOrder={(id) => { setTab('orders'); setOrderId(id); }} /> : null}
         {tab === 'orders' ? <Orders go={go} openOrder={setOrderId} /> : null}
-        {tab === 'me' ? <Account go={go} /> : null}
-        {isStaff ? <View style={{ flex: 1, display: tab === 'staff' ? 'flex' : 'none' }}>{staff.role === 'driver' ? <Driver inset={0} /> : <Staff inset={0} />}</View> : null}
+        {tab === 'me' ? <Account go={go} openChat={openChat} /> : null}
       </View>
 
-      {count && tab !== 'staff' ? (
+      {count ? (
         <Pressable onPress={() => { setCartStep('cart'); setCartOpen(true); }} style={[st.cartBar, { bottom: 72 + Math.max(inset.bottom, 8) }]} accessibilityRole="button" accessibilityLabel={`Your order, ${count} items, ${rs(total)}`}>
           <View style={st.cartCount}><Text style={{ color: C.gold, fontWeight: '700' }}>{count}</Text></View>
           <Text style={st.cartText}>View your order</Text>
@@ -143,7 +137,8 @@ function Shell() {
       {pick ? <ItemSheet key={pick.n} pick={pick} onClose={() => setPick(null)} onAdded={(t) => { setPick(null); say(t); }} /> : null}
       <EventSheet event={event} onClose={() => setEvent(null)} onAdd={(it, groupId, p) => { setEvent(null); if (p.whole) go('cake', it.id); else pickItem(it, groupId, p); }} />
       <Checkout key={cartStep + (cartOpen ? '1' : '0')} open={cartOpen} startAt={cartStep} onClose={() => setCartOpen(false)} onPlaced={(id) => { setCartOpen(false); setTab('orders'); setOrderId(id); }} />
-      <OrderSheet id={orderId} onClose={() => setOrderId(null)} />
+      <OrderSheet id={orderId} onClose={() => setOrderId(null)} openChat={(o) => { setOrderId(null); openChat(o); }} />
+      <ChatSheet chat={chat} onClose={() => setChat(null)} name={profile.name} phone={profile.phone} />
 
       <Animated.View pointerEvents="none" style={[st.toast, { opacity: fade, bottom: 140 + inset.bottom }]}>
         <Text style={{ color: '#fff', fontWeight: '600' }}>{toast}</Text>
