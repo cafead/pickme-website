@@ -168,3 +168,14 @@ textarea { min-height: 76px; resize: vertical; }
 .logo-now { width: 170px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; text-align: center; background: #fff; }
 .logo-now img { max-width: 100%; display: block; margin: 0 auto; }
 .rc img { width: auto; }
+
+/* version 14: totals for a range of days */
+.totals { margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; display: grid; gap: 10px; }
+.tot-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tot-top button { min-height: 36px; padding: 0 14px; border-radius: 999px; }
+.tot-top button.on { background: #2B2118; color: #fff; border-color: #2B2118; }
+.tot-top input { width: auto; }
+.tot-nums { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+.tot-days { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tot-days th, .tot-days td { text-align: right; padding: 5px 6px; border-top: 1px solid var(--line); }
+.tot-days th:first-child, .tot-days td:first-child { text-align: left; }

@@ -208,9 +208,27 @@
     const s = d.summary;
     const owner = S.me.role === 'admin';
     return `<div class="today"><label>Day <input type="date" id="day" value="${esc(d.date)}"></label><span><b class="num">${s.count}</b> bills</span><span>Total <b class="num">${rs(s.total)}</b></span>${Object.entries(s.byPayment).map(([k, v]) => `<span>${esc(k)} <b class="num">${rs(v)}</b></span>`).join('')}${s.discount ? `<span>Discounts <b class="num">${rs(s.discount)}</b></span>` : ''}${s.cancelled ? `<span>${s.cancelled} cancelled</span>` : ''}<button type="button" data-do="day-report">Print the day's report</button></div>
+      ${totalsHtml()}
       <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag">${esc(b.payment)}</span>${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
         <p class="soft">${b.lines.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}`).join(', ')}${b.cancelled ? ` · cancelled: ${esc(b.cancelled.reason)}` : ''}</p>
         <footer><button type="button" data-open="${esc(b.id)}">See and print</button>${owner && !b.cancelled ? `<button type="button" class="danger" data-cancel="${esc(b.id)}">Cancel this bill</button>` : ''}</footer></article>`).join('') : '<p class="box soft">No bills on this day.</p>'}</div>`;
+  }
+  // Totals for today, 7 days, this month or any dates, with cash apart from online (version 14).
+  function totalsHtml() {
+    const t = S.totals;
+    const chip = (k, label) => `<button type="button" data-range="${k}" class="${S.range === k ? 'on' : ''}">${label}</button>`;
+    const body = !t ? '' : `<div class="tot-nums"><span>Bills <b class="num">${t.sum.count}</b></span><span>Total <b class="num">${rs(t.sum.total)}</b></span><span>Cash <b class="num">${rs(t.sum.cash)}</b></span><span>Online <b class="num">${rs(t.sum.online)}</b></span>${Object.entries(t.sum.byPayment).filter(([k]) => !/^cash$/i.test(k)).map(([k, v]) => `<span class="soft">${esc(k)} ${rs(v)}</span>`).join('')}${t.sum.discount ? `<span class="soft">Discounts ${rs(t.sum.discount)}</span>` : ''}${t.sum.cancelled ? `<span class="soft">${t.sum.cancelled} cancelled</span>` : ''}</div>
+      ${t.days.length > 1 ? `<table class="tot-days"><tr><th>Day</th><th>Bills</th><th>Cash</th><th>Online</th><th>Total</th></tr>${t.days.map((x) => `<tr><td>${esc(x.day)}</td><td>${x.count}</td><td>${rs(x.cash)}</td><td>${rs(x.online)}</td><td><b>${rs(x.total)}</b></td></tr>`).join('')}</table>` : ''}`;
+    return `<div class="totals"><div class="tot-top"><b>Totals</b>${chip('today', 'Today')}${chip('week', '7 days')}${chip('month', 'This month')}${chip('custom', 'Dates')}${S.range === 'custom' ? `<label>From <input type="date" id="tot-from" value="${esc((t || {}).from || '')}"></label><label>to <input type="date" id="tot-to" value="${esc((t || {}).to || '')}"></label>` : ''}</div>${body}</div>`;
+  }
+  async function loadTotals(range, from, to) {
+    const np = (ms) => new Date(ms + 345 * 60e3).toISOString().slice(0, 10);
+    const today = np(Date.now());
+    S.range = range;
+    if (range === 'week') { from = np(Date.now() - 6 * 86400e3); to = today; }
+    if (range === 'month') { from = today.slice(0, 8) + '01'; to = today; }
+    if (range === 'today') { from = today; to = today; }
+    S.totals = await api('GET', `/api/desk/bills-summary?from=${from || today}&to=${to || today}`);
   }
   async function loadBills(date) { S.bills = await api('GET', '/api/desk/bills' + (date ? `?date=${date}` : '')); }
 
@@ -541,7 +559,7 @@
     const v = $('view');
     if (tab === 'new') { v.innerHTML = newView(); paintItems(); paintCart(); paintDock(); }
     else if (tab === 'orders') { v.innerHTML = ordersView(); }
-    else if (tab === 'bills') { v.innerHTML = billsView(); try { await loadBills(S.bills && S.bills.date); if (S.tab === 'bills') v.innerHTML = billsView(); } catch (e) { toast(e.message, true); } }
+    else if (tab === 'bills') { v.innerHTML = billsView(); try { await Promise.all([loadBills(S.bills && S.bills.date), loadTotals(S.range || 'today', (S.totals || {}).from, (S.totals || {}).to)]); if (S.tab === 'bills') v.innerHTML = billsView(); } catch (e) { toast(e.message, true); } }
     else if (tab === 'stock') { v.innerHTML = stockView(); }
     else if (tab === 'setup') { v.innerHTML = setupView(); }
   }
@@ -646,6 +664,7 @@
     if (d.do === 'close-cart') { S.cartOpen = false; paintDock(); return; }
     if (d.do === 'close-sheet') { $('sheet').hidden = true; return; }
     if (d.do === 'owner-no') { if (S.ownerDone) S.ownerDone(''); return; }
+    if (d.range) { try { await loadTotals(d.range, (S.totals || {}).from, (S.totals || {}).to); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } return; }
     if (d.do === 'day-report') { if (S.bills) openPaper(reportRows(S.bills), { label: 'report' }); return; }
     if (d.do === 'test-print') {
       const now = new Date().toISOString();
@@ -671,6 +690,7 @@
   document.addEventListener('change', async (e) => {
     const t = e.target;
     if (t.dataset.f === 'dKind') { S.bill.dKind = t.value; paintCart(); paintDock(); }
+    if ((t.id === 'tot-from' || t.id === 'tot-to') && $('tot-from').value && $('tot-to').value) { try { await loadTotals('custom', $('tot-from').value, $('tot-to').value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'day' && t.value) { try { await loadBills(t.value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'logo-file' && t.files && t.files[0]) {
       const file = t.files[0];

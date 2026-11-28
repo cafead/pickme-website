@@ -146,6 +146,26 @@ module.exports = function billing(x) {
     good.forEach((b) => { byPay[b.payment] = money((byPay[b.payment] || 0) + b.total); });
     res.json({ date: d, bills: list, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, cancelled: list.length - good.length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
   });
+  // Totals between two days (version 14): today, this week, this month or any dates; cash apart from online.
+  app.get('/api/desk/bills-summary', desk, (req, res) => {
+    const today = day(new Date().toISOString());
+    const ok = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+    const from = ok(req.query.from) ? req.query.from : today;
+    const to = ok(req.query.to) ? req.query.to : today;
+    const days = {};
+    const sum = { count: 0, total: 0, cash: 0, online: 0, discount: 0, cancelled: 0, byPayment: {} };
+    for (const b of book.get().bills) {
+      const k = day(b.at);
+      if (k < from || k > to) continue;
+      if (b.cancelled) { sum.cancelled += 1; continue; }
+      const d = days[k] || (days[k] = { day: k, count: 0, total: 0, cash: 0, online: 0 });
+      const cash = /cash/i.test(b.payment || '');
+      for (const r of [d, sum]) { r.count += 1; r.total = money(r.total + b.total); if (cash) r.cash = money(r.cash + b.total); else r.online = money(r.online + b.total); }
+      sum.discount = money(sum.discount + ((b.discount && b.discount.amount) || 0));
+      sum.byPayment[b.payment] = money((sum.byPayment[b.payment] || 0) + b.total);
+    }
+    res.json({ from, to, sum, days: Object.values(days).sort((x, y) => (x.day < y.day ? 1 : -1)) });
+  });
   app.get('/api/desk/bills/:id', desk, (req, res) => {
     const b = book.get().bills.find((v) => v.id === req.params.id);
     if (!b) return res.sendStatus(404);
