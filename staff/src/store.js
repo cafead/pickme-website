@@ -10,7 +10,7 @@ import { TYPE, rs } from './theme';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
-const EMPTY = { tabs: [], tables: 5, orders: [], bookings: [], calls: [], drivers: [], rides: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
+const EMPTY = { approvals: [], tabs: [], tables: 5, orders: [], bookings: [], calls: [], drivers: [], rides: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
 
 export function Provider({ children }) {
   const [ready, setReady] = useState(false);
@@ -60,16 +60,19 @@ export function Provider({ children }) {
         }
         seen.current = ids;
       } else {
+        const asks = s.role === 'admin' ? await api.approvals().catch(() => []) : [];
         const [tabs, setup, orders, bookings, calls, drivers, rides, chats, cash, state] = await Promise.all([api.tabs().catch(() => []), api.billSetup().catch(() => ({})), api.orders(), api.bookings(), api.calls().catch(() => []), api.drivers().catch(() => []), api.rides().catch(() => ({})), api.chats().catch(() => ({ unread: 0, rows: [] })), api.driverCash().catch(() => ({ total: 0, rows: [] })), api.driverState().catch(() => ({}))]);
-        next = { ...EMPTY, tabs, tables: Number(setup.tables) || 5, orders, bookings, calls, drivers, rides, chats, cash, state };
-        const ids = new Set([...orders.filter((o) => o.status === 'pending').map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`)]);
+        next = { ...EMPTY, approvals: asks.filter((a) => a.status === 'waiting'), tabs, tables: Number(setup.tables) || 5, orders, bookings, calls, drivers, rides, chats, cash, state };
+        const ids = new Set([...orders.filter((o) => o.status === 'pending').map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`), ...asks.filter((a) => a.status === 'waiting').map((a) => `ask-${a.id}`)]);
         if (seen.current && workRef.current) {
           const fresh = [...ids].filter((k) => !seen.current.has(k));
           const ord = orders.find((o) => fresh.includes(o.id));
           const call = calls.find((c) => fresh.includes(`call-${c.id}`));
           const gone = orders.find((o) => fresh.includes(`gone-${o.id}`));
           const msg = chats.rows.find((t) => fresh.includes(`chat-${t.id}-${t.lastAt}`));
-          if (gone) ring(`Order ${gone.id} CANCELLED`, 'The guest cancelled it. Do not make it.');
+          const ask = asks.find((a) => fresh.includes(`ask-${a.id}`));
+          if (ask) ring(`${ask.by} asks for ${ask.percent}% off`, `Rs. ${ask.amount} off a bill of Rs. ${ask.total}. Approve or refuse in the Owner tab.`);
+          else if (gone) ring(`Order ${gone.id} CANCELLED`, 'The guest cancelled it. Do not make it.');
           else if (ord) ring(`New order ${ord.id}`, `${TYPE[ord.type] || ''}${ord.tableNo ? `, table ${ord.tableNo}` : ''} · ${rs(ord.total)}`);
           else if (call) ring(`Table ${call.table}: ${call.label}`, 'Tap Done when it is sorted.');
           else if (fresh.some((k) => bookings.some((b) => b.id === k))) ring('New table booking', 'Open the app to confirm it.');

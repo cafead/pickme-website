@@ -282,3 +282,13 @@
   .pk-tile-text { font-size: .84rem; }
 }
 @media (prefers-reduced-motion: reduce) { .pk-tile { transition: none; } .pk-tile:hover { transform: none; } }
+
+/* version 1.5: the owner's tools inside the staff app, and swiping between the editor and the website */
+.pk-swipe { display: none; }
+@media (max-width: 900px) {
+  .pk-swipe { position: fixed; z-index: 30; bottom: 14px; padding: 10px 16px; border: 0; border-radius: 999px; background: #2B2118; color: #fff; font: inherit; font-weight: 600; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+  .pk-split[data-show="edit"] .pk-swipe--go { display: block; right: 14px; }
+  .pk-split[data-show="prev"] .pk-swipe--back { display: block; left: 14px; }
+  .pk-split .pk-panel { padding-bottom: 70px; }
+}
+.pk-inapp .pk-right > a, .pk-inapp .pk-right > button:last-child, .pk-inapp .pk-back, .pk-inapp .pk-reminders, .pk-inapp .pk-switch { display: none; }

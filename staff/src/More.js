@@ -179,7 +179,7 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
             <Tile n={n++} icon="📦" title="Stock" sub="Cakes, pastries, ramen: what is left" color="#2F8F5B" onPress={() => openWeb('/bill#stock', 'Stock')} />
             <Tile n={n++} icon="🚫" title="Sold out · points" sub="Sold out today, points lookup" color="#C2412D" onPress={() => openWeb('/counter', 'Counter tools')} />
             <Tile n={n++} icon="🛵" title="Driver record" sub="Deliveries, km and cash" color="#7A4FD0" onPress={openRecord} />
-            {owner ? <Tile n={n++} icon="⚙️" title="Admin" sub="Menu, prices, website, staff logins" color="#2B2118" onPress={() => openWeb('/admin', 'Admin')} /> : <Tile n={n++} icon="🌐" title="Website" sub="See what customers see" color="#2B2118" onPress={() => Linking.openURL(api.BASE)} />}
+            {owner ? <Tile n={n++} icon="🌐" title="Website admin" sub="The whole admin, with the design editor" color="#2B2118" onPress={() => openWeb('/admin', 'Admin')} /> : <Tile n={n++} icon="🌐" title="Website" sub="See what customers see" color="#2B2118" onPress={() => Linking.openURL(api.BASE)} />}
           </View>
         ) : null}
         {!driver && (data.state.drivers || []).length ? (

@@ -814,9 +814,10 @@
     if (printNow && (IN_APP || (hasBt && BT.device))) print(rows, IN_APP ? 'app' : 'bt', label);
   }
   // Asks for the owner's password (a discount above the staff limit).
-  function askOwner(message) {
+  function askOwner(message, body) {
+    S.ownerBody = body;
     return new Promise((resolve) => {
-      $('sheet').innerHTML = `<div><form id="owner-form" class="btns"><h2 style="font-size:1.05rem">Owner's password</h2><p class="soft">${esc(message)}</p><input name="pw" type="password" autocomplete="off" required aria-label="Owner's password"><button class="main" type="submit">Allow this discount</button><button type="button" data-do="owner-no">Cancel</button></form></div>`;
+      $('sheet').innerHTML = `<div><form id="owner-form" class="btns"><h2 style="font-size:1.05rem">Owner's password</h2><p class="soft">${esc(message)}</p><input name="pw" type="password" autocomplete="off" required aria-label="Owner's password"><button type="button" data-do="owner-ask">Ask the owner on her phone</button><p class="soft" id="owner-wait" hidden></p><button class="main" type="submit">Allow this discount</button><button type="button" data-do="owner-no">Cancel</button></form></div>`;
       $('sheet').hidden = false;
       S.ownerDone = (v) => { $('sheet').hidden = true; S.ownerDone = null; resolve(v); };
       setTimeout(() => { const i = document.querySelector('#owner-form input'); if (i) i.focus(); }, 50);
@@ -866,9 +867,9 @@
       for (;;) {
         try { saved = await api('POST', '/api/desk/bills', body); break; } catch (e) {
           if (e.code !== 'owner') throw e;
-          const pw = await askOwner(e.message);
+          const pw = await askOwner(e.message, body);
           if (!pw) { S.busy = false; return; }
-          body.ownerPassword = pw;
+          if (typeof pw === 'object') body.approvalId = pw.approvalId; else body.ownerPassword = pw;
         }
       }
       // A takeaway that is paid now and collected later stays on the list, marked paid.
@@ -1026,7 +1027,23 @@
     if (d.do === 'open-cart') { S.cartOpen = true; paintDock(); window.scrollTo(0, 0); return; }
     if (d.do === 'close-cart') { S.cartOpen = false; paintDock(); return; }
     if (d.do === 'close-sheet') { $('sheet').hidden = true; return; }
-    if (d.do === 'owner-no') { if (S.ownerDone) S.ownerDone(''); return; }
+    if (d.do === 'owner-no') { clearInterval(S.apT); if (S.ownerDone) S.ownerDone(''); return; }
+    if (d.do === 'owner-ask') {
+      const t0 = totals(S.bill);
+      try {
+        const a = await api('POST', '/api/desk/approvals', { percent: t0.subtotal ? t0.discount / t0.subtotal * 100 : 0, amount: t0.discount, total: t0.subtotal, what: billTitle() });
+        const w = $('owner-wait'); if (w) { w.hidden = false; w.textContent = "Asked. The owner's phone rings; waiting for her answer…"; }
+        clearInterval(S.apT);
+        S.apT = setInterval(async () => {
+          try {
+            const r = await api('GET', `/api/desk/approvals/${a.id}`);
+            if (r.status === 'approved') { clearInterval(S.apT); toast('The owner approved the discount.'); if (S.ownerDone) S.ownerDone({ approvalId: a.id }); }
+            if (r.status === 'refused') { clearInterval(S.apT); toast('The owner refused the discount.', true); if (S.ownerDone) S.ownerDone(''); }
+          } catch (err) { /* keep waiting */ }
+        }, 3000);
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
     if (d.range) { try { await loadTotals(d.range, (S.totals || {}).from, (S.totals || {}).to); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } return; }
     if (d.do === 'day-report') { if (S.bills) openPaper(reportRows(S.bills), { label: 'report' }); return; }
     if (d.do === 'test-print') {
@@ -1133,7 +1150,7 @@
     if (m) {
       const o = S.orders.find((v) => v.id === m[1]);
       if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
-    } else if (['stock', 'bills', 'orders'].includes(hash)) show(hash);
+    } else if (['stock', 'bills', 'orders'].includes(hash) || (hash === 'setup' && S.me.role === 'admin')) show(hash);
     else {
       await show('new');
       if (tb && openTab(tb[1])) { S.cartOpen = true; paintDock(); }

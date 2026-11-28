@@ -48,7 +48,9 @@ export const tabs = () => get('/api/desk/tabs');
 export const billSetup = () => get('/api/desk/bill-setup');
 export const dropTab = (t, reason) => request(`/api/desk/tabs/${id(t)}?reason=${encodeURIComponent(reason || '')}`, { method: 'DELETE' });
 export const cancelOrder = (o, reason, note) => post(`/api/desk/orders/${id(o)}/cancel`, { reason, note });
-export const summaryText = async () => { const r = await fetch(`${BASE}/api/desk/summary.txt`, { headers: { 'X-PM-Auth': token } }); return r.text(); };
+export const summaryText = async (day) => { const r = await fetch(`${BASE}/api/desk/summary.txt${day ? `?day=${day}` : ''}`, { headers: { 'X-PM-Auth': token } }); return r.text(); };
+export const approvals = () => get('/api/desk/approvals');
+export const approve = (a, ok) => post(`/api/admin/approvals/${id(a)}`, { ok });
 export const driverBack = () => post('/api/driver/back');
 // A profile photo from the phone.
 export async function uploadPhoto(uri, mime) {

@@ -1,3 +1,5 @@
-- Updating shows a clear progress bar with the percentage
-- In billing, the section names follow your finger while you swipe
-- Cancel or delete an order from its card on the home page, at the top of the order, in billing and in the Orders list
+- Owner dashboard: menu and prices, events, photos, reviews, closed notice, payment QR, hours, delivery, extras, points, staff and passwords, backups, sales, bills, customers, bookings, print menu, table QR codes
+- While editing: swipe right to see the website with your changes before saving, swipe left to come back
+- Staff can ask the owner to approve a bigger discount; the owner approves on her phone
+- Daily summary for any past day
+- The website's tools inside the app now stay logged in

@@ -440,7 +440,8 @@ function issue(role, remember, staff) {
 function readSession(req) {
   // The website uses the pm_auth cookie; the phone app sends the same token in the X-PM-Auth header.
   const m = /(?:^|;\s*)pm_auth=([^;]+)/.exec(req.headers.cookie || '');
-  const raw = m ? m[1] : String(req.headers['x-pm-auth'] || '');
+  // The app's own login (header) comes before a cookie left in its web view by an earlier login.
+  const raw = String(req.headers['x-pm-auth'] || '') || (m ? m[1] : '');
   if (!raw) return null;
   const [body, sig] = raw.split('.');
   if (!body || !sig) return null;
@@ -1227,6 +1228,17 @@ app.post('/api/auth/login', json, async (req, res) => {
   setCookie(req, res, token, remember);
   res.json({ ok: true, role: 'admin', name: 'Owner', ...(req.body.app ? { token } : {}) });
 });
+// The staff app shows the website's own pages (billing, counter tools, the owner's admin) inside itself. It opens them
+// through this address with its login in the X-PM-Auth header; the page then has the same login as a cookie.
+app.get('/api/auth/hand', (req, res) => {
+  const raw = String(req.headers['x-pm-auth'] || '');
+  const next = String(req.query.next || '/');
+  res.set('Cache-Control', 'no-store');
+  if (!/^\/(?!\/)[\w\-./?=&%#:+,~ |]*$/.test(next)) return res.sendStatus(400);
+  const s = raw ? readSession(req) : null;
+  if (s) setCookie(req, res, raw, true);
+  res.redirect(302, next);
+});
 app.post('/api/auth/logout', (req, res) => { setCookie(req, res, '', false); res.json({ ok: true }); });
 app.get('/api/auth/me', (req, res) => {
   const s = readSession(req);
@@ -1554,6 +1566,7 @@ BILLS = require('./billing')({
   app, Store, json, str, bad, content, orders, audit, desk, admin, who, NP_OFFSET,
   deskLog: (row) => (CAFE ? CAFE.deskLog(row) : null),
   onLowStock: (rows) => { if (CAFE) CAFE.onLowStock(rows); },
+  onApproval: (a) => DELIV.push(DELIV.tokens.get().filter((t) => t.kind === 'staff' && t.staffId === 'owner'), `${a.by} asks for ${a.percent}% off`, `${a.what ? a.what + ': ' : ''}Rs. ${a.amount} off a bill of Rs. ${a.total}. Open the app to approve or refuse.`, { kind: 'approval', id: a.id, channel: 'alarm' }),
   isOwner: (req) => { const s = readSession(req); return Boolean(s && s.role === 'admin'); },
   // The owner's password typed at the counter (for a big discount). Wrong tries count like wrong logins.
   ownerOk: (req, pw) => { if (loginBlocked(req)) return false; const ok = checkHash(auth.get(), pw); if (!ok) loginFailed(req); return ok; },

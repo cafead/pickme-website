@@ -2876,6 +2876,15 @@
         }
       });
       window.parent.postMessage({ pm: 'ready' }, location.origin);
+      // A swipe to the left on the preview goes back to the editor (not inside something that slides sideways itself).
+      let px = 0; let py = 0;
+      document.addEventListener('touchstart', (e) => { px = e.touches[0].clientX; py = e.touches[0].clientY; }, { passive: true });
+      document.addEventListener('touchend', (e) => {
+        const t = e.changedTouches[0]; const dx = t.clientX - px; const dy = t.clientY - py;
+        if (dx > -70 || Math.abs(dy) > 60) return;
+        for (let n = e.target; n && n !== document.body; n = n.parentNode) { if (n.scrollWidth > n.clientWidth + 8 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return; }
+        window.parent.postMessage({ pm: 'swipe', dir: 'left' }, location.origin);
+      }, { passive: true });
     }
   }
   window.addEventListener('hashchange', () => { if (!PREVIEW && !/^\/admin/.test(location.pathname) && (location.hash === '#admin') !== ADMIN) location.reload(); });

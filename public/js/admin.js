@@ -842,7 +842,10 @@
   /* ---------- edit view ---------- */
   function buildPanel() {
     const panel = h('aside', { class: 'pk-panel' }, h('p', { class: 'pk-intro' }, 'Open a part of the website, change it, and watch the preview. Above the preview, "Edit text" lets you type straight onto the page, and "Edit layout" lets you drag edges to resize photos and boxes, or drag a photo to move it in its frame. Nothing goes live until you press Save, and every save can be undone from History.'));
-    PANELS.forEach((p) => {
+    // Opened for one part only (the staff app's owner dashboard: /admin#edit=Menu...): the other parts are left out.
+    const only = A.only && A.only.length ? PANELS.filter((p) => A.only.some((t) => p.title.toLowerCase().startsWith(t.toLowerCase()))) : PANELS;
+    if (A.only && A.only.length) panel.firstChild.textContent = 'Change it here. Swipe right (or tap "See it on the website") to see the website with your changes before you save. Swipe left to come back.';
+    only.forEach((p) => {
       const body = h('div', { class: 'pk-group-body' });
       let built = false;
       const d = h('details', { class: 'pk-group' }, h('summary', {}, p.title), body);
@@ -854,6 +857,7 @@
         tell({ pm: 'scroll', id: p.scroll });
       });
       panel.append(d);
+      if (only.length === 1) setTimeout(() => { d.open = true; }, 0);
     });
     return panel;
   }
@@ -879,14 +883,19 @@
     pushPreview();
   }
   function showMobile(which) {
+    const pan = document.querySelector('.pk-panel');
+    // Going to the preview and back keeps the place in the editor.
+    if (pan && A.mobile === 'edit' && which === 'prev') A.panelTop = pan.scrollTop;
     A.mobile = which;
     const split = document.querySelector('.pk-split');
+    if (pan && which === 'edit') setTimeout(() => { pan.scrollTop = A.panelTop || 0; }, 0);
     if (split) split.dataset.show = which;
     document.querySelectorAll('[data-mobile]').forEach((b) => b.classList.toggle('is-on', b.dataset.mobile === which));
   }
   function editView() {
     const frameEl = h('iframe', { id: 'pk-frame', src: '/?preview=1', title: 'Live preview of the website' });
-    const wrap = h('div', { class: 'pk-frame-wrap is-computer' }, frameEl);
+    // On a phone the preview is the phone website itself (a shrunk computer page is too small to check anything).
+    const wrap = h('div', { class: 'pk-frame-wrap ' + (window.innerWidth <= 900 ? 'is-own' : 'is-computer') }, frameEl);
     // "Computer" shows the page at a real computer width (1280 px), shrunk to fit beside the editor.
     const fit = () => {
       if (!wrap.classList.contains('is-computer')) { frameEl.style.cssText = ''; return; }
@@ -914,6 +923,19 @@
           h('button', { type: 'button', id: 'pk-inline', class: 'pk-btn', 'aria-pressed': 'false', onclick: () => setInline(!A.inline) }, 'Edit text'),
           h('button', { type: 'button', id: 'pk-layout', class: 'pk-btn', 'aria-pressed': 'false', onclick: () => setLayout(!A.layout) }, 'Edit layout'),
           size('is-computer', 'Computer'), size('is-phone', 'Phone'))), wrap));
+    // Phones: swipe right on the editor shows the website with the changes; swipe left on the website comes back.
+    let sx = 0; let sy = 0;
+    split.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    split.addEventListener('touchend', (e) => {
+      const t = e.changedTouches[0]; const dx = t.clientX - sx; const dy = t.clientY - sy;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > 60 || window.innerWidth > 900) return;
+      if (e.target.closest('input[type=range], .pk-crop, .pk-drag, [draggable=true]')) return;
+      if (dx > 0 && A.mobile === 'edit') showMobile('prev');
+      if (dx < 0 && A.mobile === 'prev') showMobile('edit');
+    }, { passive: true });
+    split.append(
+      h('button', { type: 'button', class: 'pk-swipe pk-swipe--go', onclick: () => showMobile('prev') }, 'See it on the website ›'),
+      h('button', { type: 'button', class: 'pk-swipe pk-swipe--back', onclick: () => showMobile('edit') }, '‹ Back to editing'));
     return split;
   }
 
@@ -1435,6 +1457,7 @@
   });
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data || !A.content) return;
+    if (e.data.pm === 'swipe' && e.data.dir === 'left' && A.mobile === 'prev') showMobile('edit');
     if (e.data.pm === 'ready') { pushPreview(); if (A.inline) tell({ pm: 'inline', on: true }); if (A.layout) tell({ pm: 'layout', on: true }); }
     if (e.data.pm === 'size' && SIZES[e.data.key] && e.data.size) {
       A.content.sizes = A.content.sizes || {};
@@ -1476,7 +1499,15 @@
     A.content = await fetch('/api/content').then((r) => r.json());
     A.saved = JSON.stringify(A.content);
     shell();
-    show(location.hash === '#edit' ? 'edit' : 'home');
+    // Deep links (the staff app's owner dashboard): #edit, #edit=<start of a part's title>|<another>, #view=<name>.
+    const hash = decodeURIComponent(location.hash.slice(1));
+    const inApp = Boolean(window.ReactNativeWebView);
+    if (inApp && (/^(edit|view)=/.test(hash))) document.documentElement.classList.add('pk-inapp');
+    const ed = /^edit=(.+)$/.exec(hash);
+    const vw = /^view=([a-z]+)$/.exec(hash);
+    if (ed) { A.only = ed[1].split('|').map((t) => t.trim()).filter(Boolean); A.mobile = 'edit'; }
+    if (vw && TITLE[vw[1]] && vw[1] !== 'edit') { show('home'); try { await reload(vw[1]); } catch (e) { flash(e.message, true); } }
+    else show(hash === 'edit' || ed ? 'edit' : 'home');
     drawReminders();
     loadLists().catch(() => {});
     api('GET', '/api/admin/seed').then((r) => { if (r.file) { A.seed = r; drawReminders(); } }).catch(() => {});

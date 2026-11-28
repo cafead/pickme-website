@@ -17,6 +17,7 @@ import Chats from './src/Chats';
 import Driver from './src/Driver';
 import More, { Totals, Record } from './src/More';
 import WebPage from './src/WebPage';
+import Owner from './src/Owner';
 import { checkUpdate } from './src/update';
 import Updater from './src/Updater';
 import * as api from './src/api';
@@ -70,6 +71,7 @@ function Shell() {
     if (!d) return;
     if (d.kind === 'chat' && d.id) setChat({ open: true, thread: String(d.id) });
     else if (d.kind === 'update') setTab('more');
+    else if (d.kind === 'approval') setTab('owner');
     else if (d.id && ['order', 'eta', 'start', 'unreach', 'cancel'].includes(d.kind)) { setTab('home'); setOrder(String(d.id)); } else setTab('home');
   }), []);
   // Looks for a newer version when the app opens, and every half hour.
@@ -87,7 +89,7 @@ function Shell() {
   const openTabs = data.tabs.filter((t) => !t.paid).length;
   const tabs = driver
     ? [{ key: 'home', icon: '🛵', label: 'Deliveries', badge: (data.mine.active || []).length }, { key: 'more', icon: '☰', label: 'More' }]
-    : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Messages', badge: data.chats.unread }, { key: 'more', icon: '☰', label: 'More', badge: upd ? 1 : 0 }];
+    : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Messages', badge: data.chats.unread }, ...(session.role === 'admin' ? [{ key: 'owner', icon: '👑', label: 'Owner', badge: data.approvals.length }] : []), { key: 'more', icon: '☰', label: 'More', badge: upd ? 1 : 0 }];
   const go = (k) => {
     if (k === 'bill') return setWeb({ open: true, path: '/bill', title: 'Billing' });
     if (k === 'chat') return setChat({ open: true, thread: '' });
@@ -98,6 +100,7 @@ function Shell() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Animated.View style={{ flex: 1, opacity: fade }}>
         {tab === 'home' ? (driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={(t) => setChat({ open: true, thread: t })} openWeb={(path, title) => setWeb({ open: true, path, title })} />) : null}
+        {tab === 'owner' ? <Owner openWeb={(path, title) => setWeb({ open: true, path, title })} /> : null}
         {tab === 'more' ? <More openUpdate={() => setUpdOpen(true)} update={upd} openWeb={(path, title) => setWeb({ open: true, path, title })} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /> : null}
       </Animated.View>
       {upd && tab === 'home' ? (

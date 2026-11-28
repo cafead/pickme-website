@@ -65,7 +65,7 @@ export default function WebPage({ open, onClose, path, title }) {
         </View>
         {msg ? <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Note kind={msg.kind}>{msg.text}</Note></View> : null}
         {open ? (
-          <WebView key={path} ref={web} source={{ uri: `${BASE}${path}`, headers: { 'X-PM-Auth': token, Cookie: `pm_auth=${token}` } }} injectedJavaScriptBeforeContentLoaded={inject} onMessage={(e) => onMessage(e.nativeEvent.data)}
+          <WebView key={path} ref={web} source={{ uri: `${BASE}/api/auth/hand?next=${encodeURIComponent(path)}`, headers: { 'X-PM-Auth': token } }} injectedJavaScriptBeforeContentLoaded={inject} onMessage={(e) => onMessage(e.nativeEvent.data)}
             style={{ flex: 1, backgroundColor: C.bg }} startInLoadingState renderLoading={() => <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.gold} size="large" /></View>}
             setSupportMultipleWindows={false} originWhitelist={['https://*']} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled pullToRefreshEnabled />
         ) : null}

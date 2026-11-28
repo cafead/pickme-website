@@ -205,6 +205,27 @@ module.exports = function billing(x) {
     res.json({ ok: true });
   });
 
+  /* A discount above the staff limit: staff ask, the owner's phone rings, she taps Approve or Refuse (kept in memory). */
+  const approvals = new Map();
+  app.post('/api/desk/approvals', desk, json, async (req, res) => {
+    const percent = Math.round(Number(req.body && req.body.percent) * 10) / 10;
+    const amount = money(req.body && req.body.amount);
+    if (!(percent > 0 && percent <= 100)) return bad(res, 'No discount to ask for.');
+    for (const [k, v] of approvals) if (Date.now() - v.at > 60 * 60e3) approvals.delete(k);
+    const a = { id: 'ap_' + crypto.randomBytes(5).toString('hex'), at: Date.now(), status: 'waiting', percent, amount, total: money(req.body && req.body.total), what: str(req.body && req.body.what, 60), by: nameOf(req) };
+    approvals.set(a.id, a);
+    if (x.onApproval) x.onApproval(a);
+    res.json(a);
+  });
+  app.get('/api/desk/approvals', desk, (req, res) => res.json([...approvals.values()].filter((v) => Date.now() - v.at < 30 * 60e3).sort((p, q) => q.at - p.at)));
+  app.get('/api/desk/approvals/:id', desk, (req, res) => { const a = approvals.get(req.params.id); if (!a) return res.sendStatus(404); res.json(a); });
+  app.post('/api/admin/approvals/:id', admin, json, async (req, res) => {
+    const a = approvals.get(req.params.id);
+    if (!a) return res.sendStatus(404);
+    if (a.status === 'waiting') { a.status = req.body && req.body.ok ? 'approved' : 'refused'; audit('owner', `discount-${a.status}`, `${a.percent}% asked by ${a.by}`); if (x.deskLog) await x.deskLog({ kind: 'discount', by: 'owner', name: 'Owner', text: `Discount of ${a.percent}% asked by ${a.by}: ${a.status}`, amount: a.amount }); }
+    res.json(a);
+  });
+
   // Bills of one day (Nepal time), newest first, with the day's totals.
   app.get('/api/desk/bills', desk, (req, res) => {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : day(new Date().toISOString());
@@ -256,9 +277,13 @@ module.exports = function billing(x) {
     const cap = Number(SETUP().maxDiscount);
     const share = subtotal > 0 ? dAmount / subtotal * 100 : 0;
     if (share > cap + 1e-9 && !isOwner(req)) {
+      // The owner said yes from her phone (version 1.5): an approval for at least this share, used once.
+      const ap = approvals.get(String(b.approvalId || ''));
+      const okd = ap && ap.status === 'approved' && ap.percent + 1e-9 >= share && Date.now() - ap.at < 30 * 60e3;
+      if (okd) { approvals.delete(ap.id); }
       const pw = typeof b.ownerPassword === 'string' ? b.ownerPassword : '';
-      if (!pw) return res.status(403).json({ error: `A discount above ${cap}% needs the owner's password.`, code: 'owner' });
-      if (!ownerOk(req, pw)) { audit(who(req), 'discount-refused', `${share.toFixed(1)}%`); return res.status(403).json({ error: 'That is not the owner password.', code: 'owner' }); }
+      if (!okd && !pw) return res.status(403).json({ error: `A discount above ${cap}% needs the owner's password.`, code: 'owner' });
+      if (!okd && !ownerOk(req, pw)) { audit(who(req), 'discount-refused', `${share.toFixed(1)}%`); return res.status(403).json({ error: 'That is not the owner password.', code: 'owner' }); }
     }
     // Pick Me points: the guest's phone can spend points on the bill and earns points on what is paid in money.
     const L = loyalty.on() ? loyalty.rules() : null;
