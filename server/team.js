@@ -519,6 +519,8 @@ module.exports = function team(x) {
     } catch (e) { /* GitHub did not answer: next time */ }
   }
   app.get('/api/team/version', (req, res) => res.json(state.get().latest || { build: 0 }));
+  // A short address for installing the staff app: always the newest APK.
+  app.get(['/staff-app', '/staff-app/'], (req, res) => { const v = state.get().latest; res.set('Cache-Control', 'no-store'); res.set('X-Robots-Tag', 'noindex'); res.redirect(302, v && v.url ? v.url : `https://github.com/${REPO}/releases`); });
   // "Check now" (the app calls it when it opens; at most one look at GitHub a minute).
   let lastLook = 0;
   app.post('/api/team/version/check', teamGuard, async (req, res) => {

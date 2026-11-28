@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "Pick Me Cafe Staff",
+    "slug": "pickmecafe-staff",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "np.com.pickmecafe.staff",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#2B2118",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "VIBRATE",
+        "POST_NOTIFICATIONS",
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+        "BLUETOOTH_CONNECT",
+        "REQUEST_INSTALL_PACKAGES",
+        "WAKE_LOCK",
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+      ]
+    },
+    "scheme": "pickmestaff",
+    "description": "For the Pick Me Cafe team: orders, billing, deliveries and messages.",
+    "backgroundColor": "#2B2118",
+    "primaryColor": "#A8843A",
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#A8843A",
+          "defaultChannel": "orders",
+          "sounds": ["./assets/alarm.wav", "./assets/chat.wav"]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 170,
+          "resizeMode": "contain",
+          "backgroundColor": "#2B2118"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Only while you deliver: customers and the cafe see where the delivery is, also with the screen off.",
+          "locationWhenInUsePermission": "Only while you deliver: customers and the cafe see where the delivery is.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ]
+    ]
+  }
+}

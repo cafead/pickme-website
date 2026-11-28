@@ -1,0 +1,87 @@
+# Builds "Pick Me Cafe Staff" (the cafe team's Android app, folder staff/) whenever staff/ changes, and puts the
+# APK on the Releases page as "staff-<build>". It is NOT marked as the latest release, so the customers' app link
+# (releases/latest/download/PickMeCafe.apk) keeps working. The website notices the new build within 10 minutes,
+# tells every staff phone ("Update available") and serves the newest APK at https://pickmecafe.com.np/staff-app
+name: Staff app APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['staff/**', '.github/workflows/staff-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: staff-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    defaults:
+      run:
+        working-directory: staff
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: staff/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install
+        run: npm ci
+
+      - name: Make the Android project
+        run: npx expo prebuild --platform android --no-install --clean
+        env:
+          EXPO_NO_TELEMETRY: 1
+
+      - name: Build the APK
+        working-directory: staff/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Name the file
+        run: cp android/app/build/outputs/apk/release/app-release.apk ../PickMeCafeStaff.apk
+
+      - name: What changed
+        id: notes
+        run: |
+          {
+            echo 'body<<EOF_NOTES'
+            echo "Pick Me Cafe Staff, build ${{ github.run_number }}. For the cafe team only."
+            echo
+            git log -1 --pretty=%B | sed -n '1p' | sed 's/^/- /'
+            echo
+            echo "Install: open https://pickmecafe.com.np/staff-app on the Android phone, open the download and allow installing. A newer build installs over the old one; you stay logged in."
+            echo 'EOF_NOTES'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish on the Releases page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: staff-${{ github.run_number }}
+          name: Pick Me Cafe Staff (build ${{ github.run_number }})
+          make_latest: false
+          files: PickMeCafeStaff.apk
+          body: ${{ steps.notes.outputs.body }}
+
+      - name: Keep a copy with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: PickMeCafeStaff-apk-${{ github.run_number }}
+          path: PickMeCafeStaff.apk
+          retention-days: 14

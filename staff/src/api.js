@@ -1,0 +1,71 @@
+// Talks to the Pick Me Cafe website server. The logins are the website's own (Admin > Security), so nothing is
+// kept twice: a staff member, the driver and the owner sign in here exactly as on the website.
+// (In a browser, for testing on a computer, it uses the address the page came from.)
+export const BASE = typeof window !== 'undefined' && window.location && /^https?:$/.test(window.location.protocol) ? window.location.origin : 'https://pickmecafe.com.np';
+let token = '';
+export const setToken = (t) => { token = t || ''; };
+export const getToken = () => token;
+export const imageUrl = (u) => (!u ? null : /^https?:\/\//.test(u) ? u : BASE + (u.startsWith('/') ? '' : '/') + u);
+
+async function request(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(BASE + path, { ...options, headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { 'X-PM-Auth': token } : {}), ...(options.headers || {}) } });
+  } catch (e) { const err = new Error('No internet connection. Please check it and try again.'); err.offline = true; throw err; }
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok) { const err = new Error(data.error || `Something went wrong (${res.status}). Please try again.`); err.status = res.status; err.data = data; throw err; }
+  return data;
+}
+const get = (p) => request(p);
+const post = (p, body) => request(p, { method: 'POST', body: JSON.stringify(body || {}) });
+const patch = (p, body) => request(p, { method: 'PATCH', body: JSON.stringify(body || {}) });
+const id = encodeURIComponent;
+
+export const login = (username, password) => post('/api/auth/login', { username: username || undefined, password, remember: true, app: true });
+export const me = () => get('/api/auth/me');
+export const content = () => get('/api/content');
+
+// counter
+export const orders = () => get('/api/desk/orders');
+export const bookings = () => get('/api/desk/bookings');
+export const calls = () => get('/api/desk/calls');
+export const drivers = () => get('/api/desk/drivers');
+export const rides = () => get('/api/desk/rides');
+export const accept = (o, readyMin) => post(`/api/desk/orders/${id(o)}/accept`, { readyMin });
+export const newTime = (o, readyMin) => post(`/api/desk/orders/${id(o)}/time`, { readyMin });
+export const patchOrder = (o, body) => patch(`/api/desk/orders/${id(o)}`, body);
+export const patchBooking = (b, body) => patch(`/api/desk/bookings/${id(b)}`, body);
+export const callDone = (c) => post(`/api/desk/calls/${id(c)}/done`);
+export const approvePoints = (o, approve) => post(`/api/desk/orders/${id(o)}/points`, { approve });
+export const giveToDriver = (o, driverId) => post(`/api/desk/orders/${id(o)}/driver`, { driverId });
+export const cashReceived = (o) => post(`/api/desk/orders/${id(o)}/cash-received`);
+export const driverCash = () => get('/api/desk/driver-cash');
+export const driverRecord = (from, to) => get(`/api/desk/driver-record?from=${from || ''}&to=${to || ''}`);
+export const billsSummary = (from, to) => get(`/api/desk/bills-summary?from=${from}&to=${to}`);
+
+// chat
+export const chats = () => get('/api/desk/chats');
+export const chat = (t) => get(`/api/desk/chats/${id(t)}`);
+export const chatSend = (t, text) => post(`/api/desk/chats/${id(t)}`, { text });
+
+// driver
+export const driverOrders = () => get('/api/driver/orders');
+export const driverState = () => get('/api/driver/state');
+export const driverLeave = (on, driverId) => post('/api/driver/leave', { on, driverId });
+export const driverEta = (o, minutes) => post(`/api/driver/orders/${id(o)}/eta`, { minutes });
+export const driverStep = (o, step, method) => post(`/api/driver/orders/${id(o)}/step`, { step, method });
+export const driverPay = () => get('/api/driver/pay');
+export const collect = (o, method) => post(`/api/driver/orders/${id(o)}/collect`, { method });
+export const unreachable = (o, reached) => post(`/api/driver/orders/${id(o)}/unreachable`, { reached: Boolean(reached) });
+export const giveBack = (o) => post(`/api/driver/orders/${id(o)}/return`);
+export const driverStop = () => post('/api/driver/stop');
+export async function sendDriverLocation(tok, p) {
+  await fetch(`${BASE}/api/driver/location`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-PM-Auth': tok }, body: JSON.stringify({ lat: p.latitude, lng: p.longitude, acc: p.accuracy, heading: p.heading, speed: p.speed }) });
+}
+
+// push and the app's own version
+export const registerPush = (t, build, off) => post('/api/push/register', { token: t, type: 'fcm', app: 'team', build, platform: 'android', off: Boolean(off) });
+export const pushWorking = (t, on) => post('/api/push/working', { token: t, on: Boolean(on) });
+export const pushUnregister = (t) => post('/api/push/unregister', { token: t });
+export const version = () => post('/api/team/version/check');

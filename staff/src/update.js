@@ -1,0 +1,22 @@
+// The app's own updates. A new APK built on GitHub (release "staff-N") is announced by the server; the app shows
+// "Update available", downloads the file and opens Android's installer (Android always asks for one tap on Install).
+import * as FileSystem from 'expo-file-system/legacy';
+import * as IntentLauncher from 'expo-intent-launcher';
+import { version } from './api';
+import { BUILD } from './notify';
+
+export async function checkUpdate() {
+  try {
+    const v = await version();
+    return v && v.build > BUILD && BUILD > 0 && v.url ? v : null;
+  } catch (e) { return null; }
+}
+export async function installUpdate(v, onProgress) {
+  const file = `${FileSystem.cacheDirectory}PickMeCafeStaff-${v.build}.apk`;
+  const job = FileSystem.createDownloadResumable(v.url, file, {}, (p) => { if (p.totalBytesExpectedToWrite > 0) onProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite); });
+  const done = await job.downloadAsync();
+  if (!done || (done.status && done.status >= 400)) throw new Error('The update could not be downloaded. Check the internet and try again.');
+  const uri = await FileSystem.getContentUriAsync(done.uri);
+  // FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK
+  await IntentLauncher.startActivityAsync('android.intent.action.VIEW', { data: uri, type: 'application/vnd.android.package-archive', flags: 1 | 0x10000000 });
+}

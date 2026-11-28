@@ -1,0 +1,96 @@
+// What the whole app shares: who is logged in, and the cafe's live data, fetched again every few seconds.
+// It also decides when the phone rings: a new order, a table call, a new delivery, a customer's message.
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as api from './api';
+import { ring, isWorking, setWorking as saveWorking, registerForPush, forgetPush } from './notify';
+import { SESSION_KEY, stopSharing } from './driverTask';
+import { TYPE, rs } from './theme';
+
+const Ctx = createContext(null);
+export const useApp = () => useContext(Ctx);
+const EMPTY = { orders: [], bookings: [], calls: [], drivers: [], rides: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
+
+export function Provider({ children }) {
+  const [ready, setReady] = useState(false);
+  const [session, setSessionState] = useState(null); // { token, role: admin | staff | driver, name }
+  const [data, setData] = useState(EMPTY);
+  const [loaded, setLoaded] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [working, setWorkingState] = useState(true);
+  const [pushProblem, setPushProblem] = useState('');
+  const seen = useRef(null);
+  const workRef = useRef(true);
+  const sessionRef = useRef(null);
+
+  const setSession = useCallback(async (s) => {
+    sessionRef.current = s;
+    api.setToken(s ? s.token : '');
+    setSessionState(s);
+    seen.current = null;
+    setLoaded(false);
+    setData(EMPTY);
+    if (s) { await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s)).catch(() => {}); registerForPush().then(setPushProblem); } else await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
+  }, []);
+  const logout = useCallback(async () => { await forgetPush(); await stopSharing().catch(() => {}); api.driverStop().catch(() => {}); await setSession(null); }, [setSession]);
+
+  useEffect(() => {
+    (async () => {
+      const w = await isWorking(); workRef.current = w; setWorkingState(w);
+      try { const s = JSON.parse((await AsyncStorage.getItem(SESSION_KEY)) || 'null'); if (s && s.token) await setSession(s); } catch (e) { /* no login kept */ }
+      setReady(true);
+    })();
+  }, [setSession]);
+  const setWorking = useCallback(async (on) => { workRef.current = on; setWorkingState(on); await saveWorking(on); }, []);
+
+  const refresh = useCallback(async () => {
+    const s = sessionRef.current;
+    if (!s) return;
+    try {
+      let next;
+      if (s.role === 'driver') {
+        const [mine, state, cash] = await Promise.all([api.driverOrders(), api.driverState().catch(() => ({})), api.driverCash().catch(() => ({ total: 0, rows: [] }))]);
+        next = { ...EMPTY, mine, state, cash };
+        const ids = new Set(mine.active.map((o) => o.id));
+        if (seen.current && workRef.current) {
+          const fresh = mine.active.filter((o) => !seen.current.has(o.id));
+          if (fresh.length) ring(`New delivery ${fresh[0].id}`, `${fresh[0].address || 'See the map'} · ${rs(fresh[0].total)}. Say when you can be at the cafe.`);
+        }
+        seen.current = ids;
+      } else {
+        const [orders, bookings, calls, drivers, rides, chats, cash, state] = await Promise.all([api.orders(), api.bookings(), api.calls().catch(() => []), api.drivers().catch(() => []), api.rides().catch(() => ({})), api.chats().catch(() => ({ unread: 0, rows: [] })), api.driverCash().catch(() => ({ total: 0, rows: [] })), api.driverState().catch(() => ({}))]);
+        next = { ...EMPTY, orders, bookings, calls, drivers, rides, chats, cash, state };
+        const ids = new Set([...orders.filter((o) => o.status === 'pending').map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`)]);
+        if (seen.current && workRef.current) {
+          const fresh = [...ids].filter((k) => !seen.current.has(k));
+          const ord = orders.find((o) => fresh.includes(o.id));
+          const call = calls.find((c) => fresh.includes(`call-${c.id}`));
+          const gone = orders.find((o) => fresh.includes(`gone-${o.id}`));
+          const msg = chats.rows.find((t) => fresh.includes(`chat-${t.id}-${t.lastAt}`));
+          if (gone) ring(`Order ${gone.id} CANCELLED`, 'The guest cancelled it. Do not make it.');
+          else if (ord) ring(`New order ${ord.id}`, `${TYPE[ord.type] || ''}${ord.tableNo ? `, table ${ord.tableNo}` : ''} · ${rs(ord.total)}`);
+          else if (call) ring(`Table ${call.table}: ${call.label}`, 'Tap Done when it is sorted.');
+          else if (fresh.some((k) => bookings.some((b) => b.id === k))) ring('New table booking', 'Open the app to confirm it.');
+          else if (msg) ring(`Message${msg.name ? ` from ${msg.name}` : ''}`, msg.last ? msg.last.text : '', 'chat');
+        }
+        seen.current = ids;
+      }
+      setData(next); setLoaded(true); setOffline(false);
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) { await setSession(null); return; }
+      setOffline(true);
+    }
+  }, [setSession]);
+
+  useEffect(() => {
+    if (!session) return undefined;
+    refresh();
+    const t = setInterval(() => { if (AppState.currentState === 'active') refresh(); }, 5000);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refresh(); });
+    return () => { clearInterval(t); sub.remove(); };
+  }, [session, refresh]);
+
+  const value = useMemo(() => ({ ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem }), [ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
