@@ -310,7 +310,8 @@ let CUST = null;
 let BILLS = null; // billing and stock (version 13), set further down
 // Version 12: drivers, delivery tracking and push notifications (server/delivery.js).
 let DELIV = null;
-let TEAM = null; // version 14: driver times, chat, door payments (server/team.js)
+let TEAM = null;
+let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summaries (server/cafe.js) // version 14: driver times, chat, door payments (server/team.js)
 
 /* ---------- activity log ---------- */
 function audit(by, action, ref) {
@@ -463,7 +464,7 @@ const allow = (...roles) => (req, res, next) => {
 const admin = allow('admin');
 const desk = allow('admin', 'staff');
 const who = (req) => (req.session && req.session.staff ? `${req.session.role === 'driver' ? 'driver' : 'staff'}:${req.session.staff.username}` : 'owner');
-const staffPublic = (s) => ({ id: s.id, username: s.username, name: s.name, role: s.role === 'driver' ? 'driver' : 'staff', phone: s.phone || '', active: Boolean(s.active), createdAt: s.createdAt, lastLoginAt: s.lastLoginAt || '' });
+const staffPublic = (s) => ({ photo: s.photo || '', id: s.id, username: s.username, name: s.name, role: s.role === 'driver' ? 'driver' : 'staff', phone: s.phone || '', active: Boolean(s.active), createdAt: s.createdAt, lastLoginAt: s.lastLoginAt || '' });
 function setCookie(req, res, token, remember) {
   const secure = req.secure ? '; Secure' : '';
   const age = token ? (remember ? `; Max-Age=${30 * 86400}` : '') : '; Max-Age=0';
@@ -1232,6 +1233,7 @@ app.get('/api/auth/me', (req, res) => {
   res.json({
     role: s ? s.role : null,
     name: s ? s.name : '',
+    photo: s && CAFE ? CAFE.photoOf(s) : '',
     cafe: content.get().brand.name,
     email: Boolean(process.env.RESEND_API_KEY && process.env.NOTIFY_EMAIL),
     whatsapp: Boolean(process.env.CALLMEBOT_APIKEY && process.env.NOTIFY_WHATSAPP),
@@ -1550,10 +1552,16 @@ TEAM = require('./team')({
 // Version 13: bills made at the counter (server/billing.js).
 BILLS = require('./billing')({
   app, Store, json, str, bad, content, orders, audit, desk, admin, who, NP_OFFSET,
+  deskLog: (row) => (CAFE ? CAFE.deskLog(row) : null),
+  onLowStock: (rows) => { if (CAFE) CAFE.onLowStock(rows); },
   isOwner: (req) => { const s = readSession(req); return Boolean(s && s.role === 'admin'); },
   // The owner's password typed at the counter (for a big discount). Wrong tries count like wrong logins.
   ownerOk: (req, pw) => { if (loginBlocked(req)) return false; const ok = checkHash(auth.get(), pw); if (!ok) loginFailed(req); return ok; },
   loyalty: { on: () => CUST.pointsOn(), rules: () => CUST.loyaltyRules(), normPhone: (p) => CUST.normPhone(p), balance: (p) => CUST.pointsOf(p).balance, add: (...a) => CUST.addPoints(...a) },
+});
+CAFE = require('./cafe')({
+  app, Store, json, str, bad, content, orders, auth, audit, allow, who, BILLS, DELIV, NP_OFFSET, ownerEmail, rawImage, sniffImage, UPLOADS,
+  onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
 });
 function makeBackup(full) {
   const zip = new AdmZip();

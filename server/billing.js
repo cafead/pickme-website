@@ -13,6 +13,7 @@ const crypto = require('crypto');
 
 module.exports = function billing(x) {
   const { app, Store, json, str, bad, content, orders, audit, desk, admin, who, NP_OFFSET, ownerOk, isOwner, loyalty } = x;
+  const nameOf = (req) => String((req.session && req.session.name) || 'Owner');
   const tabs = new Store('bill-tabs.json', []);
   const book = new Store('bills.json', { next: 1, bills: [] });
   const setup = new Store('bill-setup.json', {});
@@ -32,6 +33,10 @@ module.exports = function billing(x) {
     // address and phone: not set = taken from the website (address without the country); '' = not printed
     maxDiscount: 10,   // staff may give up to this many percent; more needs the owner
     stock: {},         // "<item id>|<size>" -> how many are left (only counted items are listed)
+    tables: 5,         // how many tables the cafe has (the table picker of a new order)
+    lowStock: 3,       // a counted item at or under this number rings the staff phones once
+    stockGroups: null, // menu sections whose items are counted; null = the ones that come in pieces (cakes, pastries, ramen...)
+    frequent: [],      // item ids staff added to the "Frequent" section, next to the ten most sold
   }, setup.get());
   const stockKey = (v) => (typeof v === 'string' && v.length <= 200 && v.includes('|') ? v : '');
   const stockLeft = (key) => { const n = SETUP().stock[key]; return Number.isFinite(n) ? n : null; };
@@ -50,8 +55,11 @@ module.exports = function billing(x) {
     const cur = setup.get();
     const st = Object.assign({}, SETUP().stock);
     let changed = false;
-    (list || []).forEach((l) => { const k = stockKey(l.key); if (k && Number.isFinite(st[k])) { st[k] = Math.max(0, st[k] - (Number(l.qty) || 0)); changed = true; } });
+    const low = Number(SETUP().lowStock);
+    const crossed = [];
+    (list || []).forEach((l) => { const k = stockKey(l.key); if (k && Number.isFinite(st[k])) { const was = st[k]; st[k] = Math.max(0, st[k] - (Number(l.qty) || 0)); changed = true; if (was > low && st[k] <= low) crossed.push({ key: k, left: st[k] }); } });
     if (changed) await setup.set(Object.assign({}, cur, { stock: st }));
+    if (crossed.length && x.onLowStock) x.onLowStock(crossed);
   }
   // Puts counted things back (a customer cancelled their own order a moment after placing it).
   async function returnStock(list) {
@@ -81,6 +89,9 @@ module.exports = function billing(x) {
     if (b.name !== undefined) next.name = str(b.name, 40);
     if (b.address !== undefined) next.address = str(b.address, 120);
     if (b.phone !== undefined) next.phone = str(b.phone, 60);
+    if (b.tables !== undefined) { const n = Math.round(Number(b.tables)); if (!(n >= 1 && n <= 60)) return bad(res, 'The number of tables must be between 1 and 60.'); next.tables = n; }
+    if (b.lowStock !== undefined) { const n = Math.round(Number(b.lowStock)); if (!(n >= 0 && n <= 999)) return bad(res, 'The low-stock number must be between 0 and 999.'); next.lowStock = n; }
+    if (Array.isArray(b.stockGroups)) next.stockGroups = [...new Set(b.stockGroups.map((v) => str(v, 60)).filter(Boolean))].slice(0, 60);
     if (b.maxDiscount !== undefined) { const n = Number(b.maxDiscount); if (!(n >= 0 && n <= 100)) return bad(res, 'The staff discount limit must be between 0 and 100.'); next.maxDiscount = n; }
     if (b.stock && typeof b.stock === 'object') {
       const st = {};
@@ -96,6 +107,7 @@ module.exports = function billing(x) {
       next.items = b.items.slice(0, 400).map((it) => ({
         id: /^b_[a-f0-9]{8}$/.test(it && it.id) ? it.id : 'b_' + crypto.randomBytes(4).toString('hex'),
         name: str(it && it.name, 80), group: str(it && it.group, 40) || 'Other', price: money(it && it.price),
+        ...(it && it.by ? { by: str(it.by, 60), at: str(it.at, 30) } : {}),
       })).filter((it) => it.name && it.price >= 0 && Number.isFinite(it.price));
     }
     await setup.set(next);
@@ -117,23 +129,76 @@ module.exports = function billing(x) {
 
   /* Open tabs: a table's bill that stays open while the guests keep ordering. */
   app.get('/api/desk/tabs', desk, (req, res) => res.json(tabs.get()));
+  // A cafe order (version 1.3): a table's order, or a takeaway for later, kept open until it is paid. `kind` is
+  // table | later | tab (an older named tab). Taking something off an order that was already saved needs a reason.
+  const tabLines = (list) => (Array.isArray(list) ? list : []).slice(0, 200).map((l) => ({ key: stockKey(l && l.key), name: str(l && l.name, 100), label: str(l && l.label, 60), price: money(l && l.price), qty: Math.round(Number(l && l.qty)), ...(l && l.note ? { note: str(l.note, 80) } : {}) })).filter((l) => l.name && Number.isFinite(l.price) && l.price >= 0 && l.qty >= 1 && l.qty <= 999);
+  const lineId = (l) => `${l.key}~${l.name}~${l.label}~${l.price}`;
   app.put('/api/desk/tabs/:id', desk, json, async (req, res) => {
     if (!/^t_[a-z0-9]{6,30}$/.test(req.params.id)) return bad(res, 'Wrong tab.');
     const b = req.body || {};
-    const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 200).map((l) => ({ key: stockKey(l && l.key), name: str(l && l.name, 100), label: str(l && l.label, 60), price: money(l && l.price), qty: Math.round(Number(l && l.qty)) })).filter((l) => l.name && l.qty >= 1 && l.price >= 0);
+    const lines = tabLines(b.lines);
     const title = str(b.title, 30);
-    if (!title) return bad(res, 'Give the tab a table number or a name.');
+    if (!title) return bad(res, 'Give the order a table number or a name.');
     const list = tabs.get().slice();
     const at = list.findIndex((t) => t.id === req.params.id);
-    if (at < 0 && list.length >= 100) return bad(res, 'Too many open tabs. Close some first.');
-    const tab = { id: req.params.id, title, lines, name: str(b.name, 80), pan: str(b.pan, 20), phone: str(b.phone, 20), note: str(b.note, 200), by: who(req), openedAt: at >= 0 ? list[at].openedAt : new Date().toISOString(), at: new Date().toISOString() };
+    if (at < 0 && list.length >= 100) return bad(res, 'Too many open orders. Close some first.');
+    const old = at >= 0 ? list[at] : null;
+    const kind = ['table', 'later', 'tab'].includes(b.kind) ? b.kind : old ? old.kind || 'tab' : 'tab';
+    const table = kind === 'table' ? Math.round(Number(b.table)) || (old && old.table) || 0 : 0;
+    if (kind === 'table' && !old && list.some((t) => t.kind === 'table' && t.table === table)) return res.status(409).json({ error: `Table ${table} already has an open order. Open that one.`, code: 'busy' });
+    // What was taken off since the last save.
+    const removed = [];
+    if (old) {
+      const now = new Map();
+      lines.forEach((l) => now.set(lineId(l), (now.get(lineId(l)) || 0) + l.qty));
+      const was = new Map();
+      old.lines.forEach((l) => was.set(lineId(l), (was.get(lineId(l)) || 0) + l.qty));
+      for (const l of old.lines) { const k = lineId(l); if (!was.has(k)) continue; const less = was.get(k) - (now.get(k) || 0); was.delete(k); if (less > 0) removed.push({ name: l.name + (l.label ? ` (${l.label})` : ''), qty: less, amount: money(less * l.price) }); }
+    }
+    const reason = str(b.reason, 120);
+    if (removed.length && !reason) return res.status(409).json({ error: 'Why is it taken off the order?', code: 'reason', removed });
+    let schedule = old ? old.schedule || null : null;
+    if (b.schedule && /^\d{4}-\d{2}-\d{2}$/.test(b.schedule.date || '') && /^\d{2}:\d{2}$/.test(b.schedule.time || '')) schedule = { date: b.schedule.date, time: b.schedule.time };
+    const tab = {
+      id: req.params.id, title, kind, ...(table ? { table } : {}), lines, name: str(b.name, 80), pan: str(b.pan, 20), phone: str(b.phone, 20), note: str(b.note, 200),
+      ...(schedule ? { schedule } : {}), ...(old && old.rang ? { rang: old.rang } : {}),
+      by: old ? old.by : who(req), byName: old ? old.byName || '' : nameOf(req), openedAt: old ? old.openedAt : new Date().toISOString(), at: new Date().toISOString(),
+    };
     if (at >= 0) list[at] = tab; else list.push(tab);
     await tabs.set(list);
+    if (removed.length && x.deskLog) for (const r of removed) await x.deskLog({ kind: 'remove', by: who(req), name: nameOf(req), text: `${r.qty} × ${r.name} taken off ${title}: ${reason}`, amount: r.amount });
     res.json(tab);
+  });
+  // Move an order to another table; if that table has an order, the two become one (version 1.3).
+  app.post('/api/desk/tabs/:id/move', desk, json, async (req, res) => {
+    const to = Math.round(Number(req.body && req.body.table));
+    if (!(to >= 1 && to <= 99)) return bad(res, 'Choose the table to move it to.');
+    const list = tabs.get().slice();
+    const t = list.find((v) => v.id === req.params.id);
+    if (!t) return res.sendStatus(404);
+    const other = list.find((v) => v.id !== t.id && v.kind === 'table' && v.table === to);
+    const from = t.title;
+    if (other) {
+      for (const l of t.lines) { const twin = other.lines.find((v) => lineId(v) === lineId(l) && (v.note || '') === (l.note || '')); if (twin) twin.qty += l.qty; else other.lines.push(l); }
+      other.at = new Date().toISOString();
+      if (!other.phone && t.phone) other.phone = t.phone;
+      if (!other.name && t.name) other.name = t.name;
+      await tabs.set(list.filter((v) => v.id !== t.id));
+      audit(who(req), 'tab-merged', `${from} into Table ${to}`);
+      return res.json(other);
+    }
+    t.kind = 'table'; t.table = to; t.title = `Table ${to}`; t.at = new Date().toISOString();
+    await tabs.set(list);
+    audit(who(req), 'tab-moved', `${from} to Table ${to}`);
+    res.json(t);
   });
   app.delete('/api/desk/tabs/:id', desk, async (req, res) => {
     const t = tabs.get().find((v) => v.id === req.params.id);
-    if (t) { await tabs.set(tabs.get().filter((v) => v.id !== req.params.id)); audit(who(req), 'tab-dropped', `${t.title} (${t.lines.length} lines)`); }
+    if (t) {
+      await tabs.set(tabs.get().filter((v) => v.id !== req.params.id)); audit(who(req), 'tab-dropped', `${t.title} (${t.lines.length} lines)`);
+      const amount = money(t.lines.reduce((n, l) => n + l.price * l.qty, 0));
+      if (t.lines.length && x.deskLog) await x.deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Order of ${t.title} deleted (${t.lines.length} lines)${req.query.reason ? `: ${str(req.query.reason, 120)}` : ''}`, amount });
+    }
     res.json({ ok: true });
   });
 
@@ -175,7 +240,7 @@ module.exports = function billing(x) {
   app.post('/api/desk/bills', desk, json, async (req, res) => {
     const b = req.body || {};
     const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 200).map((l) => ({
-      key: stockKey(l && l.key), name: str(l && l.name, 100), label: str(l && l.label, 60), price: money(l && l.price), qty: Math.round(Number(l && l.qty)),
+      key: stockKey(l && l.key), name: str(l && l.name, 100), label: str(l && l.label, 60), price: money(l && l.price), qty: Math.round(Number(l && l.qty)), ...(l && l.note ? { note: str(l.note, 80) } : {}),
     })).filter((l) => l.name);
     if (!lines.length) return bad(res, 'Add at least one item to the bill.');
     if (lines.some((l) => !Number.isFinite(l.price) || l.price < 0 || l.price > 1e6 || !(l.qty >= 1 && l.qty <= 999))) return bad(res, 'One of the lines has a wrong price or quantity.');
@@ -220,7 +285,7 @@ module.exports = function billing(x) {
     // A bill for a website or app order earns its points through the order itself, not twice.
     const earn = L && phone && !orderId ? Math.floor(total * Number(L.percent) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
     const bill = {
-      id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req),
+      id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req), byName: nameOf(req),
       lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: str(b.discount && b.discount.reason, 80) }, total,
       payment, received, change: received > total ? money(received - total) : 0,
       customer: { name: str(b.customer && b.customer.name, 80), pan, phone: str(b.customer && b.customer.phone, 20) },
@@ -231,6 +296,7 @@ module.exports = function billing(x) {
     all.bills.push(bill);
     await book.set(all);
     audit(who(req), 'bill', `${bill.no} Rs ${bill.total}`);
+    if (dAmount > 0 && x.deskLog) await x.deskLog({ kind: 'discount', by: who(req), name: nameOf(req), text: `Bill ${bill.no}: discount${bill.discount.reason ? ` (${bill.discount.reason})` : ''}`, amount: dAmount });
     if (used) await loyalty.add(phone, -used, 'spend', { by: who(req), note: `Bill ${bill.no}` });
     if (earn) await loyalty.add(phone, earn, 'earn', { by: who(req), note: `Bill ${bill.no}` });
     if (tabId) await tabs.set(tabs.get().filter((t) => t.id !== tabId));
@@ -253,6 +319,7 @@ module.exports = function billing(x) {
     if (!reason) return bad(res, 'Write why this bill is cancelled.');
     if (!b.cancelled) {
       b.cancelled = { at: new Date().toISOString(), by: who(req), reason }; await book.set(all); audit('owner', 'bill-cancelled', `${b.no} ${reason}`);
+      if (x.deskLog) await x.deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Bill ${b.no} cancelled: ${reason}`, amount: b.total });
       // Points go back the way they came.
       if (b.points && b.points.used) await loyalty.add(b.points.phone, b.points.used, 'refund', { by: 'owner', note: `Bill ${b.no} cancelled` });
       if (b.points && b.points.earned) await loyalty.add(b.points.phone, -b.points.earned, 'reverse', { by: 'owner', note: `Bill ${b.no} cancelled` });
@@ -300,5 +367,5 @@ module.exports = function billing(x) {
     if (s && typeof s === 'object' && !Object.keys(setup.get()).length) await setup.set(s);
     return out;
   }
-  return { addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock };
+  return { addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
 };

@@ -301,14 +301,37 @@ module.exports = function team(x) {
   });
   // Called by delivery.js on each step of the driver.
   const trips = new Map(); // order id -> km ridden with it (kept in memory; a restart falls back to the road distance)
+  const returning = new Map(); // driver id -> { at, total (km), orderId, progress }: riding back to the cafe after a delivery
+  const lastBar = new Map(); // order id -> { at, p }: the last "where is the scooter" notice sent to staff phones
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  // The ride as one line: cafe on the left, the customer on the right, the scooter in between (for the lock screen).
+  function barText(p, back) {
+    const n = 12; const at = Math.round(clamp(p) * (n - 1));
+    let out = '';
+    for (let i = 0; i < n; i += 1) out += i === at ? '🛵' : i < at ? '━' : '┄';
+    return `☕${out}🏠${back ? '  (coming back)' : ''}`;
+  }
+  function pushBar(o, p, back, extra) {
+    const k = back ? `back-${o.driver.id}` : o.id;
+    const last = lastBar.get(k);
+    if (last && Date.now() - last.at < 50e3 && Math.abs(last.p - p) < 0.2) return;
+    if (last && Math.abs(last.p - p) < 0.05 && Date.now() - last.at < 5 * 60e3) return;
+    lastBar.set(k, { at: Date.now(), p });
+    DELIV.push(DELIV.staffTokens().filter((t) => t.type === 'fcm'), `${o.driver.name}: ${back ? 'coming back to the cafe' : `on the way with ${o.id}`}`, `${barText(p, back)}${extra ? `  ${extra}` : ''}`, { kind: 'ride', id: k, channel: 'ride' });
+  }
   async function onDeliveryStep(o, step, req) {
     if (step === 'picked' || step === 'onway') {
       if (!trips.has(o.id)) trips.set(o.id, { km: 0, last: spotOf(o.driver.id) });
       if (o.delivery) delete o.delivery.unreach;
+      returning.delete(o.driver.id);
+      if (o.location && cafe()) route(cafe(), o.location).then((r) => { const t = trips.get(o.id); if (t) t.total = Math.max(0.2, r.km); }).catch(() => {});
     }
     if (step === 'delivered') {
       const t = trips.get(o.id);
       trips.delete(o.id);
+      arrive.delete(o.id);
+      // He now rides back: the counter sees the scooter come back along the same line.
+      if (o.location && cafe() && !activeOf(o.driver.id).some((v) => v.id !== o.id && v.delivery && ['picked', 'onway'].includes(v.delivery.status))) returning.set(o.driver.id, { at: Date.now(), total: (t && t.total) || Math.max(0.2, flat(cafe(), o.location) * 1.4), orderId: o.id, name: o.driver.name, progress: 1 });
       let km = t && t.km > 0.2 ? t.km : 0;
       if (!km && o.location && cafe()) km = (await route(cafe(), o.location)).km;
       // There and back.
@@ -329,6 +352,13 @@ module.exports = function team(x) {
   // The driver's phone sent where it is: add up the ride, and keep the arrival time fresh.
   const arrive = new Map(); // order id -> { min, at }
   async function onSpot(driverId, spot) {
+    const back = returning.get(driverId);
+    if (back && cafe()) {
+      const left = flat(spot, cafe());
+      back.progress = clamp((left * 1.4) / back.total);
+      if (left < 0.15 || Date.now() - back.at > 45 * 60e3) { returning.delete(driverId); DELIV.push(DELIV.staffTokens().filter((t) => t.type === 'fcm'), `${back.name} is back at the cafe`, barText(0, true), { kind: 'ride', id: `back-${driverId}`, channel: 'ride' }); }
+      else pushBar({ id: back.orderId, driver: { id: driverId, name: back.name } }, back.progress, true);
+    }
     for (const o of activeOf(driverId)) {
       const st = o.delivery && o.delivery.status;
       if (!['picked', 'onway'].includes(st)) continue;
@@ -336,6 +366,7 @@ module.exports = function team(x) {
       if (t.last) { const d = flat(t.last, spot); if (d > 0.01 && d < 3) t.km += d; }
       t.last = spot;
       trips.set(o.id, t);
+      if (o.location && t.total) { t.progress = clamp(1 - (flat(spot, o.location) * 1.4) / t.total); const a0 = arrive.get(o.id); pushBar(o, t.progress, false, a0 && a0.min != null ? `${a0.min} min` : ''); }
       const a = arrive.get(o.id);
       if (o.location && (!a || Date.now() - a.at > 45e3)) {
         arrive.set(o.id, { min: a ? a.min : null, at: Date.now() });
@@ -344,10 +375,12 @@ module.exports = function team(x) {
     }
   }
 
+  app.post('/api/driver/back', teamGuard, (req, res) => { returning.delete(mine(req)); res.json({ ok: true }); });
+
   /* ---------- the driver's own switch ---------- */
   app.get('/api/driver/state', teamGuard, (req, res) => {
     const id = mine(req);
-    res.json({ leave: onLeave(id), deliveryOff: deliveryOff(), adminOff: (content.get().delivery || {}).on === false, drivers: drivers().map((d) => ({ id: d.id, name: d.name, leave: onLeave(d.id) })) });
+    res.json({ returning: returning.has(id), leave: onLeave(id), deliveryOff: deliveryOff(), adminOff: (content.get().delivery || {}).on === false, drivers: drivers().map((d) => ({ id: d.id, name: d.name, leave: onLeave(d.id) })) });
   });
   app.post('/api/driver/leave', teamGuard, json, async (req, res) => {
     // A driver sets his own; the counter and the owner can set any driver's.
@@ -437,7 +470,7 @@ module.exports = function team(x) {
     const out = {
       times,
       prep: o.prep && open(o) ? { min: o.prep.min, readyAt: o.prep.readyAt } : null,
-      notDelivered: Boolean(o.notDelivered),
+      notDelivered: Boolean(o.notDelivered), cancelReason: o.cancelReason || '',
       chat: { count: t ? t.msgs.length : 0, unread: t ? t.msgs.filter((m) => m.from === 'staff' && m.at > (t.seenCust || '')).length : 0 },
     };
     return out;
@@ -453,7 +486,7 @@ module.exports = function team(x) {
       track.etaMin = a.min;
       track.arriveAt = new Date(a.at + a.min * 60e3).toISOString();
     }
-    if (d.status === 'picked' || d.status === 'onway') track.startedAt = d.pickedAt || d.onwayAt || '';
+    if (d.status === 'picked' || d.status === 'onway') { track.startedAt = d.pickedAt || d.onwayAt || ''; const t = trips.get(o.id); track.progress = t && t.progress != null ? Math.round(t.progress * 100) / 100 : 0; }
     return track;
   }
   // The counter's list: the arrival time of each delivery that is out.
@@ -463,8 +496,10 @@ module.exports = function team(x) {
       const st = o.delivery && o.delivery.status;
       if (!o.driver || !open(o) || !['picked', 'onway'].includes(st)) continue;
       const a = arrive.get(o.id);
-      out[o.id] = { where: spotOf(o.driver.id), destination: o.location || null, etaMin: a && a.min !== null ? a.min : null, arriveAt: a && a.min !== null ? new Date(a.at + a.min * 60e3).toISOString() : '', startedAt: o.delivery.pickedAt || o.delivery.onwayAt || '' };
+      const tr = trips.get(o.id);
+      out[o.id] = { driver: o.driver.name, progress: tr && tr.progress != null ? Math.round(tr.progress * 100) / 100 : 0, where: spotOf(o.driver.id), destination: o.location || null, etaMin: a && a.min !== null ? a.min : null, arriveAt: a && a.min !== null ? new Date(a.at + a.min * 60e3).toISOString() : '', startedAt: o.delivery.pickedAt || o.delivery.onwayAt || '' };
     }
+    for (const [id, b] of returning) out[`back-${id}`] = { back: true, driver: b.name, progress: Math.round(b.progress * 100) / 100, order: b.orderId };
     res.json(out);
   });
 
@@ -510,12 +545,12 @@ module.exports = function team(x) {
       const s = state.get();
       if (s.latest && s.latest.build >= build) return;
       const first = !s.latest;
-      s.latest = { build, url: apk.browser_download_url, size: apk.size, at: rel.published_at, notes: String(rel.body || '').split('\n').filter((l) => /^- /.test(l)).slice(0, 8).map((l) => l.slice(2)) };
+      s.latest = { build, version: `1.${build}`, url: apk.browser_download_url, size: apk.size, at: rel.published_at, notes: String(rel.body || '').split('\n').filter((l) => /^- /.test(l)).slice(0, 8).map((l) => l.slice(2)) };
       await state.set(s);
       if (first) return;
       // Every phone with the staff app that is on an older build.
       const to = DELIV.tokens.get().filter((t) => t.app === 'team' && (t.build || 0) < build);
-      DELIV.push(to, 'Update for Pick Me Cafe Staff', 'A new version is ready. Open the app and tap Update.', { kind: 'update', id: String(build), channel: 'orders' });
+      DELIV.push(to, `Pick Me Cafe Staff ${s.latest.version} is ready`, `${(s.latest.notes || []).slice(0, 2).join('. ') || 'A new version is ready'}. Open the app and tap Update.`.slice(0, 180), { kind: 'update', id: String(build), channel: 'orders' });
     } catch (e) { /* GitHub did not answer: next time */ }
   }
   app.get('/api/team/version', (req, res) => res.json(state.get().latest || { build: 0 }));
