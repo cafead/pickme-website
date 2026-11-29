@@ -7,6 +7,7 @@ import { useApp } from './store';
 import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago, minsLeft } from './theme';
 import { Top, Card, Pill, Chip, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Press, Bar, Toggle, Avatar, RideBar, Sheet, Field, useToast, useTick } from './ui';
 import { quiet } from './notify';
+import { holdHint } from './rules';
 
 const NP_DAY = (iso) => new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(0, 10);
 export const QUICK = [5, 10, 15, 20, 30];
@@ -25,6 +26,8 @@ export function planLine(o, rides) {
       if (d.eta) return { text: `${o.driver.name} can be here in ${Math.max(0, minsLeft(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString()))} min`, color: C.blue };
       return d.noAnswer ? null : { text: `Waiting for ${o.driver.name}'s time…`, color: C.muted };
     }
+    const hold = holdHint(o);
+    if (hold && o.status === 'acknowledged') return { text: hold, color: C.amber };
     if (o.status === 'acknowledged' && o.prep && !o.prep.rang) return { text: `Start making at ${clock(o.prep.startAt)} · ready ${clock(o.prep.readyAt)}`, color: C.amber };
     if (o.prep && o.prep.readyAt && ['acknowledged', 'preparing'].includes(o.status)) { const m = minsLeft(o.prep.readyAt); return { text: m >= 0 ? `Ready in ${m} min (${clock(o.prep.readyAt)})` : `Should be ready: ${-m} min late`, color: m >= 0 ? C.blue : C.bad }; }
   }
