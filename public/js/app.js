@@ -9,6 +9,8 @@
     const t = (new URLSearchParams(location.search).get('table') || '').replace(/[^\w -]/g, '').slice(0, 20);
     try { if (t) sessionStorage.setItem('pm_table', t); return t || sessionStorage.getItem('pm_table') || ''; } catch (e) { return t; }
   })();
+  // Version 16: a friend's share link (?ref=PMXXXXX) keeps the code for the sign-up form.
+  (() => { const r = (new URLSearchParams(location.search).get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); try { if (r) localStorage.setItem('pm_ref', JSON.stringify(r)); } catch (e) { /* private mode */ } })();
   // Which page this is: the home page, or the menu, cake or gallery page.
   const PAGE = (() => { const m = location.pathname.match(/^\/(menu|cake|gallery)\/?$/); return m ? m[1] : 'home'; })();
   const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery' };
@@ -492,8 +494,28 @@
   };
 
   // Menu groups shown as tabs: the specials of events showing now come first.
+  /* Version 16: favourites (heart on each item). Kept on the account when signed in, else on this device. */
+  function favIds() {
+    try { if (A.me && A.me.me) return A.me.me.favourites || []; } catch (e) { /* account not ready yet */ }
+    return store.get('pm_favs', []) || [];
+  }
+  async function toggleFav(id) {
+    const now = favIds();
+    const next = now.includes(id) ? now.filter((x) => x !== id) : [id, ...now].slice(0, 100);
+    if (A.me && A.me.me) {
+      A.me.me.favourites = next;
+      call('PATCH', '/api/account/me', { favourites: next, device: DEVICE }).catch(() => {});
+    } else store.set('pm_favs', next);
+    return next.includes(id);
+  }
   function menuGroups(c) {
     const out = [];
+    const favs = PREVIEW ? [] : favIds();
+    if (favs.length) {
+      const all = (c.menu.categories || []).filter((g) => !g.hidden).flatMap((g) => (g.items || []).map((it) => ({ it, g })));
+      const items = favs.map((id) => all.find((x) => x.it.id === id)).filter((x) => x && !x.it.hidden);
+      if (items.length) out.push({ id: 'favs', name: '♥ Favourites', items: items.map((x) => x.it), path: 'favs', fav: true });
+    }
     for (const { e, i } of activeEvents(c)) {
       if ((e.menu || []).some((it) => !it.hidden)) out.push({ id: 'event-' + e.id, name: e.menuTitle || e.title, note: e.message, items: e.menu, path: `events.items.${i}.menu`, notePath: `events.items.${i}.message`, special: true });
     }
@@ -522,10 +544,11 @@
     const when = hrs ? `<p class="mi-time">${later ? 'Served' : 'Today'} ${hoursText(hrs)}</p>` : '';
     const badge = it.badge ? `<span class="badge"${ed(base + '.badge')}>${esc(it.badge)}</span>` : '';
     const text = `<h4><span${ed(base + '.name')}>${esc(it.name)}</span>${marksHtml(it)}${cards ? '' : badge}</h4>${it.desc || PREVIEW ? `<p${ed(base + '.desc')}>${esc(it.desc)}</p>` : ''}${when}`;
-    if (cards) return `<article class="mc${off ? ' mi--off' : ''}"><div class="mc-top">${pic(it.image, it.name, 'mc-pic')}${badge}</div><div class="mc-body">${text}<div class="mi-prices">${prices}</div></div></article>`;
+    const heart = PREVIEW || !FEATURE('favourites') ? '' : `<button type="button" class="fav${favIds().includes(it.id) ? ' is-on' : ''}" data-act="fav" data-id="${esc(it.id)}" aria-pressed="${favIds().includes(it.id)}" aria-label="Favourite: ${esc(it.name)}">${ICON.heart}</button>`;
+    if (cards) return `<article class="mc${off ? ' mi--off' : ''}"><div class="mc-top">${pic(it.image, it.name, 'mc-pic')}${badge}${heart}</div><div class="mc-body">${text}<div class="mi-prices">${prices}</div></div></article>`;
     // Rounded card: a round photo whose edge matches the card's rounded end, then the name and prices.
     const photo = safeUrl(it.image) ? `<div class="mi-ring">${pic(it.image, it.name, 'mi-pic')}</div>` : '';
-    return `<article class="mi${off ? ' mi--off' : ''}${photo ? '' : ' mi--plain'}">${photo}<div class="mi-main"><div class="mi-body">${text}</div><div class="mi-prices">${prices}</div></div></article>`;
+    return `<article class="mi${off ? ' mi--off' : ''}${photo ? '' : ' mi--plain'}">${photo}${heart}<div class="mi-main"><div class="mi-body">${text}</div><div class="mi-prices">${prices}</div></div></article>`;
   }
   // The veg / eggless filter.
   function passes(it) {
@@ -1323,8 +1346,13 @@
     return `<ul class="lines lines--mini">${lines.map((l) => `<li><div><strong>${l.qty} × ${esc(l.name)}</strong>${l.label || l.extraNames.length ? `<small>${esc(l.label)}${l.label && l.extraNames.length ? ' · ' : ''}${l.extraNames.map(esc).join(', ')}</small>` : ''}</div><b>${rs(l.price * l.qty)}</b></li>`).join('')}
       ${lines.length > 1 || fee || S.coPts ? `<li class="sub"><div><strong>Subtotal</strong></div><b>${rs(sub)}</b></li>` : ''}
       ${fee ? `<li><div><strong>Delivery charge</strong></div><b>+${rs(fee)}</b></li>` : ''}
+      ${welcomeNow(sub) ? `<li><div><strong>Friend's welcome</strong><small>first order</small></div><b>−${rs(welcomeNow(sub))}</b></li>` : ''}
       ${S.coPts ? `<li><div><strong>Points</strong></div><b>−${rs(S.coPts)}</b></li>` : ''}</ul>
-      <p class="sum sum--big"><span>Total to pay</span><b id="co-total">${rs(Math.max(0, sub + fee - (S.coPts || 0)))}</b></p>`;
+      <p class="sum sum--big"><span>Total to pay</span><b id="co-total">${rs(Math.max(0, sub + fee - (S.coPts || 0) - welcomeNow(sub)))}</b></p>`;
+  }
+  // Version 16: Rs 100 off a referred account's first order (the server checks it again).
+  function welcomeNow(sub) {
+    try { return A.me && A.me.me && A.me.me.welcomeDue ? Math.min(A.me.me.welcomeDue, sub) : 0; } catch (e) { return 0; }
   }
   // The QR in checkout. A tap makes it fill the screen, with the steps and the amount under it.
   function qrHtml(method) {
@@ -1605,6 +1633,7 @@
       dropDraft();
       try { localStorage.setItem('pm_last_order', JSON.stringify({ id: res.id, at: Date.now(), item: (cartSnapshot[0] || {}).name || '' })); } catch (e) { /* no storage */ }
       rememberOrder(res);
+      try { if (A.me && A.me.me) A.me.me.welcomeDue = 0; } catch (e) { /* not signed in */ }
       S.coLoc = null; S.cakePhoto = '';
       try { sessionStorage.removeItem('pm_pin'); } catch (e) { /* no storage */ }
       if (normPhone(d.phone)) store.set('pm_phone', normPhone(d.phone));
@@ -2047,7 +2076,7 @@
     $$('.acct-btn').forEach((b) => {
       const n = signedIn() ? (A.me.me.name || A.me.me.username || A.me.me.email || '').trim() : '';
       b.classList.toggle('is-in', signedIn());
-      b.innerHTML = n ? `<span class="acct-initial">${esc(n.slice(0, 1).toUpperCase())}</span>` : ICON.user;
+      b.innerHTML = signedIn() && A.me.me.photo ? `<img class="acct-pic" src="${esc(A.me.me.photo)}" alt="">` : n ? `<span class="acct-initial">${esc(n.slice(0, 1).toUpperCase())}</span>` : ICON.user;
       b.setAttribute('aria-label', signedIn() ? 'Your account, orders and points' : 'Your orders, points and settings');
     });
   }
@@ -2167,13 +2196,13 @@
   }
   function tabsHtml() {
     const t = (id, label) => `<button type="button" class="${A.view === id ? 'is-on' : ''}" data-act="account" data-id="${id}" aria-pressed="${A.view === id}">${label}</button>`;
-    return `<nav class="acct-tabs" aria-label="Your account">${t('orders', 'Orders')}${pointsOn() ? t('points', 'Points') : ''}${t('settings', 'Settings')}</nav>`;
+    return `<nav class="acct-tabs" aria-label="Your account">${t('orders', 'Orders')}${pointsOn() ? t('points', 'Points') : ''}${refOn() && signedIn() ? t('friends', 'Refer friends') : ''}${t('settings', 'Settings')}</nav>`;
   }
   function paintAccount() {
     const box = $('#acct-body');
     if (!box) return;
     const me = signedIn() ? A.me.me : null;
-    const title = me ? `Hi${me.name ? ' ' + esc(me.name.split(' ')[0]) : ''}` : 'Your orders';
+    const title = me ? `${avatarHtml(me)} Hi${me.name ? ' ' + esc(me.name.split(' ')[0]) : ''}` : 'Your orders';
     const top = `<header><h2>${['signin', 'signup', 'reset'].includes(A.view) ? ({ signin: 'Sign in', signup: 'Create an account', reset: 'Forgot password' })[A.view] : title}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>`;
     let body = '';
     if (A.view === 'signin') body = signinHtml();
@@ -2181,10 +2210,40 @@
     else if (A.view === 'reset') body = resetHtml();
     else if (A.view === 'points') body = tabsHtml() + pointsViewHtml();
     else if (A.view === 'settings') body = tabsHtml() + settingsHtml();
+    else if (A.view === 'friends') body = tabsHtml() + friendsHtml();
     else body = tabsHtml() + ordersViewHtml();
     box.innerHTML = top + body;
     if (A.view === 'signin' || A.view === 'signup') paintGoogle();
     if (A.view === 'orders') paintTracks();
+    if (A.view === 'friends' && !A.ref && signedIn()) loadRef();
+  }
+  /* ---------- Version 16: refer friends ---------- */
+  const refOn = () => !S.c.referral || S.c.referral.on !== false;
+  async function loadRef() {
+    try { A.ref = await call('GET', '/api/account/referral'); } catch (e) { A.ref = { error: e.message }; }
+    if (A.view === 'friends') paintAccount();
+  }
+  function friendsHtml() {
+    const r = A.ref;
+    const R = S.c.referral || {};
+    if (!r) return '<p class="empty">Loading…</p>';
+    if (r.error) return `<p class="empty">${esc(r.error)}</p>`;
+    const when = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const st = { waiting: 'waiting for their first order', paid: `${r.reward} points given`, capped: 'no points (you reached the limit)', owed: 'points come when your phone number is on your account', taken: 'points taken back' };
+    const link = `${location.origin}/?ref=${encodeURIComponent(r.code)}`;
+    return `<div class="ref-card"><p class="ref-t">${esc(R.title || 'Refer friends')}</p>
+        <p class="hint">${esc(R.text || '')}</p>
+        <div class="ref-code"><b>${esc(r.code)}</b><button type="button" class="btn btn--small" data-act="refshare" data-code="${esc(r.code)}" data-link="${esc(link)}"><span>${navigator.share ? 'Share' : 'Copy'}</span></button></div>
+        <p class="ref-left">${r.friendsLeft > 0 ? `<b>${r.friendsLeft} more friend${r.friendsLeft === 1 ? '' : 's'}</b>, ${r.left} points left to earn` : 'You reached the most points from referrals. Thank you!'}</p></div>
+      ${r.referredBy ? `<p class="hint ref-by">You were referred by <b>${esc(r.referredBy.name)}</b>${r.referredBy.welcome === 'used' ? ` and got ${rs(r.welcome)} off your first order.` : ` · ${rs(r.welcome)} off your first order.`}</p>` : ''}
+      ${r.canEnter ? `<form class="form form--solo" data-form="refcode" novalidate><label class="f"><span>Has a friend given you a code?</span><input name="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="PM…" value="${esc(store.get('pm_ref', ''))}"></label>
+        <button class="btn btn--ghost" type="submit"><span>Use the code</span></button><p class="hint">${rs(r.welcome)} off your first order. You can add a code until your first order.</p><p class="form-msg" role="alert"></p></form>` : ''}
+      <h3 class="ref-h">Friends you referred</h3>
+      ${r.friends.length ? `<ul class="ref-list">${r.friends.map((f) => `<li><span><b>${esc(f.name)}</b> <small>${esc(when(f.at))}</small></span><span class="ref-st is-${esc(f.status)}">${esc(st[f.status] || f.status)}</span></li>`).join('')}</ul>` : '<p class="empty">Nobody yet. Share your code!</p>'}`;
+  }
+  function avatarHtml(me, big) {
+    const pic = me && me.photo ? `<img src="${esc(me.photo)}" alt="">` : `<span>${esc(((me && (me.name || me.username)) || '?').trim().charAt(0).toUpperCase())}</span>`;
+    return `<span class="avatar${big ? ' avatar--big' : ''}">${pic}</span>`;
   }
   function ordersViewHtml() {
     const list = allOrders();
@@ -2226,7 +2285,10 @@
         </section>${general}`;
     }
     const [bm, bd] = (me.birthday || '').split('-').map(Number);
-    return `<form class="form set-group" data-form="profile" novalidate><h3>Your details</h3>
+    return `<section class="set-group set-photo">${avatarHtml(me, true)}<div><h3>Profile photo</h3>
+        <div class="row"><button type="button" class="btn btn--small btn--ghost" data-act="photopick"><span>${me.photo ? 'Change photo' : 'Add a photo'}</span></button>${me.photo ? '<button type="button" class="btn btn--small btn--ghost" data-act="photoremove"><span>Remove</span></button>' : ''}</div>
+        <input id="acct-photo" type="file" accept="image/jpeg,image/png" hidden></div></section>
+      <form class="form set-group" data-form="profile" novalidate><h3>Your details</h3>
         <label class="f"><span>Name</span><input name="name" maxlength="80" autocomplete="name" value="${esc(me.name)}"></label>
         <label class="f"><span>Phone number ${me.phone ? (me.phoneVerified ? '<small class="ok">confirmed</small>' : '<small>not confirmed yet</small>') : ''}</span><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" value="${esc(me.phone)}" placeholder="98XXXXXXXX"></label>
         <label class="f f--wide"><span>Delivery address</span><textarea name="address" rows="2" maxlength="300" placeholder="Tole, landmark, ward">${esc(me.address)}</textarea></label>
@@ -2277,7 +2339,8 @@
         ${st.kind === 'phone' ? '' : `<label class="f"><span>Phone number (for points)</span><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" value="${esc(ph)}" placeholder="98XXXXXXXX"></label>`}
         <label class="f"><span>Login ID (optional, any name you like)</span><input name="username" maxlength="60" autocapitalize="off" autocomplete="username"></label>
         <label class="f"><span>Password</span><input name="password" type="password" autocomplete="new-password" required minlength="4" placeholder="At least 4 characters"></label>
-        <label class="set-check f--wide"><input type="checkbox" name="offers"><span>Tell me about offers and new specials</span></label>` : '';
+        <label class="set-check f--wide"><input type="checkbox" name="offers"><span>Tell me about offers and new specials</span></label>
+        ${refOn() ? `<label class="f"><span>Friend's referral code (optional)</span><input name="ref" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="PM…" value="${esc(store.get('pm_ref', ''))}"></label>` : ''}` : '';
     return `<form class="form" data-form="signup" novalidate>${!st.to ? googleHtml() : ''}${codeSteps('signup')}${more}
         <p class="form-msg f--wide" role="alert"></p>
         <button class="btn f--wide" type="submit"><span>${!st.to ? 'Send me a code' : !st.ticket ? 'Check the code' : 'Create my account'}</span></button>
@@ -2319,6 +2382,13 @@
     toast(r && r.created ? 'Your account is ready.' : 'You are signed in.');
   }
   Object.assign(FORMS, {
+    async refcode(d) {
+      await call('POST', '/api/account/referral', { code: d.code });
+      store.set('pm_ref', '');
+      A.ref = null;
+      toast(`Done! ${rs((S.c.referral || {}).welcome || 100)} comes off your first order.`);
+      paintAccount();
+    },
     async lookup(d) {
       const p = normPhone(d.phone);
       if (!p) throw new Error('Please type your phone number.');
@@ -2334,10 +2404,12 @@
     async signup(d, form) {
       if (!(await codeStep('signup', d, 'signup'))) return;
       const st = A.su.signup;
-      const r = await call('POST', '/api/account/register', { ticket: st.ticket, name: d.name, phone: d.phone, username: d.username, password: d.password, offers: Boolean(form.elements.offers && form.elements.offers.checked) });
+      const r = await call('POST', '/api/account/register', { ticket: st.ticket, name: d.name, phone: d.phone, username: d.username, password: d.password, offers: Boolean(form.elements.offers && form.elements.offers.checked), ref: d.ref || '' });
       if (d.phone) store.set('pm_phone', normPhone(d.phone));
       r.created = true;
+      if (d.ref && !r.refError) store.set('pm_ref', '');
       await signedInNow(r);
+      if (r.refError) toast(r.refError);
     },
     async reset(d) {
       if (!(await codeStep('reset', d, 'reset'))) return;
@@ -2385,6 +2457,23 @@
       } else openAccount(v);
     },
     restart(el) { A.su[el.dataset.id] = {}; paintAccount(); },
+    async fav(el) {
+      const on = await toggleFav(el.dataset.id);
+      $$(`.fav[data-id="${CSS.escape(el.dataset.id)}"]`).forEach((b) => { b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on); });
+      toast(on ? 'Added to your favourites.' : 'Taken off your favourites.');
+      if (!S.q.trim()) { const had = $('.tab[data-id="favs"]'); if (!had || S.tab === 'favs' || !favIds().length) redrawMenu(); }
+    },
+    async refshare(el) {
+      const text = `Try Pick Me Cafe in Hetauda! Use my code ${el.dataset.code} for Rs. ${(S.c.referral || {}).welcome || 100} off your first order: ${el.dataset.link}`;
+      try {
+        if (navigator.share) await navigator.share({ title: 'Pick Me Cafe', text });
+        else { await navigator.clipboard.writeText(text); toast('Copied. Paste it to your friend.'); }
+      } catch (e) { /* closed the share sheet */ }
+    },
+    photopick() { const f = $('#acct-photo'); if (f) f.click(); },
+    async photoremove() {
+      try { await call('DELETE', '/api/account/photo'); A.me.me.photo = ''; paintAccount(); paintAccountBtn(); } catch (e) { toast(e.message); }
+    },
     async signout() { await call('POST', '/api/account/logout').catch(() => {}); A.me = null; paintAccountBtn(); A.view = 'orders'; paintAccount(); toast('Signed out.'); },
     async deleteacct() {
       if (!window.confirm('Delete your account? Your login, details and points are removed. This cannot be undone.')) return;
@@ -2463,7 +2552,7 @@
       bal = ptsCache[phone] || 0;
     }
     const method = ($('input[name=method]:checked', form) || {}).value || 'later';
-    const use = Math.min(bal, Math.floor(sub / value));
+    const use = Math.min(bal, Math.floor(Math.max(0, sub - welcomeNow(sub)) / value));
     const was = $('input[name=usePoints]', box);
     const ticked = was ? was.checked : false;
     const canUse = use >= (Number(L.minSpend) || 0) && use > 0 && (sure || method === 'later' || method === 'cod');
@@ -2676,6 +2765,26 @@
   });
 
   // The cake picture (downloaded or made with AI) is sent as soon as it is chosen on the cake form.
+  // Version 16: the customer's profile photo, made small in the browser first (512 px, JPEG).
+  document.addEventListener('change', async (e) => {
+    if (e.target.id !== 'acct-photo' || !e.target.files[0]) return;
+    try {
+      const file = e.target.files[0];
+      const img = await createImageBitmap(file).catch(() => null);
+      let body = file;
+      if (img) {
+        const k = Math.min(1, 512 / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        body = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85));
+      }
+      const r = await fetch('/api/account/photo', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'The photo could not be saved.');
+      A.me.me.photo = d.photo; paintAccount(); paintAccountBtn(); toast('Photo saved.');
+    } catch (err) { toast(err.message); }
+  });
   document.addEventListener('change', async (e) => {
     if (e.target.id !== 'cake-ref' || !e.target.files[0]) return;
     const state = $('#cake-photo-state');

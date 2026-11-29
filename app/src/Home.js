@@ -3,12 +3,12 @@ import { View, Text, ScrollView, Image, Linking, RefreshControl, useWindowDimens
 import { Pressable } from './press';
 import { C, SERIF, shadow } from './theme';
 import { useApp } from './store';
-import { eventSlides, openState, menuGroups, rs } from './logic';
+import { eventSlides, openState, menuGroups, extrasFor, rs } from './logic';
 import { Photo, Button, Script, Title, Body, Small, Sheet, Note } from './ui';
 
 const LOGO = require('../assets/logo.png');
 
-export default function Home({ go, openEvent }) {
+export default function Home({ go, openEvent, orderUsual }) {
   const { content: c, refresh } = useApp();
   const [busy, setBusy] = useState(false);
   const st = openState(c);
@@ -46,6 +46,8 @@ export default function Home({ go, openEvent }) {
         <Action icon="🪑" text="Book a table" onPress={() => go('book')} />
       </View>
 
+      <Usual orderUsual={orderUsual} />
+
       <Events go={go} openEvent={openEvent} />
 
       <Favourites go={go} />
@@ -62,6 +64,52 @@ export default function Home({ go, openEvent }) {
         {(c.visit || {}).mapLink ? <Button kind="line" title="Open in Google Maps" style={{ marginTop: 10 }} onPress={() => Linking.openURL(c.visit.mapLink)} /> : null}
       </View>
     </ScrollView>
+  );
+}
+
+// Version 16: "Order my usual" — the order this phone (or account) made most often, at today's prices, in one tap.
+export function usualOrder(c, orders) {
+  const groups = menuGroups(c);
+  const find = (l) => { for (const g of groups) { const it = g.items.find((x) => (l.itemId ? x.id === l.itemId : x.name === l.name)); if (it) return { it, g }; } return null; };
+  const tally = {};
+  for (const o of orders) {
+    if (o.kind === 'booking' || o.status === 'cancelled' || o.status === 'declined' || !Array.isArray(o.lines)) continue;
+    const lines = o.lines.filter((l) => !l.whole && (l.itemId || l.name));
+    if (!lines.length) continue;
+    const sig = lines.map((l) => `${l.itemId || l.name}|${l.label || ''}|${(l.extraIds || []).slice().sort().join(',')}|${l.qty}`).sort().join(';');
+    tally[sig] = tally[sig] || { n: 0, lines, at: o.createdAt };
+    tally[sig].n += 1;
+  }
+  const best = Object.values(tally).sort((a, b) => b.n - a.n || String(b.at).localeCompare(String(a.at)))[0];
+  if (!best) return null;
+  const out = [];
+  for (const l of best.lines) {
+    const f = find(l);
+    if (!f || f.it.available === false) continue;
+    const p = (f.it.prices || []).find((x) => (x.label || '') === (l.label || '') && !x.whole && Number(x.price) > 0);
+    if (!p) continue;
+    const opts = extrasFor(c, f.g.id, f.it.name, p.label || '');
+    const ids = (l.extraIds || []).filter((id) => opts.some((o) => o.id === id));
+    const extra = opts.filter((o) => ids.includes(o.id)).reduce((s, o) => s + (Number(o.price) || 0), 0);
+    out.push({ itemId: f.it.id, label: p.label || '', name: f.it.name, image: f.it.image, price: Number(p.price) + extra, extras: ids, extraNames: opts.filter((o) => ids.includes(o.id)).map((o) => o.name), qty: l.qty || 1, whole: false });
+  }
+  return out.length ? { lines: out, times: best.n } : null;
+}
+function Usual({ orderUsual }) {
+  const { content: c, orders } = useApp();
+  const u = React.useMemo(() => usualOrder(c, orders), [c, orders]);
+  if (!u || !orderUsual) return null;
+  const total = u.lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const text = u.lines.map((l) => `${l.qty > 1 ? `${l.qty} × ` : ''}${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ');
+  return (
+    <Pressable onPress={() => orderUsual(u.lines)} style={({ pressed }) => [st_.usual, shadow, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`Order my usual: ${text}, ${rs(total)}`}>
+      <Text style={{ fontSize: 26 }}>↻</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={st_.usualT}>Order my usual</Text>
+        <Text style={st_.usualS} numberOfLines={2}>{text}</Text>
+      </View>
+      <Text style={st_.usualP}>{rs(total)}</Text>
+    </Pressable>
   );
 }
 
@@ -221,6 +269,10 @@ export function EventSheet({ event, onClose, onAdd }) {
 }
 
 const st_ = StyleSheet.create({
+  usual: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 14, padding: 14, borderRadius: 22, backgroundColor: C.brown },
+  usualT: { color: '#fff', fontFamily: SERIF, fontSize: 18 },
+  usualS: { color: '#EADFCB', fontSize: 13, marginTop: 2 },
+  usualP: { color: C.gold, fontWeight: '700', fontSize: 15 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14 },
   logo: { width: 52, height: 46, resizeMode: 'contain' },
   brand: { fontFamily: SERIF, fontSize: 22, letterSpacing: 3, color: C.brown },

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, BackHandler, Animated, ActivityIndicator, Image } from 'react-native';
+import { View, Text, StyleSheet, BackHandler, Animated, ActivityIndicator, Image, Platform, Linking } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import * as api from './src/api';
 import { Pressable } from './src/press';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +9,7 @@ import { AppProvider, useApp } from './src/store';
 import { setupNotifications } from './src/notify';
 import { C, SERIF, shadow } from './src/theme';
 import { rs } from './src/logic';
-import { Button, Body } from './src/ui';
+import { Button, Body, Sheet, Small } from './src/ui';
 import Home, { EventSheet } from './src/Home';
 import Menu, { ItemSheet } from './src/Menu';
 import Cake from './src/Cake';
@@ -40,6 +42,7 @@ export default function App() {
 
 function Shell() {
   const { content, loadError, refresh, ready, cart, addToCart, orders, device, profile } = useApp();
+  const [review, setReview] = useState(null); // { id, url }: "How was your visit?" from a notification
   const inset = useSafeAreaInsets();
   const [tab, setTabState] = useState('home');
   // The tabs the guest came through, so the Android Back button goes one tab back, then out of the app.
@@ -68,10 +71,32 @@ function Shell() {
     Animated.sequence([Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }), Animated.delay(1600), Animated.timing(fade, { toValue: 0, duration: 250, useNativeDriver: true })]).start();
   }, [fade]);
 
+  // Version 16: a tap on a notification. Offers open the menu, an item or the cake page; the review ask shows the stars;
+  // order updates open the order.
+  const pickRef = useRef(null);
+  const onTap = useCallback((data) => {
+    if (!data) return;
+    if (data.kind === 'offer') {
+      if (data.id) api.offerOpened(data.id, device).catch(() => {});
+      if (data.item && pickRef.current) { if (!pickRef.current(data.item)) setTab('menu'); } else if (data.page === 'cake') setTab('cake'); else if (data.page === 'menu') setTab('menu'); else setTab('home');
+    } else if (data.kind === 'review') setReview({ id: data.id || '', url: data.url || '' });
+    else if (data.kind === 'referral') setTab('me');
+    else if (data.id && /^PM-/.test(String(data.id))) { setTab('orders'); setOrderId(String(data.id)); }
+  }, [device, setTab]);
+  useEffect(() => {
+    if (Platform.OS === 'web' || !content) return undefined;
+    let sub;
+    try {
+      sub = Notifications.addNotificationResponseReceivedListener((r) => onTap(r && r.notification && r.notification.request.content.data));
+      Notifications.getLastNotificationResponseAsync().then((r) => { if (r) { onTap(r.notification.request.content.data); Notifications.clearLastNotificationResponseAsync && Notifications.clearLastNotificationResponseAsync().catch(() => {}); } }).catch(() => {});
+    } catch (e) { /* no notifications on this build */ }
+    return () => { if (sub) sub.remove(); };
+  }, [Boolean(content), onTap]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Android back button: close what is open, then go back to Home.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (pick || event || cartOpen || orderId || chat) return false; // the open sheet closes itself
+      if (pick || event || cartOpen || orderId || chat || review) return false; // the open sheet closes itself
       if (tabs.current.length > 1) {
         tabs.current = tabs.current.slice(0, -1);
         setTabState(tabs.current[tabs.current.length - 1]);
@@ -81,7 +106,7 @@ function Shell() {
       return false;
     });
     return () => sub.remove();
-  }, [tab, pick, event, cartOpen, orderId, chat]);
+  }, [tab, pick, event, cartOpen, orderId, chat, review]);
 
   if (!content) {
     return (
@@ -104,11 +129,21 @@ function Shell() {
   const total = cart.reduce((s, l) => s + l.qty * l.price, 0);
   const live = orders.filter((o) => !['done', 'cancelled', 'declined'].includes(o.status)).length;
   const pickItem = (item, groupId, price) => setPick({ item, groupId, price, n: Date.now() });
+  // An offer about one item: open it (false when the item is gone from the menu).
+  pickRef.current = (id) => {
+    for (const g of (content.menu && content.menu.categories) || []) {
+      const it = (g.items || []).find((x) => x.id === id);
+      if (it && !it.hidden) { const p = (it.prices || []).find((x) => Number(x.price) > 0); if (p && p.whole) { go('cake', it.id); return true; } if (p) { setTab('menu'); pickItem(it, g.id, p); return true; } }
+    }
+    return false;
+  };
+  // "Order my usual": the lines join the order, then checkout opens.
+  const orderUsual = (lines) => { const had = cart.length; lines.forEach((l) => addToCart(l)); setCartStep(had ? 'cart' : 'details'); setCartOpen(true); };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: inset.top }}>
       <View style={{ flex: 1 }}>
-        {tab === 'home' ? <Home go={go} openEvent={setEvent} /> : null}
+        {tab === 'home' ? <Home go={go} openEvent={setEvent} orderUsual={orderUsual} /> : null}
         {tab === 'menu' ? <Menu go={go} pickItem={pickItem} /> : null}
         {tab === 'cake' ? <Cake preselect={cakeId} startCheckout={(line) => { addToCart(line); setCartStep('details'); setCartOpen(true); }} /> : null}
         {tab === 'book' ? <Book openOrder={(id) => { setTab('orders'); setOrderId(id); }} /> : null}
@@ -139,6 +174,19 @@ function Shell() {
       <Checkout key={cartStep + (cartOpen ? '1' : '0')} open={cartOpen} startAt={cartStep} onClose={() => setCartOpen(false)} onPlaced={(id) => { setCartOpen(false); setTab('orders'); setOrderId(id); }} />
       <OrderSheet id={orderId} onClose={() => setOrderId(null)} openChat={(o) => { setOrderId(null); openChat(o); }} />
       <ChatSheet chat={chat} onClose={() => setChat(null)} name={profile.name} phone={profile.phone} />
+      <Sheet open={Boolean(review)} onClose={() => setReview(null)} title="How was your visit?">
+        <Small style={{ textAlign: 'center' }}>Tap the stars to rate us on Google. It helps a small cafe a lot.</Small>
+        <View style={st.stars}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`} onPress={async () => {
+              const r = await api.reviewTapped(review && review.id, device).catch(() => null);
+              const url = (review && review.url) || (r && r.url) || ((content.reviews || {}).googleLink) || ((content.visit || {}).mapLink);
+              setReview(null);
+              if (url) Linking.openURL(url).catch(() => {});
+            }}><Text style={st.star}>★</Text></Pressable>
+          ))}
+        </View>
+      </Sheet>
 
       <Animated.View pointerEvents="none" style={[st.toast, { opacity: fade, bottom: 140 + inset.bottom }]}>
         <Text style={{ color: '#fff', fontWeight: '600' }}>{toast}</Text>
@@ -158,5 +206,7 @@ const st = StyleSheet.create({
   cartBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', backgroundColor: C.brown, borderRadius: 999, paddingVertical: 12, paddingHorizontal: 14, gap: 12, ...shadow },
   cartCount: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   cartText: { color: '#fff', fontWeight: '600', fontSize: 15, flex: 1 },
+  stars: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginVertical: 18 },
+  star: { fontSize: 44, color: C.gold },
   toast: { position: 'absolute', alignSelf: 'center', backgroundColor: 'rgba(43,33,24,0.9)', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
 });

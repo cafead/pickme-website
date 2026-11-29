@@ -460,7 +460,8 @@
     b.lines = o.lines.map((l) => ({ key: '', name: l.name + (l.extras && l.extras.length ? ` + ${l.extras.join(', ')}` : ''), label: l.label || '', price: Number(l.price), qty: Number(l.qty) }));
     if (o.deliveryFee) b.lines.push({ key: '', name: 'Delivery charge', label: '', price: Number(o.deliveryFee), qty: 1 });
     const used = o.points && Number(o.points.used) > 0 ? Number(o.points.value || o.points.used) : 0;
-    if (used) { b.dKind = 'amount'; b.dValue = String(used); b.dReason = 'Pick Me points'; }
+    const welcome = o.referral && Number(o.referral.welcome) > 0 ? Number(o.referral.welcome) : 0;
+    if (used || welcome) { b.dKind = 'amount'; b.dValue = String(used + welcome); b.dReason = [used ? 'Pick Me points' : '', welcome ? "Friend's welcome" : ''].filter(Boolean).join(' + '); }
     b.name = o.name || ''; b.phone = o.phone || ''; b.table = o.tableNo || ''; b.orderId = o.id;
     b.kind = 'takeaway'; if (o.type === 'dinein' && o.tableNo) b.table = String(o.tableNo);
     S.bill = b; S.cartOpen = true;
@@ -637,6 +638,7 @@
     o.lines.forEach((l) => { rows.push(['text', l.name + (l.label ? ` (${l.label})` : '') + (l.extras && l.extras.length ? ` + ${l.extras.join(', ')}` : '')], ['two', `  ${l.qty} x ${l.price}`, money(l.price * l.qty).toFixed(2)]); });
     rows.push(['rule']);
     if (o.deliveryFee) rows.push(['two', 'Delivery', Number(o.deliveryFee).toFixed(2)]);
+    if (o.referral && Number(o.referral.welcome) > 0) rows.push(['two', "Friend's welcome", '-' + Number(o.referral.welcome).toFixed(2)]);
     if (o.points && Number(o.points.used) > 0) rows.push(['two', 'Points used', '-' + Number(o.points.value || o.points.used).toFixed(2)]);
     rows.push(['big', 'TOTAL Rs', Number(o.total).toFixed(2)], ['two', 'Payment', o.paid ? 'Paid' : 'Not paid yet']);
     if (o.cakeMessage) rows.push(['text', 'On the cake: ' + o.cakeMessage]);

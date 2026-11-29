@@ -307,6 +307,7 @@ const auth = new Store('auth.json', {});
 const trash = new Store('trash.json', []);
 // Version 11: accounts, points, table calls, sold out, sales, backups (server/customers.js, mounted below).
 let CUST = null;
+let GROW = null; // version 16: referrals, offer notifications, Google review asks, profile photos (server/grow.js)
 let BILLS = null; // billing and stock (version 13), set further down
 // Version 12: drivers, delivery tracking and push notifications (server/delivery.js).
 let DELIV = null;
@@ -574,6 +575,7 @@ function orderText(o) {
     '',
     ...o.lines.map((l) => `${l.qty} x ${lineName(l)} = Rs. ${l.qty * l.price}`),
     o.deliveryFee ? `Delivery = Rs. ${o.deliveryFee}` : null,
+    o.referral && o.referral.welcome ? `Friend's welcome (first order) = -Rs. ${o.referral.welcome}` : null,
     o.points && o.points.used ? `Points used = -Rs. ${o.points.value || o.points.used}` : null,
     o.points && o.points.asked && !o.points.used ? `Wants to use ${o.points.asked} points (staff to approve)` : null,
     `Total: Rs. ${o.total}`,
@@ -1115,7 +1117,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   if (TEAM) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
   audit('public', 'order-placed', order.id);
   notify(`New order ${order.id}: Rs. ${order.total}`, orderText(order));
-  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, text: orderText(order) });
+  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
 });
 
 /* public: order and booking status, for the phone app (needs the private key given when it was placed) */
@@ -1166,7 +1168,7 @@ app.get('/api/orders/:id/status', limit('status', 600, 15 * 60e3), (req, res) =>
     updatedAt: last ? last.at : o.createdAt, schedule: o.schedule, hasWhole: Boolean(o.hasWhole), tableNo: o.tableNo || '',
     points: o.points ? { used: o.points.used || 0, asked: o.points.asked || 0, approved: o.points.approved } : null, pointsEarned: o.pointsEarned || 0,
     payment: { method: o.payment.method, change: o.payment.change || 0 }, delivery: TEAM ? TEAM.trackExtra(o, DELIV.trackFor(o)) : DELIV.trackFor(o),
-    subtotal: o.subtotal, deliveryFee: o.deliveryFee || 0,
+    subtotal: o.subtotal, deliveryFee: o.deliveryFee || 0, welcome: (o.referral && o.referral.welcome) || 0,
     lines: (o.lines || []).map((l) => ({ itemId: l.itemId, name: l.name, label: l.label, qty: l.qty, price: l.price, extras: l.extras || [], extraIds: l.extraIds || [], whole: Boolean(l.whole) })),
   });
 });
@@ -1583,6 +1585,7 @@ BILLS = require('./billing')({
   app, Store, json, str, bad, content, orders, audit, desk, admin, who, NP_OFFSET,
   deskLog: (row) => (CAFE ? CAFE.deskLog(row) : null),
   onLowStock: (rows) => { if (CAFE) CAFE.onLowStock(rows); },
+  onBill: (b) => (GROW ? GROW.onBill(b) : null),
   onApproval: (a) => DELIV.push(DELIV.tokens.get().filter((t) => t.kind === 'staff' && t.staffId === 'owner'), `${a.by} asks for ${a.percent}% off`, `${a.what ? a.what + ': ' : ''}Rs. ${a.amount} off a bill of Rs. ${a.total}. Open the app to approve or refuse.`, { kind: 'approval', id: a.id, channel: 'alarm' }),
   isOwner: (req) => { const s = readSession(req); return Boolean(s && s.role === 'admin'); },
   // The owner's password typed at the counter (for a big discount). Wrong tries count like wrong logins.
@@ -1593,6 +1596,8 @@ CAFE = require('./cafe')({
   app, Store, json, str, bad, content, orders, auth, audit, allow, who, BILLS, DELIV, NP_OFFSET, ownerEmail, rawImage, sniffImage, UPLOADS,
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
 });
+GROW = require('./grow')({ app, Store, json, str, bad, limit, content, orders, admin, audit, CUST, DELIV, rawImage, sniffImage, UPLOADS, NP_OFFSET });
+CUST.useGrow(GROW);
 function makeBackup(full) {
   const zip = new AdmZip();
   zip.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: BACKUP_KIND, format: 1, createdAt: new Date().toISOString(), full: Boolean(full), cafe: content.get().brand.name }, null, 1)));
@@ -1602,6 +1607,7 @@ function makeBackup(full) {
     for (const [name, store] of Object.entries({ orders, bookings, reviews, messages })) zip.addFile(`${name}.json`, Buffer.from(JSON.stringify(store.get(), null, 1)));
     for (const f of fs.readdirSync(PROOFS)) if (PROOF_NAME.test(f)) zip.addLocalFile(path.join(PROOFS, f), 'proofs/');
     CUST.addToBackup(zip);
+    GROW.addToBackup(zip);
     BILLS.addToBackup(zip);
   }
   return zip.toBuffer();
@@ -1639,6 +1645,7 @@ async function restoreBackup(buf, by) {
     }
   }
   Object.assign(out, await CUST.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
+  Object.assign(out, await GROW.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await BILLS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   const saved = read('content.json');
   if (saved && saved.brand && saved.menu) {

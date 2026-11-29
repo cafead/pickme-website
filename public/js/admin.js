@@ -233,6 +233,8 @@
       f('features.accounts', 'Customer accounts (sign up with email code, password, settings)', 'toggle'),
       f('features.points', 'Loyalty points', 'toggle'),
       f('features.liveStatus', 'Live order status for customers', 'toggle'),
+      f('features.favourites', 'Hearts on menu items and a Favourites section', 'toggle'),
+      f('features.reviewAsk', 'Ask for a Google review about an hour after a visit at the cafe (app)', 'toggle'),
       f('features.orderAgain', '"Order again" button on past orders', 'toggle'),
       f('features.tableButtons', 'Table buttons: Call staff, Bring the bill, Water please', 'toggle'),
       f('features.soldOut', '"Sold out today" from the counter screen', 'toggle'),
@@ -255,6 +257,13 @@
       f('loyalty.birthdayDays', 'Birthday points last how many days', 'number'),
       f('loyalty.title', 'Name of the points'), f('loyalty.text', 'Short explanation for customers', 'area'),
       f('accounts.title', 'Account box title'), f('accounts.text', 'Account box text', 'area'),
+    ] },
+    { title: 'Refer friends', scroll: 'menu', note: 'Each customer account has its own code. A friend who signs up with it gets the welcome amount off the first order; the customer who shared the code gets the points when that order is done. The list is under Referrals on the dashboard.', fields: [
+      f('referral.on', 'Referrals are on', 'toggle'),
+      f('referral.welcome', 'Friend gets this many rupees off the first order', 'number'),
+      f('referral.reward', 'Points for the customer who referred, per friend', 'number'),
+      f('referral.cap', 'Most a customer can get from referrals in all (the welcome counts)', 'number'),
+      f('referral.title', 'Title'), f('referral.text', 'Short explanation for customers', 'area'),
     ] },
     { title: 'Table buttons and Wi-Fi', scroll: 'menu', note: 'Guests who scan the QR on their table see these at the top. Calls appear in red on the counter screen with a sound.', fields: [
       f('tableHelp.show', 'Show Call staff, Bring the bill and Water please', 'toggle'),
@@ -1145,6 +1154,38 @@
           <div class="pk-card"><header><strong>Best sellers</strong></header>${d.best.length ? `<div class="pk-log"><table><thead><tr><th>Item</th><th>Sold</th><th>Total</th></tr></thead><tbody>${d.best.map((b) => `<tr><td>${esc(b.name)}</td><td>${b.qty}</td><td>${rs(b.total)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">No orders in these days.</p>'}</div>
           <div class="pk-card"><header><strong>Busiest hours (orders placed)</strong></header><div class="pk-hours">${d.hours.slice(firstHour, Math.max(firstHour + 6, 24 - [...d.hours].reverse().findIndex((n) => n > 0) + 1)).map((n, i) => `<div><i style="height:${Math.round((n / maxH) * 100)}%"></i><b>${n || ''}</b><span>${((firstHour + i) % 12) || 12}${firstHour + i < 12 ? 'a' : 'p'}</span></div>`).join('')}</div></div>
           ${Object.keys(d.days).length > 1 ? `<div class="pk-card"><header><strong>Day by day</strong></header><div class="pk-log"><table><thead><tr><th>Day</th><th>Orders</th><th>Total</th></tr></thead><tbody>${Object.entries(d.days).sort((a, b) => b[0].localeCompare(a[0])).map(([day, v]) => `<tr><td>${esc(niceDate(day))}</td><td>${v.orders}</td><td>${rs(v.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}` : ''}`;
+    } else if (kind === 'referrals') {
+      const R = A.refs || { rows: [], accounts: [], rules: {} };
+      const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+      const ST = { waiting: 'Waiting for first order', paid: 'Points given', capped: 'Not paid: reached 500', owed: 'Waiting: referrer has no phone', taken: 'Taken back' };
+      const tile = (label, value) => `<div class="pk-tile"><span>${label}</span><b>${value}</b></div>`;
+      box.innerHTML = `<h2>Referrals</h2>
+        <p class="pk-note">A friend gets ${rs(R.rules.welcome)} off the first order, the customer who referred gets ${R.rules.reward} points when that order is done. At most ${R.rules.cap} from referrals per customer. Change the words in Edit website (Refer friends).</p>
+        <div class="pk-tiles">${tile('Friends referred', R.rows.length)}${tile('First orders done', R.rows.filter((r) => r.status === 'paid' || r.status === 'capped' || r.status === 'taken').length)}${tile('Welcome discounts used', `${R.welcomes} <small>(${rs(R.welcomes * (R.rules.welcome || 0))})</small>`)}${tile('Points given', R.pointsGiven)}</div>
+        <div class="pk-card"><header><strong>Customers who refer</strong></header>${R.accounts.length ? `<div class="pk-log"><table><thead><tr><th>Customer</th><th>Friends</th><th>Paid</th><th>Waiting</th><th>Points</th></tr></thead><tbody>${R.accounts.map((a) => `<tr><td>${esc(a.name)}${a.phone ? ` <small>${esc(a.phone)}</small>` : ''}</td><td>${a.friends}</td><td>${a.paid}</td><td>${a.waiting}</td><td>${a.points}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">Nobody has used a referral code yet.</p>'}</div>
+        <div class="pk-card"><header><strong>Every referral</strong></header>${R.rows.length ? `<div class="pk-log"><table><thead><tr><th>Date</th><th>Referred by</th><th>Friend</th><th>Status</th><th></th></tr></thead><tbody>${R.rows.map((r) => `<tr><td>${esc(when(r.at))}</td><td>${esc(r.byName)}</td><td>${esc(r.friendName)}${r.orderId ? ` <small>${esc(r.orderId)}</small>` : ''}</td><td>${esc(ST[r.status] || r.status)}${r.points ? ` · ${r.points} points` : ''}${r.reason ? ` <small>(${esc(r.reason)})</small>` : ''}</td><td>${r.status === 'paid' ? `<button type="button" class="pk-btn pk-btn--quiet" data-reftake="${esc(r.id)}">Take points back</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">No referrals yet.</p>'}</div>`;
+    } else if (kind === 'offers') {
+      const O = A.offers || { offers: [], optedIn: 0, left: 2, audiences: {} };
+      const K = A.asks || { asked: 0, tapped: 0, waiting: 0 };
+      const AUD = { all: 'Everyone with notifications on', lapsed: 'Not ordered for 30 days', birthday: 'Birthday this week' };
+      const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' }) : '');
+      const items = (A.content.menu.categories || []).flatMap((g) => (g.items || []).map((it) => [it.id, `${g.name}: ${it.name}`]));
+      box.innerHTML = `<h2>Offer notifications</h2>
+        <p class="pk-note">Goes to customers who switched on "Offers and news" in the app (${O.optedIn} phone${O.optedIn === 1 ? '' : 's'} now). At most 2 in any 7 days, so they keep them on. ${O.left ? `You can send ${O.left} more this week.` : 'The 2 for this week are used.'}</p>
+        <form class="pk-card pk-form" id="pk-offer-form">
+          <div class="pk-grid pk-grid--2">
+            <label>Title (short)<input name="title" maxlength="60" required placeholder="Momo Monday"></label>
+            <label>Who gets it<select name="audience">${Object.entries(AUD).map(([k, l]) => `<option value="${k}">${l} (${(O.audiences || {})[k] || 0})</option>`).join('')}</select></label>
+            <label class="pk-wide">Message<textarea name="body" maxlength="160" rows="2" required placeholder="20% off every momo today until 7 PM."></textarea></label>
+            <label>A tap opens<select name="open"><option value="">The home page</option><option value="page:menu">The menu</option><option value="page:cake">Cake pre-order</option>${items.map(([id, n]) => `<option value="item:${esc(id)}">${esc(n)}</option>`).join('')}</select></label>
+            <label>Send<input type="datetime-local" name="at"><small>Empty = now</small></label>
+          </div>
+          <footer><button class="pk-btn pk-btn--main" type="submit">Send the offer</button></footer>
+        </form>
+        <div class="pk-card"><header><strong>Sent and planned</strong></header>${O.offers.length ? `<div class="pk-log"><table><thead><tr><th>When</th><th>Offer</th><th>Reached</th><th>Opened</th><th>Ordered in a day</th><th></th></tr></thead><tbody>${O.offers.map((o) => `<tr><td>${esc(when(o.sentAt || o.at))}${o.sentAt ? '' : ' <small>(planned)</small>'}</td><td><b>${esc(o.title)}</b><br><small>${esc(o.body)} · ${esc(AUD[o.audience] || '')}</small></td><td>${o.sentAt ? o.reached : ''}</td><td>${o.sentAt ? o.opened : ''}</td><td>${o.sentAt ? o.ordered : ''}</td><td>${o.sentAt ? '' : `<button type="button" class="pk-btn pk-btn--quiet" data-offerdel="${esc(o.id)}">Cancel</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">No offers sent yet.</p>'}</div>
+        <div class="pk-card"><header><strong>Google review asks</strong></header>
+          <p class="pk-note">About an hour after a visit at the cafe (a table order or a bill with the guest's phone), the app asks "How was your visit?" and opens your Google review page. At most twice per customer, and never again after they tapped it. Pickup and delivery are not asked.</p>
+          <div class="pk-tiles"><div class="pk-tile"><span>Asked</span><b>${K.asked}</b></div><div class="pk-tile"><span>Tapped through to Google</span><b>${K.tapped}</b></div><div class="pk-tile"><span>Waiting to be asked</span><b>${K.waiting}</b></div></div></div>`;
     } else if (kind === 'tables') {
       const base = location.origin;
       const n = Math.max(1, Math.min(60, Number(A.tables) || 10));
@@ -1234,6 +1275,8 @@
     ['/admin/print-menu', '📄', 'Print menu', 'The paper menu, one A4 page'],
     ['customers', '⭐', 'Customers and points', 'Accounts, Pick Me points'],
     ['sales', '📊', 'Sales', 'Totals, best sellers, busiest hours'],
+    ['offers', '📣', 'Offer notifications', 'Send an offer to customers\' phones, Google review asks'],
+    ['referrals', '🤝', 'Referrals', 'Who referred whom, points given'],
     ['reviews', '💬', 'Reviews', 'Approve or hide guest reviews'],
     ['messages', '✉️', 'Messages', 'Messages sent from the website'],
     ['tables', '🔳', 'Table QR codes', 'Print a QR code for every table'],
@@ -1277,6 +1320,8 @@
     else if (view === 'orders') await Promise.all([loadLists(), loadDay()]);
     else if (view === 'customers') await loadCustomers();
     else if (view === 'sales') await loadSales();
+    else if (view === 'referrals') A.refs = await api('GET', '/api/admin/referrals');
+    else if (view === 'offers') { [A.offers, A.asks] = await Promise.all([api('GET', '/api/admin/offers'), api('GET', '/api/admin/review-asks')]); }
     else if (view !== 'tables') await loadLists();
     show(view, true);
   }
@@ -1286,7 +1331,7 @@
       if (view !== 'edit' && A.view === 'edit' && status() && !window.confirm('You have unsaved changes to the website. Leave the editor anyway? They are lost if you leave.')) return;
       if (view === 'edit') return show('edit', true);
       try { await reload(view); } catch (e) { flash(e.message, true); }
-    } }, label, !/edit|security|history|tables|customers|sales/.test(view) && h('span', { class: 'pk-count', 'data-count': view, hidden: true }, '0'));
+    } }, label, !/edit|security|history|tables|customers|sales|offers|referrals/.test(view) && h('span', { class: 'pk-count', 'data-count': view, hidden: true }, '0'));
     root.replaceChildren(
       h('header', { class: 'pk-top' },
         h('button', { type: 'button', class: 'pk-btn pk-btn--quiet pk-back', onclick: () => {
@@ -1295,7 +1340,7 @@
           show('home');
         } }, '‹ Dashboard'),
         h('strong', { class: 'pk-name', id: 'pk-where' }, 'Pick Me Cafe admin'),
-        h('nav', { class: 'pk-tabs', hidden: true, 'aria-label': 'Admin sections' }, tab('edit', 'Edit website'), tab('orders', 'Orders'), tab('bookings', 'Bookings'), tab('reviews', 'Reviews'), tab('messages', 'Messages'), tab('customers', 'Customers and points'), tab('sales', 'Sales'), tab('tables', 'Table QR'), tab('history', 'History and backup'), tab('security', 'Security'),
+        h('nav', { class: 'pk-tabs', hidden: true, 'aria-label': 'Admin sections' }, tab('edit', 'Edit website'), tab('orders', 'Orders'), tab('bookings', 'Bookings'), tab('reviews', 'Reviews'), tab('messages', 'Messages'), tab('customers', 'Customers and points'), tab('sales', 'Sales'), tab('offers', 'Offers'), tab('referrals', 'Referrals'), tab('tables', 'Table QR'), tab('history', 'History and backup'), tab('security', 'Security'),
           h('a', { class: 'pk-tablink', href: '/admin/print-menu', onclick: (e) => { if (A.view === 'edit' && status() && !window.confirm('You have unsaved changes to the website. Leave the editor anyway? They are lost if you leave.')) e.preventDefault(); } }, 'Print menu')),
         h('span', { class: 'pk-right' },
           h('span', { id: 'pk-status', class: 'pk-status pk-only-edit' }, 'All changes saved'),
@@ -1399,6 +1444,10 @@
       }
       if (doIt && doIt.dataset.do === 'print') { window.print(); return; }
       if (doIt && doIt.dataset.do === 'backup-now') { await api('POST', '/api/admin/auto-backups/now'); await reload('history'); flash('Backup made.'); return; }
+      const take = e.target.closest('[data-reftake]');
+      if (take) { const reason = window.prompt('Why are the points taken back?'); if (!reason) return; await api('POST', `/api/admin/referrals/${encodeURIComponent(take.dataset.reftake)}/take`, { reason }); await reload('referrals'); flash('Points taken back.'); return; }
+      const odel = e.target.closest('[data-offerdel]');
+      if (odel) { if (!window.confirm('Cancel this planned offer?')) return; await api('DELETE', `/api/admin/offers/${encodeURIComponent(odel.dataset.offerdel)}`); await reload('offers'); flash('Cancelled.'); return; }
       const rangeBtn = e.target.closest('[data-range]');
       if (rangeBtn) { const [from, to] = rangeBtn.dataset.range.split('|'); A.sales = { from, to }; await reload('sales'); return; }
       const cust = e.target.closest('[data-cust]');
@@ -1448,6 +1497,17 @@
         const res = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(res.error || 'Could not restore that file.');
         await afterRestore(res);
+        return;
+      }
+      if (id === 'pk-offer-form') {
+        const d = formData(e.target);
+        const [kind, val] = String(d.open || '').split(':');
+        const body = { title: d.title, body: d.body, audience: d.audience, page: kind === 'page' ? val : kind === 'item' ? 'menu' : '', item: kind === 'item' ? val : '' };
+        if (d.at) body.at = new Date(d.at + ':00+05:45').toISOString();
+        if (!body.at && !window.confirm(`Send "${d.title}" now?`)) return;
+        const r = await api('POST', '/api/admin/offers', body);
+        await reload('offers');
+        flash(r.sent ? `Sent to ${r.reached} phone${r.reached === 1 ? '' : 's'}.` : 'Planned. It goes out at that time.');
         return;
       }
       if (id === 'pk-points-form') { await api('POST', '/api/admin/points', formData(e.target)); await reload('customers'); flash('Points saved.'); return; }
@@ -1516,7 +1576,7 @@
     api('GET', '/api/admin/seed').then((r) => { if (r.file) { A.seed = r; drawReminders(); } }).catch(() => {});
     clearInterval(A.poll);
     A.poll = setInterval(async () => {
-      try { await loadLists(); if (A.view === 'orders') await loadDay(); if (!/home|edit|security|history|tables/.test(A.view)) show(A.view); } catch (e) { /* shown at next action */ }
+      try { await loadLists(); if (A.view === 'orders') await loadDay(); if (!/home|edit|security|history|tables|offers|referrals/.test(A.view)) show(A.view); } catch (e) { /* shown at next action */ }
     }, 30000);
   }
   boot();

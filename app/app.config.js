@@ -1,9 +1,11 @@
 // Store builds (EAS) are version 1.0.4 (customers only: staff and the driver have their own app); their build numbers are counted by EAS ("appVersionSource": "remote").
 // The test APKs built on GitHub get 1.0.<build>, so a new APK installs over the old one.
-// Over-the-air updates (EAS Update) go to phones with the same version (runtimeVersion "appVersion").
+// Over-the-air updates (EAS Update, version 16): phones with the same native parts get JavaScript updates without a
+// new app. The runtime label is in native.json ("n1", ...); scripts/native-hash.js says when it must change.
 const STORE_VERSION = '1.0.4';
 const fs = require('fs');
 const path = require('path');
+const NATIVE = JSON.parse(fs.readFileSync(path.join(__dirname, 'native.json'), 'utf8'));
 // Android push (Firebase project pick-me-cafe): app/google-services.json. Its API key is not a secret (it is inside
 // every APK); the private service-account key is only in EAS (FCM V1, uploaded 26 Nov 2026), never in the repo.
 const googleServices = process.env.GOOGLE_SERVICES_JSON || (fs.existsSync(path.join(__dirname, 'google-services.json')) ? './google-services.json' : undefined);
@@ -21,5 +23,9 @@ module.exports = ({ config }) => {
     // The web preview (for testing on iPhone in Safari) is served by the website at /app-preview.
     experiments: { ...(config.experiments || {}), baseUrl: process.env.WEB_BASE || '' },
     web: { ...config.web, name: 'Pick Me Cafe', shortName: 'Pick Me', themeColor: '#FAF6EF', backgroundColor: '#FAF6EF' },
+    runtimeVersion: NATIVE.runtime,
+    // GitHub APKs are not built by EAS, so they say their update channel here (EAS builds set the same from eas.json).
+    updates: { ...config.updates, requestHeaders: { 'expo-channel-name': test ? 'preview' : 'production' } },
+    extra: { ...config.extra, runtime: NATIVE.runtime, store: STORE_VERSION },
   };
 };

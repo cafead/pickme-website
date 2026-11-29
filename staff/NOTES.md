@@ -1,3 +1,3 @@
-- The gold highlight in the bottom bar now sits exactly under the tab you are on
-- iPhone version for TestFlight (printing stays on Android phones)
-- Cake add-ons (fountain candle, tiara...) show on cake orders and bills
+- Owner tab: Offer notifications (send an offer to customers' phones, at most 2 a week) and Google review asks
+- Owner tab: Referrals (who referred whom, points given, take points back) and the Refer friends rules
+- Bills and orders show a friend's Rs. 100 welcome off a first order

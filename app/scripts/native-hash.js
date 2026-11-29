@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// Over-the-air updates (version 16, 29 Nov 2026).
+// A phone can take a JavaScript update over the air only if its native parts (the modules inside the APK / iPhone app)
+// are the same as the ones the update was made with. app/native.json holds the runtime label ("n1", "n2", ...) and a
+// fingerprint of everything native: the packages, app.json (permissions, plugins, icons) and the files it points to.
+//
+//   node scripts/native-hash.js          prints the fingerprint and whether it matches native.json
+//   node scripts/native-hash.js --check  exits 1 when it does not match (the GitHub workflow uses this)
+//   node scripts/native-hash.js --bump   new native parts: next runtime label + new fingerprint (then build new apps)
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const dir = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(dir, f));
+
+function fingerprint() {
+  const h = crypto.createHash('sha256');
+  const pkg = JSON.parse(read('package.json'));
+  const deps = Object.entries(pkg.dependencies || {}).sort(([a], [b]) => a.localeCompare(b));
+  h.update(JSON.stringify(deps));
+  const appJson = read('app.json');
+  h.update(appJson);
+  // Files app.json points to (icons, splash, notification icon) are built into the app.
+  for (const f of [...new Set(String(appJson).match(/\.\/assets\/[\w./-]+/g) || [])].sort()) if (fs.existsSync(path.join(dir, f))) h.update(read(f));
+  if (fs.existsSync(path.join(dir, 'google-services.json'))) h.update(read('google-services.json'));
+  // app.config.js, without the lines that change on every build (version numbers come from the environment).
+  h.update(String(read('app.config.js')).replace(/^.*STORE_VERSION = .*$/m, ''));
+  return h.digest('hex').slice(0, 16);
+}
+
+const file = path.join(dir, 'native.json');
+const now = JSON.parse(fs.readFileSync(file, 'utf8'));
+const fp = fingerprint();
+const arg = process.argv[2];
+if (arg === '--bump') {
+  const n = Number(String(now.runtime).replace(/\D/g, '')) || 0;
+  const next = { ...now, runtime: `n${n + 1}`, hash: fp, note: 'Bump the runtime only when native parts change; then build new apps (GitHub APK + EAS for iPhone).' };
+  fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
+  console.log(`runtime ${now.runtime} -> ${next.runtime}, fingerprint ${fp}`);
+} else if (arg === '--check') {
+  if (fp !== now.hash) { console.error(`Native parts changed (fingerprint ${fp}, native.json has ${now.hash}). Run: cd app && node scripts/native-hash.js --bump`); process.exit(1); }
+  console.log(`same native parts (${now.runtime})`);
+} else console.log(`${fp} ${fp === now.hash ? 'matches' : 'DIFFERS from'} native.json (${now.runtime})`);

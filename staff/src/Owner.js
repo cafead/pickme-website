@@ -38,6 +38,11 @@ const GROUPS = [
     ['🛠', 'Billing set-up', 'Bill text, payment types, tables, discount limit', '/bill#setup', 'Billing set-up'],
     ['📋', 'Daily summary', 'Any day: sales, cancellations, discounts', 'summary', ''],
     ['⭐', 'Customers and points', 'Accounts, add or take points', vw('customers'), 'Customers and points'],
+    ['🤝', 'Referrals', 'Who referred whom, points given, take back', vw('referrals'), 'Referrals'],
+  ]],
+  ['Bring customers back', [
+    ['📣', 'Offer notifications', 'Send an offer to customers\' phones; Google review asks', vw('offers'), 'Offer notifications'],
+    ['🤝', 'Refer friends rules', 'Rs off for the friend, points, the most per customer', ed('Refer friends'), 'Refer friends rules'],
   ]],
   ['Run the cafe', [
     ['🧾', 'All orders', 'Past orders, cancel a paid order', vw('orders'), 'Orders'],

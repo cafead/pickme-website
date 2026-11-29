@@ -39,10 +39,8 @@ export default function Cake({ preselect, startCheckout }) {
 
       <View style={[st.big, shadow]}>
         <Photo uri={cakePhoto(c, cake.item)} style={{ width: '100%', height: 230 }} />
-        <View style={{ padding: 14 }}>
-          <Text style={st.cakeName}>{cake.item.name}</Text>
-          {cake.item.desc ? <Small>{cake.item.desc}</Small> : null}
-        </View>
+        {/* The cake's name is on the chooser below (owner, 29 Nov 2026); only its description stays here. */}
+        {cake.item.desc ? <View style={{ padding: 14 }}><Small>{cake.item.desc}</Small></View> : null}
       </View>
 
       <Text style={st.h}>Choose the cake</Text>

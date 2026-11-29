@@ -1,7 +1,9 @@
 // The "Me" tab: an optional customer account (orders on every phone, points, settings, delete account), points
 // by phone number for guests, and chat with the cafe.
 import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Platform, Alert, Linking, BackHandler, Switch } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Platform, Alert, Linking, BackHandler, Switch, Image } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Pressable, vibeOn, setVibe } from './press';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { C, SERIF } from './theme';
@@ -11,6 +13,8 @@ import { rs } from './logic';
 import { Title, Body, Small, Button, Chip, Field, Card, Note, Sheet } from './ui';
 import { askPermission } from './notify';
 import { bioKind, bioSaved, bioOn, bioOff, bioUse, bioUpdate } from './bio';
+import ReferSheet from './Refer';
+import UpdateSheet from './Updates';
 
 let Google = null;
 try { Google = require('expo-auth-session/providers/google'); require('expo-web-browser').maybeCompleteAuthSession(); } catch (e) { Google = null; } // eslint-disable-line global-require
@@ -62,13 +66,16 @@ export default function Account({ go, openChat }) {
           <Row icon="📍" title="Delivery addresses" onPress={() => setOpen('addresses')} />
           <Row icon="🧾" title="My orders" onPress={() => go('orders')} />
           <Row icon="💬" title="Chat with the cafe" onPress={() => openChat(null)} />
+          <OffersRow />
           <VibeRow />
+          <Row icon="⬇️" title="Check for updates" onPress={() => setOpen('updates')} />
           <Row icon="📄" title="Privacy policy" onPress={() => Linking.openURL(`${api.BASE}/privacy`)} last />
         </View>
       ) : null}
       <Sheet open={open === 'signin'} onClose={close} title="Sign in"><SignedOut onDone={close} /></Sheet>
       <Sheet open={open === 'gpoints'} onClose={close} title="My points"><GuestPoints /></Sheet>
       <Sheet open={open === 'addresses' && !me} onClose={close} title="Delivery addresses"><Addresses /></Sheet>
+      <Sheet open={open === 'updates'} onClose={close} title="Check for updates"><UpdateSheet /></Sheet>
     </ScrollView>
   );
 }
@@ -90,7 +97,7 @@ function Row({ icon, title, sub, onPress, right, danger, last }) {
 
 /* ---------- not signed in ---------- */
 function SignedOut({ onDone }) {
-  const { cfg, signedIn } = useApp();
+  const { cfg, signedIn, content } = useApp();
   const [mode, setMode] = useState('in'); // in | new | reset
   const [step, setStep] = useState(1);
   const [id, setId] = useState('');
@@ -101,6 +108,7 @@ function SignedOut({ onDone }) {
   const [user, setUser] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
@@ -125,7 +133,12 @@ function SignedOut({ onDone }) {
   });
   const sendCode = (purpose) => run(async () => { if (!to.trim()) throw new Error(`Please enter your ${toLabel.toLowerCase()}.`); const r = await api.sendCode(to.trim(), purpose); setMsg(`We sent a 6-digit code to ${r.to}.`); setStep(2); });
   const check = (purpose) => run(async () => { const r = await api.verifyCode(to.trim(), code.trim(), purpose); setTicket(r.ticket); setMsg(''); setStep(3); });
-  const create = () => run(async () => { if (!pw) throw new Error('Please choose a password.'); await done(await api.register({ ticket, username: user.trim(), password: pw, name: name.trim(), phone: phone.trim() })); });
+  const create = () => run(async () => {
+    if (!pw) throw new Error('Please choose a password.');
+    const r = await api.register({ ticket, username: user.trim(), password: pw, name: name.trim(), phone: phone.trim(), ref: ref.trim() });
+    if (r.refError) Alert.alert('Your account is ready', `The referral code was not added: ${r.refError} You can add it later under Refer friends.`);
+    await done(r);
+  });
   const newPw = () => run(async () => { if (!pw) throw new Error('Please choose a new password.'); await done(await api.resetPassword(ticket, pw)); });
 
   return (
@@ -163,6 +176,7 @@ function SignedOut({ onDone }) {
           <Field label="Password" value={pw} onChangeText={setPw} secure autoComplete="new-password" textContentType="newPassword" maxLength={200} hint="At least 4 characters." />
           <Field label="Your name (optional)" value={name} onChangeText={setName} maxLength={80} />
           <Field label="Phone (for your points)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" />
+          {!content || !content.referral || content.referral.on !== false ? <Field label="Friend's referral code (optional)" value={ref} onChangeText={(v) => setRef(v.toUpperCase())} autoCapitalize="characters" maxLength={12} placeholder="PM…" hint="Rs. 100 off your first order." /> : null}
           <Button title={busy ? 'Creating…' : 'Create my account'} onPress={create} disabled={busy} />
         </>
       ) : null}
@@ -227,7 +241,8 @@ function GoogleButton({ ids, onDone, setErr }) {
 
 /* ---------- signed in: a header card and a short menu; each line opens its own sheet ---------- */
 function SignedIn({ go, openChat, refresh, bio, setBio, open, setOpen }) {
-  const { account, signOut, cfg, device, setProfile, signedIn, custToken } = useApp();
+  const { account, signOut, cfg, device, setProfile, signedIn, custToken, setAccount, content } = useApp();
+  const refOn = !content || !content.referral || content.referral.on !== false;
   const me = account.me;
   const p = account.points;
   const L = (cfg && cfg.loyalty) || {};
@@ -251,10 +266,41 @@ function SignedIn({ go, openChat, refresh, bio, setBio, open, setOpen }) {
     } catch (e) { setErr(e.message || 'That did not work. Please try again.'); }
   };
   const initial = (me.name || me.username || me.email || '?').trim().charAt(0).toUpperCase();
+  const [photoBusy, setPhotoBusy] = useState(false);
+  // Profile photo (version 16): take one or choose one; made small (square, 512 px) before it is sent.
+  const pickPhoto = async (camera) => {
+    setErr('');
+    try {
+      const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : { granted: true };
+      if (!perm.granted) { setErr('Please allow the camera in the phone settings, or choose a photo instead.'); return; }
+      const opts = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 };
+      const r = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (r.canceled || !r.assets || !r.assets[0]) return;
+      setPhotoBusy(true);
+      let uri = r.assets[0].uri;
+      try { const x = await manipulateAsync(uri, [{ resize: { width: 512 } }], { compress: 0.8, format: SaveFormat.JPEG }); uri = x.uri; } catch (e) { /* send as it is */ }
+      const photo = await api.uploadProfilePhoto(uri);
+      setAccount((a) => (a && a.me ? { ...a, me: { ...a.me, photo } } : a));
+    } catch (e) { setErr(e.message || 'The photo could not be saved.'); }
+    setPhotoBusy(false);
+  };
+  const photoMenu = () => {
+    const removeIt = async () => { try { await api.removeProfilePhoto(); setAccount((a) => (a && a.me ? { ...a, me: { ...a.me, photo: '' } } : a)); } catch (e) { setErr(e.message); } };
+    if (Platform.OS === 'web') { pickPhoto(false); return; }
+    Alert.alert('Profile photo', '', [
+      { text: 'Take a photo', onPress: () => pickPhoto(true) },
+      { text: 'Choose a photo', onPress: () => pickPhoto(false) },
+      ...(me.photo ? [{ text: 'Remove the photo', style: 'destructive', onPress: removeIt }] : []),
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
   return (
     <>
       <Pressable onPress={() => setOpen('details')} style={s.head} accessibilityRole="button" accessibilityLabel="My details">
-        <View style={s.avatar}><Text style={s.avatarText}>{initial}</Text></View>
+        <Pressable onPress={photoMenu} accessibilityRole="button" accessibilityLabel={me.photo ? 'Change profile photo' : 'Add a profile photo'}>
+          <View style={s.avatar}>{me.photo ? <Image source={{ uri: api.imageUrl(me.photo) }} style={s.avatarPic} /> : <Text style={s.avatarText}>{initial}</Text>}</View>
+          <View style={s.cam}><Text style={{ fontSize: 12 }}>{photoBusy ? '…' : '📷'}</Text></View>
+        </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={s.headName} numberOfLines={1}>{me.name || me.username || 'My account'}</Text>
           <Small>{me.phone ? `📞 ${me.phone}` : me.email || 'Add your phone number'}</Small>
@@ -268,9 +314,12 @@ function SignedIn({ go, openChat, refresh, bio, setBio, open, setOpen }) {
         {cfg && cfg.points ? <Row icon="🎁" title="Pick Me points" sub={p ? `${p.balance} points · ${rs(p.balance * (Number(L.rupeesPerPoint) || 1))} off` : null} onPress={() => setOpen('points')} /> : null}
         <Row icon="📍" title="Delivery addresses" onPress={() => setOpen('addresses')} />
         <Row icon="🔒" title={me.hasPassword ? 'Change password' : 'Set a password'} onPress={() => setOpen('password')} />
-        {bio.kind ? <Row icon={bio.kind === 'Face ID' ? '🙂' : '👆'} title={`${bio.kind} sign-in`} sub="Sign in with one touch on this phone" right={<Switch value={bio.saved} onValueChange={toggleBio} trackColor={{ true: C.gold }} />} /> : null}
+        {refOn ? <Row icon="🤝" title="Refer friends" sub={`Friends get ${rs((content && content.referral && content.referral.welcome) || 100)} off, you get points`} onPress={() => setOpen('refer')} /> : null}
+        {bio.kind ? <Row icon={bio.kind === 'Face ID' ? '🙂' : '👆'} title="Biometric login" sub={`Sign in with ${bio.kind} on this phone`} right={<Switch value={bio.saved} onValueChange={toggleBio} trackColor={{ true: C.gold }} />} /> : null}
         <Row icon="💬" title="Chat with the cafe" onPress={() => openChat(null)} />
+        <OffersRow />
         <VibeRow />
+        <Row icon="⬇️" title="Check for updates" onPress={() => setOpen('updates')} />
         <Row icon="📄" title="Privacy policy" onPress={() => Linking.openURL(`${api.BASE}/privacy`)} />
         <Row icon="🗑" title="Delete account" danger onPress={remove} last />
       </View>
@@ -290,6 +339,8 @@ function SignedIn({ go, openChat, refresh, bio, setBio, open, setOpen }) {
       </Sheet>
       <Sheet open={open === 'addresses'} onClose={close} title="Delivery addresses"><Addresses /></Sheet>
       <Sheet open={open === 'password'} onClose={close} title={me.hasPassword ? 'Change password' : 'Set a password'}><Password onDone={close} /></Sheet>
+      <Sheet open={open === 'refer'} onClose={close} title={(content && content.referral && content.referral.title) || 'Refer friends'}><ReferSheet /></Sheet>
+      <Sheet open={open === 'updates'} onClose={close} title="Check for updates"><UpdateSheet /></Sheet>
     </>
   );
 }
@@ -438,6 +489,14 @@ function GuestPoints() {
   );
 }
 
+// "Offers and news" notifications (version 16): off until the customer switches them on (Apple and Google need the yes).
+function OffersRow() {
+  const { offers, setOffers } = useApp();
+  if (Platform.OS === 'web') return null;
+  const flip = async (v) => { if (v && !(await askPermission())) { Alert.alert('Notifications are off', 'Please allow notifications for Pick Me Cafe in the phone settings first.'); return; } setOffers(v); };
+  return <Row icon="📣" title="Offers and news" sub="At most 2 a week" right={<Switch value={offers} onValueChange={flip} trackColor={{ true: C.gold }} />} />;
+}
+
 // Vibration on every tap, for the whole app (kept on this phone).
 function VibeRow() {
   const [on, setOn] = useState(vibeOn());
@@ -454,6 +513,8 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.card, borderRadius: 22, borderWidth: 1, borderColor: C.line, padding: 16, marginBottom: 14 },
   avatar: { width: 66, height: 66, borderRadius: 33, backgroundColor: C.goldSoft, borderWidth: 2, borderColor: C.gold, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: SERIF, fontSize: 28, color: C.goldDark },
+  avatarPic: { width: 62, height: 62, borderRadius: 31 },
+  cam: { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   headName: { fontFamily: SERIF, color: C.brown, fontSize: 22 },
   pill: { alignSelf: 'flex-start', backgroundColor: C.gold, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, marginTop: 8 },
   pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },

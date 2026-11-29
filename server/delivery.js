@@ -63,7 +63,7 @@ module.exports = function delivery(x) {
     pushFcm(fcm, title, body, data).catch((e) => console.error('Push (Firebase) failed:', e.message));
     const to = [...new Set(list.map((t) => t.token))].filter((t) => EXPO.test(t));
     if (!to.length) return;
-    const expoChannel = (data && data.channel) === 'deliveries' ? 'deliveries' : 'orders';
+    const expoChannel = ['deliveries', 'offers'].includes(data && data.channel) ? data.channel : 'orders';
     const messages = to.map((t) => ({ to: t, title, body, data: data || {}, sound: 'default', priority: 'high', channelId: expoChannel }));
     try {
       for (let i = 0; i < messages.length; i += 90) {
@@ -92,6 +92,9 @@ module.exports = function delivery(x) {
     const c = x.readCust(req);
     const kind = s && s.role === 'driver' ? 'driver' : s ? 'staff' : 'customer';
     const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), off: req.body.off === true, at: new Date().toISOString() };
+    // Version 16: the customer's "Offers and news" switch stays with the phone when it registers again.
+    const prev = tokens.get().find((t) => t.token === token && t.kind === kind);
+    if (kind === 'customer') row.offers = req.body.offers !== undefined ? Boolean(req.body.offers) : Boolean(prev && prev.offers);
     await tokens.set([row, ...tokens.get().filter((t) => !(t.token === token && t.kind === kind))].slice(0, 2000));
     res.json({ ok: true, kind });
   });

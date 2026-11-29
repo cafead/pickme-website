@@ -20,6 +20,7 @@ module.exports = function customers(x) {
   const { app, Store, json, str, bad, limit, content, orders, bookings, reviews, messages, audit, desk, admin, who, sign, makeHash, checkHash, NP_OFFSET, DATA_DIR, notify, AdmZip } = x;
 
   const people = new Store('customers.json', []);
+  let G = null; // version 16: the referral / offers module (grow.js), set once it exists
   const points = new Store('points.json', []);
   const calls = new Store('calls.json', []);
   const soldout = new Store('soldout.json', { date: '', ids: [] });
@@ -83,7 +84,7 @@ module.exports = function customers(x) {
     return line;
   }
   // How many points an order earns: a share of what was paid in money (points used do not earn points; delivery does not count).
-  const earnFor = (o) => Math.floor(Math.max(0, Number(o.subtotal || 0) - Number((o.points && o.points.used) || 0)) * Number(L().percent) / 100 / (Number(L().rupeesPerPoint) || 1));
+  const earnFor = (o) => Math.floor(Math.max(0, Number(o.subtotal || 0) - Number((o.points && o.points.used) || 0) - Number((o.referral && o.referral.welcome) || 0)) * Number(L().percent) / 100 / (Number(L().rupeesPerPoint) || 1));
 
   /* ---------- customer sessions ---------- */
   // New passwords need at least 4 characters (26 Nov 2026: points are worth money). Older shorter ones still work.
@@ -91,6 +92,7 @@ module.exports = function customers(x) {
   const SHORT_PW = 'Please choose a password of at least 4 characters.';
   const custPublic = (c) => ({
     id: c.id, username: c.username || '', email: c.email || '', phone: c.phone || '', name: c.name || '', address: c.address || '',
+    photo: c.photo || '', refCode: c.refCode || '', referred: Boolean(c.referredBy), welcomeDue: G ? G.welcomeDue(c) : 0, favourites: Array.isArray(c.favourites) ? c.favourites : [],
     birthday: c.birthday || '', emailVerified: Boolean(c.emailVerified), phoneVerified: Boolean(c.phoneVerified),
     addresses: Array.isArray(c.addresses) ? c.addresses : [], hidden: Array.isArray(c.hidden) ? c.hidden : [],
     hasPassword: Boolean(c.hash), google: Boolean(c.google), apple: Boolean(c.apple), prefs: Object.assign({ orderUpdates: true, offers: false }, c.prefs || {}), createdAt: c.createdAt,
@@ -319,9 +321,12 @@ module.exports = function customers(x) {
     };
     await people.set([...list, c]);
     audit('customer:' + c.id, 'account-created', email || phone);
+    // Version 16: a friend's referral code typed at sign-up.
+    let refError = '';
+    if (G && req.body.ref) refError = (await G.link(c, req.body.ref)) || '';
     const token = issueCust(c);
     custCookie(req, res, token);
-    res.json({ ok: true, token, me: custPublic(c) });
+    res.json({ ok: true, token, me: custPublic(people.get().find((y) => y.id === c.id) || c), ...(refError ? { refError } : {}) });
   });
   const custFails = new Map();
   app.post('/api/account/login', limit('clogin', 40, 15 * 60e3), json, async (req, res) => {
@@ -429,6 +434,7 @@ module.exports = function customers(x) {
       if (c.addresses[0]) c.address = c.addresses[0].text;
     }
     // Past orders the customer removed from their list (the cafe keeps them).
+    if (Array.isArray(b.favourites)) c.favourites = [...new Set(b.favourites.map((x) => str(x, 60)).filter(Boolean))].slice(0, 100); // version 16
     if (Array.isArray(b.hide)) c.hidden = [...new Set([...(Array.isArray(c.hidden) ? c.hidden : []), ...b.hide.map((x) => str(x, 40)).filter(Boolean)])].slice(-300);
     let fresh = '';
     if (b.prefs && typeof b.prefs === 'object') c.prefs = { orderUpdates: b.prefs.orderUpdates !== false, offers: Boolean(b.prefs.offers) };
@@ -487,6 +493,7 @@ module.exports = function customers(x) {
       if (!order.phone && c.phone) order.phone = c.phone;
       if (!order.name && c.name) order.name = c.name;
     }
+    if (G && c) await G.onPlace(order, c);
     const want = Math.max(0, Math.floor(Number(body.usePoints) || 0));
     if (!want) return null;
     if (!pointsOn()) return 'Points are switched off at the moment.';
@@ -495,12 +502,14 @@ module.exports = function customers(x) {
     const bal = pointsOf(p).balance;
     const min = Number(L().minSpend) || 0;
     const value = Number(L().rupeesPerPoint) || 1;
-    const use = Math.min(want, bal, Math.floor(order.subtotal / value));
+    const use = Math.min(want, bal, Math.floor(Math.max(0, order.subtotal - ((order.referral && order.referral.welcome) || 0)) / value));
     if (!use) return 'There are no points on this phone number yet.';
     if (use < min) return `You need at least ${min} points to use them.`;
     const sure = Boolean(c && c.phoneVerified && c.phone === p);
-    if (sure) {
-      order.points = { used: use, value: use * value, approved: true, by: 'customer (signed in)' };
+    // Points from referrals may be spent by the signed-in account without the phone check (owner, 29 Nov 2026).
+    const fromRef = !sure && G && c && c.phone === p && G.refSpendable(c) >= use;
+    if (sure || fromRef) {
+      order.points = { used: use, value: use * value, approved: true, by: 'customer (signed in)', ...(fromRef ? { referral: true } : {}) };
       order.total = Math.max(0, order.total - use * value);
     } else {
       if (order.payment && order.payment.method !== 'later') return 'To pay now with points, please sign in. Or choose Pay later, and staff will take your points off at the counter.';
@@ -511,10 +520,13 @@ module.exports = function customers(x) {
   // After the order is saved: write the spend line for signed-in customers.
   async function afterPlace(order) {
     if (order.points && order.points.used && order.points.approved) await addPoints(order.phone, -order.points.used, 'spend', { order: order.id, by: 'customer' });
+    if (G && order.points && order.points.referral) { const c = people.get().find((y) => y.id === order.customerId); if (c) await G.spentRef(c, order.points.used); }
+    if (G) await G.afterPlace(order);
   }
   // Status changes from the counter or admin: points are earned when an order is done, and given back if it is cancelled.
   async function onStatus(o, before, by) {
     if (!o.lines) return;
+    if (G) await G.onStatus(o, before, by);
     if (o.status === 'done' && before !== 'done' && !o.pointsEarned && pointsOn() && normPhone(o.phone)) {
       const n = earnFor(o);
       if (n > 0) { await addPoints(o.phone, n, 'earn', { order: o.id, by }); o.pointsEarned = n; o.log.push({ at: new Date().toISOString(), by, what: `${n} points added` }); }
@@ -816,5 +828,5 @@ module.exports = function customers(x) {
     return out;
   }
 
-  return { onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L };
+  return { useGrow: (g) => { G = g; }, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L };
 };

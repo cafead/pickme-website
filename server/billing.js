@@ -336,6 +336,7 @@ module.exports = function billing(x) {
       const o = list.find((v) => v.id === orderId);
       if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(list); }
     }
+    if (x.onBill) Promise.resolve(x.onBill(bill)).catch(() => {}); // version 16: the Google review ask after a visit
     res.json(bill);
   });
 

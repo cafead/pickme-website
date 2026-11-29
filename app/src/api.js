@@ -83,3 +83,25 @@ export async function uploadPhoto(uri, mime) {
   if (!res.ok) throw new Error(data.error || 'The photo could not be sent. Please try again.');
   return data.file;
 }
+
+/* ---------- version 16 ---------- */
+// Refer friends: my code, friends I referred, who referred me; a code typed after sign-up (until the first order).
+export const referral = () => request('/api/account/referral');
+export const useReferral = (code) => post('/api/account/referral', { code });
+// "Offers and news" notifications (only with the customer's yes), and what a tap on one did.
+export const pushPrefs = (device, offers) => post('/api/push/prefs', { device, offers });
+export const offerOpened = (id, device) => post(`/api/offers/${encodeURIComponent(id)}/open`, { device });
+export const reviewTapped = (id, device) => post('/api/review-ask/tap', { id, device });
+// The newest full app (Android APK on GitHub, with its runtime label) for "Check for updates".
+export const appVersion = () => request('/api/app/version');
+// Profile photo: a small JPEG made on the phone.
+export async function uploadProfilePhoto(uri) {
+  let blob;
+  try { blob = await (await fetch(uri)).blob(); } catch (e) { throw new Error('That photo could not be read. Please choose another.'); }
+  let res;
+  try { res = await fetch(`${BASE}/api/account/photo`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg', ...authHeaders() }, body: blob }); } catch (e) { throw new Error('No internet connection. Please check it and try again.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'The photo could not be saved. Please try again.');
+  return data.photo;
+}
+export const removeProfilePhoto = () => request('/api/account/photo', { method: 'DELETE' });

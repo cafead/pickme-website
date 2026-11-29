@@ -26,6 +26,12 @@ export async function setupNotifications() {
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       showBadge: false,
     });
+    // Version 16: offers and news (only for customers who switched it on).
+    await Notifications.setNotificationChannelAsync('offers', {
+      name: 'Offers and news',
+      importance: Notifications.AndroidImportance.DEFAULT,
+      lightColor: '#A8843A',
+    });
     ready = true;
   } catch (e) { /* notifications are a bonus; the app works without them */ }
 }
@@ -52,14 +58,14 @@ export async function notify(title, body) {
 
 // Sends this phone's push address to the cafe's server (order updates, messages from the cafe).
 // Quietly does nothing when push is not set up yet or not allowed.
-export async function registerForPush(device) {
+export async function registerForPush(device, opts) {
   if (Platform.OS === 'web' || !Device.isDevice) return;
   try {
     const perm = await Notifications.getPermissionsAsync();
     if (!perm.granted) return;
     const projectId = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.eas && Constants.expoConfig.extra.eas.projectId) || (Constants.easConfig && Constants.easConfig.projectId);
     const t = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-    if (t && t.data) await registerPush(t.data, device, Platform.OS);
+    if (t && t.data) await registerPush(t.data, device, Platform.OS, opts && opts.offers !== undefined ? { offers: Boolean(opts.offers) } : undefined);
   } catch (e) { /* push not set up yet (Apple key / Firebase), or offline */ }
   // Android: the phone's own Firebase address, used only for the rider line (a notice that replaces itself).
   if (Platform.OS === 'android') {

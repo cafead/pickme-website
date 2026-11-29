@@ -12,7 +12,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Pick Me Cafe uses your location to put the delivery pin on your door, and to see whether you are at the cafe when you order.",
-        "NSPhotoLibraryUsageDescription": "Choose a picture of the cake you want, so the cafe can make one like it.",
+        "NSPhotoLibraryUsageDescription": "Choose a picture of the cake you want, or a profile photo for your account.",
         "UIBackgroundModes": [
           "remote-notification"
         ],
@@ -23,7 +23,8 @@
             ]
           }
         ],
-        "NSFaceIDUsageDescription": "Pick Me Cafe uses Face ID to sign you in quickly, only if you switch it on."
+        "NSFaceIDUsageDescription": "Pick Me Cafe uses Face ID for biometric login, only if you switch it on.",
+        "NSCameraUsageDescription": "Take a profile photo for your account, only if you choose to."
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -43,7 +44,8 @@
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
         "VIBRATE",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "REQUEST_INSTALL_PACKAGES"
       ],
       "blockedPermissions": [
         "android.permission.ACCESS_BACKGROUND_LOCATION",
@@ -91,8 +93,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Choose a picture of the cake you want, so the cafe can make one like it.",
-          "cameraPermission": false,
+          "photosPermission": "Choose a picture of the cake you want, or a profile photo for your account.",
+          "cameraPermission": "Take a profile photo for your account, only if you choose to.",
           "microphonePermission": false
         }
       ],
@@ -102,7 +104,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Pick Me Cafe uses Face ID to sign you in quickly, only if you switch it on."
+          "faceIDPermission": "Pick Me Cafe uses Face ID for biometric login, only if you switch it on."
         }
       ],
       "expo-secure-store"
@@ -112,9 +114,6 @@
       "eas": {
         "projectId": "65c356fa-9c37-43fa-967e-fdd35d474e56"
       }
-    },
-    "runtimeVersion": {
-      "policy": "appVersion"
     },
     "updates": {
       "url": "https://u.expo.dev/65c356fa-9c37-43fa-967e-fdd35d474e56",

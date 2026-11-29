@@ -62,11 +62,13 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const bal = mine && mine.points ? mine.points.balance : guestPts[digits(phone)] || 0;
   const sure = Boolean(mine && mine.canSpend);
   const value = Number(L.rupeesPerPoint) || 1;
-  const canPts = ptsOn && Math.min(bal, Math.floor(subtotal / value)) >= Math.max(1, Number(L.minSpend) || 0) && (sure || method === 'later' || method === 'cod');
-  const ptsUse = canPts ? Math.min(bal, Math.floor(subtotal / value)) : 0;
+  // Version 16: a friend's welcome (Rs 100) comes off a referred account's first order; the server checks it again.
+  const welcome = account && account.me && account.me.welcomeDue ? Math.min(Number(account.me.welcomeDue) || 0, subtotal) : 0;
+  const canPts = ptsOn && Math.min(bal, Math.floor((subtotal - welcome) / value)) >= Math.max(1, Number(L.minSpend) || 0) && (sure || method === 'later' || method === 'cod');
+  const ptsUse = canPts ? Math.min(bal, Math.floor((subtotal - welcome) / value)) : 0;
   const ptsOff = canPts && usePts && sure ? ptsUse * value : 0;
-  const earn = ptsOn ? Math.floor(Math.max(0, subtotal - ptsOff) * (Number(L.percent) || 0) / 100 / value) : 0;
-  const total = subtotal + fee - ptsOff;
+  const earn = ptsOn ? Math.floor(Math.max(0, subtotal - ptsOff - welcome) * (Number(L.percent) || 0) / 100 / value) : 0;
+  const total = Math.max(0, subtotal + fee - ptsOff - welcome);
   const codOn = on('cod');
   const pinOn = on('mapPin');
   const online = ['esewa', 'fonepay'].filter((m) => pay[m] && pay[m].enabled !== false && pay[m].qr);
@@ -163,7 +165,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       }
       addOrder({
         kind: 'order', id: r.id, key: r.key, status: 'pending', total: r.total, type, tableNo: type === 'dinein' ? table.trim() : '', createdAt: new Date().toISOString(),
-        lines: cart.map((l) => ({ name: l.name, label: l.label, qty: l.qty, extras: l.extraNames || [] })),
+        lines: cart.map((l) => ({ itemId: l.itemId, name: l.name, label: l.label, qty: l.qty, extras: l.extraNames || [], extraIds: l.extras || [], whole: Boolean(l.whole) })),
         schedule: later ? { date: day.ad, time, bs: day.bs } : null, hasWhole,
         pointsAsked: canPts && usePts && !sure ? ptsUse : 0,
       });
@@ -204,10 +206,11 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   return (
     <Sheet open={open} onClose={close} onBack={() => setStep('cart')} title="Order details"
       footer={<View style={{ gap: 8 }}>
-        {fee || ptsOff ? (
+        {fee || ptsOff || welcome ? (
           <View style={{ gap: 2 }}>
             <View style={s.sumRow}><Small>Subtotal</Small><Small>{rs(subtotal)}</Small></View>
             {fee ? <View style={s.sumRow}><Small>Delivery charge</Small><Small>+{rs(fee)}</Small></View> : null}
+            {welcome ? <View style={s.sumRow}><Small>Friend's welcome (first order)</Small><Small>−{rs(welcome)}</Small></View> : null}
             {ptsOff ? <View style={s.sumRow}><Small>Points</Small><Small>−{rs(ptsOff)}</Small></View> : null}
           </View>
         ) : null}

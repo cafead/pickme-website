@@ -539,7 +539,18 @@ module.exports = function team(x) {
     try {
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=15`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'pickmecafe.com.np' } });
       if (!r.ok) return;
-      const rel = (await r.json()).filter((y) => /^staff-\d+$/.test(y.tag_name) && !y.draft).sort((a, b) => Number(b.tag_name.slice(6)) - Number(a.tag_name.slice(6)))[0];
+      const all = await r.json();
+      // Version 16: the customers' app (android-N). Its release text says "Runtime: nX": a phone on another runtime needs the new APK,
+      // a phone on the same runtime gets the update over the air instead.
+      const cr = all.filter((y) => /^android-\d+$/.test(y.tag_name) && !y.draft).sort((a, b) => Number(b.tag_name.slice(8)) - Number(a.tag_name.slice(8)))[0];
+      const capk = cr && (cr.assets || []).find((a) => /\.apk$/.test(a.name));
+      if (capk) {
+        const m = /Runtime:\s*([\w.-]+)/.exec(cr.body || '');
+        const s0 = state.get();
+        const b = Number(cr.tag_name.slice(8));
+        if (!s0.customer || s0.customer.build < b) { s0.customer = { build: b, version: `1.0.${b}`, runtime: m ? m[1] : '', url: capk.browser_download_url, size: capk.size, at: cr.published_at }; await state.set(s0); }
+      }
+      const rel = all.filter((y) => /^staff-\d+$/.test(y.tag_name) && !y.draft).sort((a, b) => Number(b.tag_name.slice(6)) - Number(a.tag_name.slice(6)))[0];
       if (!rel) return;
       const build = Number(rel.tag_name.slice(6));
       const apk = (rel.assets || []).find((a) => /\.apk$/.test(a.name));
@@ -556,6 +567,13 @@ module.exports = function team(x) {
     } catch (e) { /* GitHub did not answer: next time */ }
   }
   app.get('/api/team/version', (req, res) => res.json(state.get().latest || { build: 0 }));
+  // Version 16: the customers' app asks which full APK is newest (Settings > Check for updates).
+  let lastCustLook = 0;
+  app.get('/api/app/version', async (req, res) => {
+    if (Date.now() - lastCustLook > 60e3) { lastCustLook = Date.now(); await checkRelease(); }
+    res.set('Cache-Control', 'no-store');
+    res.json({ android: state.get().customer || null, ios: { id: '6838835257', url: 'https://apps.apple.com/app/id6838835257' } });
+  });
   // A short address for installing the staff app: always the newest APK.
   app.get(['/staff-app', '/staff-app/'], (req, res) => { const v = state.get().latest; res.set('Cache-Control', 'no-store'); res.set('X-Robots-Tag', 'noindex'); res.redirect(302, v && v.url ? v.url : `https://github.com/${REPO}/releases`); });
   // "Check now" (the app calls it when it opens; at most one look at GitHub a minute).

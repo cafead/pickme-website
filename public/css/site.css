@@ -1015,3 +1015,37 @@ button.chat-row { width: 100%; font: inherit; text-align: left; cursor: pointer;
 .cadd .stepper button { width: 40px; height: 40px; border: 0; background: none; font-size: 1.2rem; color: var(--ink); cursor: pointer; border-radius: 999px; }
 .cadd .stepper input { width: 34px !important; height: 36px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; text-align: center; font: inherit; font-weight: 600; background: none !important; -moz-appearance: textfield; accent-color: auto; }
 .cadd .stepper input::-webkit-outer-spin-button, .cadd .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---------- Version 16: favourites, refer friends, profile photo ---------- */
+.fav { position: absolute; z-index: 2; top: 6px; right: 8px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); color: color-mix(in srgb, var(--ink) 45%, transparent); cursor: pointer; padding: 0;
+  box-shadow: 0 2px 8px -4px rgba(59, 42, 26, .4); transition: transform .2s var(--ease), color .2s; }
+.fav svg { width: 18px; height: 18px; }
+.fav.is-on { color: #C4434B; }
+.fav.is-on svg { fill: currentColor; }
+.fav:active { transform: scale(.88); }
+.mi .fav { top: auto; right: auto; left: calc(var(--p) - 30px); bottom: 2px; width: 28px; height: 28px; }
+.mi--plain .fav { left: auto; right: 8px; top: 6px; bottom: auto; }
+.mi .fav svg { width: 15px; height: 15px; }
+.mc-top { position: relative; }
+.avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; vertical-align: middle; margin-right: 6px;
+  background: color-mix(in srgb, var(--gold) 22%, var(--surface)); color: var(--ink); font: 600 15px/1 var(--serif, serif); border: 2px solid var(--gold); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar--big { width: 72px; height: 72px; font-size: 28px; margin: 0; flex: none; }
+.set-photo { display: flex; align-items: center; gap: 16px; }
+.set-photo h3 { margin: 0 0 8px; }
+.acct-pic { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.ref-card { border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); border-radius: 18px; padding: 16px; margin: 4px 0 14px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 12%, var(--surface)), var(--surface)); }
+.ref-t { font: 600 1.2rem/1.2 var(--serif, serif); margin: 0 0 4px; }
+.ref-code { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 8px; padding: 10px 10px 10px 16px; border-radius: 14px;
+  border: 1.5px dashed var(--gold); background: var(--surface); }
+.ref-code b { font: 700 1.35rem/1 ui-monospace, Menlo, monospace; letter-spacing: .12em; }
+.ref-left { margin: 0; }
+.ref-by { margin: 0 0 12px; }
+.ref-h { margin: 18px 0 8px; font-size: 1rem; }
+.ref-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ref-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--gold) 7%, var(--surface)); }
+.ref-list small { color: var(--muted, #8a7a66); margin-left: 4px; }
+.ref-st { font-size: .85rem; text-align: right; color: var(--muted, #8a7a66); }
+.ref-st.is-paid { color: #2E7D4F; font-weight: 600; }
