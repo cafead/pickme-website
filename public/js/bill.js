@@ -577,6 +577,8 @@
           <label class="wide">Bottom lines (one per line)<textarea name="footer" rows="3" maxlength="400">${esc(s.footer)}</textarea></label>
           <label class="check"><input type="checkbox" name="miti"${show.miti !== false ? ' checked' : ''}> Print the Nepali date</label>
           <label class="check"><input type="checkbox" name="ad"${show.ad === true ? ' checked' : ''}> Also print the English date</label>
+          <label class="check"><input type="checkbox" name="guestPhoto"${s.guestPhoto !== false ? ' checked' : ''}> Offer a guest photo under dine-in (table) bills</label>
+          <label class="wide">Line printed under the guest photo<input name="thanks" maxlength="100" value="${esc(s.thanks || THANKS)}"></label>
           <label>Paper width<select name="paper"><option value="80"${s.paper === 80 ? ' selected' : ''}>80 mm (your ATPOS AT 402)</option><option value="58"${s.paper === 58 ? ' selected' : ''}>58 mm</option></select></label>
           <label>Letters per line (fewer = wider right edge)<input name="cols" type="number" min="24" max="48" step="1" value="${esc(s.cols)}"></label>
           <label>Empty space on the left (letters)<input name="margin" type="number" min="0" max="8" step="1" value="${esc(s.margin)}"></label>
@@ -707,7 +709,7 @@
     const two = (l, r, cls) => `<div class="two${cls ? ' ' + cls : ''}"><span>${esc(l)}</span><span>${esc(r)}</span></div>`;
     return `<div class="rc">${rows.map((r) => ({
       logo: S.logo ? `<img src="${S.logo.url}" alt="Logo" style="width:${Math.round(S.logo.wb * 8 / 576 * 72)}mm;max-width:100%">` : '', title: `<h3>${esc(r[1])}</h3>`, c: `<p class="c">${esc(r[1])}</p>`, b: `<p class="c"><b>${esc(r[1])}</b></p>`,
-      rule: '<hr>', two: two(r[1], r[2]), big: two(r[1], r[2], 'big'), text: `<p>${esc(r[1]) || '&nbsp;'}</p>`,
+      photo: S.guest ? `<img class="guest" src="${S.guest.url}" alt="Guest photo">` : '', rule: '<hr>', two: two(r[1], r[2]), big: two(r[1], r[2], 'big'), text: `<p>${esc(r[1]) || '&nbsp;'}</p>`,
     }[r[0]])).join('')}</div>`;
   }
   // The logo as printer dots (black and white). By default the cafe's round mark with the words from Set-up drawn
@@ -762,16 +764,17 @@
     const two = (l, r, w) => { l = String(l); r = String(r); const gap = w - l.length - r.length; if (gap < 1) { const parts = wrap(l, w); return [...parts, ' '.repeat(Math.max(0, w - r.length)) + r]; } return [l + ' '.repeat(gap) + r]; };
     put(27, 64, 27, 97, 0);
     rows.forEach((r) => {
-      if (r[0] === 'logo') {
-        if (!S.logo) return;
+      if (r[0] === 'logo' || r[0] === 'photo') {
+        const pic = r[0] === 'logo' ? S.logo : S.guest;
+        if (!pic) return;
         // The picture goes in short strips, centred by the printer. Short strips let the printer print while the
         // rest is still arriving, so a slow Bluetooth link cannot overflow it (that printed rubbish on 27 Nov 2026).
-        const wb = S.logo.wb;
+        const wb = pic.wb;
         put(27, 97, 1);
-        for (let y0 = 0; y0 < S.logo.h; y0 += 24) {
-          const n = Math.min(24, S.logo.h - y0);
+        for (let y0 = 0; y0 < pic.h; y0 += 24) {
+          const n = Math.min(24, pic.h - y0);
           put(29, 118, 48, 0, wb & 255, wb >> 8, n & 255, n >> 8);
-          for (let i = y0 * wb; i < (y0 + n) * wb; i += 1) out.push(S.logo.bits[i]);
+          for (let i = y0 * wb; i < (y0 + n) * wb; i += 1) out.push(pic.bits[i]);
         }
         put(27, 97, 0, 10);
       } else if (r[0] === 'title') { put(27, 69, 1, 29, 33, 17); wrap(r[1], Math.floor(W / 2)).forEach((l) => { text(' '.repeat(Math.floor(margin / 2)) + centre(l, Math.floor(W / 2))); put(10); }); put(29, 33, 0, 27, 69, 0); }
@@ -845,11 +848,28 @@
     }
   }
   // Shows a paper on the screen with the ways to print it. printNow sends it straight to the printer when one is known.
-  function openPaper(rows, { label, done, printNow, bill } = {}) {
-    S.open = { rows, label, done, bill };
+  // guestOk (a fresh dine-in table bill): the sheet offers "Guest photo" and waits for the staff to press Print.
+  const THANKS = 'Thank you for giving us an opportunity to serve you!';
+  const guestOffer = (o) => Boolean(o && o.guestOk && o.bill && o.bill.table && S.setup.guestPhoto !== false);
+  // The rows to print: the bill, and under it the guest photo and the thank-you line when a photo was chosen.
+  const paperRows = () => { const o = S.open; return o.guestOk && S.guest ? [...o.rows, ['text', ''], ['photo'], ['c', S.setup.thanks || THANKS]] : o.rows; };
+  function openPaper(rows, { label, done, printNow, bill, guestOk, keepGuest } = {}) {
+    if (!keepGuest) S.guest = null;
+    S.open = { rows, label, done, bill, guestOk: Boolean(guestOk), printNow };
+    paintPaper();
+    const o = S.open;
+    if (printNow && !guestOffer(o) && (IN_APP || (navigator.bluetooth && BT.device))) print(rows, IN_APP ? 'app' : 'bt', label);
+  }
+  function paintPaper() {
+    const { label, done, bill } = S.open;
     const android = /Android/i.test(navigator.userAgent);
     const hasBt = Boolean(navigator.bluetooth);
-    $('sheet').innerHTML = `<div><div class="slip">${rowsHtml(rows)}</div><div class="btns">
+    const offer = guestOffer(S.open);
+    $('sheet').innerHTML = `<div><div class="slip">${rowsHtml(paperRows())}</div>
+      ${offer ? `<div class="guestbox"><p><b>Guest photo</b> <span class="soft">(optional)</span></p><p class="soft">A photo of the guests is printed under the bill with a thank-you line. It is not saved anywhere.</p>
+        <input type="file" id="guest-file" accept="image/*" hidden>
+        <button type="button" data-do="guest-pick">${S.guest ? 'Choose another photo' : 'Choose a photo from the gallery'}</button>${S.guest ? '<button type="button" data-do="guest-clear">No photo</button>' : ''}</div>` : ''}
+      <div class="btns">
       ${IN_APP ? '<button type="button" class="main" data-print="app">Print</button>' : ''}
       ${!IN_APP && android ? '<button type="button" class="main" data-print="rawbt">Print (with the RawBT printer app)</button>' : ''}
       ${!IN_APP && hasBt ? `<button type="button"${android ? '' : ' class="main"'} data-print="bt">Print by Bluetooth${android ? ' (the logo can fail)' : ''}</button>` : ''}
@@ -857,7 +877,51 @@
       ${bill ? '<button type="button" data-do="wa">Send by WhatsApp instead</button>' : ''}
       <button type="button" data-do="close-sheet">${done || 'Close'}</button></div></div>`;
     $('sheet').hidden = false;
-    if (printNow && (IN_APP || (hasBt && BT.device))) print(rows, IN_APP ? 'app' : 'bt', label);
+    if (offer && S.guest) { // show the photo at the bottom of the slip (again once the picture has loaded)
+      const sl = $('sheet').querySelector('.slip'); const im = sl && sl.querySelector('img.guest');
+      if (sl) { sl.scrollTop = sl.scrollHeight; if (im) im.onload = () => { sl.scrollTop = sl.scrollHeight; }; }
+    }
+  }
+  // A guest's photo as printer dots: cropped to the middle, made lighter, then dithered (Floyd-Steinberg) because the
+  // printer can only print black dots. Everything stays on this phone; nothing is uploaded.
+  async function guestDots(file) {
+    if (file.size > 25 * 1024 * 1024) throw new Error('That picture is too big. Choose a smaller photo.');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That picture could not be opened. Choose a normal JPG or PNG photo.')); i.src = url; });
+      const W = S.setup.paper === 58 ? 256 : 384;
+      const ar = img.naturalWidth / img.naturalHeight;
+      const H = Math.max(96, Math.min(Math.round(W * 1.25), Math.round(W / ar)));
+      const want = W / H;
+      let sw = img.naturalWidth; let sh = img.naturalHeight; let sx = 0; let sy = 0;
+      if (ar > want) { sw = Math.round(sh * want); sx = Math.round((img.naturalWidth - sw) / 2); } else { sh = Math.round(sw / want); sy = Math.round((img.naturalHeight - sh) * 0.35); }
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+      const px = g.getImageData(0, 0, W, H); const d = px.data;
+      const gray = new Float32Array(W * H); const hist = new Uint32Array(256);
+      for (let i = 0; i < W * H; i += 1) { const v = Math.round(d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11); gray[i] = v; hist[v] += 1; }
+      // Stretch the light and dark ends so a dull photo still has contrast, and lighten it a little (paper prints dark).
+      let lo = 0; let hi = 255; let n = 0;
+      for (let v = 0; v < 256; v += 1) { n += hist[v]; if (n > W * H * 0.02) { lo = v; break; } }
+      n = 0; for (let v = 255; v >= 0; v -= 1) { n += hist[v]; if (n > W * H * 0.02) { hi = v; break; } }
+      if (hi - lo < 40) { lo = 0; hi = 255; }
+      for (let i = 0; i < W * H; i += 1) gray[i] = 255 * Math.pow(Math.max(0, Math.min(1, (gray[i] - lo) / (hi - lo))), 0.8);
+      const wb = W / 8; const bits = new Uint8Array(wb * H);
+      for (let y = 0; y < H; y += 1) {
+        for (let x = 0; x < W; x += 1) {
+          const i = y * W + x; const old = gray[i]; const neu = old < 128 ? 0 : 255; const err = old - neu;
+          if (neu === 0) bits[y * wb + (x >> 3)] |= 0x80 >> (x & 7);
+          const o = neu === 0 ? 0 : 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = o; d[i * 4 + 3] = 255;
+          if (x + 1 < W) gray[i + 1] += err * 7 / 16;
+          if (y + 1 < H) { if (x > 0) gray[i + W - 1] += err * 3 / 16; gray[i + W] += err * 5 / 16; if (x + 1 < W) gray[i + W + 1] += err * 1 / 16; }
+        }
+      }
+      g.putImageData(px, 0, 0);
+      return { wb, h: H, bits, url: c.toDataURL('image/png') };
+    } finally { URL.revokeObjectURL(url); }
   }
   // Asks for the owner's password (a discount above the staff limit).
   function askOwner(message, body) {
@@ -925,7 +989,7 @@
       S.bill = fresh(); S.pts = null; S.cartOpen = false;
       changed(false);
       toast(saved.unpaid ? `Bill ${saved.no} printed. It waits for the payment.` : `Bill ${saved.no} saved.`);
-      openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved });
+      openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved, guestOk: true });
       loadOrders(); loadTabs(); refresh(); loadFreq();
     } catch (e) { toast(e.message, true); }
     S.busy = false;
@@ -937,10 +1001,10 @@
     let phone = ((o.bill && o.bill.customer && o.bill.customer.phone) || '').replace(/\D/g, '');
     if (phone.length < 10) { const v = await ask({ title: 'Send the bill by WhatsApp', input: { label: "Customer's WhatsApp number", type: 'tel' }, ok: 'Open WhatsApp' }); if (!v) { reopenPaper(); return; } phone = String(v).replace(/\D/g, ''); reopenPaper(); }
     if (phone.length < 10) return toast('That number does not look right.', true);
-    const url = `https://wa.me/${phone.length === 10 ? '977' + phone : phone}?text=${encodeURIComponent(rowsText(o.rows))}`;
+    const url = `https://wa.me/${phone.length === 10 ? '977' + phone : phone}?text=${encodeURIComponent(rowsText(o.rows))}`; // the photo is not sent
     if (IN_APP) toApp({ type: 'open', url }); else window.open(url, '_blank', 'noopener');
   }
-  function reopenPaper() { const o = S.open; if (o) openPaper(o.rows, { label: o.label, done: o.done, bill: o.bill }); }
+  function reopenPaper() { const o = S.open; if (o) openPaper(o.rows, { label: o.label, done: o.done, bill: o.bill, guestOk: o.guestOk, keepGuest: true }); }
 
   /* ---------- the cash drawer and the day's summary (Bills tab) ---------- */
   const hm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' });
@@ -1013,7 +1077,7 @@
     if (d.tabOpen) { if (await leaveBill()) openTab(d.tabOpen); return; }
     if (d.billOrder) return billOrder(d.billOrder);
     if (d.printOrder) { const o = S.orders.find((v) => v.id === d.printOrder); if (o) openPaper(orderRows(o), { label: o.id, printNow: true }); return; }
-    if (d.print) return print(S.open.rows, d.print, S.open.label);
+    if (d.print) return print(paperRows(), d.print, S.open.label);
     if (d.open) { try { const b = await api('GET', `/api/desk/bills/${d.open}`); openPaper(billRows(b, true), { label: b.no }); } catch (err) { toast(err.message, true); } return; }
     if (d.cancel) {
       const reason = window.prompt('Why is this bill cancelled? It stays in the list, marked cancelled.');
@@ -1078,6 +1142,8 @@
     }
     if (d.do === 'open-cart') { S.cartOpen = true; paintDock(); window.scrollTo(0, 0); return; }
     if (d.do === 'close-cart') { S.cartOpen = false; paintDock(); return; }
+    if (d.do === 'guest-pick') { const f = $('guest-file'); if (f) f.click(); return; }
+    if (d.do === 'guest-clear') { S.guest = null; if (S.open) paintPaper(); return; }
     if (d.do === 'close-sheet') { $('sheet').hidden = true; return; }
     if (d.do === 'owner-no') { clearInterval(S.apT); if (S.ownerDone) S.ownerDone(''); return; }
     if (d.do === 'owner-ask') {
@@ -1128,6 +1194,11 @@
     if (t.dataset.f === 'dKind') { S.bill.dKind = t.value; paintCart(); paintDock(); }
     if ((t.id === 'tot-from' || t.id === 'tot-to') && $('tot-from').value && $('tot-to').value) { try { await loadTotals('custom', $('tot-from').value, $('tot-to').value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'day' && t.value) { try { await loadBills(t.value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
+    if (t.id === 'guest-file' && t.files && t.files[0]) {
+      const file = t.files[0]; t.value = '';
+      try { toast('Making the photo ready…'); S.guest = await guestDots(file); if (S.open) paintPaper(); } catch (err) { toast(err.message, true); }
+      return;
+    }
     if (t.id === 'logo-file' && t.files && t.files[0]) {
       const file = t.files[0];
       if (file.size > 8 * 1024 * 1024) return toast('That picture is too big. Use one under 8 MB.', true);
@@ -1168,7 +1239,7 @@
     } else if (f.id === 'setup-form') {
       const items = [...document.querySelectorAll('#extra tbody tr')].map((tr) => { const g = (c) => tr.querySelector(`[data-c="${c}"]`).value; return { id: g('id'), name: g('name').trim(), group: g('group').trim(), price: Number(g('price')) }; }).filter((it) => it.name);
       try {
-        S.setup = await api('PUT', '/api/admin/bill-setup', { header: f.header.value, footer: f.footer.value, paper: Number(f.paper.value), cols: Number(f.cols.value), margin: Number(f.margin.value), maxDiscount: Number(f.maxDiscount.value), tables: Number(f.tables.value), lowStock: Number(f.lowStock.value), ...(f.stockGroups.value.trim() ? { stockGroups: f.stockGroups.value.split(',').map((v) => v.trim()).filter(Boolean) } : {}), show: { miti: f.miti.checked, ad: f.ad.checked }, logo: f.logo.value, logoText: f.logoText.value, logoWidth: Number(f.logoWidth.value) * 8, name: f.name.value, address: f.address.value, phone: f.phone.value, payments: f.payments.value.split(','), items });
+        S.setup = await api('PUT', '/api/admin/bill-setup', { header: f.header.value, footer: f.footer.value, paper: Number(f.paper.value), cols: Number(f.cols.value), margin: Number(f.margin.value), maxDiscount: Number(f.maxDiscount.value), tables: Number(f.tables.value), lowStock: Number(f.lowStock.value), ...(f.stockGroups.value.trim() ? { stockGroups: f.stockGroups.value.split(',').map((v) => v.trim()).filter(Boolean) } : {}), show: { miti: f.miti.checked, ad: f.ad.checked }, guestPhoto: f.guestPhoto.checked, thanks: f.thanks.value, logo: f.logo.value, logoText: f.logoText.value, logoWidth: Number(f.logoWidth.value) * 8, name: f.name.value, address: f.address.value, phone: f.phone.value, payments: f.payments.value.split(','), items });
         await loadLogo();
         toast('Set-up saved.'); show('setup');
       } catch (err) { toast(err.message, true); }
@@ -1214,6 +1285,6 @@
     clearInterval(S.poll3); S.poll3 = setInterval(async () => { await loadFreq(); }, 10 * 60000);
     clearInterval(S.poll2); S.poll2 = setInterval(refresh, 60000);
   }
-  window.PM_BILL = { rowsBytes, billRows, loadLogo, state: S }; // for tests
+  window.PM_BILL = { rowsBytes, billRows, loadLogo, guestDots, paperRows, openPaper, state: S }; // for tests
   start();
 })();

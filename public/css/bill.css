@@ -282,3 +282,7 @@ button.ok { background: #1E5631; border-color: #1E5631; }
 .wrow button { margin-left: auto; }
 .tag.wait { background: #2F6DB5; color: #fff; }
 .wait-note { margin: 4px 0; color: #1E4C82; font-size: .9rem; }
+
+.rc img.guest { width: 75%; max-width: 75%; margin: 6px auto; image-rendering: pixelated; }
+.sheet .guestbox { margin: 10px 0 2px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; display: grid; gap: 8px; }
+.sheet .guestbox p { margin: 0; }
