@@ -8,13 +8,14 @@ import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago } from './theme';
 import { Sheet, Btn, Pill, Card, Small, P, H2, Note, Field, Press, Bar, RideBar, useToast, useTick } from './ui';
 import { QUICK, planLine } from './Counter';
 import { quiet } from './notify';
+import { lockedForStaff, holdHint } from './rules';
 
 const NEXT = { acknowledged: ['preparing', 'Start preparing', '👩‍🍳'], preparing: ['ready', 'Mark ready', '✅'], ready: ['done', 'Mark done', '🏁'] };
 const PAY = { later: 'Pay later', cod: 'Pay on delivery (cash or QR)', esewa: 'eSewa', fonepay: 'Fonepay' };
 const DSTEP = { assigned: 'has the order', picked: 'picked it up', onway: 'is on the way', delivered: 'delivered it', returned: 'brought it back' };
 
 export default function OrderSheet({ id, onClose, openChat, openBill, openMap }) {
-  const { data, refresh } = useApp();
+  const { data, refresh, session } = useApp();
   const toast = useToast();
   const [min, setMin] = useState('');
   const [busy, setBusy] = useState('');
@@ -37,7 +38,10 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
   const retime = (m) => { if (!(m >= 1)) return toast('Type the minutes from now', 'bad'); run('time', () => api.newTime(o.id, m), 'New time saved: the customer sees it'); setMin(''); };
   const cancel = () => { setNote(''); setWhy(true); };
   const cancelWith = (reason) => { if (reason === 'other' && !note.trim()) return toast('Write the reason', 'bad'); setWhy(false); run('cancel', () => api.cancelOrder(o.id, reason, note.trim()), 'Order cancelled: the customer sees the reason'); };
-  const next = NEXT[o.status];
+  // Android: a delivery paid at the door is closed only by the driver (staff see "Mark done" and "Mark paid" no more).
+  const locked = lockedForStaff(o, session && session.role);
+  const next = locked && NEXT[o.status] && NEXT[o.status][0] === 'done' ? null : NEXT[o.status];
+  const hold = holdHint(o, Number(min) || undefined);
   const askPts = o.points && o.points.asked && o.points.approved === null && !closed;
   const chatRow = data.chats.rows.find((t) => t.id === o.id);
   const ride = data.rides[o.id];
@@ -70,6 +74,7 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
             <Field value={min} onChangeText={setMin} keyboardType="number-pad" placeholder="other minutes" style={{ flex: 1, marginBottom: 0 }} maxLength={3} />
             <Btn title="OK" busy={busy === 'acc'} onPress={() => accept(Number(min))} />
           </View>
+          {hold ? <Text style={{ color: '#F3D08A', marginTop: 10, fontSize: 13, fontWeight: '700' }}>⏱ {hold}</Text> : null}
         </Card>
       ) : null}
       {!closed && o.status !== 'pending' ? (
@@ -78,6 +83,7 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
           <Btn kind="soft" title="Set" busy={busy === 'time'} onPress={() => retime(Number(min))} />
         </View>
       ) : null}
+      {!closed && locked ? <Note kind="info" style={{ marginTop: 12 }}>🛵 Pay on delivery: the driver starts the ride, delivers, takes the payment and closes this order. You acknowledge, prepare, print the bill and mark it ready.</Note> : null}
 
       {online && !o.paid && !closed ? (
         <Card style={{ marginTop: 14, backgroundColor: '#F1EAFB' }}>
@@ -147,7 +153,7 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
 
       {!closed ? (
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-          <Btn small kind="line" title={o.paid ? 'Mark not paid' : 'Mark paid'} style={{ flex: 1 }} onPress={() => run('paid', () => api.patchOrder(o.id, { paid: !o.paid }), o.paid ? 'Marked not paid' : 'Marked paid')} />
+          {locked ? null : <Btn small kind="line" title={o.paid ? 'Mark not paid' : 'Mark paid'} style={{ flex: 1 }} onPress={() => run('paid', () => api.patchOrder(o.id, { paid: !o.paid }), o.paid ? 'Marked not paid' : 'Marked paid')} />}
           <Btn small kind="line" title="Cancel order" style={{ flex: 1 }} onPress={cancel} />
         </View>
       ) : null}

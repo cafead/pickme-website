@@ -1,8 +1,2 @@
-- "+ Add items" on every table order: back to the menu with the same table
-- Delivery and pickup: "Print the bill, pay later". The rider's cash or QR at the door closes the bill; pickup bills are paid with "Take payment"
-- Every delivery card shows where the rider is (at the cafe, how far, last seen); tap to see the map
-- Rider not answering: the phone rings, the card turns red with Call and "He told me on the phone"
-- Rider late, order cancelled, taken back or ready: the right phones are told
-- Paid online orders: the rider sees "Paid online, do not take money"
-- QR paid at the door: "Check the statement" with Seen; refunds: Refunded or Keep as points
-- The rider's location is shared while he has a delivery
+- Android: a delivery that is paid at the door (pay on delivery) is now started, delivered, paid and closed by the driver only. Cafe staff acknowledge, prepare, mark ready, print the bill and cancel
+- Android: if the driver reaches the cafe later than the food is ready, the order shows "prepare the food N min later" (only a message, staff can still press Preparing any time)

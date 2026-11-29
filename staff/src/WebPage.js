@@ -11,6 +11,7 @@ import { C } from './theme';
 import { Btn, Small, Note, Sheet, Press } from './ui';
 import * as printer from './printer';
 import { tap } from './press';
+import { DRIVER_ONLY_COD } from './rules';
 
 export default function WebPage({ open, onClose, path, title }) {
   const inset = useSafeAreaInsets();
@@ -50,7 +51,7 @@ export default function WebPage({ open, onClose, path, title }) {
   const pick = async (d) => { await printer.choosePrinter(d); setSaved(d); setChoose(false); if (waiting.current) send(waiting.current); };
   const onMessage = (raw) => { try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') send(m.data); else if (m.type === 'tap') tap(); else if (m.type === 'bright') bright(Boolean(m.on)); else if (m.type === 'open' && /^https:\/\/wa\.me\//.test(m.url || '')) Linking.openURL(m.url).catch(() => setMsg({ kind: 'bad', text: 'WhatsApp could not be opened on this phone.' })); } catch (e) { /* not ours */ } };
   // The login goes in both ways the website reads it: the token for the billing page, the cookie for the others.
-  const inject = `window.PM_TOKEN = ${JSON.stringify(token)}; try { document.cookie = 'pm_auth=' + ${JSON.stringify(token)} + '; path=/; max-age=31536000; secure; samesite=lax'; } catch (e) {} true;`;
+  const inject = `window.PM_TOKEN = ${JSON.stringify(token)}; window.PM_DRIVER_ONLY = ${DRIVER_ONLY_COD ? 'true' : 'false'}; try { document.cookie = 'pm_auth=' + ${JSON.stringify(token)} + '; path=/; max-age=31536000; secure; samesite=lax'; } catch (e) {} true;`;
   const isBill = /^\/bill/.test(path || '');
   const quit = () => { bright(false); onClose(); };
   return (

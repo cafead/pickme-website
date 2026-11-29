@@ -12,6 +12,9 @@
   const rs = (n) => 'Rs ' + money(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const IN_APP = Boolean(window.ReactNativeWebView);
   const toApp = (m) => window.ReactNativeWebView.postMessage(JSON.stringify(m));
+  // Android staff app (29 Nov 2026): a delivery paid at the door is paid and closed by the rider only. Staff may print its bill ("pay later").
+  const riderCollects = (o) => Boolean(o && o.type === 'delivery' && !['esewa', 'fonepay'].includes((o.payment || {}).method));
+  const staffLocked = (o) => Boolean(window.PM_DRIVER_ONLY && S.me && S.me.role === 'staff' && riderCollects(o));
   const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const S = { me: null, content: null, setup: null, tab: 'new', sec: 0, q: '', bill: fresh(), orders: [], tabs: [], bills: null, busy: false, pts: null, cartOpen: false, logo: null, freq: null, last: null, cash: null };
   try { S.last = JSON.parse(localStorage.getItem('pm_last_bill') || 'null'); } catch (e) { S.last = null; }
@@ -396,6 +399,14 @@
     const cashy = /cash/i.test(m);
     const change = Number(b.received) > t.total ? money(Number(b.received) - t.total) : 0;
     const notes = [...new Set([t.total, 100, 500, 1000, 5000].filter((v) => v >= t.total))].slice(0, 4);
+    if (staffLocked(S.orders.find((v) => v.id === b.orderId))) {
+      $('sheet').innerHTML = `<div class="paybox"><p class="soft" style="text-align:center">${esc(billTitle())}</p><h2 class="paytotal">${rs(t.total)}</h2>
+      <p class="soft" style="text-align:center">Pay on delivery: the rider takes the money at the door and closes the order.</p>
+      <button type="button" class="paylater" data-do="pay-later">🧾 Print the bill<small>The rider takes cash or shows the QR at the door</small></button>
+      <div class="btns"><button type="button" data-do="close-sheet">Back</button></div></div>`;
+      $('sheet').hidden = false;
+      return;
+    }
     $('sheet').innerHTML = `<div class="paybox"><p class="soft" style="text-align:center">${esc(billTitle())}</p><h2 class="paytotal">${rs(t.total)}</h2>
       <div class="pay big">${S.setup.payments.map((x) => `<button type="button" data-paym="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
       ${cashy ? `<div class="fields"><label>Money received<input id="pay-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.received)}" placeholder="${t.total}"></label><label>Change to give<input id="pay-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div><div class="askopts">${notes.map((v) => `<button type="button" data-rec="${v}">${v === t.total ? 'Exact' : v}</button>`).join('')}</div>` : ''}
@@ -431,6 +442,7 @@
     let bill;
     try { bill = await api('GET', `/api/desk/bills/${encodeURIComponent(id)}`); } catch (e) { return toast(e.message, true); }
     if (!bill.unpaid) return toast(`Bill ${bill.no} is already paid.`);
+    if (bill.payWhen === 'delivery' && window.PM_DRIVER_ONLY && S.me.role === 'staff') return toast('The rider takes the payment for a delivery, at the door.', true);
     S.settle = { bill, method: S.setup.payments[0], received: '' };
     paintSettle();
   }
@@ -487,7 +499,7 @@
     const onRow = (o) => `<article class="row online" id="o-${esc(o.id)}"><header><span class="badge">${o.type === 'dinein' ? esc(o.tableNo || '–') : o.type === 'pickup' ? 'PU' : 'DL'}</span><strong>${esc(o.type === 'dinein' ? (o.tableNo ? `Table ${o.tableNo}` : 'At the cafe') : TYPE[o.type] || o.type)}</strong><span>${esc(o.id)} · ${esc(o.name || 'Guest')}</span><span class="tag">${o.source === 'app' ? 'App order' : 'Website order'}</span><span class="tag">${esc(NAMES[o.status] || o.status)}</span><span class="tag ${o.paid ? 'ok' : 'wait'}">${o.paid ? 'Paid' : 'Not paid'}</span><b class="num">${rs(o.total)}</b></header>
       <p class="soft">${items(o.lines)}</p>
       ${o.billNo && !o.paid ? `<p class="wait-note">Bill <b>${esc(o.billNo)}</b> printed · waiting for payment ${o.type === 'delivery' ? '(the rider closes it at the door)' : ''}</p>` : ''}
-      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? 'Make the bill (pay now or later)' : 'Take payment and print the bill'}</button>` : ''}${o.billNo && !o.paid && o.type === 'pickup' ? `<button type="button" class="main" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${o.status !== 'done' ? `<button type="button" class="danger" data-cancel-online="${esc(o.id)}">✕ Cancel order</button>` : ''}</footer></article>`;
+      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? (staffLocked(o) ? 'Print the bill (the rider takes the payment)' : 'Make the bill (pay now or later)') : 'Take payment and print the bill'}</button>` : ''}${o.billNo && !o.paid && o.type === 'pickup' ? `<button type="button" class="main" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${o.status !== 'done' ? `<button type="button" class="danger" data-cancel-online="${esc(o.id)}">✕ Cancel order</button>` : ''}</footer></article>`;
     return `<p class="legend"><span class="dot cafe"></span> Cafe orders (tables and takeaway) <span class="dot online"></span> Website and app orders</p><div class="list">${cafes.length || online.length ? cafes.map(cafeRow).join('') + online.map(onRow).join('') : '<p class="box soft">No open orders.</p>'}</div>`;
   }
   function billOrder(id) {
@@ -513,7 +525,7 @@
     const s = d.summary;
     const owner = S.me.role === 'admin';
     return `<div class="today"><label>Day <input type="date" id="day" value="${esc(d.date)}"></label><span><b class="num">${s.count}</b> bills</span><span>Total <b class="num">${rs(s.total)}</b></span>${Object.entries(s.byPayment).map(([k, v]) => `<span>${esc(k)} <b class="num">${rs(v)}</b></span>`).join('')}${s.discount ? `<span>Discounts <b class="num">${rs(s.discount)}</b></span>` : ''}${s.cancelled ? `<span>${s.cancelled} cancelled</span>` : ''}<button type="button" data-do="day-report">Print the day's report</button></div>
-      ${(s.waiting || []).length ? `<div class="box waiting"><h2>Waiting for payment (${s.waiting.length})</h2>${s.waiting.map((w) => `<p class="wrow"><b>${esc(w.no)}</b> <span class="num">${rs(w.total)}</span> <span class="tag">${w.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}</span> ${esc(w.name || '')}${w.orderId ? ` · ${esc(w.orderId)}` : ''} <button type="button" class="main" data-settle="${esc(w.id)}">Take payment</button></p>`).join('')}<p class="soft">These are not in the totals until they are paid. A delivery is closed by the rider at the door.</p></div>` : ''}
+      ${(s.waiting || []).length ? `<div class="box waiting"><h2>Waiting for payment (${s.waiting.length})</h2>${s.waiting.map((w) => `<p class="wrow"><b>${esc(w.no)}</b> <span class="num">${rs(w.total)}</span> <span class="tag">${w.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}</span> ${esc(w.name || '')}${w.orderId ? ` · ${esc(w.orderId)}` : ''} ${w.payWhen === 'delivery' && window.PM_DRIVER_ONLY && S.me.role === 'staff' ? '' : `<button type="button" class="main" data-settle="${esc(w.id)}">Take payment</button>`}</p>`).join('')}<p class="soft">These are not in the totals until they are paid. A delivery is closed by the rider at the door.</p></div>` : ''}
       ${cashHtml()}${totalsHtml()}
       <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag${b.unpaid ? ' wait' : ''}">${b.unpaid ? 'WAITING FOR PAYMENT' : esc(b.payment)}</span>${b.byName ? `<span class="soft">${esc(b.byName)}</span>` : ''}${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
         <p class="soft">${b.lines.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}`).join(', ')}${b.cancelled ? ` · cancelled: ${esc(b.cancelled.reason)}` : ''}</p>
