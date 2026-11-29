@@ -119,6 +119,7 @@ module.exports = function delivery(x) {
   }
   function onCustomerCancel(o) {
     push(staffTokens(), `Order ${o.id} CANCELLED`, 'The customer cancelled it. Do not make it.', { kind: 'cancel', id: o.id, channel: 'alarm' });
+    if (o.driver) push(driverTokens(o.driver.id), `${o.id} CANCELLED`, 'The customer cancelled it. Do not come for it.', { kind: 'delivery', id: o.id, channel: 'alarm' });
   }
   function onTableCall(c) {
     push(staffTokens(), `Table ${c.table}: ${c.label}`, 'Tap Done on the counter screen when it is sorted.', { kind: 'call', id: c.id, channel: 'alarm' });
@@ -146,11 +147,14 @@ module.exports = function delivery(x) {
     const d = req.body.driverId ? drivers().find((y) => y.id === req.body.driverId) : null;
     if (req.body.driverId && !d) return bad(res, 'That driver login is switched off or removed.');
     o.log = Array.isArray(o.log) ? o.log : [];
+    // Version 17: the rider who had it is told it was taken back (or given to someone else).
+    const prev = o.driver;
+    if (prev && (!d || prev.id !== d.id)) push(driverTokens(prev.id), `${o.id} was taken back`, 'The counter took this delivery back. Do not come for it.', { kind: 'delivery', id: o.id, channel: 'alarm' });
     if (d) {
       o.driver = { id: d.id, name: d.name, phone: d.phone || '' };
       o.delivery = Object.assign({}, o.delivery, { status: 'assigned', assignedAt: new Date().toISOString() });
       o.log.push({ at: new Date().toISOString(), by, what: `Given to driver ${d.name}` });
-      push(driverTokens(d.id), 'New delivery', `${o.id} · ${o.address || 'see the map'} · Rs. ${o.total}${o.payment.method === 'cod' ? ' cash' : ''}`, { kind: 'delivery', id: o.id, channel: 'alarm' });
+      push(driverTokens(d.id), 'New delivery', `${o.id} · ${o.address || 'see the map'} · Rs. ${o.total}${o.payment.method === 'cod' ? ' · pay on delivery' : ['esewa', 'fonepay'].includes(o.payment.method) ? ' · paid online' : ''}`, { kind: 'delivery', id: o.id, channel: 'alarm' });
     } else {
       o.log.push({ at: new Date().toISOString(), by, what: `Taken back from driver ${o.driver ? o.driver.name : ''}` });
       delete o.driver;
@@ -167,6 +171,7 @@ module.exports = function delivery(x) {
     lines: (o.lines || []).map((l) => ({ name: l.name, label: l.label, qty: l.qty, extras: l.extras || [] })),
     delivery: o.delivery || null, driver: o.driver || null, prep: o.prep || null, ack: o.ack || null, type: o.type,
     collected: o.payment.collected || null, cashHeld: Boolean(o.payment.cashHeld),
+    prepaid: ['esewa', 'fonepay'].includes(o.payment.method), billNo: o.billNo || '',
   });
   // The driver's list: his deliveries still to do, then today's delivered ones.
   app.get('/api/driver/orders', driverOnly, (req, res) => {
@@ -236,5 +241,7 @@ module.exports = function delivery(x) {
     return out;
   }
 
+  // Version 17: say once at start whether Firebase push is set up (never the key itself).
+  console.log(`Firebase push for staff phones: ${process.env.FCM_SERVICE_ACCOUNT ? 'set up' : 'NOT set up (phones ring only while the app is open)'}`);
   return { push, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers, driverView, myId, tokens, spots, staffTokens, driverTokens, customerTokens, rideTokens };
 };

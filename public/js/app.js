@@ -1465,7 +1465,7 @@
           <div class="f--wide" id="co-points"></div>
           <fieldset class="f f--wide seg"><legend>Payment</legend>
             <input type="radio" name="method" id="co-later-pay" value="later" checked><label for="co-later-pay">Pay later</label>
-            <input type="radio" name="method" id="co-cod" value="cod" hidden><label for="co-cod" hidden>Cash on delivery</label>
+            <input type="radio" name="method" id="co-cod" value="cod" hidden><label for="co-cod" hidden>Pay on delivery (cash or QR)</label>
             ${methods.map((m) => `<input type="radio" name="method" id="co-${m}" value="${m}"><label for="co-${m}">Pay now with ${esc(c.payment[m].name)}</label>`).join('')}
           </fieldset>
           <label class="f" id="co-change" hidden><span>Bring change for (optional)</span><select name="change" id="co-change-sel"><option value="0">No change needed</option><option value="500">A Rs. 500 note</option><option value="1000">A Rs. 1000 note</option></select></label>
@@ -2737,7 +2737,9 @@
     if (!deliver && cod.checked) { later.checked = true; }
     const m = ($('input[name=method]:checked', form) || {}).value;
     $('#co-change').hidden = m !== 'cod';
-    $('#co-later-note').textContent = m === 'cod' ? 'Pay the driver in cash when your order arrives.' : 'Pay at the counter, or when your order arrives.';
+    // Version 17: "Pay at pickup" for pickup; the rider takes cash or shows the cafe's QR at the door.
+    const ll = $('label[for=co-later-pay]', form); if (ll) ll.textContent = t === 'pickup' ? 'Pay at pickup' : 'Pay later';
+    $('#co-later-note').textContent = m === 'cod' ? 'Pay the rider when your order arrives: cash, or scan the cafe\'s eSewa / Fonepay QR on his phone.' : t === 'pickup' ? 'Pay at the counter when you collect it (cash or QR).' : 'Pay at the counter, or when your order arrives.';
     $('#co-pin-wrap').hidden = t !== 'delivery';
   }
   Object.assign(ACT, {

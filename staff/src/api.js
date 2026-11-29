@@ -40,6 +40,11 @@ export const callDone = (c) => post(`/api/desk/calls/${id(c)}/done`);
 export const approvePoints = (o, approve) => post(`/api/desk/orders/${id(o)}/points`, { approve });
 export const giveToDriver = (o, driverId) => post(`/api/desk/orders/${id(o)}/driver`, { driverId });
 export const cashReceived = (o) => post(`/api/desk/orders/${id(o)}/cash-received`);
+// Version 17 (staff app 1.8): rider status, the rider's answer taken on the phone, door QR check, refunds.
+export const riderStatus = () => get('/api/desk/rider-status');
+export const riderPhone = (o, riderMin, readyMin) => post(`/api/desk/orders/${id(o)}/rider-phone`, { riderMin, readyMin });
+export const qrSeen = (o) => post(`/api/desk/orders/${id(o)}/qr-seen`);
+export const refundDone = (o, how) => post(`/api/desk/orders/${id(o)}/refund`, { how });
 export const driverCash = () => get('/api/desk/driver-cash');
 export const driverRecord = (from, to) => get(`/api/desk/driver-record?from=${from || ''}&to=${to || ''}`);
 export const billsSummary = (from, to) => get(`/api/desk/bills-summary?from=${from}&to=${to}`);

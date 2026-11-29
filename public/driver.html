@@ -99,7 +99,7 @@
     const next = st === 'assigned' ? ['picked', 'Picked up from the cafe', 'main'] : st === 'picked' ? ['onway', 'Start: on the way', 'go'] : st === 'onway' ? ['delivered', 'Delivered', 'ok'] : null;
     return `<article class="card ${st}">
       <header><strong>${esc(o.id)}</strong><span class="tag">${STEP[st]}</span><b>${rs(o.total)}</b></header>
-      ${cod ? `<p class="cash">Cash on delivery: collect ${rs(o.total)}${o.payment.change ? ` · bring change for Rs. ${o.payment.change}` : ''}</p>` : `<p class="tag">${o.paid ? 'Already paid' : 'Not paid yet: collect ' + rs(o.total)}</p>`}
+      ${o.prepaid ? '<p class="tag">Paid online: do not take money</p>' : cod ? `<p class="cash">Pay on delivery: collect ${rs(o.total)} (cash or the cafe's QR)${o.payment.change ? ` · bring change for Rs. ${o.payment.change}` : ''}</p>` : `<p class="tag">${o.paid ? 'Already paid' : 'Not paid yet: collect ' + rs(o.total)}</p>`}
       <p><b>${esc(o.name || 'Guest')}</b>${o.phone ? ` · ${esc(o.phone)}` : ''}</p>
       ${o.address ? `<p>${esc(o.address)}</p>` : ''}${o.notes ? `<p><i>${esc(o.notes)}</i></p>` : ''}
       <ul>${o.lines.map((l) => `<li>${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.extras.length ? ` + ${esc(l.extras.join(', '))}` : ''}</li>`).join('')}</ul>

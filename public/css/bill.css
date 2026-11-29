@@ -267,3 +267,18 @@ button.ok { background: #1E5631; border-color: #1E5631; }
 .topcancel { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
 .topcancel button { min-height: 34px; font-size: .88rem; padding: 0 12px; }
 .row footer .danger { margin-left: auto; }
+
+/* "+ Add items" on an open order: back to the menu with the same order (phones only; computers show both). */
+.cart .addmore { width: 100%; margin: 6px 0 10px; padding: 14px; font-size: 1.05rem; font-weight: 700; border-radius: 14px; border: 2px dashed var(--gold, #A8843A); background: #FFF8EA; color: #6B4E1F; }
+.cart .actions .addmore { margin: 0 0 8px; }
+@media (min-width: 900px) { .cart .addmore { display: none; } }
+
+/* Version 17: print the bill, pay later; bills waiting for their payment. */
+.paylater { display: block; width: 100%; margin: 10px 0 4px; padding: 12px; border-radius: 12px; border: 2px solid #2F6DB5; background: #EEF5FD; color: #1E4C82; font-weight: 700; font-size: 1rem; text-align: left; }
+.paylater small { display: block; font-weight: 400; font-size: .82rem; margin-top: 2px; }
+.waiting { border: 2px solid #2F6DB5; background: #F3F8FE; }
+.waiting h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.wrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.wrow button { margin-left: auto; }
+.tag.wait { background: #2F6DB5; color: #fff; }
+.wait-note { margin: 4px 0; color: #1E4C82; font-size: .9rem; }

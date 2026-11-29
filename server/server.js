@@ -564,7 +564,7 @@ async function notify(subject, text) {
 }
 
 const TYPE_LABEL = { dinein: 'Dine-in', pickup: 'Pickup', delivery: 'Delivery' };
-const PAY_LABEL = { later: 'Pay later', esewa: 'eSewa', fonepay: 'Fonepay', cod: 'Cash on delivery' };
+const PAY_LABEL = { later: 'Pay later', esewa: 'eSewa', fonepay: 'Fonepay', cod: 'Pay on delivery (cash or QR)' };
 const person = (x) => [x.name || 'Guest', x.phone].filter(Boolean).join(', ');
 function orderText(o) {
   return [
@@ -1579,6 +1579,10 @@ DELIV = require('./delivery')({
 TEAM = require('./team')({
   app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET,
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
+  // Version 17: the rider was paid at the door: the waiting bill of that order is paid too.
+  onPaid: (o, method, by) => (BILLS ? BILLS.settleForOrder(o, method, by) : null),
+  onCashReceived: (o, by) => CUST.onCashReceived(o, by),
+  onCredit: (o, by) => CUST.creditOrder(o, by),
 });
 // Version 13: bills made at the counter (server/billing.js).
 BILLS = require('./billing')({
@@ -1594,6 +1598,7 @@ BILLS = require('./billing')({
 });
 CAFE = require('./cafe')({
   app, Store, json, str, bad, content, orders, auth, audit, allow, who, BILLS, DELIV, NP_OFFSET, ownerEmail, rawImage, sniffImage, UPLOADS,
+  needRefund: (o, why) => TEAM.needRefund(o, why),
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
 });
 GROW = require('./grow')({ app, Store, json, str, bad, limit, content, orders, admin, audit, CUST, DELIV, rawImage, sniffImage, UPLOADS, NP_OFFSET });

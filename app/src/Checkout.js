@@ -297,8 +297,8 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       <Text style={s.h}>Payment</Text>
       <View style={s.wrap}>
         {type === 'delivery' && codOn
-          ? <Chip text="Cash on delivery" sub="pay the driver" on={method === 'cod'} onPress={() => setMethod('cod')} />
-          : <Chip text="Pay later" sub={type === 'delivery' ? 'on delivery' : 'at the counter'} on={method === 'later'} onPress={() => setMethod('later')} />}
+          ? <Chip text="Pay on delivery" sub="cash or QR to the rider" on={method === 'cod'} onPress={() => setMethod('cod')} />
+          : <Chip text={type === 'pickup' ? 'Pay at pickup' : 'Pay later'} sub={type === 'delivery' ? 'on delivery' : type === 'pickup' ? 'cash or QR' : 'at the counter'} on={method === 'later'} onPress={() => setMethod('later')} />}
         {online.map((m) => <Chip key={m} text={pay[m].name || m} sub="scan the QR" on={method === m} onPress={() => setMethod(m)} />)}
       </View>
       {method === 'cod' ? (

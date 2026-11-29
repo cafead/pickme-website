@@ -10,7 +10,7 @@
         "resourceClass": "default"
       },
       "env": {
-        "BUILD_NUMBER": "7"
+        "BUILD_NUMBER": "8"
       }
     }
   },

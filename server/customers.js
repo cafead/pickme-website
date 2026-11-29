@@ -527,6 +527,8 @@ module.exports = function customers(x) {
   async function onStatus(o, before, by) {
     if (!o.lines) return;
     if (G) await G.onStatus(o, before, by);
+    // Version 17: cash on delivery earns its points when the counter has the rider's cash, not at the door.
+    if (o.status === 'done' && before !== 'done' && o.payment && o.payment.cashHeld) { o.pointsWait = true; return; }
     if (o.status === 'done' && before !== 'done' && !o.pointsEarned && pointsOn() && normPhone(o.phone)) {
       const n = earnFor(o);
       if (n > 0) { await addPoints(o.phone, n, 'earn', { order: o.id, by }); o.pointsEarned = n; o.log.push({ at: new Date().toISOString(), by, what: `${n} points added` }); }
@@ -828,5 +830,20 @@ module.exports = function customers(x) {
     return out;
   }
 
-  return { useGrow: (g) => { G = g; }, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L };
+  async function onCashReceived(o, by) {
+    if (!o.pointsWait) return;
+    delete o.pointsWait;
+    if (o.pointsEarned || !pointsOn() || !normPhone(o.phone) || o.status !== 'done') return;
+    const n = earnFor(o);
+    if (n > 0) { await addPoints(o.phone, n, 'earn', { order: o.id, by }); o.pointsEarned = n; (o.log = o.log || []).push({ at: new Date().toISOString(), by, what: `${n} points added (cash received)` }); }
+  }
+  // A paid order kept as Pick Me points instead of a refund: 1 point = Rs 1 / rupeesPerPoint.
+  async function creditOrder(o, by) {
+    if (!pointsOn()) return 'Pick Me points are switched off.';
+    if (!normPhone(o.phone)) return 'This order has no phone number for points.';
+    const n = Math.floor(Number(o.total) / (Number(L().rupeesPerPoint) || 1));
+    if (n > 0) await addPoints(o.phone, n, 'adjust', { order: o.id, by, note: `Kept as points: ${o.id} not delivered / cancelled` });
+    return '';
+  }
+  return { onCashReceived, creditOrder, useGrow: (g) => { G = g; }, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L };
 };

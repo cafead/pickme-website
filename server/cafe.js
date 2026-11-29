@@ -100,9 +100,10 @@ module.exports = function cafe(x) {
     const from = ms(s.openedAt);
     let sales = 0; let drivers = 0;
     for (const b of BILLS.book.get().bills) {
-      if (b.cancelled || !isCash(b.payment) || ms(b.at) < from || ms(b.at) > end) continue;
+      const paidAt = ms(b.paidAt || b.at); // version 17: a pay-later bill counts when it is paid
+      if (b.cancelled || b.unpaid || !isCash(b.payment) || paidAt < from || paidAt > end) continue;
       // A bill made for an order the driver was paid for in cash is counted when the driver hands the cash over.
-      if (b.orderId) { const o = orders.get().find((v) => v.id === b.orderId); if (o && o.payment && o.payment.collected && o.payment.collected.method === 'cash') continue; }
+      if (b.orderId) { const o = orders.get().find((v) => v.id === b.orderId); if (o && o.payment && o.payment.collected && o.payment.collected.method === 'cash' && !o.payment.collected.atCounter) continue; }
       sales += b.total;
     }
     for (const o of orders.get()) { const r = o.payment && o.payment.cashReceived; if (r && ms(r.at) >= from && ms(r.at) <= end) drivers += o.total; }
@@ -172,6 +173,7 @@ module.exports = function cafe(x) {
     o.cancelReason = text;
     o.updatedAt = now(); o.updatedBy = who(req);
     (o.log = Array.isArray(o.log) ? o.log : []).push({ at: o.updatedAt, by: who(req), what: `Cancelled: ${text}` });
+    if (o.paid && x.needRefund) x.needRefund(o, text); // version 17: "Refund needed" until Refunded or Kept as points
     await x.onStatusChange(o, before, who(req));
     await orders.set(list);
     // Counted things go back when it was not made yet.
@@ -185,8 +187,9 @@ module.exports = function cafe(x) {
 
   /* ---------- the day's summary ---------- */
   function summary(d) {
-    const bills = BILLS.book.get().bills.filter((b) => day(b.at) === d);
-    const good = bills.filter((b) => !b.cancelled);
+    const bills = BILLS.book.get().bills.filter((b) => BILLS.payDay(b) === d || day(b.at) === d);
+    const good = bills.filter((b) => BILLS.counts(b) && BILLS.payDay(b) === d);
+    const waitingBills = BILLS.book.get().bills.filter((b) => b.unpaid && !b.cancelled);
     const sum = { bills: good.length, total: 0, cash: 0, online: 0, discount: 0 };
     const by = {};
     for (const b of good) {
@@ -206,6 +209,7 @@ module.exports = function cafe(x) {
     const stock = Object.entries(st).filter(([k, v]) => v <= low && names.has(k)).map(([k, v]) => ({ name: names.get(k), left: v })).sort((a, b) => a.left - b.left);
     return {
       day: d, sum, byStaff: Object.values(by).sort((a, b) => b.total - a.total),
+      waiting: waitingBills.map((b) => ({ no: b.no, total: b.total, payWhen: b.payWhen, orderId: b.orderId, name: b.customer.name })),
       orders: { count: online.length, done: online.filter((o) => o.status === 'done').length, cancelled: online.filter((o) => o.status === 'cancelled').length, total: money(online.filter((o) => o.status !== 'cancelled').reduce((n, o) => n + o.total, 0)) },
       log: log.get().rows.filter((r) => day(r.at) === d).reverse(),
       stock,
@@ -215,6 +219,7 @@ module.exports = function cafe(x) {
   app.get('/api/desk/summary', desk, (req, res) => res.json(summary(/^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : day(now()))));
   function summaryText(s) {
     const lines = [`Pick Me Cafe: ${s.day}`, '', `Bills: ${s.sum.bills}, total ${rs(s.sum.total)}`, `Cash ${rs(s.sum.cash)} · Online ${rs(s.sum.online)}${s.sum.discount ? ` · Discounts ${rs(s.sum.discount)}` : ''}`, `Website and app orders: ${s.orders.count} (${s.orders.done} done, ${s.orders.cancelled} cancelled), ${rs(s.orders.total)}`];
+    if ((s.waiting || []).length) lines.push('', `Bills waiting for payment: ${s.waiting.length}, ${rs(s.waiting.reduce((n, b) => n + b.total, 0))}`, ...s.waiting.map((b) => `  ${b.no} ${rs(b.total)} ${b.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}${b.name ? ` (${b.name})` : ''}`));
     if (s.byStaff.length) lines.push('', 'By staff:', ...s.byStaff.map((b) => `  ${b.name}: ${b.bills} bills, ${rs(b.total)}`));
     for (const c of s.cash) lines.push('', c.closedAt ? `Cash drawer: opened with ${rs(c.float)}, should be ${rs(c.expected)}, counted ${rs(c.counted)} (${c.diff === 0 ? 'exact' : c.diff > 0 ? `over by ${rs(c.diff)}` : `SHORT by ${rs(-c.diff)}`})` : `Cash drawer still open: opened with ${rs(c.float)}, should hold ${rs(c.expected)} now`);
     const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts', payout: 'Cash taken out', cash: 'Cash count' };

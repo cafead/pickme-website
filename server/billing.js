@@ -226,14 +226,64 @@ module.exports = function billing(x) {
     res.json(a);
   });
 
+  /* ---------- version 17: bills waiting for their payment ---------- */
+  const LABEL = { cash: 'Cash', esewa: 'eSewa', fonepay: 'Fonepay' };
+  // A bill counts on the day it is paid; a waiting bill does not count yet.
+  const payDay = (b) => day(b.paidAt || b.at);
+  const counts = (b) => !b.cancelled && !b.unpaid;
+  function settle(bill, payment, by, extra) {
+    bill.unpaid = false;
+    bill.payment = payment;
+    bill.paidAt = new Date().toISOString();
+    bill.paidBy = by;
+    Object.assign(bill, extra || {});
+  }
+  // The rider was paid at the door (or the order was paid some other way): its waiting bill is paid too.
+  async function settleForOrder(o, method, by) {
+    if (!o || !o.billNo) return null;
+    const all = book.get();
+    const bill = all.bills.find((v) => v.no === o.billNo && v.unpaid && !v.cancelled);
+    if (!bill) return null;
+    settle(bill, LABEL[method] || method || 'Cash', by, { paidVia: o.payment && o.payment.collected && o.payment.collected.driverId ? 'rider' : 'counter' });
+    await book.set(all);
+    audit(by, 'bill-paid', `${bill.no} ${bill.payment}`);
+    return bill;
+  }
+  // The counter takes the payment of a waiting bill (pickup, or a delivery the rider did not close).
+  app.post('/api/desk/bills/:id/settle', desk, json, async (req, res) => {
+    const all = book.get();
+    const bill = all.bills.find((v) => v.id === req.params.id || v.no === req.params.id);
+    if (!bill || bill.cancelled) return res.sendStatus(404);
+    if (!bill.unpaid) return bad(res, `Bill ${bill.no} is already paid (${bill.payment}).`);
+    const payments = SETUP().payments;
+    const payment = payments.includes(req.body.payment) ? req.body.payment : '';
+    if (!payment) return bad(res, 'Choose how it was paid.');
+    const received = Number(req.body.received) > 0 ? money(req.body.received) : 0;
+    settle(bill, payment, who(req), { received, change: received > bill.total ? money(received - bill.total) : 0, paidVia: 'counter' });
+    await book.set(all);
+    if (bill.orderId) {
+      const list = orders.get();
+      const o = list.find((v) => v.id === bill.orderId);
+      if (o && !o.paid) {
+        o.paid = true;
+        o.payment = Object.assign({}, o.payment, { collected: { method: /cash/i.test(payment) ? 'cash' : payment.toLowerCase(), amount: bill.total, at: bill.paidAt, by: who(req), atCounter: true } });
+        (o.log = o.log || []).push({ at: bill.paidAt, by: who(req), what: `Paid at the counter (${payment}), bill ${bill.no}` });
+        await orders.set(list);
+      }
+    }
+    audit(who(req), 'bill-paid', `${bill.no} ${payment}`);
+    res.json(bill);
+  });
+  const waiting = () => book.get().bills.filter((b) => b.unpaid && !b.cancelled).map((b) => ({ id: b.id, no: b.no, at: b.at, total: b.total, payWhen: b.payWhen, orderId: b.orderId, name: b.customer.name, phone: b.customer.phone }));
+
   // Bills of one day (Nepal time), newest first, with the day's totals.
   app.get('/api/desk/bills', desk, (req, res) => {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : day(new Date().toISOString());
     const list = book.get().bills.filter((b) => day(b.at) === d).reverse();
-    const good = list.filter((b) => !b.cancelled);
+    const good = book.get().bills.filter((b) => counts(b) && payDay(b) === d);
     const byPay = {};
     good.forEach((b) => { byPay[b.payment] = money((byPay[b.payment] || 0) + b.total); });
-    res.json({ date: d, bills: list, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, cancelled: list.length - good.length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
+    res.json({ date: d, bills: list, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
   });
   // Totals between two days (version 14): today, this week, this month or any dates; cash apart from online.
   app.get('/api/desk/bills-summary', desk, (req, res) => {
@@ -244,9 +294,10 @@ module.exports = function billing(x) {
     const days = {};
     const sum = { count: 0, total: 0, cash: 0, online: 0, discount: 0, cancelled: 0, byPayment: {} };
     for (const b of book.get().bills) {
-      const k = day(b.at);
+      const k = payDay(b);
       if (k < from || k > to) continue;
       if (b.cancelled) { sum.cancelled += 1; continue; }
+      if (b.unpaid) continue;
       const d = days[k] || (days[k] = { day: k, count: 0, total: 0, cash: 0, online: 0 });
       const cash = /cash/i.test(b.payment || '');
       for (const r of [d, sum]) { r.count += 1; r.total = money(r.total + b.total); if (cash) r.cash = money(r.cash + b.total); else r.online = money(r.online + b.total); }
@@ -256,7 +307,7 @@ module.exports = function billing(x) {
     res.json({ from, to, sum, days: Object.values(days).sort((x, y) => (x.day < y.day ? 1 : -1)) });
   });
   app.get('/api/desk/bills/:id', desk, (req, res) => {
-    const b = book.get().bills.find((v) => v.id === req.params.id);
+    const b = book.get().bills.find((v) => v.id === req.params.id || v.no === req.params.id);
     if (!b) return res.sendStatus(404);
     res.json(b);
   });
@@ -309,13 +360,24 @@ module.exports = function billing(x) {
     const twin = ref && all.bills.find((v) => v.ref === ref);
     if (twin) return res.json(twin);
     const orderId = str(b.orderId, 40);
+    // Version 17: "Print the bill, pay later" for a delivery or pickup order. The bill is made and printed now and
+    // waits for the payment: the rider at the door (cash or QR) or the counter ("Take payment") closes it.
+    let later = null;
+    if (b.payLater) {
+      const o = orderId && orders.get().find((v) => v.id === orderId);
+      if (!o || !['delivery', 'pickup'].includes(o.type)) return bad(res, 'Pay later is for delivery and pickup orders.');
+      if (o.paid) return bad(res, 'This order is already paid.');
+      if (o.billNo) return bad(res, `This order already has bill ${o.billNo}.`);
+      later = o.type;
+    }
     const tabId = /^t_[a-z0-9]{6,30}$/.test(b.tabId || '') ? b.tabId : '';
     // A bill for a website or app order earns its points through the order itself, not twice.
     const earn = L && phone && !orderId ? Math.floor(total * Number(L.percent) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
     const bill = {
       id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req), byName: nameOf(req),
       lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: str(b.discount && b.discount.reason, 80) }, total,
-      payment, received, change: received > total ? money(received - total) : 0,
+      payment: later ? 'Pay later' : payment, received: later ? 0 : received, change: !later && received > total ? money(received - total) : 0,
+      ...(later ? { unpaid: true, payWhen: later } : {}),
       customer: { name: str(b.customer && b.customer.name, 80), pan, phone: str(b.customer && b.customer.phone, 20) },
       table: str(b.table, 12), note: str(b.note, 200), orderId,
       ...(used || earn ? { points: { phone, used, value: pointsValue, earned: earn } } : {}),
@@ -334,7 +396,8 @@ module.exports = function billing(x) {
     if (orderId) {
       const list = orders.get();
       const o = list.find((v) => v.id === orderId);
-      if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(list); }
+      if (o && later) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed, to be paid ${later === 'delivery' ? 'at the door' : 'at pickup'}` }); await orders.set(list); }
+      else if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(list); }
     }
     if (x.onBill) Promise.resolve(x.onBill(bill)).catch(() => {}); // version 16: the Google review ask after a visit
     res.json(bill);
@@ -396,5 +459,5 @@ module.exports = function billing(x) {
     if (s && typeof s === 'object' && !Object.keys(setup.get()).length) await setup.set(s);
     return out;
   }
-  return { addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
+  return { settleForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
 };

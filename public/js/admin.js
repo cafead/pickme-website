@@ -247,6 +247,7 @@
       f('delivery.on', 'Delivery is available (off = customers cannot choose delivery; the driver can also set himself on leave in the staff app)', 'toggle'),
       f('delivery.lat', 'Cafe latitude', 'number', { step: 0.000001 }), f('delivery.lng', 'Cafe longitude', 'number', { step: 0.000001 }),
       f('delivery.radiusKm', 'Delivers up to how many km', 'number', { step: 0.5 }), f('payment.deliveryFee', 'Delivery charge in NPR', 'number'),
+      f('delivery.noAnswerMin', 'If the rider does not answer a new delivery, ring the counter after', 'select', { options: () => [['1', '1 minute'], ['2', '2 minutes'], ['3', '3 minutes']] }),
     ] },
     { title: 'Loyalty points and accounts', scroll: 'menu', note: 'Points are added when an order is marked Done, and given back if a used order is cancelled. Every change is kept in Customers and points. Guests who are not signed in use points with staff approval at the counter.', fields: [
       f('loyalty.percent', 'Points back, in % of each order (5 = 5%)', 'number', { step: 0.5 }),
@@ -969,12 +970,12 @@
   function orderCard(o) {
     const quick = (step, label) => (o.status !== step && o.status !== 'cancelled' ? `<button type="button" class="pk-btn" data-quick="orders" data-id="${esc(o.id)}" data-step="${step}">${label}</button>` : '');
     return `<article class="pk-card is-${esc(o.status)}">
-      <header><strong>${esc(o.id)}</strong><span>${when(o.createdAt)}</span><span class="pk-tag">${TYPE[o.type]}${o.tableNo ? ` · table ${esc(o.tableNo)}` : ''}</span><span class="pk-step pk-step--${esc(o.status)}">${STEP_NAMES[o.status] || esc(o.status)}</span><span class="pk-step ${o.paid ? 'pk-step--paid' : 'pk-step--unpaid'}">${o.paid ? 'Paid' : 'Not paid'}</span>${!o.paid && o.payment && o.payment.method !== 'later' && !['done', 'cancelled'].includes(o.status) ? '<span class="pk-step pk-step--pending">Payment to check: call the guest</span>' : ''}<b>${rs(o.total)}</b></header>
+      <header><strong>${esc(o.id)}</strong><span>${when(o.createdAt)}</span><span class="pk-tag">${TYPE[o.type]}${o.tableNo ? ` · table ${esc(o.tableNo)}` : ''}</span><span class="pk-step pk-step--${esc(o.status)}">${STEP_NAMES[o.status] || esc(o.status)}</span><span class="pk-step ${o.paid ? 'pk-step--paid' : 'pk-step--unpaid'}">${o.paid ? 'Paid' : 'Not paid'}</span>${!o.paid && o.payment && ['esewa', 'fonepay'].includes(o.payment.method) && !['done', 'cancelled'].includes(o.status) ? '<span class="pk-step pk-step--pending">Payment to check: call the guest</span>' : ''}<b>${rs(o.total)}</b></header>
       <p>${esc(o.name || 'Guest')}${o.phone ? ` · ${contact(o)}` : ''}</p>
       <p><b>For:</b> ${o.schedule ? `${esc(o.schedule.bs || (/^\d{4}-\d{2}-\d{2}$/.test(o.schedule.date || '') ? BS.label(o.schedule.date) : o.schedule.date))} at ${esc(time12(o.schedule.time))}` : 'as soon as possible'}</p>
       ${line('Address', o.address)}
       <ul>${o.lines.map((l) => `<li>${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.extras && l.extras.length ? ` <em>+ ${esc(l.extras.join(', '))}</em>` : ''} <span>${rs(l.qty * l.price)}</span></li>`).join('')}${o.deliveryFee ? `<li>Delivery <span>${rs(o.deliveryFee)}</span></li>` : ''}</ul>
-      <p><b>Payment:</b> ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? `cash on delivery${o.payment.change ? `, bring change for Rs. ${o.payment.change}` : ''}` : esc(o.payment.method)}${o.payment.txn ? `, code ${esc(o.payment.txn)}` : ''}</p>
+      <p><b>Payment:</b> ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? `pay on delivery (cash or QR)${o.payment.change ? `, bring change for Rs. ${o.payment.change}` : ''}` : esc(o.payment.method)}${o.payment.txn ? `, code ${esc(o.payment.txn)}` : ''}</p>
       ${o.location ? `<p><a href="https://www.google.com/maps?q=${o.location.lat},${o.location.lng}" target="_blank" rel="noopener">Delivery pin on the map</a></p>` : ''}${o.driver ? `<p><b>Driver:</b> ${esc(o.driver.name)}${o.delivery && o.delivery.status ? ` · ${esc(o.delivery.status)}` : ''}</p>` : ''}
       ${line('On the cake', o.cakeMessage)}${line('Occasion', o.occasion)}${line('Notes', o.notes)}
       <footer>

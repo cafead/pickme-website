@@ -1,3 +1,8 @@
-- Owner tab: Offer notifications (send an offer to customers' phones, at most 2 a week) and Google review asks
-- Owner tab: Referrals (who referred whom, points given, take points back) and the Refer friends rules
-- Bills and orders show a friend's Rs. 100 welcome off a first order
+- "+ Add items" on every table order: back to the menu with the same table
+- Delivery and pickup: "Print the bill, pay later". The rider's cash or QR at the door closes the bill; pickup bills are paid with "Take payment"
+- Every delivery card shows where the rider is (at the cafe, how far, last seen); tap to see the map
+- Rider not answering: the phone rings, the card turns red with Call and "He told me on the phone"
+- Rider late, order cancelled, taken back or ready: the right phones are told
+- Paid online orders: the rider sees "Paid online, do not take money"
+- QR paid at the door: "Check the statement" with Seen; refunds: Refunded or Keep as points
+- The rider's location is shared while he has a delivery

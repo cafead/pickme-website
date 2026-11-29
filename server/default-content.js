@@ -449,7 +449,7 @@ module.exports = {
   // Version 11: switches for the new parts, so any of them can be turned off from admin without a new version.
   features: { accounts: true, points: true, tableButtons: true, soldOut: true, liveStatus: true, orderAgain: true, googleSignIn: true, cod: true, mapPin: true, driverTracking: true, favourites: true, referrals: true, offers: true, reviewAsk: true },
   // Version 12: where the cafe is and how far it delivers (Hetauda only). The map pin must be inside the circle.
-  delivery: { on: true, lat: 27.4287, lng: 85.0322, radiusKm: 9, note: 'We deliver inside Hetauda.' },
+  delivery: { on: true, lat: 27.4287, lng: 85.0322, radiusKm: 9, noAnswerMin: '1', note: 'We deliver inside Hetauda.' },
   // Loyalty points: a share of each finished order comes back as points (1 point = Rs. 1 by default).
   // Version 16: refer a friend. The friend gets Rs. 100 off their first order, you get 100 points when it is done.
   referral: {

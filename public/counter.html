@@ -119,6 +119,12 @@
   .acc input { width: 64px; padding: 8px; border: 1px solid #cfc4b2; border-radius: 8px; font: inherit; }
   .team { background: #F3F7FC; border: 1px solid #C9D8EA; border-radius: 10px; padding: 8px 10px; }
   .team .warn, .held b { color: #9A2A1C; }
+  .rider { border: 1px solid #DCCFB4; background: #FBF7EE; border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
+  .rider p { margin: 2px 0; }
+  .rider.red { background: #FDE8E6; border-color: #E59A92; color: #7A1F15; animation: pmflash 1.2s ease-in-out infinite alternate; }
+  .rider .rbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  @keyframes pmflash { from { box-shadow: 0 0 0 0 rgba(200, 60, 40, .0); } to { box-shadow: 0 0 0 4px rgba(200, 60, 40, .25); } }
+  @media (prefers-reduced-motion: reduce) { .rider.red { animation: none; } }
   .held { background: #FFF3D6; border: 1px solid #E8CF8E; border-radius: 10px; padding: 8px 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .chat-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #B5402F; color: #fff; font-size: 12px; }
   #chat-btn { position: fixed; right: 14px; bottom: 14px; z-index: 40; padding: 12px 16px; border-radius: 999px; border: 0; background: #2B2118; color: #fff; font: inherit; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer; }
@@ -255,7 +261,7 @@
   const waBtn = (x, text) => !x.phone ? '' : `<a class="btn" href="https://wa.me/${esc(wa(x.phone))}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp customer</a>`;
 
   // Paid online (eSewa / Fonepay QR) and not checked yet: staff call the guest, then confirm.
-  const toCheck = (o) => o.lines && o.payment && o.payment.method !== 'later' && !o.paid && !CLOSED.includes(o.status);
+  const toCheck = (o) => o.lines && o.payment && ['esewa', 'fonepay'].includes(o.payment.method) && !o.paid && !CLOSED.includes(o.status);
   const PAY = { esewa: 'eSewa', fonepay: 'Fonepay' };
   function checkBox(o) {
     if (!toCheck(o)) return '';
@@ -289,7 +295,7 @@
       ${o.type === 'delivery' ? deliveryBox(o) : ''}
       <ul>${o.lines.map((l) => `<li><span>${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.extras && l.extras.length ? ` <em>+ ${esc(l.extras.join(', '))}</em>` : ''}</span><span>${rs(l.qty * l.price)}</span></li>`).join('')}${o.deliveryFee ? `<li><span>Delivery</span><span>${rs(o.deliveryFee)}</span></li>` : ''}</ul>
       ${line('On the cake', o.cakeMessage)}${line('Occasion', o.occasion)}${line('Notes', o.notes)}
-      <p><b>Payment:</b> ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? '<span class="codbox">Cash on delivery' + (o.payment.change ? `, bring change for Rs. ${o.payment.change}` : '') + '</span>' : esc(o.payment.method)}${o.payment.txn ? `, code ${esc(o.payment.txn)}` : ''}${o.paid ? ' · checked' : ''}</p>
+      <p><b>Payment:</b> ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? '<span class="codbox">Pay on delivery (cash or QR)' + (o.payment.change ? `, bring change for Rs. ${o.payment.change}` : '') + '</span>' : esc(o.payment.method)}${o.payment.txn ? `, code ${esc(o.payment.txn)}` : ''}${o.paid ? ' · checked' : ''}</p>
       <footer>
         ${o.status === 'pending' ? `<span class="acc"><b>Acknowledge, ready in</b>${[5, 10, 15, 20, 30].map((m) => `<button type="button" class="main" data-acc="${esc(o.id)}" data-min="${m}">${m}</button>`).join('')}<input type="number" min="1" max="600" placeholder="min" aria-label="Minutes" id="accmin-${esc(o.id)}"><button type="button" class="main" data-acc="${esc(o.id)}">OK</button></span>` : CLOSED.includes(o.status) ? '' : `<button type="button" data-moretime="${esc(o.id)}">New ready time</button>`}${quick('orders', o, 'done', 'Mark done')}
         <button type="button" data-chat="${esc(o.id)}">Chat${chatCount(o.id)}</button>${CLOSED.includes(o.status) ? '' : `<button type="button" data-cancelorder="${esc(o.id)}">Cancel order</button>`}
@@ -313,7 +319,8 @@
     if (o.ack) bits.push(`Acknowledged by <b>${esc(o.ack.name)}</b>`);
     if (live && o.prep && o.prep.readyAt) bits.push(o.status === 'acknowledged' && !o.prep.rang ? `<b class="warn">Start making at ${clock(o.prep.startAt)}</b>, ready ${clock(o.prep.readyAt)}` : `Ready about <b>${clock(o.prep.readyAt)}</b>`);
     if (live && d.eta && !['picked', 'onway', 'delivered'].includes(d.status)) bits.push(`Driver at the cafe about <b>${clock(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString())}</b> (said ${d.eta.min} min)`);
-    if (live && o.driver && d.status === 'assigned' && !d.eta) bits.push(d.noAnswer ? '<b class="warn">The driver has not answered: decide without him, or call him</b>' : 'Waiting for the driver\'s time');
+    if (live && o.driver && d.status === 'assigned' && !d.eta && !d.noAnswer) bits.push('Waiting for the driver\'s time');
+    if (live && d.eta && d.eta.byPhone) bits.push(`(${esc(d.eta.byPhone.name)} noted it from a phone call)`);
     const r = (S.rides || {})[o.id];
     if (r && r.etaMin != null) bits.push(`On the way: at the customer in about <b>${r.etaMin} min</b> (${clock(r.arriveAt)})`);
     if (r) bits.push(rideBar(r.progress, false));
@@ -324,6 +331,13 @@
     if (o.notDelivered) bits.push('<b class="warn">Not delivered: brought back to the cafe</b>');
     const col = o.payment && o.payment.collected;
     if (col) bits.push(`Paid at the door: <b>${col.method === 'cash' ? 'cash' : col.method === 'esewa' ? 'eSewa' : 'Fonepay'} Rs. ${col.amount}</b>`);
+    // Version 17: a door QR payment to check, and a paid order that needs its money back.
+    if (o.payment && o.payment.toCheck) bits.push(`<b class="warn">Check the ${col && col.method === 'esewa' ? 'eSewa' : 'Fonepay'} statement for Rs. ${o.total}</b> <button type="button" class="main" data-qrseen="${esc(o.id)}">I saw it in the statement</button>`);
+    if (o.payment && o.payment.checked) bits.push(`Door payment seen by ${esc(o.payment.checked.name)}`);
+    if (o.refund && o.refund.need) bits.push(`<b class="warn">Paid Rs. ${o.refund.amount}: refund needed</b> <button type="button" data-refund="${esc(o.id)}" data-how="refunded">Refunded</button> <button type="button" data-refund="${esc(o.id)}" data-how="credit">Kept as Pick Me points</button>`);
+    else if (o.refund) bits.push(o.refund.how === 'credit' ? `Rs. ${o.refund.amount} kept as Pick Me points (${esc(o.refund.name || '')})` : `Rs. ${o.refund.amount} refunded (${esc(o.refund.name || '')})`);
+    if (o.billNo && !o.paid) bits.push(`Bill <b>${esc(o.billNo)}</b> printed · <b>waiting for payment</b>${o.type === 'pickup' ? ` <a class="btn main" href="/bill#bills">Take payment</a>` : ''}`);
+    else if (o.billNo) bits.push(`Bill ${esc(o.billNo)}`);
     const held = o.payment && o.payment.cashHeld ? `<p class="held"><b>Cash with the driver: Rs. ${o.total}</b> <button type="button" class="main" data-cashin="${esc(o.id)}">Cash received</button></p>` : '';
     return (bits.length ? `<p class="team">${bits.join(' · ')}</p>` : '') + held;
   }
@@ -382,12 +396,31 @@
   }
   // Delivery: the pin on the map, and which driver takes it (version 12).
   const DSTEP = { assigned: 'given to the driver', picked: 'picked up', onway: 'on the way', delivered: 'delivered' };
+  // Version 17: where the rider is, and the red "has not answered" box with Call and "He told me on the phone".
+  const seenAgo = (sec) => (sec < 90 ? 'just now' : sec < 3600 ? `${Math.round(sec / 60)} min ago` : 'over an hour ago');
+  function riderLine(o) {
+    const r = (S.riderSt || {})[o.id];
+    if (!r || CLOSED.includes(o.status)) return '';
+    const map = r.where ? `https://www.google.com/maps?q=${r.where.lat},${r.where.lng}` : '';
+    let txt;
+    if (r.seenSec == null) txt = `${esc(r.driver)}: location not shared yet`;
+    else if (r.seenSec > 5 * 60) txt = `<b class="warn">${esc(r.driver)}: location not seen for ${Math.round(r.seenSec / 60)} min</b>`;
+    else if (['picked', 'onway'].includes(r.step)) txt = `${esc(r.driver)} is on the road${r.km != null ? `, ${r.km} km from the cafe` : ''} (seen ${seenAgo(r.seenSec)})`;
+    else if (r.atCafe) txt = `${esc(r.driver)} is <b>at the cafe</b> (seen ${seenAgo(r.seenSec)})`;
+    else txt = `${esc(r.driver)} is about <b>${r.km} km away</b> (seen ${seenAgo(r.seenSec)})`;
+    const tel = r.phone ? `<a class="btn" href="tel:${esc(r.phone)}">📞 Call ${esc(r.driver.split(' ')[0])}</a>` : '';
+    const where = map ? `<a class="btn" href="${map}" target="_blank" rel="noopener">See on the map</a>` : '';
+    const red = r.noAnswer || r.late;
+    const phoneBtn = red ? `<button type="button" class="main" data-riderphone="${esc(o.id)}">He told me on the phone</button>` : '';
+    const head = r.noAnswer ? `<b>${esc(r.driver)} hasn't answered.</b> Call him, then tap "He told me on the phone".` : r.late ? `<b>${esc(r.driver)} is late.</b> Call him.` : '';
+    return `<div class="rider${red ? ' red' : ''}">${head ? `<p>${head}</p>` : ''}<p>🛵 ${txt}</p><p class="rbtns">${red ? tel : ''}${phoneBtn}${where}${red ? '' : tel}</p></div>`;
+  }
   function deliveryBox(o) {
     const d = o.delivery || {};
     const pin = o.location ? `<a class="btn" href="https://www.google.com/maps?q=${o.location.lat},${o.location.lng}" target="_blank" rel="noopener">Pin on the map</a>` : '<span>No map pin (address only)</span>';
     const done = CLOSED.includes(o.status);
     const opts = S.drivers.map((x) => `<option value="${esc(x.id)}"${o.driver && o.driver.id === x.id ? ' selected' : ''}>${esc(x.name)}${x.online ? ' (online)' : ''}${x.busy ? ` · ${x.busy} on hand` : ''}</option>`).join('');
-    return `<div class="dlv"><div>${pin}${o.driver ? `<span>Driver: <b>${esc(o.driver.name)}</b>${d.status ? ` · ${DSTEP[d.status] || d.status}` : ''}</span>` : ''}</div>
+    return `${riderLine(o)}<div class="dlv"><div>${pin}${o.driver ? `<span>Driver: <b>${esc(o.driver.name)}</b>${d.status ? ` · ${DSTEP[d.status] || d.status}` : ''}</span>` : ''}</div>
       ${done ? '' : S.drivers.length ? `<div><label>Driver <select data-driver="${esc(o.id)}"><option value="">Choose a driver</option>${opts}</select></label></div>` : '<div><span>Add a driver login in Admin &gt; Security (role: Delivery driver).</span></div>'}</div>`;
   }
   function tableCard(b) {
@@ -443,8 +476,8 @@
   }
   async function load(quiet) {
     try {
-      const [o, b, calls, drivers, rides, chats] = await Promise.all([api('GET', '/api/desk/orders'), api('GET', '/api/desk/bookings'), api('GET', '/api/desk/calls').catch(() => []), api('GET', '/api/desk/drivers').catch(() => []), api('GET', '/api/desk/rides').catch(() => ({})), api('GET', '/api/desk/chats').catch(() => ({ unread: 0, rows: [] }))]);
-      S.orders = o; S.bookings = b; S.calls = calls; S.drivers = drivers; S.rides = rides;
+      const [o, b, calls, drivers, rides, chats, riderSt] = await Promise.all([api('GET', '/api/desk/orders'), api('GET', '/api/desk/bookings'), api('GET', '/api/desk/calls').catch(() => []), api('GET', '/api/desk/drivers').catch(() => []), api('GET', '/api/desk/rides').catch(() => ({})), api('GET', '/api/desk/chats').catch(() => ({ unread: 0, rows: [] })), api('GET', '/api/desk/rider-status').catch(() => ({}))]);
+      S.orders = o; S.bookings = b; S.calls = calls; S.drivers = drivers; S.rides = rides; S.riderSt = riderSt;
       if (S.chats && chats.unread > S.chats.unread) { toast('New message from a customer.', 8000); alertNew('New message from a customer'); }
       S.chats = chats; paintChatBtn();
       const ids = new Set([...o, ...b].map((x) => x.id));
@@ -623,6 +656,24 @@
     if (more) {
       const min = Number(window.prompt('Ready in how many minutes from now?', '10'));
       if (min >= 1) api('POST', `/api/desk/orders/${more.dataset.moretime}/time`, { readyMin: min }).then(() => { toast('New time saved. The customer sees it.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); });
+      return;
+    }
+    const qrseen = e.target.closest('[data-qrseen]');
+    if (qrseen) { api('POST', `/api/desk/orders/${qrseen.dataset.qrseen}/qr-seen`).then(() => { toast('Payment checked.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message, true); }); return; }
+    const refund = e.target.closest('[data-refund]');
+    if (refund) {
+      const how = refund.dataset.how;
+      if (!window.confirm(how === 'credit' ? 'Keep the money as Pick Me points on the customer\'s phone number?' : 'Did you give the money back to the customer?')) return;
+      api('POST', `/api/desk/orders/${refund.dataset.refund}/refund`, { how }).then(() => { toast(how === 'credit' ? 'Kept as Pick Me points.' : 'Marked as refunded.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message, true); });
+      return;
+    }
+    const rph = e.target.closest('[data-riderphone]');
+    if (rph) {
+      const riderMin = window.prompt('He told you on the phone: in how many minutes is he at the cafe?', '10');
+      if (riderMin === null || riderMin === '') return;
+      const readyMin = window.prompt('And in how many minutes is the food ready?', '15');
+      if (readyMin === null || readyMin === '') return;
+      api('POST', `/api/desk/orders/${rph.dataset.riderphone}/rider-phone`, { riderMin: Number(riderMin), readyMin: Number(readyMin) }).then(() => { toast('Saved. The rider and the other staff phones are told.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message, true); });
       return;
     }
     const cashin = e.target.closest('[data-cashin]');

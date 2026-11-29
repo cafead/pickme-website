@@ -10,7 +10,7 @@ import { QUICK, planLine } from './Counter';
 import { quiet } from './notify';
 
 const NEXT = { acknowledged: ['preparing', 'Start preparing', '👩‍🍳'], preparing: ['ready', 'Mark ready', '✅'], ready: ['done', 'Mark done', '🏁'] };
-const PAY = { later: 'Pay later', cod: 'Cash on delivery', esewa: 'eSewa', fonepay: 'Fonepay' };
+const PAY = { later: 'Pay later', cod: 'Pay on delivery (cash or QR)', esewa: 'eSewa', fonepay: 'Fonepay' };
 const DSTEP = { assigned: 'has the order', picked: 'picked it up', onway: 'is on the way', delivered: 'delivered it', returned: 'brought it back' };
 
 export default function OrderSheet({ id, onClose, openChat, openBill, openMap }) {

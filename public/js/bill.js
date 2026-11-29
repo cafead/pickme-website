@@ -229,6 +229,7 @@
     const more = S.moreOpen || b.dValue || b.pan || b.note;
     const isTab = Boolean(b.tabId);
     $('cart').innerHTML = `<h2><span>${esc(billTitle())}${isTab && b.saved && !b.dirty ? ' <small class="okay">saved</small>' : isTab && b.dirty && b.saved ? ' <small class="notyet">not saved yet</small>' : ''}</span><button type="button" class="quiet cart-x" data-do="close-cart">Back to items</button></h2>
+      ${isTab && !b.paid ? `<button type="button" class="main addmore" data-do="close-cart">+ Add items</button>` : ''}
       ${(isTab && b.saved && !b.paid) || b.orderId ? `<p class="topcancel"><button type="button" class="danger" data-do="${b.orderId ? 'cancel-online' : 'drop-tab'}">✕ ${b.orderId ? 'Cancel this order' : 'Delete this order'}</button></p>` : ''}
       ${b.orderId ? `<p class="from-order">For order ${esc(b.orderId)}. Taking the payment marks the order paid.</p>` : ''}
       ${b.paid ? `<p class="pts">Paid: bill ${esc(b.paid)}. Waiting to be collected.</p>` : ''}
@@ -251,7 +252,7 @@
       <div class="actions" style="margin-top:12px">${b.paid
     ? '<button type="button" class="main" data-do="collected">Collected: take it off the list</button>'
     : isTab
-      ? `<button type="button" class="main" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save the order'}</button><button type="button" class="pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.saved ? '<button type="button" data-do="move">Move to another table</button><button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
+      ? `<button type="button" class="addmore" data-do="close-cart">+ Add items</button><button type="button" class="main" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save the order'}</button><button type="button" class="pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.saved ? '<button type="button" data-do="move">Move to another table</button><button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
       : `<button type="button" class="main pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.lines.length ? '<button type="button" class="danger" data-do="clear">Clear</button>' : S.last && S.last.length ? '<button type="button" data-do="repeat">Repeat the last bill</button>' : ''}`}</div>`;
     paintPicker();
   }
@@ -399,18 +400,19 @@
       <div class="pay big">${S.setup.payments.map((x) => `<button type="button" data-paym="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
       ${cashy ? `<div class="fields"><label>Money received<input id="pay-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.received)}" placeholder="${t.total}"></label><label>Change to give<input id="pay-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div><div class="askopts">${notes.map((v) => `<button type="button" data-rec="${v}">${v === t.total ? 'Exact' : v}</button>`).join('')}</div>` : ''}
       ${!cashy && !qr && /esewa|fone/i.test(m) ? `<p class="warn">There is no ${esc(m)} QR picture on the website yet (Admin, Payment). Take the payment the usual way, then tap Paid.</p>` : ''}
+      ${b.orderId && ['delivery', 'pickup'].includes(b.orderType) ? `<button type="button" class="paylater" data-do="pay-later">🧾 Print the bill, pay later<small>${b.orderType === 'delivery' ? 'The rider takes cash or shows the QR at the door' : 'The customer pays when collecting it'}</small></button>` : ''}
       ${b.kind === 'later' ? `<label class="check"><input type="checkbox" id="pay-keep"${S.pay.keep ? ' checked' : ''}> The customer collects it later (keep it on the list as PAID)</label>` : ''}
       <div class="btns">${qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}<button type="button" data-do="pay-noprint">Paid: save without printing</button><button type="button" data-do="close-sheet">Back</button></div></div>`;
     $('sheet').hidden = false;
   }
   function closeQr() { const q = $('qrbox'); if (q) q.remove(); if (IN_APP) toApp({ type: 'bright', on: false }); }
-  function openQr() {
-    const b = S.bill; const t = totals(b); const p = qrOf(S.pay.method);
+  function openQr(amount, doneDo, method) {
+    const b = S.bill; const t = amount != null ? { total: amount } : totals(b); const p = qrOf(method || S.pay.method);
     if (!p) return;
     closeQr();
     const box = document.createElement('div');
     box.id = 'qrbox';
-    box.innerHTML = `<div><p class="qr-name">${esc(p.name || S.pay.method)}${p.account ? ` · ${esc(p.account)}` : ''}</p><p class="soft">Amount to pay</p><p class="qr-amt">${rs(t.total)}</p><img src="${esc(safeImg(p.qr))}" alt="${esc(S.pay.method)} QR code"><p class="soft">When the customer's phone shows the payment went through, tap the green button.</p><button type="button" class="main ok" data-do="qr-done">Customer paid: done</button><button type="button" data-do="qr-back">Back</button></div>`;
+    box.innerHTML = `<div><p class="qr-name">${esc(p.name || S.pay.method)}${p.account ? ` · ${esc(p.account)}` : ''}</p><p class="soft">Amount to pay</p><p class="qr-amt">${rs(t.total)}</p><img src="${esc(safeImg(p.qr))}" alt="${esc(S.pay.method)} QR code"><p class="soft">When the customer's phone shows the payment went through, tap the green button.</p><button type="button" class="main ok" data-do="${doneDo || 'qr-done'}">Customer paid: done</button><button type="button" data-do="qr-back">Back</button></div>`;
     document.body.appendChild(box);
     if (IN_APP) toApp({ type: 'bright', on: true });
   }
@@ -422,6 +424,40 @@
     closeQr();
     $('sheet').hidden = true;
     return saveBill(andPrint, S.pay.keep);
+  }
+
+  /* ---------- version 17: a bill printed earlier, paid now (pickup, or a delivery the rider did not close) ---------- */
+  async function openSettle(id) {
+    let bill;
+    try { bill = await api('GET', `/api/desk/bills/${encodeURIComponent(id)}`); } catch (e) { return toast(e.message, true); }
+    if (!bill.unpaid) return toast(`Bill ${bill.no} is already paid.`);
+    S.settle = { bill, method: S.setup.payments[0], received: '' };
+    paintSettle();
+  }
+  function paintSettle() {
+    const st = S.settle; const b = st.bill; const m = st.method;
+    const cashy = /cash/i.test(m); const qr = qrOf(m);
+    const change = Number(st.received) > b.total ? money(Number(st.received) - b.total) : 0;
+    $('sheet').innerHTML = `<div class="paybox"><p class="soft" style="text-align:center">Bill ${esc(b.no)}${b.customer.name ? ` · ${esc(b.customer.name)}` : ''}${b.orderId ? ` · order ${esc(b.orderId)}` : ''}</p><h2 class="paytotal">${rs(b.total)}</h2>
+      <div class="pay big">${S.setup.payments.map((x) => `<button type="button" data-setm="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
+      ${cashy ? `<div class="fields"><label>Money received<input id="set-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(st.received)}" placeholder="${b.total}"></label><label>Change to give<input id="set-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div>` : ''}
+      <div class="btns">${qr ? `<button type="button" class="main" data-do="settle-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="settle-done">Paid: close the bill</button>`}<button type="button" data-do="close-sheet">Back</button></div></div>`;
+    $('sheet').hidden = false;
+    const rec = $('set-rec');
+    if (rec) rec.addEventListener('input', () => { st.received = rec.value; const c = Number(rec.value) > b.total ? money(Number(rec.value) - b.total) : 0; $('set-change').value = c ? rs(c) : ''; });
+  }
+  async function doSettle() {
+    const st = S.settle; if (!st || S.busy) return;
+    const r = $('set-rec'); if (r) st.received = r.value;
+    S.busy = true;
+    try {
+      const bill = await api('POST', `/api/desk/bills/${encodeURIComponent(st.bill.id)}/settle`, { payment: st.method, received: Number(st.received) || 0 });
+      closeQr(); $('sheet').hidden = true; S.settle = null;
+      toast(`Bill ${bill.no} paid (${bill.payment}).`);
+      openPaper(billRows(bill, true), { label: bill.no, done: 'Done', bill });
+      loadOrders(); if (S.tab === 'bills') show('bills');
+    } catch (e) { toast(e.message, true); }
+    S.busy = false;
   }
 
   /* ---------- Pick Me points for the guest's phone ---------- */
@@ -439,7 +475,7 @@
   const nepalDay = (iso) => new Date(new Date(iso).getTime() + 345 * 60000).toISOString().slice(0, 10);
   const toBill = (o) => !o.paid && !o.billNo && o.status !== 'cancelled';
   const shownOrders = () => S.orders.filter((o) => o.status !== 'cancelled' && (toBill(o) || nepalDay(o.createdAt) === nepalDay(new Date().toISOString())));
-  const activeOnline = () => S.orders.filter((o) => o.status !== 'cancelled' && (o.status !== 'done' || toBill(o)));
+  const activeOnline = () => S.orders.filter((o) => o.status !== 'cancelled' && (o.status !== 'done' || toBill(o) || (o.billNo && !o.paid)));
   function countOrders() { const n = S.tabs.filter((t) => !t.paid).length + S.orders.filter(toBill).length; const el = $('n-orders'); if (el) { el.textContent = n; el.hidden = !n; } }
   function ordersView() {
     const cafes = S.tabs.slice().sort((a, b) => String(a.openedAt).localeCompare(String(b.openedAt)));
@@ -450,7 +486,8 @@
       <footer><button type="button" class="main" data-open-tab="${esc(t.id)}">${t.paid ? 'Open' : 'Open: add items or take payment'}</button>${t.paid ? '' : `<button type="button" class="danger" data-drop="${esc(t.id)}">✕ Delete order</button>`}</footer></article>`;
     const onRow = (o) => `<article class="row online" id="o-${esc(o.id)}"><header><span class="badge">${o.type === 'dinein' ? esc(o.tableNo || '–') : o.type === 'pickup' ? 'PU' : 'DL'}</span><strong>${esc(o.type === 'dinein' ? (o.tableNo ? `Table ${o.tableNo}` : 'At the cafe') : TYPE[o.type] || o.type)}</strong><span>${esc(o.id)} · ${esc(o.name || 'Guest')}</span><span class="tag">${o.source === 'app' ? 'App order' : 'Website order'}</span><span class="tag">${esc(NAMES[o.status] || o.status)}</span><span class="tag ${o.paid ? 'ok' : 'wait'}">${o.paid ? 'Paid' : 'Not paid'}</span><b class="num">${rs(o.total)}</b></header>
       <p class="soft">${items(o.lines)}</p>
-      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">Take payment and print the bill</button>` : ''}${o.status !== 'done' ? `<button type="button" class="danger" data-cancel-online="${esc(o.id)}">✕ Cancel order</button>` : ''}</footer></article>`;
+      ${o.billNo && !o.paid ? `<p class="wait-note">Bill <b>${esc(o.billNo)}</b> printed · waiting for payment ${o.type === 'delivery' ? '(the rider closes it at the door)' : ''}</p>` : ''}
+      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? 'Make the bill (pay now or later)' : 'Take payment and print the bill'}</button>` : ''}${o.billNo && !o.paid && o.type === 'pickup' ? `<button type="button" class="main" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${o.status !== 'done' ? `<button type="button" class="danger" data-cancel-online="${esc(o.id)}">✕ Cancel order</button>` : ''}</footer></article>`;
     return `<p class="legend"><span class="dot cafe"></span> Cafe orders (tables and takeaway) <span class="dot online"></span> Website and app orders</p><div class="list">${cafes.length || online.length ? cafes.map(cafeRow).join('') + online.map(onRow).join('') : '<p class="box soft">No open orders.</p>'}</div>`;
   }
   function billOrder(id) {
@@ -463,7 +500,7 @@
     const welcome = o.referral && Number(o.referral.welcome) > 0 ? Number(o.referral.welcome) : 0;
     if (used || welcome) { b.dKind = 'amount'; b.dValue = String(used + welcome); b.dReason = [used ? 'Pick Me points' : '', welcome ? "Friend's welcome" : ''].filter(Boolean).join(' + '); }
     b.name = o.name || ''; b.phone = o.phone || ''; b.table = o.tableNo || ''; b.orderId = o.id;
-    b.kind = 'takeaway'; if (o.type === 'dinein' && o.tableNo) b.table = String(o.tableNo);
+    b.kind = 'takeaway'; b.orderType = o.type; if (o.type === 'dinein' && o.tableNo) b.table = String(o.tableNo);
     S.bill = b; S.cartOpen = true;
     show('new');
   }
@@ -476,8 +513,9 @@
     const s = d.summary;
     const owner = S.me.role === 'admin';
     return `<div class="today"><label>Day <input type="date" id="day" value="${esc(d.date)}"></label><span><b class="num">${s.count}</b> bills</span><span>Total <b class="num">${rs(s.total)}</b></span>${Object.entries(s.byPayment).map(([k, v]) => `<span>${esc(k)} <b class="num">${rs(v)}</b></span>`).join('')}${s.discount ? `<span>Discounts <b class="num">${rs(s.discount)}</b></span>` : ''}${s.cancelled ? `<span>${s.cancelled} cancelled</span>` : ''}<button type="button" data-do="day-report">Print the day's report</button></div>
+      ${(s.waiting || []).length ? `<div class="box waiting"><h2>Waiting for payment (${s.waiting.length})</h2>${s.waiting.map((w) => `<p class="wrow"><b>${esc(w.no)}</b> <span class="num">${rs(w.total)}</span> <span class="tag">${w.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}</span> ${esc(w.name || '')}${w.orderId ? ` · ${esc(w.orderId)}` : ''} <button type="button" class="main" data-settle="${esc(w.id)}">Take payment</button></p>`).join('')}<p class="soft">These are not in the totals until they are paid. A delivery is closed by the rider at the door.</p></div>` : ''}
       ${cashHtml()}${totalsHtml()}
-      <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag">${esc(b.payment)}</span>${b.byName ? `<span class="soft">${esc(b.byName)}</span>` : ''}${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
+      <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag${b.unpaid ? ' wait' : ''}">${b.unpaid ? 'WAITING FOR PAYMENT' : esc(b.payment)}</span>${b.byName ? `<span class="soft">${esc(b.byName)}</span>` : ''}${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
         <p class="soft">${b.lines.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}`).join(', ')}${b.cancelled ? ` · cancelled: ${esc(b.cancelled.reason)}` : ''}</p>
         <footer><button type="button" data-open="${esc(b.id)}">See and print</button>${owner && !b.cancelled ? `<button type="button" class="danger" data-cancel="${esc(b.id)}">Cancel this bill</button>` : ''}</footer></article>`).join('') : '<p class="box soft">No bills on this day.</p>'}</div>`;
   }
@@ -616,7 +654,13 @@
     rows.push(['rule'], ['two', 'Subtotal', b.subtotal.toFixed(2)]);
     if (b.discount.amount) rows.push(['two', 'Discount' + (b.discount.kind === 'percent' ? ` ${b.discount.value}%` : ''), '-' + b.discount.amount.toFixed(2)]);
     if (b.points && b.points.used) rows.push(['two', `Points used (${b.points.used})`, '-' + Number(b.points.value).toFixed(2)]);
-    rows.push(['big', 'TOTAL Rs', b.total.toFixed(2)], ['two', 'Paid by', b.payment]);
+    if (b.unpaid) {
+      // Version 17: printed now, paid at the door or at pickup.
+      rows.push(['big', 'TO PAY Rs', b.total.toFixed(2)], ['c', b.payWhen === 'delivery' ? 'Payment on delivery (cash or QR)' : 'Payment at pickup']);
+    } else {
+      rows.push(['big', 'TOTAL Rs', b.total.toFixed(2)], ['two', 'Paid by', b.payment]);
+      if (b.paidAt && b.payWhen) { rows.push(['two', 'Paid', b.payWhen === 'delivery' && b.paidVia === 'rider' ? 'at the door' : 'at the counter']); }
+    }
     if (b.received) rows.push(['two', 'Received', b.received.toFixed(2)], ['two', 'Change', b.change.toFixed(2)]);
     if (b.points && b.points.earned) rows.push(['two', 'Pick Me points earned', String(b.points.earned)]);
     if (b.note) rows.push(['rule'], ['text', b.note]);
@@ -854,7 +898,7 @@
       if (S.tab === 'stock' && !document.activeElement.matches('input, select')) $('view').innerHTML = stockView();
     } catch (e) { /* next minute */ }
   }
-  async function saveBill(andPrint, keepPaid) {
+  async function saveBill(andPrint, keepPaid, payLater) {
     if (S.busy) return;
     const b = S.bill;
     if (b.pan && !/^\d{9}$/.test(b.pan.trim())) return toast('A PAN number has 9 digits. Check it, or leave it empty.', true);
@@ -863,6 +907,7 @@
       ref: b.ref, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), discount: { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason },
       customer: { name: b.name, pan: b.pan.trim(), phone: b.phone }, table: b.table, note: b.note, payment: b.payment, received: Number(b.received) || 0,
       orderId: b.orderId, tabId: keepPaid ? '' : b.tabId, usePoints: Math.floor(Number(b.usePoints) || 0),
+      ...(payLater ? { payLater: true } : {}),
     };
     try {
       let saved;
@@ -879,7 +924,7 @@
       if (!b.orderId) { S.last = body.lines; try { localStorage.setItem('pm_last_bill', JSON.stringify(S.last)); } catch (e) { /* private mode */ } }
       S.bill = fresh(); S.pts = null; S.cartOpen = false;
       changed(false);
-      toast(`Bill ${saved.no} saved.`);
+      toast(saved.unpaid ? `Bill ${saved.no} printed. It waits for the payment.` : `Bill ${saved.no} saved.`);
       openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved });
       loadOrders(); loadTabs(); refresh(); loadFreq();
     } catch (e) { toast(e.message, true); }
@@ -981,6 +1026,11 @@
     if (d.do === 'pay-qr') { const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return openQr(); }
     if (d.do === 'qr-back') return closeQr();
     if (d.do === 'qr-done') { closeQr(); const b0 = S.bill; b0.payment = S.pay.method; $('sheet').hidden = true; return saveBill(true, S.pay.keep); }
+    if (d.do === 'pay-later') { closeQr(); $('sheet').hidden = true; return saveBill(true, false, true); }
+    if (d.settle) return openSettle(d.settle);
+    if (d.setm) { S.settle.method = d.setm; return paintSettle(); }
+    if (d.do === 'settle-qr') { const r = $('set-rec'); if (r) S.settle.received = r.value; return openQr(S.settle.bill.total, 'settle-done', S.settle.method); }
+    if (d.do === 'settle-done') return doSettle();
     if (d.do === 'pay-done') return doPay(true);
     if (d.do === 'pay-noprint') return doPay(false);
     if (d.do === 'save-order') { if (await saveTab()) toast(`${billTitle()}: order saved.`); return; }
@@ -1148,14 +1198,15 @@
     if (hash) window.history.replaceState(null, '', window.location.pathname);
     const m = /^order=(.+)$/.exec(hash);
     const nw = /^new=(.+)$/.exec(hash);
-    const tb = /^tab=(.+)$/.exec(hash);
+    const tb = /^tab=([^&]+)(&add)?$/.exec(hash);
     if (m) {
       const o = S.orders.find((v) => v.id === m[1]);
       if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
     } else if (['stock', 'bills', 'orders'].includes(hash) || (hash === 'setup' && S.me.role === 'admin')) show(hash);
     else {
       await show('new');
-      if (tb && openTab(tb[1])) { S.cartOpen = true; paintDock(); }
+      // #tab=<id>&add (staff app "+ Add items"): the menu, with the table's order already open in the bar.
+      if (tb && openTab(tb[1])) { S.cartOpen = !tb[2]; paintDock(); if (tb[2]) toast(`${billTitle()}: tap a price to add it to the order.`); }
       else if (nw && /^table:\d+$/.test(nw[1])) await pickTable(Number(nw[1].slice(6)));
       else if (nw && nw[1] === 'later') await newLater();
     }

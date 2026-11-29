@@ -44,7 +44,7 @@ function Delivery({ o, n, run, busy, onPay }) {
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={s.total}>{rs(o.total)}</Text>
-            <Pill text={o.paid ? 'PAID' : o.payment.method === 'cod' ? 'COLLECT CASH' : 'COLLECT'} color={o.paid ? C.ok : C.bad} soft={o.paid ? C.okSoft : C.badSoft} />
+            <Pill text={o.prepaid ? 'PAID ONLINE' : o.paid ? 'PAID' : 'COLLECT: CASH OR QR'} color={o.paid || o.prepaid ? C.ok : C.bad} soft={o.paid || o.prepaid ? C.okSoft : C.badSoft} />
           </View>
         </View>
         <P style={{ marginTop: 10 }}>📍 {o.address || 'See the map pin'}</P>
@@ -98,8 +98,9 @@ function Delivery({ o, n, run, busy, onPay }) {
               {o.phone ? <Btn small kind="soft" icon="📞" title="Call customer" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${o.phone}`)} /> : null}
               {!un ? <Btn small kind="line" title="Can't reach customer" style={{ flex: 1 }} onPress={() => run(`un-${o.id}`, () => api.unreachable(o.id, false), 'The cafe is told: 10 minutes start now')} /> : null}
             </View>
-            <Btn kind="gold" icon={o.paid ? '✅' : '💵'} title={o.paid ? 'Delivered' : `At the door: take ${rs(o.total)}`} style={{ marginTop: 10 }} busy={busy === `done-${o.id}`}
-              onPress={() => (o.paid ? run(`done-${o.id}`, () => api.driverStep(o.id, 'delivered'), 'Delivered. Well done!') : onPay(o))} />
+            {o.prepaid ? <Text style={{ marginTop: 10, color: C.ok, fontWeight: '800', textAlign: 'center' }}>Paid online · do not take money</Text> : null}
+            <Btn kind="gold" icon={o.paid || o.prepaid ? '✅' : '💵'} title={o.paid || o.prepaid ? 'Delivered' : `At the door: take ${rs(o.total)}`} style={{ marginTop: 10 }} busy={busy === `done-${o.id}`}
+              onPress={() => (o.paid || o.prepaid ? run(`done-${o.id}`, () => api.driverStep(o.id, 'delivered'), 'Delivered. Well done!') : onPay(o))} />
           </View>
         ) : null}
       </Card>
@@ -162,16 +163,17 @@ export default function Driver({ openRecord }) {
   const moving = active.some((o) => o.delivery && ['picked', 'onway'].includes(o.delivery.status));
   const leave = Boolean(data.state.leave);
   const returning = Boolean(data.state.returning);
-  // The location is shared exactly while a delivery is on the road.
+  // Version 17 (1.8): the location is shared while he has any delivery (the counter sees "at the cafe" / "2 km away"), and on the way back.
+  const hasWork = active.length > 0;
   useEffect(() => {
     (async () => {
       const on = await isSharing();
       // Shared while a delivery is on the road, and on the way back to the cafe.
-      if ((moving || returning) && !on) { const why = await startSharing(session.token); if (why) toast(why, 'bad'); }
-      if (!moving && !returning && on && loaded) { await stopSharing(); api.driverStop().catch(() => {}); }
+      if ((hasWork || returning) && !on) { const why = await startSharing(session.token); if (why) toast(why, 'bad'); }
+      if (!hasWork && !returning && on && loaded) { await stopSharing(); api.driverStop().catch(() => {}); }
       setShare(await isSharing());
     })();
-  }, [moving, returning, loaded, session.token, toast]);
+  }, [hasWork, returning, loaded, session.token, toast]);
   const run = async (key, fn, ok) => {
     setBusy(key); quiet();
     try { await fn(); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); if (ok) toast(ok); } catch (e) { toast(e.message, 'bad'); }
@@ -202,7 +204,7 @@ export default function Driver({ openRecord }) {
         {leave ? <Note kind="warn" style={{ marginBottom: 12 }}>You are on leave. Customers cannot choose delivery until you switch back to On duty.</Note> : null}
         {data.state.adminOff ? <Note kind="warn" style={{ marginBottom: 12 }}>The owner has switched delivery off on the website.</Note> : null}
         {returning && !moving ? <Card style={{ backgroundColor: C.blueSoft }}><H2>🛵 Riding back to the cafe</H2><Small style={{ marginTop: 4 }}>The counter sees you coming back. It stops by itself when you are there.</Small><Btn small kind="blue" title="I am back at the cafe" style={{ marginTop: 10 }} onPress={() => run('back', () => api.driverBack(), 'Welcome back')} /></Card> : null}
-        {share ? <Note kind="ok" style={{ marginBottom: 12 }}>📡 Your location is shared with the customer and the cafe while you ride.</Note> : null}
+        {share ? <Note kind="ok" style={{ marginBottom: 12 }}>📡 Your location is shared with the cafe while you have a delivery. The customer sees it only while you ride to them.</Note> : null}
         {data.cash.total > 0 ? <Note kind="warn" style={{ marginBottom: 12 }}>💵 You carry {rs(data.cash.total)} of the cafe's cash. Hand it to the counter: they tap "Cash received".</Note> : null}
         {!loaded ? <><Skeleton height={220} /><Skeleton height={120} /></> : null}
         {loaded && !active.length ? <Empty icon="🛵" title="No delivery right now" text="When an order for delivery comes in, this phone rings and it shows here." /> : null}

@@ -23,7 +23,7 @@ export function planLine(o, rides) {
     if (['picked', 'onway'].includes(d.status)) return { text: `On the way with ${o.driver ? o.driver.name : 'the driver'}`, color: C.ok };
     if (o.status === 'pending' && o.type === 'delivery' && o.driver) {
       if (d.eta) return { text: `${o.driver.name} can be here in ${Math.max(0, minsLeft(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString()))} min`, color: C.blue };
-      return { text: d.noAnswer ? `${o.driver.name} has not answered: decide, or call him` : `Waiting for ${o.driver.name}'s time…`, color: d.noAnswer ? C.bad : C.muted };
+      return d.noAnswer ? null : { text: `Waiting for ${o.driver.name}'s time…`, color: C.muted };
     }
     if (o.status === 'acknowledged' && o.prep && !o.prep.rang) return { text: `Start making at ${clock(o.prep.startAt)} · ready ${clock(o.prep.readyAt)}`, color: C.amber };
     if (o.prep && o.prep.readyAt && ['acknowledged', 'preparing'].includes(o.status)) { const m = minsLeft(o.prep.readyAt); return { text: m >= 0 ? `Ready in ${m} min (${clock(o.prep.readyAt)})` : `Should be ready: ${-m} min late`, color: m >= 0 ? C.blue : C.bad }; }
@@ -32,11 +32,60 @@ export function planLine(o, rides) {
   return null;
 }
 
-function OrderCard({ o, rides, onOpen, onAccept, onCancel, n }) {
+// Version 17 (1.8): where the rider is, and a red box with Call and "He told me on the phone" when he has not answered.
+const seen = (sec) => (sec < 90 ? 'just now' : sec < 3600 ? `${Math.round(sec / 60)} min ago` : 'over an hour ago');
+function RiderBox({ o, r, onPhone }) {
+  if (!r || ['done', 'cancelled'].includes(o.status)) return null;
+  const red = r.noAnswer || r.late;
+  const first = String(r.driver || '').split(' ')[0];
+  let txt;
+  if (r.seenSec == null) txt = `${first}: location not shared yet`;
+  else if (r.seenSec > 300) txt = `${first}: location not seen for ${Math.round(r.seenSec / 60)} min`;
+  else if (['picked', 'onway'].includes(r.step)) txt = `${first} is on the road${r.km != null ? `, ${r.km} km from the cafe` : ''} · seen ${seen(r.seenSec)}`;
+  else if (r.atCafe) txt = `${first} is at the cafe · seen ${seen(r.seenSec)}`;
+  else txt = `${first} is about ${r.km} km away · seen ${seen(r.seenSec)}`;
+  const map = r.where ? `https://www.google.com/maps?q=${r.where.lat},${r.where.lng}` : '';
+  return (
+    <View style={[s.rider, red && s.riderRed]}>
+      {red ? <Text style={s.riderHead}>{r.noAnswer ? `${first} hasn't answered. Call him.` : `${first} is late. Call him.`}</Text> : null}
+      <Press onPress={map ? () => Linking.openURL(map) : undefined}><Text style={[s.riderT, red && { color: C.bad }, r.seenSec > 300 && { color: C.bad, fontWeight: '800' }]}>🛵 {txt}{map ? '  ›' : ''}</Text></Press>
+      {red ? (
+        <View style={{ gap: 8, marginTop: 8 }}>
+          {r.phone ? <Btn small kind="danger" title={`📞 Call ${first}`} onPress={() => Linking.openURL(`tel:${r.phone}`)} /> : null}
+          <Btn small kind="dark" title="He told me on the phone" onPress={() => onPhone(o)} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+function MoneyLines({ o, act }) {
+  const p = o.payment || {};
+  const col = p.collected;
+  return (
+    <>
+      {p.toCheck ? (
+        <View style={s.moneyRow}><Text style={[s.plan, { color: C.purple, flex: 1, marginTop: 0 }]}>Check the {col && col.method === 'esewa' ? 'eSewa' : 'Fonepay'} statement for {rs(o.total)} (paid at the door)</Text><Btn small kind="ok" title="Seen" onPress={() => act(() => api.qrSeen(o.id), 'Payment checked')} /></View>
+      ) : null}
+      {o.refund && o.refund.need ? (
+        <View style={{ marginTop: 8 }}>
+          <Text style={[s.plan, { color: C.bad, marginTop: 0 }]}>Paid {rs(o.refund.amount)}: refund needed</Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+            <Btn small kind="line" title="Refunded" style={{ flex: 1 }} onPress={() => act(() => api.refundDone(o.id, 'refunded'), 'Marked as refunded')} />
+            <Btn small kind="line" title="Keep as points" style={{ flex: 1 }} onPress={() => act(() => api.refundDone(o.id, 'credit'), 'Kept as Pick Me points')} />
+          </View>
+        </View>
+      ) : null}
+      {o.billNo && !o.paid ? <Text style={[s.plan, { color: C.blue }]}>Bill {o.billNo} printed · waiting for payment{o.type === 'delivery' ? ' (rider closes it at the door)' : ''}</Text> : null}
+    </>
+  );
+}
+
+function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, act }) {
   const st = STATUS[o.status] || STATUS.pending;
   const plan = planLine(o, rides);
   const fresh = o.status === 'pending';
   const toCheck = ['esewa', 'fonepay'].includes(o.payment.method) && !o.paid && !['done', 'cancelled'].includes(o.status);
+  const rs0 = riderSt && riderSt[o.id];
   return (
     <Rise delay={Math.min(n, 6) * 55}>
       <Card accent={st.color} onPress={() => onOpen(o.id)}>
@@ -55,6 +104,8 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n }) {
         {st.step >= 0 && st.step < 4 ? <View style={{ marginTop: 10 }}><Bar value={(st.step + 1) / 4} color={st.color} height={5} /></View> : null}
         {plan ? <Text style={[s.plan, { color: plan.color }]}>{plan.text}</Text> : null}
         {rides && rides[o.id] ? <RideBar progress={rides[o.id].progress} /> : null}
+        {onPhone ? <RiderBox o={o} r={rs0} onPhone={onPhone} /> : null}
+        {act ? <MoneyLines o={o} act={act} /> : null}
         {toCheck ? <Text style={[s.plan, { color: C.purple }]}>Online payment to check: call {o.phone}</Text> : null}
         {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Acknowledged by {o.ack.name}</Small> : null}
         {!['done', 'cancelled'].includes(o.status) && onCancel ? <Press onPress={() => onCancel({ kind: 'online', id: o.id, title: o.id, total: o.total, paid: o.paid })} style={s.xbtn}><Text style={s.xbtnT}>✕ Cancel order</Text></Press> : null}
@@ -73,7 +124,7 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n }) {
 }
 
 // An order taken at the cafe (a table, or a takeaway for later): gold, so it is never mixed up with an online order (blue).
-function CafeCard({ t, n, onOpen, onCancel }) {
+function CafeCard({ t, n, onOpen, onAdd, onCancel }) {
   const total = t.lines.reduce((a, l) => a + l.price * l.qty, 0);
   const later = t.kind === 'later' && t.schedule;
   return (
@@ -91,8 +142,11 @@ function CafeCard({ t, n, onOpen, onCancel }) {
           </View>
         </View>
         <Text style={s.lines} numberOfLines={2}>{t.lines.map((l) => `${l.qty}× ${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ')}</Text>
-        <Text style={[s.plan, { color: C.goldDark }]}>{t.paid ? 'Tap when it is collected' : 'Tap to add items or take the payment'}</Text>
-        {!t.paid && onCancel ? <Press onPress={() => onCancel({ kind: 'cafe', id: t.id, title: t.kind === 'table' ? `Table ${t.table}` : t.title, total })} style={s.xbtn}><Text style={s.xbtnT}>✕ Delete order</Text></Press> : null}
+        <Text style={[s.plan, { color: C.goldDark }]}>{t.paid ? 'Tap when it is collected' : 'Tap to see the order or take the payment'}</Text>
+        <View style={s.cardBtns}>
+          {!t.paid && onAdd ? <Press onPress={() => onAdd(t)} style={s.addBtn}><Text style={s.addBtnT}>+ Add items</Text></Press> : null}
+          {!t.paid && onCancel ? <Press onPress={() => onCancel({ kind: 'cafe', id: t.id, title: t.kind === 'table' ? `Table ${t.table}` : t.title, total })} style={[s.xbtn, { marginTop: 0 }]}><Text style={s.xbtnT}>✕ Delete order</Text></Press> : null}
+        </View>
       </Card>
     </Rise>
   );
@@ -128,9 +182,23 @@ export default function Counter({ openOrder, openChat, openWeb }) {
     act(() => (g.kind === 'online' ? api.cancelOrder(g.id, ['noanswer', 'asked', 'nostock'].includes(reason) ? reason : 'other', ['noanswer', 'asked', 'nostock'].includes(reason) ? '' : text) : api.dropTab(g.id, text)), g.kind === 'online' ? 'Order cancelled' : 'Order deleted');
   };
   const askCancel = (g) => { setWhy(''); setGone(g); };
+  const [phoneAsk, setPhoneAsk] = useState(null);
+  const [rMin, setRMin] = useState('');
+  const [fMin, setFMin] = useState('');
+  const askPhone = (o) => { setRMin(''); setFMin(o.prep && o.prep.min ? String(o.prep.min) : ''); setPhoneAsk(o); };
+  const savePhone = () => {
+    const o = phoneAsk;
+    const a = Number(rMin); const b = Number(fMin);
+    if (!(rMin !== '' && a >= 0)) return toast('How many minutes does he need to reach the cafe?', 'bad');
+    if (!(b >= 1)) return toast('How many minutes does the food take?', 'bad');
+    setPhoneAsk(null);
+    act(() => api.riderPhone(o.id, a, b), 'Saved. The rider and the other phones are told.');
+  };
   const tables = data.calls.length + books.length;
   const cafes = data.tabs.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const openCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}`, t.kind === 'table' ? `Table ${t.table}` : 'Takeaway');
+  // "+ Add items": the billing menu with this order already open, ready to tap more items.
+  const addCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}&add`, t.kind === 'table' ? `Table ${t.table}: add items` : 'Add items');
   const start = (what) => { setPick(false); openWeb(`/bill#new=${what}`, what === 'takeaway' ? 'Takeaway' : what === 'later' ? 'Takeaway for later' : `Table ${what.slice(6)}`); };
   const backs = Object.values(data.rides).filter((r) => r.back);
   return (
@@ -175,9 +243,9 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           </Card></Rise>
         ) : null}
         {loaded && view === 'live' ? backs.map((r) => <Card key={r.order} style={{ backgroundColor: C.blueSoft }}><H2>🛵 {r.driver} is coming back</H2><RideBar back progress={r.progress} /></Card>) : null}
-        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
-        {loaded && view === 'live' ? cafes.map((t, n) => <CafeCard key={t.id} t={t} n={n} onOpen={openCafe} onCancel={askCancel} />) : null}
-        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
+        {loaded && view === 'live' ? cafes.map((t, n) => <CafeCard key={t.id} t={t} n={n} onOpen={openCafe} onAdd={addCafe} onCancel={askCancel} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
         {loaded && view === 'live' && !live.length && !cafes.length ? <Empty icon="☕" title="All quiet" text="Tap + to take an order. Online orders show here and this phone rings." /> : null}
         {loaded && view === 'done' ? (done.length ? done.map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} onOpen={openOrder} onAccept={accept} />) : <Empty icon="🌙" title="Nothing finished yet today" />) : null}
         {loaded && view === 'tables' ? (
@@ -213,6 +281,14 @@ export default function Counter({ openOrder, openChat, openWeb }) {
         {gone && gone.kind === 'online' ? <><Btn kind="line" title="Customer did not answer" style={{ marginBottom: 8 }} onPress={() => cancelWith('noanswer')} /><Btn kind="line" title="Customer asked" style={{ marginBottom: 8 }} onPress={() => cancelWith('asked')} /><Btn kind="line" title="Item not available" style={{ marginBottom: 12 }} onPress={() => cancelWith('nostock')} /></> : <><Btn kind="line" title="Customer left" style={{ marginBottom: 8 }} onPress={() => cancelWith('left')} /><Btn kind="line" title="Entered by mistake" style={{ marginBottom: 8 }} onPress={() => cancelWith('mistake')} /><Btn kind="line" title="Customer asked" style={{ marginBottom: 12 }} onPress={() => cancelWith('asked')} /></>}
         <Field label="Another reason" value={why} onChangeText={setWhy} placeholder="Write it here" maxLength={120} />
         <Btn kind="danger" title={gone && gone.kind === 'online' ? 'Cancel with this reason' : 'Delete with this reason'} onPress={() => cancelWith('other')} />
+      </Sheet>
+      <Sheet open={Boolean(phoneAsk)} onClose={() => setPhoneAsk(null)} title="He told me on the phone">
+        {phoneAsk ? <Small style={{ marginBottom: 12 }}>{phoneAsk.id}{phoneAsk.driver ? ` · ${phoneAsk.driver.name}` : ''}. Your name is saved with it.</Small> : null}
+        <Field label="He reaches the cafe in how many minutes?" value={rMin} onChangeText={setRMin} keyboardType="number-pad" placeholder="e.g. 10" maxLength={3} />
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>{[0, 5, 10, 15, 20].map((m) => <Chip key={m} text={m ? `${m} min` : 'Here now'} on={rMin === String(m)} onPress={() => setRMin(String(m))} />)}</View>
+        <Field label="The food is ready in how many minutes?" value={fMin} onChangeText={setFMin} keyboardType="number-pad" placeholder="e.g. 15" maxLength={3} />
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>{QUICK.map((m) => <Chip key={m} text={`${m} min`} on={fMin === String(m)} onPress={() => setFMin(String(m))} />)}</View>
+        <Btn kind="gold" title="Save" onPress={savePhone} />
       </Sheet>
       <Sheet open={pick} onClose={() => setPick(false)} title="New order">
         <Small style={{ marginBottom: 10 }}>Which table is it for?</Small>
@@ -256,6 +332,14 @@ const s = StyleSheet.create({
   minText: { color: '#fff', fontSize: 18, fontWeight: '800' },
   minSub: { color: '#D9BF86', fontSize: 10, fontWeight: '700' },
   offline: { backgroundColor: C.bad, paddingVertical: 6 },
+  rider: { marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: '#FBF7EE', borderWidth: 1, borderColor: '#E8DCC2' },
+  riderRed: { backgroundColor: C.badSoft, borderColor: C.bad },
+  riderHead: { color: C.bad, fontWeight: '800', marginBottom: 4 },
+  riderT: { color: C.ink, fontSize: 13.5 },
+  moneyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  cardBtns: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginTop: 10 },
+  addBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: C.gold },
+  addBtnT: { color: '#fff', fontWeight: '800', fontSize: 14 },
   xbtn: { alignSelf: 'flex-end', marginTop: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: C.badSoft },
   xbtnT: { color: C.bad, fontWeight: '800', fontSize: 13 },
   tableBadge: { width: 46, height: 46, borderRadius: 14, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
