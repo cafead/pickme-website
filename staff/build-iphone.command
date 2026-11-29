@@ -16,5 +16,5 @@ if ! grep -q '"projectId"' app.json; then
 fi
 echo "3/3 Building for iPhone (15 to 30 minutes) and sending to TestFlight..."
 # "script" keeps the questions working and also writes everything to build-iphone-staff.log.
-script -q ../build-iphone-staff.log npx --yes eas-cli@latest build -p ios --profile production --auto-submit
+EAS_NO_VCS=1 script -q ../build-iphone-staff.log npx --yes eas-cli@latest build -p ios --profile production --auto-submit
 echo "FINISHED: $(date)" >> ../build-iphone-staff.log
