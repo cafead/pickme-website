@@ -71,6 +71,11 @@ export async function uploadPhoto(uri, mime) {
   return data.photo;
 }
 
+// the team's own chat (1.13)
+export const teamChat = () => get('/api/team/chat');
+export const teamSend = (text) => post('/api/team/chat', { text });
+export const teamSeen = () => post('/api/team/chat/seen');
+
 // chat
 export const chats = () => get('/api/desk/chats');
 export const chat = (t) => get(`/api/desk/chats/${id(t)}`);

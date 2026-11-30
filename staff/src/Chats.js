@@ -1,7 +1,7 @@
 // Messages from customers. Staff answer here; the driver does not chat. Each order has its own thread, and a
 // guest can also write before ordering.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Modal, FlatList, TextInput, KeyboardAvoidingView, Linking, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, FlatList, TextInput, KeyboardAvoidingView, Linking, StyleSheet, ScrollView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
@@ -10,7 +10,8 @@ import { Press, Rise, Empty, Small, Btn, Pulse } from './ui';
 
 const QUICK = ['On it!', 'Your order is being made now.', 'It leaves the cafe in a few minutes.', 'Our driver is on the way.', 'Sorry for the wait, it is almost ready.', 'Thank you!'];
 
-export default function Chats({ open, thread, onClose, onThread }) {
+// Version 1.13: a tab like the others (the bottom bar stays); `pad` is the room the bottom bar takes.
+export default function Chats({ open, thread, onClose, onThread, pad = 0 }) {
   const inset = useSafeAreaInsets();
   const { data, refresh } = useApp();
   const [t, setT] = useState(null);
@@ -34,18 +35,19 @@ export default function Chats({ open, thread, onClose, onThread }) {
   const name = thread && /^g-/.test(thread) ? ((t && t.name) || (row && row.name) || 'A guest') : thread;
   const phone = (t && t.phone) || (row && row.phone) || '';
   return (
-    <Modal visible={open} animationType="slide" onRequestClose={() => (thread ? onThread('') : onClose())} statusBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
+    <View style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={[s.top, { paddingTop: inset.top + 10 }]}>
-          <Press onPress={() => (thread ? onThread('') : onClose())} style={s.back}><Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>‹</Text></Press>
+          {thread ? <Press onPress={() => onThread('')} style={s.back}><Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>‹</Text></Press> : null}
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>{thread ? name : 'Messages'}</Text>
+            {!thread ? <Text style={{ color: '#D9BF86', fontSize: 13, fontWeight: '600' }}>From customers</Text> : null}
+            <Text style={{ color: '#fff', fontSize: thread ? 20 : 26, fontWeight: '800' }}>{thread ? name : 'Messages'}</Text>
             {thread && t && t.name && !/^g-/.test(thread) ? <Text style={{ color: '#D9BF86', fontSize: 13 }}>{t.name}</Text> : null}
           </View>
           {thread && phone ? <Btn small kind="soft" icon="📞" title="Call" onPress={() => Linking.openURL(`tel:${phone}`)} /> : null}
         </View>
         {!thread ? (
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: inset.bottom + 30 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad + 30 }}>
             {data.chats.rows.length ? data.chats.rows.map((r, n) => (
               <Rise key={r.id} delay={Math.min(n, 8) * 45}>
                 <Press onPress={() => onThread(r.id)} scale={0.98} style={s.row}>
@@ -76,14 +78,14 @@ export default function Chats({ open, thread, onClose, onThread }) {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8, gap: 8 }} keyboardShouldPersistTaps="handled">
               {QUICK.map((q) => <Press key={q} onPress={() => send(q)} style={s.quick}><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 13 }}>{q}</Text></Press>)}
             </ScrollView>
-            <View style={[s.form, { paddingBottom: inset.bottom + 10 }]}>
+            <View style={[s.form, { paddingBottom: pad + 10 }]}>
               <TextInput value={text} onChangeText={setText} placeholder="Answer the customer" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
               <Press onPress={() => send()} style={s.send}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>➤</Text></Press>
             </View>
           </>
         )}
       </KeyboardAvoidingView>
-    </Modal>
+    </View>
   );
 }
 const s = StyleSheet.create({

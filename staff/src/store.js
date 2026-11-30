@@ -10,7 +10,7 @@ import { TYPE, rs } from './theme';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
-const EMPTY = { duties: { deposit: { today: 0, count: 0 }, unread: 0 }, bills: [], approvals: [], tabs: [], tables: 5, orders: [], bookings: [], calls: [], drivers: [], rides: {}, riderSt: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
+const EMPTY = { team: { msgs: [], unread: 0 }, duties: { deposit: { today: 0, count: 0 }, unread: 0 }, bills: [], approvals: [], tabs: [], tables: 5, orders: [], bookings: [], calls: [], drivers: [], rides: {}, riderSt: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
 
 export function Provider({ children }) {
   const [ready, setReady] = useState(false);
@@ -51,20 +51,28 @@ export function Provider({ children }) {
     try {
       let next;
       if (s.role === 'driver') {
-        const [mine, state, cash] = await Promise.all([api.driverOrders(), api.driverState().catch(() => ({})), api.driverCash().catch(() => ({ total: 0, rows: [] }))]);
-        next = { ...EMPTY, mine, state, cash };
+        const [mine, state, cash, team] = await Promise.all([api.driverOrders(), api.driverState().catch(() => ({})), api.driverCash().catch(() => ({ total: 0, rows: [] })), api.teamChat().catch(() => EMPTY.team)]);
+        next = { ...EMPTY, mine, state, cash, team };
         const ids = new Set(mine.active.map((o) => o.id));
-        if (seen.current && workRef.current) {
+        const lastT = team.msgs[team.msgs.length - 1];
+        if (team.unread && lastT && !lastT.mine) ids.add(`team-${lastT.id}`);
+        if (seen.current) {
           const fresh = mine.active.filter((o) => !seen.current.has(o.id));
-          if (fresh.length) ring(`New delivery ${fresh[0].id}`, `${fresh[0].address || 'See the map'} · ${rs(fresh[0].total)}. Say when you can be at the cafe.`);
+          if (fresh.length && workRef.current) ring(`New delivery ${fresh[0].id}`, `${fresh[0].address || 'See the map'} · ${rs(fresh[0].total)}. Say when you can be at the cafe.`);
+          else if (lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`)) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
         }
         seen.current = ids;
       } else {
         const asks = s.role === 'admin' ? await api.approvals().catch(() => []) : [];
         const [tabs, setup, orders, bookings, calls, drivers, rides, chats, cash, state, riderSt, duties, billDay] = await Promise.all([api.tabs().catch(() => []), api.billSetup().catch(() => ({})), api.orders(), api.bookings(), api.calls().catch(() => []), api.drivers().catch(() => []), api.rides().catch(() => ({})), api.chats().catch(() => ({ unread: 0, rows: [] })), api.driverCash().catch(() => ({ total: 0, rows: [] })), api.driverState().catch(() => ({})), api.riderStatus().catch(() => ({})), api.duties().catch(() => EMPTY.duties), api.bills().catch(() => ({ bills: [] }))]);
-        next = { ...EMPTY, duties, bills: billDay.bills || [], approvals: asks.filter((a) => a.status === 'waiting'), tabs, tables: Number(setup.tables) || 5, orders, bookings, calls, drivers, rides, riderSt, chats, cash, state };
+        const team = await api.teamChat().catch(() => EMPTY.team);
+        const lastT = team.msgs[team.msgs.length - 1];
+        next = { ...EMPTY, team, duties, bills: billDay.bills || [], approvals: asks.filter((a) => a.status === 'waiting'), tabs, tables: Number(setup.tables) || 5, orders, bookings, calls, drivers, rides, riderSt, chats, cash, state };
         // Version 18: an order the cafe phone has first ("hush") does not ring here yet; it counts as new when the wait is over.
         const ids = new Set([...orders.filter((o) => o.status === 'pending' && !o.hush).map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`), ...asks.filter((a) => a.status === 'waiting').map((a) => `ask-${a.id}`)]);
+        if (team.unread && lastT && !lastT.mine) ids.add(`team-${lastT.id}`);
+        // A message in the team chat pings also when this phone is off duty (it is a chat, not an order).
+        if (seen.current && !workRef.current && lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`)) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
         if (seen.current && workRef.current) {
           const fresh = [...ids].filter((k) => !seen.current.has(k));
           const ord = orders.find((o) => fresh.includes(o.id));
@@ -78,6 +86,7 @@ export function Provider({ children }) {
           else if (call) ring(`Table ${call.table}: ${call.label}`, 'Tap Done when it is sorted.');
           else if (fresh.some((k) => bookings.some((b) => b.id === k))) ring('New table booking', 'Open the app to confirm it.');
           else if (msg) ring(`Message${msg.name ? ` from ${msg.name}` : ''}`, msg.last ? msg.last.text : '', 'chat');
+          else if (lastT && fresh.includes(`team-${lastT.id}`)) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
         }
         seen.current = ids;
       }

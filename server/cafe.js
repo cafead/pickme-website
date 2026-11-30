@@ -28,6 +28,7 @@ module.exports = function cafe(x) {
   const ALERTS = () => (x.alerts ? x.alerts() : null);
   const cash = new Store('cash.json', { sessions: [] });
   const deposits = new Store('deposits.json', { rows: [] });
+  const expenses = new Store('expenses.json', { rows: [] }); // version 19: money spent for the cafe (milk, gas...), in cash or online
   const bankSeen = new Store('bank-seen.json', {});
   const log = new Store('desk-log.json', { rows: [], summaryDay: '' });
   const desk = allow('admin', 'staff');
@@ -115,7 +116,9 @@ module.exports = function cafe(x) {
       sales += b.total;
     }
     for (const o of orders.get()) { const r = o.payment && o.payment.cashReceived; if (r && ms(r.at) >= from && ms(r.at) <= end) drivers += o.total; }
-    const out = (s.payouts || []).reduce((n, p) => n + p.amount, 0);
+    // Version 19: an expense paid in cash comes out of the drawer, like "cash taken out" (the older way, kept for old pages).
+    const spent = expenses.get().rows.filter((r) => !r.void && r.method === 'cash' && ms(r.at) >= from && ms(r.at) <= end).reduce((n, r) => n + r.amount, 0);
+    const out = (s.payouts || []).reduce((n, p) => n + p.amount, 0) + spent;
     // Version 18: cash handed to the community bank's collector leaves the drawer too.
     const deposit = deposits.get().rows.filter((r) => !r.void && ms(r.at) >= from && ms(r.at) <= end).reduce((n, r) => n + r.amount, 0);
     return { sales: money(sales), drivers: money(drivers), out: money(out), deposit: money(deposit), expected: money(s.float + sales + drivers - out - deposit) };
@@ -124,7 +127,8 @@ module.exports = function cafe(x) {
   function carry() {
     const last = cash.get().sessions.filter((v) => v.closedAt).sort((a, b) => ms(b.closedAt) - ms(a.closedAt))[0];
     if (!last) return null;
-    const after = deposits.get().rows.filter((r) => !r.void && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0);
+    const after = deposits.get().rows.filter((r) => !r.void && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0)
+      + expenses.get().rows.filter((r) => !r.void && r.method === 'cash' && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0);
     return { expected: money(last.counted - after), at: last.closedAt, by: last.closedBy };
   }
   const openSession = () => cash.get().sessions.find((s) => !s.closedAt) || null;
@@ -234,6 +238,60 @@ module.exports = function cafe(x) {
     res.json({ deposit: depView(row) });
   });
 
+  /* ---------- expenses (version 19): what staff spend for the cafe, in cash from the drawer or online ---------- */
+  const expView = (r) => ({ id: r.id, at: r.at, day: day(r.at), amount: r.amount, what: r.what, method: r.method, name: r.name, note: r.note || '', ...(r.void ? { void: r.void } : {}), ...(r.edits && r.edits.length ? { edits: r.edits } : {}) });
+  const expOfDay = (d) => expenses.get().rows.filter((r) => !r.void && day(r.at) === d);
+  const expSum = (rows) => ({ cash: money(rows.filter((r) => r.method === 'cash').reduce((n, r) => n + r.amount, 0)), online: money(rows.filter((r) => r.method !== 'cash').reduce((n, r) => n + r.amount, 0)), count: rows.length });
+  app.get('/api/desk/expenses', desk, (req, res) => {
+    const today = day(now());
+    const ok = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+    const from = ok(req.query.from) ? req.query.from : day(new Date(Date.now() - 30 * 86400e3).toISOString());
+    const to = ok(req.query.to) ? req.query.to : today;
+    const rows = expenses.get().rows.filter((r) => { const k = day(r.at); return k >= from && k <= to; }).reverse();
+    res.json({ from, to, today: expSum(expOfDay(today)), total: expSum(rows.filter((r) => !r.void)), rows: rows.slice(0, 400).map(expView) });
+  });
+  app.post('/api/desk/expenses', desk, json, async (req, res) => {
+    const amount = money(req.body && req.body.amount);
+    const what = str(req.body && req.body.what, 120);
+    const method = req.body && req.body.method === 'online' ? 'online' : req.body && req.body.method === 'cash' ? 'cash' : '';
+    if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type how much was spent.');
+    if (!what) return bad(res, 'Write what it was for (milk, gas, a supplier…).');
+    if (!method) return bad(res, 'Choose how it was paid: cash from the cafe, or online.');
+    // Owner, 30 Nov 2026: staff enter what was bought with the cafe's cash; a purchase paid online (Fonepay, the bank) is entered by the owner only.
+    if (method === 'online' && req.session.role !== 'admin') return res.status(403).json({ error: 'Only the owner adds a purchase that was paid online. Staff add what was paid with cash from the cafe.', code: 'owner' });
+    const d = expenses.get();
+    const twin = d.rows.find((r) => !r.void && r.amount === amount && r.what === what && r.by === who(req) && Date.now() - ms(r.at) < 20e3);
+    if (twin) return res.json({ expense: expView(twin) });
+    const row = { id: 'x_' + crypto.randomBytes(5).toString('hex'), at: now(), amount, what, method, by: who(req), name: nameOf(req), note: str(req.body.note, 120) };
+    d.rows = [...d.rows, row].slice(-8000);
+    await expenses.set(d);
+    await deskLog({ kind: 'expense', by: who(req), name: nameOf(req), text: `${what} (${method === 'cash' ? 'cash from the cafe' : 'paid online'})${row.note ? `: ${row.note}` : ''}`, amount });
+    audit(who(req), 'expense', `${method} Rs ${amount} ${what}`);
+    res.json({ expense: expView(row) });
+  });
+  // Only the owner corrects or removes an expense, with a reason.
+  app.post('/api/admin/expenses/:id', allow('admin'), json, async (req, res) => {
+    const d = expenses.get();
+    const row = d.rows.find((r) => r.id === req.params.id);
+    if (!row || row.void) return res.sendStatus(404);
+    const reason = str(req.body && req.body.reason, 120);
+    if (!reason) return bad(res, 'Write why it is changed.');
+    if (req.body.remove) {
+      row.void = { at: now(), by: who(req), reason };
+      await expenses.set(d);
+      await deskLog({ kind: 'expense', by: who(req), name: nameOf(req), text: `Expense "${row.what}" of ${rs(row.amount)} (${row.name}) removed: ${reason}`, amount: row.amount });
+      return res.json({ expense: expView(row) });
+    }
+    const amount = money(req.body.amount);
+    if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type the right amount.');
+    row.edits = [...(row.edits || []), { at: now(), by: who(req), was: row.amount, reason }];
+    const was = row.amount;
+    row.amount = amount;
+    await expenses.set(d);
+    await deskLog({ kind: 'expense', by: who(req), name: nameOf(req), text: `Expense "${row.what}" changed from ${rs(was)} to ${rs(amount)}: ${reason}`, amount });
+    res.json({ expense: expView(row) });
+  });
+
   /* ---------- money that never touches the drawer: paid online, it goes straight to the bank ---------- */
   const LABEL = { esewa: 'eSewa', fonepay: 'Fonepay' };
   function onlineOf(d) {
@@ -284,6 +342,7 @@ module.exports = function cafe(x) {
       closeCash: Boolean(o && day(o.openedAt) === today && t >= closeAt(today)),
       drawerOpen: Boolean(o),
       deposit: { today: money(dep.reduce((n, r) => n + r.amount, 0)), count: dep.length },
+      expense: expSum(expOfDay(today)),
     };
   }
   app.get('/api/desk/duties', desk, (req, res) => res.json(Object.assign(duties(), { unread: ALERTS() ? ALERTS().unreadOf(req) : 0 })));
@@ -349,6 +408,7 @@ module.exports = function cafe(x) {
       stock,
       cash: cash.get().sessions.filter((s) => day(s.openedAt) === d).map(view),
       deposits: depOfDay(d).map(depView),
+      expenses: expOfDay(d).map(expView),
       online: onlineOf(d),
     };
   }
@@ -365,10 +425,11 @@ module.exports = function cafe(x) {
         c.closedAt ? `  Evening cash counted (${c.closedBy || 'staff'}): ${rs(c.counted)}  ->  ${c.diff === 0 ? 'MATCHES' : c.diff > 0 ? `OVER by ${rs(c.diff)}` : `SHORT by ${rs(-c.diff)}`}` : '  Evening cash: NOT COUNTED YET (the drawer is still open)');
     }
     lines.push('', dep || (s.deposits || []).length ? `Deposit to the community bank: ${rs(dep)}` : 'Deposit to the community bank: NOT ENTERED today', ...(s.deposits || []).map((r) => `  ${rs(r.amount)} by ${r.name}${r.ref ? `, receipt ${r.ref}` : ''}${r.note ? ` (${r.note})` : ''}`));
+    if ((s.expenses || []).length) { const e = expSum(s.expenses); lines.push('', `Expenses: ${rs(e.cash + e.online)} (cash from the cafe ${rs(e.cash)}, paid online ${rs(e.online)})`, ...s.expenses.map((r) => `  ${rs(r.amount)} ${r.what} · ${r.method === 'cash' ? 'cash' : 'online'} · ${r.name}${r.note ? ` (${r.note})` : ''}`)); } else lines.push('', 'Expenses: none entered today');
     if ((s.online || []).length) lines.push('', 'Paid online (goes straight to the bank, not in the drawer):', ...s.online.map((r) => `  ${r.payment}: ${rs(r.total)} in ${r.count} payment${r.count === 1 ? '' : 's'}${r.seen ? ` · seen in the bank by ${r.seen.by}` : ' · not yet checked in the bank'}`));
     if ((s.waiting || []).length) lines.push('', `Bills waiting for payment: ${s.waiting.length}, ${rs(s.waiting.reduce((n, b) => n + b.total, 0))}`, ...s.waiting.map((b) => `  ${b.no} ${rs(b.total)} ${b.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}${b.name ? ` (${b.name})` : ''}`));
     if (s.byStaff.length) lines.push('', 'By staff:', ...s.byStaff.map((b) => `  ${b.name}: ${b.bills} bills, ${rs(b.total)}`));
-    const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts', payout: 'Cash taken out', deposit: 'Deposits', cash: 'Cash count', stock: 'Stock changed by staff' };
+    const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts', payout: 'Cash taken out', expense: 'Expenses (who entered or changed them)', deposit: 'Deposits', cash: 'Cash count', stock: 'Stock changed by staff' };
     for (const [k, title] of Object.entries(kinds)) { const rows = s.log.filter((r) => r.kind === k); if (rows.length) lines.push('', `${title}:`, ...rows.map((r) => `  ${r.name || ''}: ${r.text}${r.amount ? ` (${rs(r.amount)})` : ''}`)); }
     if (s.stock.length) lines.push('', 'Stock that ran out or is low:', ...s.stock.map((v) => `  ${v.name}: ${v.left} left`));
     return lines.join('\n');
@@ -452,6 +513,7 @@ module.exports = function cafe(x) {
   // Backups: the deposits and the bank ticks travel with a full backup; restoring adds what is missing.
   function addToBackup(zip) {
     zip.addFile('deposits.json', Buffer.from(JSON.stringify(deposits.get(), null, 1)));
+    zip.addFile('expenses.json', Buffer.from(JSON.stringify(expenses.get(), null, 1)));
     zip.addFile('cash.json', Buffer.from(JSON.stringify(cash.get(), null, 1)));
     zip.addFile('bank-seen.json', Buffer.from(JSON.stringify(bankSeen.get(), null, 1)));
   }
@@ -463,6 +525,13 @@ module.exports = function cafe(x) {
       const have = new Set(d.rows.map((r) => r.id));
       const add = old.rows.filter((r) => r && r.id && r.at && Number.isFinite(r.amount) && !have.has(r.id));
       if (add.length) { d.rows = d.rows.concat(add).sort((a, b) => String(a.at).localeCompare(String(b.at))); await deposits.set(d); out.deposits = add.length; }
+    }
+    const ex = read('expenses.json');
+    if (ex && Array.isArray(ex.rows)) {
+      const d = expenses.get();
+      const have = new Set(d.rows.map((r) => r.id));
+      const add = ex.rows.filter((r) => r && r.id && r.at && Number.isFinite(r.amount) && !have.has(r.id));
+      if (add.length) { d.rows = d.rows.concat(add).sort((a, b) => String(a.at).localeCompare(String(b.at))); await expenses.set(d); out.expenses = add.length; }
     }
     const c = read('cash.json');
     if (c && Array.isArray(c.sessions)) {

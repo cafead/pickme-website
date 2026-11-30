@@ -86,14 +86,25 @@
   .quickrow a small { display: block; font-weight: 500; opacity: .8; }
   .duties { display: grid; gap: 8px; margin-bottom: 12px; }
   .duties a { display: block; padding: 10px 14px; border-radius: 12px; background: #FBE3DE; border: 1px solid #E3A99F; color: #7A2318; font-weight: 700; text-decoration: none; }
-  #bell { position: relative; }
-  #bell .n { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #C2412D; color: #fff; font-size: .72rem; line-height: 20px; text-align: center; }
+  #bell, #teamchat { position: relative; }
+  #teamchat .n, #bell .n { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #C2412D; color: #fff; font-size: .72rem; line-height: 20px; text-align: center; }
   #bellpane { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%); z-index: 60; background: #fff; box-shadow: -8px 0 30px rgba(0,0,0,.25); display: flex; flex-direction: column; }
   #bellpane header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
   #bellpane .rows { overflow: auto; padding: 8px 14px 20px; }
   #bellpane .nrow { padding: 10px 0; border-bottom: 1px solid var(--line); }
   #bellpane .nrow.unread strong::before { content: '● '; color: #C2412D; }
   #bellpane .nrow small { color: var(--soft); }
+  #teampane { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%); z-index: 61; background: #F5F0E8; box-shadow: -8px 0 30px rgba(0,0,0,.25); display: flex; flex-direction: column; }
+  #teampane header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; background: #2B2118; color: #fff; }
+  #teampane header small { display: block; color: #D9BF86; }
+  #teampane header button { color: #2B2118; background: #F3E9D2; }
+  #teampane .rows { flex: 1; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  #teampane .tm { max-width: 82%; padding: 8px 12px; border-radius: 16px; background: #fff; align-self: flex-start; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  #teampane .tm.me { align-self: flex-end; background: #2B2118; color: #fff; }
+  #teampane .tm b { display: block; font-size: .78rem; color: #8A6A22; }
+  #teampane .tm small { display: block; text-align: right; opacity: .7; font-size: .72rem; }
+  #teampane form { display: flex; gap: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid var(--line); }
+  #teampane form input { flex: 1; }
   .hushnote { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #E3EEF9; color: #1D4F87; font-weight: 600; }
   .ridernote { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #F3EADB; font-weight: 600; }
   .call { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; border-radius: 12px; background: var(--new); color: #fff; font-weight: 600; font-size: 1.05rem; }
@@ -181,6 +192,7 @@
 <header class="bar">
   <h1>Pick Me Cafe counter <small id="who"></small></h1>
   <div class="right">
+    <button type="button" id="teamchat" title="Chat between staff, the rider and the owner">👥 Team chat<span class="n" id="team-n" hidden>0</span></button>
     <button type="button" id="bell" title="Notifications">🔔 Notifications<span class="n" id="bell-n" hidden>0</span></button>
     <button type="button" id="sound" class="sound-off" title="New orders and table calls make a sound">Turn sound on</button>
     <small id="sync">Connecting</small>
@@ -217,6 +229,7 @@
   <div class="quickrow">
     <a class="go" href="/bill">＋ Take a new order<small>table, takeaway or later</small></a>
     <a href="/bill#stock">📦 Update inventory<small>count what is left</small></a>
+    <a href="/bill#expense">🛒 Expense<small id="q-exp-s">milk, gas, a supplier…</small></a>
     <a href="/bill#deposit" id="q-dep">🏦 Deposit<small id="q-dep-s">enter today's deposit</small></a>
     <a href="/bill#cash">💵 Cash drawer<small>morning and evening count</small></a>
   </div>
@@ -558,8 +571,46 @@
       if (d.closeCash) rows.push('Closing time: count the evening cash and close the drawer. Tap here.');
       $('duties').innerHTML = rows.map((t) => `<a href="/bill#cash">💵 ${esc(t)}</a>`).join('');
       $('q-dep-s').textContent = d.deposit.count ? `today: ${rs(d.deposit.today)} entered` : "enter today's deposit";
+      if (d.expense) $('q-exp-s').textContent = d.expense.count ? `today: ${rs(d.expense.cash + d.expense.online)}` : 'milk, gas, a supplier…';
+      loadTeam();
       $('bell-n').hidden = !d.unread; $('bell-n').textContent = d.unread > 99 ? '99+' : d.unread;
     } catch (e) { /* next time */ }
+  }
+  // Version 19: the team's own chat (staff, the rider, the owner). Customers never see it; their messages are under "Messages".
+  const TM = { timer: null, last: '' };
+  function paintTeam(d) {
+    const box = document.querySelector('#teampane .rows'); if (!box) return;
+    const key = d.msgs.length ? d.msgs[d.msgs.length - 1].id : '';
+    if (key === TM.last && box.children.length) return;
+    TM.last = key;
+    box.innerHTML = d.msgs.length ? d.msgs.map((m) => `<div class="tm${m.mine ? ' me' : ''}">${m.mine ? '' : `<b>${esc(m.name)}${m.role === 'owner' && m.name !== 'Owner' ? ' · Owner' : m.role === 'rider' ? ' · Rider' : ''}</b>`}${esc(m.text)}<small>${when(m.at)}</small></div>`).join('') : '<p>No messages yet. Write to the whole team here: staff, the rider and the owner.</p>';
+    box.scrollTop = box.scrollHeight;
+  }
+  async function loadTeam() {
+    try {
+      const open = Boolean(document.getElementById('teampane'));
+      const d = await api('GET', '/api/team/chat');
+      if (open) { paintTeam(d); if (d.unread) { await api('POST', '/api/team/chat/seen'); d.unread = 0; } } else if (S.teamUnread !== undefined && d.unread > S.teamUnread) { const m = d.msgs[d.msgs.length - 1]; toast(`Team · ${m.name}: ${m.text.slice(0, 80)}`, 8000); }
+      S.teamUnread = d.unread;
+      $('team-n').hidden = !d.unread; $('team-n').textContent = d.unread > 99 ? '99+' : d.unread;
+    } catch (e) { /* next time */ }
+  }
+  function openTeam() {
+    let pane = document.getElementById('teampane');
+    if (pane) { clearInterval(TM.timer); pane.remove(); return; }
+    pane = document.createElement('div'); pane.id = 'teampane';
+    pane.innerHTML = '<header><span><strong>Team chat</strong><small>Staff, rider and owner only</small></span><button type="button" id="team-close">Close</button></header><div class="rows"></div><form><input maxlength="600" placeholder="Write to the team" aria-label="Message" autocomplete="off"><button class="main" type="submit">Send</button></form>';
+    document.body.appendChild(pane);
+    TM.last = '';
+    pane.querySelector('#team-close').addEventListener('click', () => { clearInterval(TM.timer); pane.remove(); });
+    pane.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const input = pane.querySelector('input'); const text = input.value.trim(); if (!text) return;
+      input.value = '';
+      try { paintTeam(await api('POST', '/api/team/chat', { text })); } catch (err) { input.value = text; if (err.message !== 'login') toast(err.message); }
+    });
+    loadTeam();
+    TM.timer = setInterval(loadTeam, 4000);
   }
   async function openBell() {
     let pane = document.getElementById('bellpane');
@@ -671,6 +722,7 @@
   $('logout').addEventListener('click', async () => { await api('POST', '/api/auth/logout').catch(() => {}); S.known = null; gate(''); });
   $('refresh').addEventListener('click', () => load(false));
   $('bell').addEventListener('click', openBell);
+  $('teamchat').addEventListener('click', openTeam);
   $('search').addEventListener('input', draw);
   $('filter').addEventListener('change', draw);
   $('viewer-close').addEventListener('click', () => { $('viewer').hidden = true; });

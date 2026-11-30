@@ -560,6 +560,39 @@ module.exports = function team(x) {
     res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: t.msgs });
   });
 
+  /* ---------- the team's own chat (staff app 1.13): every staff member, the rider and the owner in one room ----------
+   * Nothing to do with the customers' messages above. File: team-chat.json { msgs[], seen{ <login id>: iso } } (not in backups). */
+  const room = new Store('team-chat.json', { msgs: [], seen: {} });
+  const roomView = (req) => {
+    const me = mine(req);
+    const d = room.get();
+    const seen = (d.seen || {})[me] || '';
+    const msgs = d.msgs.slice(-150).map((m) => ({ id: m.id, at: m.at, name: m.name, role: m.role, photo: m.photo || '', text: m.text, mine: m.by === me }));
+    return { msgs, unread: d.msgs.filter((m) => m.by !== me && m.at > seen).length };
+  };
+  app.get('/api/team/chat', teamGuard, (req, res) => res.json(roomView(req)));
+  app.post('/api/team/chat', teamGuard, limit('teamchat', 240, 15 * 60e3), json, async (req, res) => {
+    const text = str(req.body && req.body.text, 600);
+    if (!text) return bad(res, 'Please type a message.');
+    const me = mine(req);
+    const d = room.get();
+    const name = String((req.session && req.session.name) || 'Owner');
+    const m = { id: `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, at: now(), by: me, name, role: req.session.role === 'admin' ? 'owner' : req.session.role === 'driver' ? 'rider' : 'staff', photo: x.photoOf ? x.photoOf(req.session) : '', text };
+    d.msgs = [...d.msgs, m].slice(-1000);
+    d.seen = Object.assign({}, d.seen, { [me]: m.at });
+    await room.set(d);
+    // Everyone else's phones (staff, the rider, the owner), also when they are off duty: it is a chat, not an order.
+    const to = DELIV.tokens.get().filter((t) => (t.kind === 'staff' || t.kind === 'driver') && t.app === 'team' && t.staffId !== me);
+    DELIV.push(to, `Team · ${name.split(' ')[0]}`, text.slice(0, 140), { kind: 'team', id: 'team', channel: 'chat' });
+    res.json(roomView(req));
+  });
+  app.post('/api/team/chat/seen', teamGuard, async (req, res) => {
+    const d = room.get();
+    const last = d.msgs.length ? d.msgs[d.msgs.length - 1].at : now();
+    if ((d.seen || {})[mine(req)] !== last) { d.seen = Object.assign({}, d.seen, { [mine(req)]: last }); await room.set(d); }
+    res.json({ unread: 0 });
+  });
+
   /* ---------- what the customer's order page gets ---------- */
   const WHAT = [[/^Acknowledged|^Marked acknowledged/, 'acknowledged'], [/^Marked preparing/, 'preparing'], [/^Marked ready/, 'ready'], [/^Picked up/, 'picked'], [/^On the way/, 'onway'], [/^Delivered|^Marked done/, 'done']];
   function statusExtra(o) {

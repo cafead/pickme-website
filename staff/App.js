@@ -1,7 +1,7 @@
 // Pick Me Cafe Staff: the cafe team's app. Counter staff and the owner get Counter, Messages and More (billing,
 // stock, totals, admin); the delivery driver gets Deliveries and More. The login decides.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator, Keyboard } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,8 @@ import OrderSheet from './src/OrderSheet';
 import Chats from './src/Chats';
 import Driver from './src/Driver';
 import More, { Totals, Record } from './src/More';
-import WebPage from './src/WebPage';
+import WebPage, { BillingTab } from './src/WebPage';
+import Team from './src/Team';
 import Owner from './src/Owner';
 import { checkUpdate } from './src/update';
 import Updater from './src/Updater';
@@ -41,39 +42,66 @@ function TabBar({ tabs, tab, setTab }) {
             <Text style={{ fontSize: 21, textAlign: 'center' }}>{t.icon}</Text>
             {t.badge ? <View style={s.badge}><Text style={s.badgeText}>{t.badge > 99 ? '99+' : t.badge}</Text></View> : null}
           </View>
-          <Text style={[s.tabText, tab === t.key && { color: '#fff' }]}>{t.label}</Text>
+          <Text style={[s.tabText, tabs.length > 5 && { fontSize: 10 }, tab === t.key && { color: '#fff' }]} numberOfLines={1}>{t.label}</Text>
         </Press>
       ))}
     </View>
   );
 }
 
+// One tab's screen. Screens stay mounted once opened, so going back to one is instant; the one coming in fades up
+// quickly on the native thread. `plain` (Billing, a web view) just appears: nothing to wait for.
+function Screen({ on, plain, children }) {
+  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => { if (on && !plain) { v.setValue(0); Animated.timing(v, { toValue: 1, duration: 170, useNativeDriver: true }).start(); } }, [on, plain, v]);
+  // An idle screen is moved off the display instead of being unmounted or hidden: it keeps its place and its web page.
+  const where = on ? { left: 0 } : { left: -20000 };
+  if (plain) return <View pointerEvents={on ? 'auto' : 'none'} style={[s.screen, where]}>{children}</View>;
+  return <Animated.View pointerEvents={on ? 'auto' : 'none'} style={[s.screen, where, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
+}
+
 function Shell() {
   const { ready, session, data, refresh } = useApp();
+  const inset = useSafeAreaInsets();
   const driver = session && session.role === 'driver';
-  const [tab, setTab] = useState('home');
+  const [tab, setTabState] = useState('home');
+  const [opened, setOpened] = useState({ home: true });
   const [order, setOrder] = useState('');
-  const [chat, setChat] = useState({ open: false, thread: '' });
-  const [web, setWeb] = useState({ open: false, path: '/bill', title: 'Billing' });
+  const [thread, setThread] = useState('');
+  const [bill, setBill] = useState({ n: 0, hash: '' }); // a link handed to the always-open billing page
+  const [web, setWeb] = useState({ open: false, path: '/counter', title: '' });
   const [totals, setTotals] = useState(false);
   const [record, setRecord] = useState(false);
   const [upd, setUpd] = useState(null);
   const [updOpen, setUpdOpen] = useState(false);
-  const fade = useRef(new Animated.Value(0)).current;
+  const [kb, setKb] = useState(false);
+  const setTab = (k) => { setOpened((o) => (o[k] ? o : { ...o, [k]: true })); setTabState(k); };
 
   useEffect(() => { setupNotifications(); }, []);
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
-  useEffect(() => { setTab('home'); setOrder(''); }, [session && session.token]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { fade.setValue(0); Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }).start(); }, [tab, fade]);
+  useEffect(() => { setTabState('home'); setOpened({ home: true }); setOrder(''); setThread(''); }, [session && session.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The bottom bar steps aside while the keyboard is up (typing a message, a number in billing).
+  useEffect(() => {
+    const a = Keyboard.addListener('keyboardDidShow', () => setKb(true));
+    const b = Keyboard.addListener('keyboardDidHide', () => setKb(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  // Billing: the page is already open in its tab; a link only tells it where to go.
+  const openBill = (hash) => { setBill((v) => ({ n: v.n + 1, hash: hash || '' })); setTab('bill'); };
+  const openWeb = (path, title) => {
+    if (!driver && /^\/bill(#|$)/.test(path || '')) return openBill((path.split('#')[1] || ''));
+    setWeb({ open: true, path, title });
+  };
   // A tap on a notification opens what it is about.
   useEffect(() => onTap((d) => {
     quiet();
     if (!d) return;
-    if (d.kind === 'chat' && d.id) setChat({ open: true, thread: String(d.id) });
+    if (d.kind === 'chat' && d.id) { setThread(String(d.id)); setTab('chat'); }
+    else if (d.kind === 'team') setTab('team');
     else if (d.kind === 'update') setTab('more');
     else if (d.kind === 'approval') setTab('owner');
     else if (d.id && ['order', 'eta', 'start', 'unreach', 'cancel'].includes(d.kind)) { setTab('home'); setOrder(String(d.id)); } else setTab('home');
-  }), []);
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Looks for a newer version when the app opens, and every half hour.
   useEffect(() => {
     if (!session) return undefined;
@@ -87,22 +115,23 @@ function Shell() {
   if (!session) return <Login />;
   const fresh = data.orders.filter((o) => o.status === 'pending').length + data.calls.length;
   const openTabs = data.tabs.filter((t) => !t.paid).length;
+  const team = { key: 'team', icon: '👥', label: 'Team', badge: (data.team || {}).unread || 0 };
   const tabs = driver
-    ? [{ key: 'home', icon: '🛵', label: 'Deliveries', badge: (data.mine.active || []).length }, { key: 'more', icon: '☰', label: 'More' }]
-    : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Messages', badge: data.chats.unread }, ...(session.role === 'admin' ? [{ key: 'owner', icon: '👑', label: 'Owner', badge: data.approvals.length }] : []), { key: 'more', icon: '☰', label: 'More', badge: upd ? 1 : 0 }];
-  const go = (k) => {
-    if (k === 'bill') return setWeb({ open: true, path: '/bill', title: 'Billing' });
-    if (k === 'chat') return setChat({ open: true, thread: '' });
-    setTab(k);
-  };
-  const openMap = (o, livePos) => setWeb({ open: true, path: livePos ? `/m/track?id=${encodeURIComponent(o.id)}&key=${encodeURIComponent(o.key)}` : `/m/track?id=${encodeURIComponent(o.id)}&key=${encodeURIComponent(o.key)}`, title: livePos ? `Live map · ${o.id}` : `Map · ${o.id}` });
+    ? [{ key: 'home', icon: '🛵', label: 'Deliveries', badge: (data.mine.active || []).length }, team, { key: 'more', icon: '☰', label: 'More' }]
+    : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Messages', badge: data.chats.unread }, team, ...(session.role === 'admin' ? [{ key: 'owner', icon: '👑', label: 'Owner', badge: data.approvals.length }] : []), { key: 'more', icon: '☰', label: 'More', badge: upd ? 1 : 0 }];
+  const pad = kb ? 0 : 72 + inset.bottom; // the room the bottom bar takes
+  const go = (k) => { if (k === tab && k === 'chat') setThread(''); setTab(k); };
+  const openMap = (o) => setWeb({ open: true, path: `/m/track?id=${encodeURIComponent(o.id)}&key=${encodeURIComponent(o.key)}`, title: `Map · ${o.id}` });
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Animated.View style={{ flex: 1, opacity: fade }}>
-        {tab === 'home' ? (driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={(t) => setChat({ open: true, thread: t })} openWeb={(path, title) => setWeb({ open: true, path, title })} />) : null}
-        {tab === 'owner' ? <Owner openWeb={(path, title) => setWeb({ open: true, path, title })} /> : null}
-        {tab === 'more' ? <More openUpdate={() => setUpdOpen(true)} update={upd} openWeb={(path, title) => setWeb({ open: true, path, title })} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /> : null}
-      </Animated.View>
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={(t) => { setThread(t || ''); setTab('chat'); }} openWeb={openWeb} />}</Screen>
+        {!driver ? <Screen on={tab === 'bill'} plain><BillingTab key={session.token} active={tab === 'bill'} pad={pad} cmd={bill} /></Screen> : null}
+        {!driver && opened.chat ? <Screen on={tab === 'chat'}><Chats open={tab === 'chat'} thread={thread} pad={pad} onClose={() => setTab('home')} onThread={setThread} /></Screen> : null}
+        {opened.team ? <Screen on={tab === 'team'}><Team active={tab === 'team'} pad={pad} /></Screen> : null}
+        {opened.owner && session.role === 'admin' ? <Screen on={tab === 'owner'}><Owner openWeb={openWeb} /></Screen> : null}
+        {opened.more ? <Screen on={tab === 'more'}><More openUpdate={() => setUpdOpen(true)} update={upd} openWeb={openWeb} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /></Screen> : null}
+      </View>
       {upd && tab === 'home' ? (
         <View style={s.update}>
           <View style={{ flex: 1 }}>
@@ -112,9 +141,8 @@ function Shell() {
           <Btn small kind="soft" title="Update" onPress={() => setUpdOpen(true)} />
         </View>
       ) : null}
-      <TabBar tabs={tabs} tab={tab} setTab={go} />
-      {!driver ? <OrderSheet id={order} onClose={() => setOrder('')} openChat={(t) => { setOrder(''); setChat({ open: true, thread: t }); }} openBill={(id) => { setOrder(''); setWeb({ open: true, path: `/bill#order=${encodeURIComponent(id)}`, title: 'Billing' }); }} openMap={(o, l) => { setOrder(''); openMap(o, l); }} /> : null}
-      {!driver ? <Chats open={chat.open} thread={chat.thread} onClose={() => setChat({ open: false, thread: '' })} onThread={(t) => setChat({ open: true, thread: t })} /> : null}
+      {kb ? null : <TabBar tabs={tabs} tab={tab} setTab={go} />}
+      {!driver ? <OrderSheet id={order} onClose={() => setOrder('')} openChat={(t) => { setOrder(''); setThread(t || ''); setTab('chat'); }} openBill={(id) => { setOrder(''); openBill(`order=${id}`); }} openMap={(o) => { setOrder(''); openMap(o); }} /> : null}
       <WebPage open={web.open} path={web.path} title={web.title} onClose={() => { setWeb((v) => ({ ...v, open: false })); refresh(); }} />
       <Updater update={upd} open={updOpen} onClose={() => setUpdOpen(false)} />
       <Totals open={totals} onClose={() => setTotals(false)} />
@@ -134,6 +162,7 @@ export default function App() {
   );
 }
 const s = StyleSheet.create({
+  screen: { position: 'absolute', top: 0, bottom: 0, width: '100%' },
   bar: { position: 'absolute', left: 12, right: 12, bottom: 0, flexDirection: 'row', backgroundColor: C.dark, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 8, paddingHorizontal: 0, ...shadow, elevation: 16 },
   blob: { position: 'absolute', top: 6, height: 56, borderRadius: 20, backgroundColor: 'rgba(184,145,62,0.38)' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 56 },

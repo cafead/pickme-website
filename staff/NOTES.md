@@ -1,5 +1,6 @@
-- Ringtones: in More > This phone, choose your own ring for orders (Classic alarm, Bell, Chime, Telephone, Loud beeps); tap one to hear it
-- Orders now ring like any other app's notification, so a phone that rings for calls and other apps rings for orders too (before, a phone with its alarm volume down only vibrated)
-- New switch "Ring on silent too" for phones that must ring even on silent or vibrate
-- From 1.11: "Take a new order", Update inventory, Deposit and Cash drawer on the home screen; the bell; every bill of the day in Finished today, marked dine-in, pickup or delivery
-- From 1.11: the cafe phone rings first for online orders; the rider rings at once for a delivery
+- Billing is now a tab that stays open: tapping Billing is instant, with nothing to load again
+- The bottom bar stays on every screen, also in Billing and Messages; switching between them is immediate
+- New Team tab: a chat for all staff, the rider and the owner (customers never see it; Messages is still for customers)
+- New Expense button on the home screen: enter what was bought with the cafe's cash (milk, gas…); the owner adds purchases paid online
+- Ringtones: in More > This phone, choose your own ring for orders; orders now ring like any other app's notification, with a switch to ring on silent too
+- From 1.11: "Take a new order", Inventory, Deposit and Cash on the home screen; the bell; every bill of the day in Finished today

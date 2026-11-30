@@ -1615,6 +1615,7 @@ TEAM = require('./team')({
   onCredit: (o, by) => CUST.creditOrder(o, by),
   ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
   riderOnly, RIDER_ONLY_TEXT,
+  photoOf: (s) => (CAFE ? CAFE.photoOf(s) : ''),
 });
 // Version 13: bills made at the counter (server/billing.js).
 BILLS = require('./billing')({

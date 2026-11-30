@@ -13,15 +13,15 @@ import * as printer from './printer';
 import { tap } from './press';
 import { DRIVER_ONLY_COD } from './rules';
 
-export default function WebPage({ open, onClose, path, title }) {
-  const inset = useSafeAreaInsets();
+// What a website page inside the app needs from the phone: the receipt printer, a buzz on taps, full brightness for
+// a payment QR, WhatsApp links. Shared by the overlay page and the Billing tab.
+function useBridge(active) {
   const [msg, setMsg] = useState(null);
   const [choose, setChoose] = useState(false);
   const [found, setFound] = useState([]);
   const [looking, setLooking] = useState(false);
   const [saved, setSaved] = useState(null);
   const waiting = useRef(null);
-  const web = useRef(null);
   const dim = useRef(null);
   // The payment QR shows at full brightness; the screen goes back to how it was afterwards.
   const bright = async (on) => {
@@ -29,10 +29,9 @@ export default function WebPage({ open, onClose, path, title }) {
       if (on) { if (dim.current == null) dim.current = await Brightness.getBrightnessAsync(); await Brightness.setBrightnessAsync(1); } else if (dim.current != null) { await Brightness.setBrightnessAsync(dim.current); dim.current = null; }
     } catch (e) { /* the screen stays as it is */ }
   };
-  useEffect(() => { if (!open) bright(false); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!active) bright(false); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const token = getToken();
-  useEffect(() => { if (open) { setMsg(null); printer.savedPrinter().then(setSaved); } }, [open]);
-
+  useEffect(() => { if (active) { setMsg(null); printer.savedPrinter().then(setSaved); } }, [active]);
   const look = async () => {
     setFound([]); setLooking(true); setMsg(null);
     try { setFound(await printer.paired()); } catch (e) { setMsg({ kind: 'bad', text: e.message }); }
@@ -52,35 +51,91 @@ export default function WebPage({ open, onClose, path, title }) {
   const onMessage = (raw) => { try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') send(m.data); else if (m.type === 'tap') tap(); else if (m.type === 'bright') bright(Boolean(m.on)); else if (m.type === 'open' && /^https:\/\/wa\.me\//.test(m.url || '')) Linking.openURL(m.url).catch(() => setMsg({ kind: 'bad', text: 'WhatsApp could not be opened on this phone.' })); } catch (e) { /* not ours */ } };
   // The login goes in both ways the website reads it: the token for the billing page, the cookie for the others.
   const inject = `window.PM_TOKEN = ${JSON.stringify(token)}; window.PM_DRIVER_ONLY = ${DRIVER_ONLY_COD ? 'true' : 'false'}; try { document.cookie = 'pm_auth=' + ${JSON.stringify(token)} + '; path=/; max-age=31536000; secure; samesite=lax'; } catch (e) {} true;`;
+  return { msg, setMsg, choose, setChoose, found, looking, saved, look, pick, onMessage, bright, inject, token };
+}
+function PrinterSheet({ b }) {
+  return (
+    <Sheet open={b.choose} onClose={() => b.setChoose(false)} title="Choose the printer">
+      <Small>These are the devices paired with this phone. If the printer is not here: switch it on, pair it in the phone's Bluetooth settings (Settings › Bluetooth), then tap "Look again".</Small>
+      <View style={{ height: 12 }} />
+      {b.found.map((d) => <View key={d.id} style={{ marginBottom: 8 }}><Btn kind="line" title={`🖨  ${d.name}`} onPress={() => b.pick(d)} /></View>)}
+      {b.looking ? <ActivityIndicator color={C.gold} style={{ marginVertical: 12 }} /> : <Btn title={b.found.length ? 'Look again' : 'Look for printers'} onPress={b.look} />}
+      {!b.looking && !b.found.length ? <Small style={{ marginTop: 10 }}>No paired Bluetooth device yet.</Small> : null}
+      {b.msg && b.msg.kind === 'bad' ? <Note kind="bad" style={{ marginTop: 10 }}>{b.msg.text}</Note> : null}
+    </Sheet>
+  );
+}
+const Loading = () => <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.gold} size="large" /></View>;
+
+export default function WebPage({ open, onClose, path, title }) {
+  const inset = useSafeAreaInsets();
+  const b = useBridge(open);
   const isBill = /^\/bill/.test(path || '');
-  const quit = () => { bright(false); onClose(); };
+  const quit = () => { b.bright(false); onClose(); };
   return (
     <Modal visible={open} animationType="slide" onRequestClose={quit} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top }}>
         <View style={s.top}>
           <View style={{ flex: 1 }}>
             <Text style={s.title}>{title}</Text>
-            {isBill ? <Press onPress={() => { setChoose(true); look(); }}><Text style={{ color: '#D9BF86', fontSize: 13 }}>{saved ? `🖨  ${saved.name} · change` : '🖨  Choose the printer'}</Text></Press> : null}
+            {isBill ? <Press onPress={() => { b.setChoose(true); b.look(); }}><Text style={{ color: '#D9BF86', fontSize: 13 }}>{b.saved ? `🖨  ${b.saved.name} · change` : '🖨  Choose the printer'}</Text></Press> : null}
           </View>
           <Btn small kind="soft" title="Close" onPress={quit} />
         </View>
-        {msg ? <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Note kind={msg.kind}>{msg.text}</Note></View> : null}
+        {b.msg ? <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Note kind={b.msg.kind}>{b.msg.text}</Note></View> : null}
         {open ? (
-          <WebView key={path} ref={web} source={{ uri: `${BASE}/api/auth/hand?next=${encodeURIComponent(path)}`, headers: { 'X-PM-Auth': token } }} injectedJavaScriptBeforeContentLoaded={inject} onMessage={(e) => onMessage(e.nativeEvent.data)}
-            style={{ flex: 1, backgroundColor: C.bg }} startInLoadingState renderLoading={() => <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.gold} size="large" /></View>}
+          <WebView key={path} source={{ uri: `${BASE}/api/auth/hand?next=${encodeURIComponent(path)}`, headers: { 'X-PM-Auth': b.token } }} injectedJavaScriptBeforeContentLoaded={b.inject} onMessage={(e) => b.onMessage(e.nativeEvent.data)}
+            style={{ flex: 1, backgroundColor: C.bg }} startInLoadingState renderLoading={Loading}
             setSupportMultipleWindows={false} originWhitelist={['https://*']} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled pullToRefreshEnabled />
         ) : null}
         <View style={{ height: inset.bottom, backgroundColor: C.bg }} />
       </View>
-      <Sheet open={choose} onClose={() => setChoose(false)} title="Choose the printer">
-        <Small>These are the devices paired with this phone. If the printer is not here: switch it on, pair it in the phone's Bluetooth settings (Settings › Bluetooth), then tap "Look again".</Small>
-        <View style={{ height: 12 }} />
-        {found.map((d) => <View key={d.id} style={{ marginBottom: 8 }}><Btn kind="line" title={`🖨  ${d.name}`} onPress={() => pick(d)} /></View>)}
-        {looking ? <ActivityIndicator color={C.gold} style={{ marginVertical: 12 }} /> : <Btn title={found.length ? 'Look again' : 'Look for printers'} onPress={look} />}
-        {!looking && !found.length ? <Small style={{ marginTop: 10 }}>No paired Bluetooth device yet.</Small> : null}
-        {msg && msg.kind === 'bad' ? <Note kind="bad" style={{ marginTop: 10 }}>{msg.text}</Note> : null}
-      </Sheet>
+      <PrinterSheet b={b} />
     </Modal>
+  );
+}
+
+// Billing as a tab of its own (version 1.13). The billing page is loaded once, when the app opens, and then stays
+// open behind the other tabs: going to Billing is instant, with nothing to load again. A link into billing (a table,
+// an order, Stock, Deposit...) is handed to the open page (window.PM_GO), which does not reload either.
+export function BillingTab({ active, pad, cmd }) {
+  const inset = useSafeAreaInsets();
+  const b = useBridge(active);
+  const web = useRef(null);
+  const loaded = useRef(false);
+  const queue = useRef([]);
+  const [failed, setFailed] = useState(false);
+  const run = (js) => { if (loaded.current && web.current) web.current.injectJavaScript(`${js} true;`); else queue.current.push(js); };
+  useEffect(() => { if (cmd && cmd.n) run(`window.PM_GO && window.PM_GO(${JSON.stringify(cmd.hash || '')});`); }, [cmd && cmd.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (active) run('window.PM_FOCUS && window.PM_FOCUS();'); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  const done = () => { loaded.current = true; const q = queue.current; queue.current = []; q.forEach((js) => web.current && web.current.injectJavaScript(`${js} true;`)); };
+  const again = () => { setFailed(false); loaded.current = false; if (web.current) web.current.reload(); };
+  return (
+    <View style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top }}>
+      <View style={[s.top, { paddingVertical: 8 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.title}>Billing</Text>
+          <Press onPress={() => { b.setChoose(true); b.look(); }}><Text style={{ color: '#D9BF86', fontSize: 13 }}>{b.saved ? `🖨  ${b.saved.name} · change` : '🖨  Choose the printer'}</Text></Press>
+        </View>
+        <Btn small kind="soft" title="↻" onPress={again} />
+      </View>
+      {b.msg ? <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Note kind={b.msg.kind}>{b.msg.text}</Note></View> : null}
+      <View style={{ flex: 1, backgroundColor: C.bg, paddingBottom: pad }}>
+        <WebView ref={web} source={{ uri: `${BASE}/api/auth/hand?next=${encodeURIComponent('/bill')}`, headers: { 'X-PM-Auth': b.token } }} injectedJavaScriptBeforeContentLoaded={b.inject} onMessage={(e) => b.onMessage(e.nativeEvent.data)}
+          onLoadEnd={done} onError={() => setFailed(true)} onHttpError={(e) => { if (e.nativeEvent.statusCode >= 500) setFailed(true); }}
+          style={{ flex: 1, backgroundColor: C.bg }} startInLoadingState renderLoading={Loading} cacheEnabled
+          setSupportMultipleWindows={false} originWhitelist={['https://*']} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled />
+        {failed ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 30 }]}>
+            <Text style={{ fontSize: 34 }}>📶</Text>
+            <Text style={{ color: C.ink, fontWeight: '800', fontSize: 18, marginTop: 10, textAlign: 'center' }}>Billing could not load</Text>
+            <Small style={{ textAlign: 'center', marginTop: 6, marginBottom: 14 }}>Check the internet on this phone, then try again.</Small>
+            <Btn title="Try again" onPress={again} />
+          </View>
+        ) : null}
+      </View>
+      <PrinterSheet b={b} />
+    </View>
   );
 }
 const s = StyleSheet.create({

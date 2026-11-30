@@ -262,6 +262,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
   const du = data.duties || {};
   const unread = readAt && Date.now() - readAt < 6000 ? 0 : du.unread || 0;
   const dep = du.deposit || { today: 0, count: 0 };
+  const exp = du.expense || { cash: 0, online: 0, count: 0 };
   const bills = data.bills || [];
   const goodBills = bills.filter((b) => !b.cancelled && !b.unpaid);
   const billed = new Set(bills.map((b) => b.orderId).filter(Boolean));
@@ -308,9 +309,10 @@ export default function Counter({ openOrder, openChat, openWeb }) {
               <Text style={{ color: '#fff', fontSize: 22 }}>›</Text>
             </Press>
             <View style={s.quick}>
-              <Press onPress={() => openWeb('/bill#stock', 'Update inventory')} style={s.q}><Text style={s.qI}>📦</Text><Text style={s.qT}>Update inventory</Text><Text style={s.qS}>count what is left</Text></Press>
-              <Press onPress={() => openWeb(dep.count ? '/bill#cash' : '/bill#deposit', 'Deposit')} style={s.q}><Text style={s.qI}>🏦</Text><Text style={s.qT}>Deposit</Text><Text style={[s.qS, dep.count ? { color: C.ok, fontWeight: '800' } : null]}>{dep.count ? `today ${rs(dep.today)}` : 'enter today\'s'}</Text></Press>
-              <Press onPress={() => openWeb('/bill#cash', 'Cash')} style={s.q}><Text style={s.qI}>💵</Text><Text style={s.qT}>Cash drawer</Text><Text style={[s.qS, du.drawerOpen ? { color: C.ok, fontWeight: '800' } : null]}>{du.drawerOpen ? 'open' : 'not opened'}</Text></Press>
+              <Press onPress={() => openWeb('/bill#stock', 'Update inventory')} style={s.q}><Text style={s.qI}>📦</Text><Text style={s.qT}>Inventory</Text><Text style={s.qS}>update stock</Text></Press>
+              <Press onPress={() => openWeb('/bill#expense', 'Expense')} style={s.q}><Text style={s.qI}>🛒</Text><Text style={s.qT}>Expense</Text><Text style={[s.qS, exp.count ? { color: C.ink, fontWeight: '800' } : null]}>{exp.count ? rs(exp.cash + exp.online) : 'milk, gas…'}</Text></Press>
+              <Press onPress={() => openWeb(dep.count ? '/bill#cash' : '/bill#deposit', 'Deposit')} style={s.q}><Text style={s.qI}>🏦</Text><Text style={s.qT}>Deposit</Text><Text style={[s.qS, dep.count ? { color: C.ok, fontWeight: '800' } : null]}>{dep.count ? rs(dep.today) : 'enter today\'s'}</Text></Press>
+              <Press onPress={() => openWeb('/bill#cash', 'Cash')} style={s.q}><Text style={s.qI}>💵</Text><Text style={s.qT}>Cash</Text><Text style={[s.qS, du.drawerOpen ? { color: C.ok, fontWeight: '800' } : null]}>{du.drawerOpen ? 'drawer open' : 'not opened'}</Text></Press>
             </View>
             {du.staleCash || du.openCash || du.closeCash ? (
               <Card style={{ backgroundColor: C.badSoft }} accent={C.bad} onPress={() => openWeb('/bill#cash', 'Cash')}>
@@ -461,8 +463,8 @@ const s = StyleSheet.create({
   takeIcon: { color: '#fff', fontSize: 30, fontWeight: '300', marginTop: -2 },
   takeT: { color: '#fff', fontSize: 19, fontWeight: '800' },
   takeS: { color: 'rgba(255,255,255,0.88)', fontSize: 12.5, marginTop: 1 },
-  quick: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  q: { flex: 1, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center' },
+  quick: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+  q: { flex: 1, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 12, paddingHorizontal: 4, alignItems: 'center' },
   qI: { fontSize: 22 },
   qT: { color: C.ink, fontWeight: '800', fontSize: 13, marginTop: 4, textAlign: 'center' },
   qS: { color: C.muted, fontSize: 11, marginTop: 1, textAlign: 'center' },

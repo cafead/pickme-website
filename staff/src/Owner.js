@@ -35,6 +35,7 @@ const GROUPS = [
   ['Money and reports', [
     ['📊', 'Sales report', 'Totals, best sellers, busiest hours', vw('sales'), 'Sales'],
     ['🧾', 'Bills', 'Any day\'s bills, cancel a bill, cash drawer', '/bill#bills', 'Bills'],
+    ['🛒', 'Expenses', 'What was bought for the cafe; add a purchase you paid online (Fonepay, bank)', '/bill#expense', 'Expenses'],
     ['💵', 'Cash, deposit and bank', 'Morning and evening cash, the daily deposit, online money seen in the bank', '/bill#cash', 'Cash and deposit'],
     ['🛠', 'Billing set-up', 'Bill text, payment types, tables, discount limit', '/bill#setup', 'Billing set-up'],
     ['📋', 'Daily summary', 'Any day: sales, cancellations, discounts', 'summary', ''],

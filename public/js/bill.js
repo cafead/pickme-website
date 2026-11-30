@@ -1055,15 +1055,16 @@
     return `<div class="totals cashbox"><div class="tot-top"><b>Cash drawer</b>${o ? `<span class="tag ok">Open since ${hm(o.openedAt)} · ${esc(o.openedBy)}</span>` : '<span class="tag wait">Not opened today</span>'}<button type="button" data-do="summary">Today's summary</button></div>
       ${o ? `<div class="tot-nums"><span>Morning cash <b class="num">${rs(o.float)}</b></span><span>Cash bills <b class="num">${rs(o.sales)}</b></span>${o.drivers ? `<span>From the rider <b class="num">${rs(o.drivers)}</b></span>` : ''}<span>Taken out <b class="num">${rs(o.out)}</b></span><span>Deposit <b class="num">${rs(o.deposit || 0)}</b></span><span>Should hold <b class="num">${rs(o.expected)}</b></span></div>${carryLine}
         ${(o.payouts || []).length ? `<p class="soft">Taken out: ${o.payouts.map((p) => `${rs(p.amount)} ${esc(p.reason)} (${esc(p.by)})`).join(' · ')}</p>` : ''}
-        <div class="tot-top"><button type="button" data-do="cash-out">Take cash out (purchase…)</button><button type="button" data-do="dep-add">Deposit to the bank collector</button><button type="button" class="main" data-do="cash-close">Count the evening cash and close</button></div>`
+        <p class="soft">"Taken out" is the cash expenses below (and cash taken out the old way).</p>
+        <div class="tot-top"><button type="button" data-do="exp-add">Add an expense (milk, gas…)</button><button type="button" data-do="dep-add">Deposit to the bank collector</button><button type="button" class="main" data-do="cash-close">Count the evening cash and close</button></div>`
     : `<div class="tot-top"><button type="button" class="main" data-do="cash-open">Count the morning cash and open the drawer</button></div>${lastLine}`}</div>`;
   }
   async function loadCash() { try { S.cash = await api('GET', '/api/desk/cash'); } catch (e) { /* later */ } }
   /* ---------- version 18: the Cash tab (drawer, the daily deposit, online money that goes to the bank) ---------- */
   const dayTime = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' });
   async function loadMoney(bankDay) {
-    const [c, dep, bank] = await Promise.all([api('GET', '/api/desk/cash'), api('GET', '/api/desk/deposits'), api('GET', `/api/desk/bank${bankDay || (S.bank && S.bank.day) ? `?day=${bankDay || S.bank.day}` : ''}`)]);
-    S.cash = c; S.deps = dep; S.bank = bank;
+    const [c, dep, bank, exp] = await Promise.all([api('GET', '/api/desk/cash'), api('GET', '/api/desk/deposits'), api('GET', `/api/desk/bank${bankDay || (S.bank && S.bank.day) ? `?day=${bankDay || S.bank.day}` : ''}`), api('GET', '/api/desk/expenses')]);
+    S.cash = c; S.deps = dep; S.bank = bank; S.exps = exp;
   }
   function depositHtml() {
     const d = S.deps; if (!d) return '';
@@ -1079,7 +1080,44 @@
       <p class="soft">Money paid by Fonepay, eSewa or card goes straight to the bank. It is never in the drawer and never part of the cash count or the deposit.${owner ? ' Tick it when you have seen it in the bank statement.' : ''}</p>
       ${b.rows.length ? b.rows.map((r) => `<p class="bankrow"><b>${esc(r.payment)}</b> <span class="num">${rs(r.total)}</span> <span class="soft">${r.count} payment${r.count === 1 ? '' : 's'}</span> ${r.seen ? `<span class="tag ok">✓ Seen in the bank · ${esc(r.seen.by)}</span>` : '<span class="tag wait">Not checked in the bank yet</span>'}${owner ? `<button type="button" data-bank="${esc(r.payment)}" data-on="${r.seen ? '0' : '1'}">${r.seen ? 'Undo' : 'Seen in the bank'}</button>` : ''}</p>`).join('') : '<p class="soft">No online payments on this day.</p>'}</div>`;
   }
-  const cashView = () => (S.cash ? `<div class="money">${cashHtml()}${depositHtml()}${bankHtml()}</div>` : '<p class="box soft">Loading…</p>');
+  // Version 19: expenses. What staff spend for the cafe (milk, gas, a supplier), paid in cash from the drawer or online.
+  function expenseHtml() {
+    const d = S.exps; if (!d) return '';
+    const owner = S.me.role === 'admin';
+    const t = d.today;
+    return `<div class="totals cashbox"><div class="tot-top"><b>Expenses</b>${t.count ? `<span class="tag ok">Today: ${rs(t.cash + t.online)}</span>` : '<span class="tag">None today</span>'}<button type="button" class="main" data-do="exp-add">Add an expense</button></div>
+      <p class="soft">${owner ? 'Everything bought or paid for the cafe: milk, gas, a supplier, repairs. Staff add what is paid with cash from the cafe (it is taken off the drawer). You add what you pay online by Fonepay or the bank (it does not touch the drawer), and only you can change or remove an entry.' : 'Everything bought for the cafe with the cafe\'s cash: milk, gas, a supplier. It is taken off the drawer. Purchases paid online are added by the owner. Only the owner can change or remove an entry.'}</p>
+      ${t.count ? `<div class="tot-nums"><span>Cash from the cafe <b class="num">${rs(t.cash)}</b></span><span>Paid online <b class="num">${rs(t.online)}</b></span></div>` : ''}
+      ${d.rows.length ? `<table class="tot-days deps"><tr><th>When</th><th>Amount</th><th>What for</th><th>By</th>${owner ? '<th></th>' : ''}</tr>${d.rows.slice(0, 80).map((r) => `<tr class="${r.void ? 'void' : ''}"><td>${esc(dayTime(r.at))}</td><td><b>${rs(r.amount)}</b><br><small>${r.method === 'cash' ? 'cash' : 'online'}</small>${r.edits ? `<br><small>was ${rs(r.edits[0].was)}</small>` : ''}</td><td>${esc(r.what)}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}${r.void ? `<br><small>removed: ${esc(r.void.reason)}</small>` : ''}</td><td>${esc(r.name)}</td>${owner ? `<td>${r.void ? '' : `<button type="button" class="quiet" data-exp-edit="${esc(r.id)}">Change</button><button type="button" class="quiet danger" data-exp-del="${esc(r.id)}">Remove</button>`}</td>` : ''}</tr>`).join('')}</table><p class="soft">Last 30 days: <b>${rs(d.total.cash + d.total.online)}</b> (cash ${rs(d.total.cash)}, online ${rs(d.total.online)}).</p>` : '<p class="soft">No expenses entered yet.</p>'}</div>`;
+  }
+  function openExpense() {
+    $('sheet').innerHTML = `<div><form id="expense-form" class="btns"><h2 style="font-size:1.1rem">Add an expense</h2><p class="soft">Something bought or paid for the cafe.</p>
+      <label>How much (Rs)<input name="amount" type="number" inputmode="decimal" min="0" step="any" required autocomplete="off"></label>
+      <label>What for<input name="what" maxlength="120" required autocomplete="off" placeholder="Milk, gas, supplier…" list="exp-what"><datalist id="exp-what">${['Milk', 'Gas', 'Vegetables', 'Eggs', 'Sugar', 'Ice', 'Water jars', 'Packaging', 'Cleaning things', 'Repair', 'Transport', 'Staff food'].map((v) => `<option value="${v}">`).join('')}</datalist></label>
+      ${S.me.role === 'admin' ? `<p style="font-weight:700">How was it paid?</p>
+      <label class="check"><input type="radio" name="method" value="cash" required> Cash from the cafe (taken off the drawer)</label>
+      <label class="check"><input type="radio" name="method" value="online" required> Online: Fonepay, eSewa or the bank (not from the drawer)</label>` : '<input type="hidden" name="method" value="cash"><p class="moneynote cash">Paid with cash from the cafe: it is taken off the drawer. (A purchase paid online is added by the owner.)</p>'}
+      <label>Note (if any)<input name="note" maxlength="120" autocomplete="off"></label>
+      <button class="main" type="submit">Save the expense</button><button type="button" data-do="close-sheet">Cancel</button></form></div>`;
+    $('sheet').hidden = false;
+    setTimeout(() => { const i = document.querySelector('#expense-form input'); if (i) i.focus(); }, 60);
+  }
+  async function expenseDo(d) {
+    try {
+      const row = S.exps && S.exps.rows.find((r) => r.id === (d.expEdit || d.expDel)); if (!row) return;
+      if (d.expEdit) {
+        const v = await ask({ title: 'Change this expense', text: `${row.what}: now ${rs(row.amount)}, entered by ${row.name}. The old amount stays in the log.`, fields: [{ name: 'amount', label: 'Right amount', type: 'number', required: true, value: String(row.amount) }, { name: 'reason', label: 'Why is it changed?', required: true }], ok: 'Change it' });
+        if (!v) return;
+        await api('POST', `/api/admin/expenses/${row.id}`, { amount: Number(v.amount), reason: v.reason });
+      } else {
+        const v = await ask({ title: 'Remove this expense?', text: `${row.what}: ${rs(row.amount)}, entered by ${row.name}. It stays in the list, struck out.`, input: { label: 'Why is it removed?' }, ok: 'Remove it' });
+        if (!v) return;
+        await api('POST', `/api/admin/expenses/${row.id}`, { remove: true, reason: v });
+      }
+      toast('Saved.'); await repaintMoney();
+    } catch (e) { toast(e.message, true); }
+  }
+  const cashView = () => (S.cash ? `<div class="money">${cashHtml()}${expenseHtml()}${depositHtml()}${bankHtml()}</div>` : '<p class="box soft">Loading…</p>');
   async function repaintMoney() { await loadMoney(); if (S.tab === 'cash') $('view').innerHTML = cashView(); else if (S.tab === 'bills') $('view').innerHTML = billsView(); }
   async function depositDo(d) {
     try {
@@ -1190,6 +1228,8 @@
     if (d.do === 'summary') return showSummary();
     if (['cash-open', 'cash-out', 'cash-close'].includes(d.do)) return cashDo(d.do);
     if (d.do === 'dep-add' || d.depEdit || d.depDel) return depositDo(d);
+    if (d.do === 'exp-add') return openExpense();
+    if (d.expEdit || d.expDel) return expenseDo(d);
     if (d.bank) { try { S.bank = await api('POST', '/api/admin/bank-seen', { day: S.bank.day, payment: d.bank, on: d.on === '1' }); if (S.tab === 'cash') $('view').innerHTML = cashView(); } catch (err) { toast(err.message, true); } return; }
     if (d.do === 'ring-save') {
       const f = $('ring-form');
@@ -1322,6 +1362,9 @@
       applyLine(f);
     } else if (f.id === 'owner-form') {
       if (S.ownerDone) S.ownerDone(f.pw.value);
+    } else if (f.id === 'expense-form') {
+      const method = (f.querySelector('input[name=method]:checked') || f.querySelector('input[name=method][type=hidden]') || {}).value;
+      try { await api('POST', '/api/desk/expenses', { amount: Number(f.amount.value), what: f.what.value.trim(), method, note: f.note.value.trim() }); $('sheet').hidden = true; toast('Expense saved.'); if (S.tab !== 'cash') await show('cash'); else await repaintMoney(); } catch (err) { toast(err.message, true); }
     } else if (f.id === 'stock-form') {
       try { S.setup.stock = (await api('POST', '/api/desk/stock', { key: f.key.value, left: f.left.value })).stock; show('stock'); } catch (err) { toast(err.message, true); }
     } else if (f.id === 'gate-form') {
@@ -1343,6 +1386,40 @@
   $('logout').addEventListener('click', async () => { await api('POST', '/api/auth/logout').catch(() => {}); gate(''); });
   function paintVibe() { const b = $('vibe'); if (b) b.textContent = vibeOn() ? 'Vibration: on' : 'Vibration: off'; }
 
+  // Where a link leads: #order=<id>, #tab=<id>[&add], #new=table:3 | takeaway | later, #stock, #bills, #orders, #cash,
+  // #deposit, #bill=<id>, #setup. Used when the page opens, and by the staff app (version 1.13), which keeps this page
+  // open all the time and calls window.PM_GO('<link>') instead of loading the page again: that is what makes Billing instant.
+  async function route(hash, first) {
+    const m = /^order=(.+)$/.exec(hash);
+    const nw = /^new=(.+)$/.exec(hash);
+    const tb = /^tab=([^&]+)(&add)?$/.exec(hash);
+    if (!first) {
+      if (!hash) return; // just "Billing": the page stays as the staff left it
+      $('sheet').hidden = true; closeQr();
+      // A table's order with changes is saved before another order is opened (as when staff tap another table).
+      if ((m || nw || tb) && S.tab === 'new' && !(tb && S.bill.tabId === tb[1]) && !(await leaveBill())) return;
+      await Promise.all([loadOrders(), loadTabs()]);
+    }
+    if (m) {
+      const o = S.orders.find((v) => v.id === m[1]);
+      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
+    } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (hash === 'setup' && S.me.role === 'admin')) await show(hash);
+    else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
+    else if (hash === 'expense') { await show('cash'); openExpense(); }
+    else if (/^bill=/.test(hash)) { await show('bills'); try { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(hash.slice(5))}`); openPaper(billRows(bl, true), { label: bl.no }); } catch (e) { toast(e.message, true); } }
+    else {
+      if (first || S.tab !== 'new') await show('new');
+      // #tab=<id>&add (staff app "+ Add items"): the menu, with the table's order already open in the bar.
+      if (tb) { if (S.bill.tabId === tb[1] || openTab(tb[1])) { S.cartOpen = !tb[2]; document.body.classList.toggle('cart-open', S.cartOpen); paintCart(); paintDock(); if (tb[2]) toast(`${billTitle()}: tap a price to add it to the order.`); } }
+      else if (nw && /^table:\d+$/.test(nw[1])) await pickTable(Number(nw[1].slice(6)));
+      else if (nw && nw[1] === 'later') await newLater();
+      else if (nw && nw[1] === 'takeaway' && !first) await newTakeaway();
+    }
+  }
+  // The staff app calls these on its always-open billing page.
+  let going = Promise.resolve();
+  window.PM_GO = (hash) => { if (!S.ready) { S.pending = String(hash || ''); return; } going = going.then(() => route(String(hash || ''), false)).catch(() => {}); };
+  window.PM_FOCUS = () => { if (!S.ready) return; loadOrders(); loadTabs(); if (S.tab === 'bills') show('bills'); else if (S.tab === 'cash') show('cash'); };
   async function start() {
     let me;
     try { me = await api('GET', '/api/auth/me'); } catch (e) { return; }
@@ -1360,22 +1437,9 @@
     await Promise.all([loadOrders(), loadTabs(), loadFreq()]);
     const hash = decodeURIComponent(window.location.hash.slice(1));
     if (hash) window.history.replaceState(null, '', window.location.pathname);
-    const m = /^order=(.+)$/.exec(hash);
-    const nw = /^new=(.+)$/.exec(hash);
-    const tb = /^tab=([^&]+)(&add)?$/.exec(hash);
-    if (m) {
-      const o = S.orders.find((v) => v.id === m[1]);
-      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
-    } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (hash === 'setup' && S.me.role === 'admin')) show(hash);
-    else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
-    else if (/^bill=/.test(hash)) { await show('bills'); try { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(hash.slice(5))}`); openPaper(billRows(bl, true), { label: bl.no }); } catch (e) { toast(e.message, true); } }
-    else {
-      await show('new');
-      // #tab=<id>&add (staff app "+ Add items"): the menu, with the table's order already open in the bar.
-      if (tb && openTab(tb[1])) { S.cartOpen = !tb[2]; paintDock(); if (tb[2]) toast(`${billTitle()}: tap a price to add it to the order.`); }
-      else if (nw && /^table:\d+$/.test(nw[1])) await pickTable(Number(nw[1].slice(6)));
-      else if (nw && nw[1] === 'later') await newLater();
-    }
+    await route(hash, true);
+    S.ready = true;
+    if (S.pending) { const h = S.pending; S.pending = ''; window.PM_GO(h); }
     clearInterval(S.poll); S.poll = setInterval(() => { loadOrders(); loadTabs(); }, 15000);
     clearInterval(S.poll3); S.poll3 = setInterval(async () => { await loadFreq(); }, 10 * 60000);
     clearInterval(S.poll2); S.poll2 = setInterval(refresh, 60000);
