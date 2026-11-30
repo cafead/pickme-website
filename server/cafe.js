@@ -12,7 +12,12 @@
  * - A takeaway for later rings the staff phones before the pickup time; low stock rings once.
  * - Profile photos of staff.
  *
- * Files: cash.json { sessions[] }, desk-log.json { rows[], summaryDay }.
+ * Version 18 (30 Nov 2026): the daily deposit with the community bank (deposits.json), the day's cash match
+ * (morning cash + cash sales + cash from the rider - cash taken out - deposit = evening cash), reminders to count the
+ * cash, online payments listed apart as "goes to the bank" with the owner's "seen in the bank" tick (bank-seen.json),
+ * and the daily summary by email at 8 PM Nepal time.
+ *
+ * Files: cash.json { sessions[] }, desk-log.json { rows[], summaryDay, remind }, deposits.json { rows[] }, bank-seen.json {}.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -20,7 +25,10 @@ const path = require('path');
 
 module.exports = function cafe(x) {
   const { app, Store, json, str, bad, content, orders, auth, audit, allow, who, BILLS, DELIV, NP_OFFSET, ownerEmail, rawImage, sniffImage, UPLOADS } = x;
+  const ALERTS = () => (x.alerts ? x.alerts() : null);
   const cash = new Store('cash.json', { sessions: [] });
+  const deposits = new Store('deposits.json', { rows: [] });
+  const bankSeen = new Store('bank-seen.json', {});
   const log = new Store('desk-log.json', { rows: [], summaryDay: '' });
   const desk = allow('admin', 'staff');
   const team = allow('admin', 'staff', 'driver');
@@ -108,13 +116,22 @@ module.exports = function cafe(x) {
     }
     for (const o of orders.get()) { const r = o.payment && o.payment.cashReceived; if (r && ms(r.at) >= from && ms(r.at) <= end) drivers += o.total; }
     const out = (s.payouts || []).reduce((n, p) => n + p.amount, 0);
-    return { sales: money(sales), drivers: money(drivers), out: money(out), expected: money(s.float + sales + drivers - out) };
+    // Version 18: cash handed to the community bank's collector leaves the drawer too.
+    const deposit = deposits.get().rows.filter((r) => !r.void && ms(r.at) >= from && ms(r.at) <= end).reduce((n, r) => n + r.amount, 0);
+    return { sales: money(sales), drivers: money(drivers), out: money(out), deposit: money(deposit), expected: money(s.float + sales + drivers - out - deposit) };
+  }
+  // What last night's count left in the cafe (less anything deposited after it): the next morning's cash should be this.
+  function carry() {
+    const last = cash.get().sessions.filter((v) => v.closedAt).sort((a, b) => ms(b.closedAt) - ms(a.closedAt))[0];
+    if (!last) return null;
+    const after = deposits.get().rows.filter((r) => !r.void && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0);
+    return { expected: money(last.counted - after), at: last.closedAt, by: last.closedBy };
   }
   const openSession = () => cash.get().sessions.find((s) => !s.closedAt) || null;
   const view = (s) => (s ? Object.assign({}, s, s.closedAt ? {} : expected(s)) : null);
   app.get('/api/desk/cash', desk, (req, res) => {
     const all = cash.get().sessions;
-    res.json({ open: view(openSession()), last: all.filter((s) => s.closedAt).slice(-10).reverse() });
+    res.json({ open: view(openSession()), last: all.filter((s) => s.closedAt).slice(-10).reverse(), carry: openSession() ? null : carry() });
   });
   app.post('/api/desk/cash/open', desk, json, async (req, res) => {
     const float = money(req.body && req.body.float);
@@ -122,9 +139,17 @@ module.exports = function cafe(x) {
     if (openSession()) return bad(res, 'The drawer is already open. Close it first.');
     const d = cash.get();
     const s = { id: 'c_' + crypto.randomBytes(5).toString('hex'), openedAt: now(), openedBy: nameOf(req), float, payouts: [] };
+    // Version 18: the morning cash should be what last night's count left.
+    const c = carry();
+    if (c) s.carry = { expected: c.expected, diff: money(float - c.expected) };
     d.sessions = [...d.sessions, s].slice(-800);
     await cash.set(d);
     audit(who(req), 'cash-open', `Rs ${float}`);
+    if (s.carry && Math.abs(s.carry.diff) >= 1) {
+      const text = `Morning cash ${rs(float)}: ${s.carry.diff > 0 ? 'over' : 'SHORT'} by ${rs(Math.abs(s.carry.diff))} against last night's count (${rs(c.expected)} left by ${c.by || 'staff'})`;
+      await deskLog({ kind: 'cash', by: who(req), name: nameOf(req), text, amount: Math.abs(s.carry.diff) });
+      if (ALERTS()) ALERTS().owner('Morning cash does not match last night', `${text}. Counted by ${nameOf(req)}.`, { kind: 'cash', id: s.id });
+    }
     res.json({ open: view(s) });
   });
   app.post('/api/desk/cash/out', desk, json, async (req, res) => {
@@ -150,9 +175,118 @@ module.exports = function cafe(x) {
     s.diff = money(counted - s.expected);
     await cash.set(d);
     audit(who(req), 'cash-close', `counted ${counted}, expected ${s.expected}`);
-    if (Math.abs(s.diff) >= 1) await deskLog({ kind: 'cash', by: who(req), name: nameOf(req), text: `Cash count: ${s.diff > 0 ? 'over' : 'short'} by ${rs(Math.abs(s.diff))}`, amount: Math.abs(s.diff) });
+    if (Math.abs(s.diff) >= 1) {
+      await deskLog({ kind: 'cash', by: who(req), name: nameOf(req), text: `Cash count: ${s.diff > 0 ? 'over' : 'short'} by ${rs(Math.abs(s.diff))}`, amount: Math.abs(s.diff) });
+      if (ALERTS()) ALERTS().owner(`Evening cash is ${s.diff > 0 ? 'over' : 'SHORT'} by ${rs(Math.abs(s.diff))}`, `Should be ${rs(s.expected)} (morning ${rs(s.float)} + cash bills ${rs(s.sales)}${s.drivers ? ` + from the rider ${rs(s.drivers)}` : ''} - taken out ${rs(s.out)} - deposit ${rs(s.deposit)}), counted ${rs(counted)} by ${nameOf(req)}.`, { kind: 'cash', id: s.id });
+    }
     res.json({ closed: s });
   });
+
+  /* ---------- the daily deposit (the community bank's collector takes cash every day) ---------- */
+  const depView = (r) => ({ id: r.id, at: r.at, day: day(r.at), amount: r.amount, name: r.name, ref: r.ref || '', note: r.note || '', ...(r.void ? { void: r.void } : {}), ...(r.edits && r.edits.length ? { edits: r.edits } : {}) });
+  const depOfDay = (d) => deposits.get().rows.filter((r) => !r.void && day(r.at) === d);
+  app.get('/api/desk/deposits', desk, (req, res) => {
+    const today = day(now());
+    const ok = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+    const from = ok(req.query.from) ? req.query.from : day(new Date(Date.now() - 30 * 86400e3).toISOString());
+    const to = ok(req.query.to) ? req.query.to : today;
+    const rows = deposits.get().rows.filter((r) => { const k = day(r.at); return k >= from && k <= to; }).reverse();
+    const good = rows.filter((r) => !r.void);
+    res.json({ from, to, today: money(depOfDay(today).reduce((n, r) => n + r.amount, 0)), total: money(good.reduce((n, r) => n + r.amount, 0)), count: good.length, rows: rows.slice(0, 400).map(depView) });
+  });
+  app.post('/api/desk/deposits', desk, json, async (req, res) => {
+    const amount = money(req.body && req.body.amount);
+    if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type how much cash was given for the deposit.');
+    const d = deposits.get();
+    // A double tap is saved once.
+    const twin = d.rows.find((r) => !r.void && r.amount === amount && r.by === who(req) && Date.now() - ms(r.at) < 20e3);
+    if (twin) return res.json({ deposit: depView(twin) });
+    const row = { id: 'd_' + crypto.randomBytes(5).toString('hex'), at: now(), amount, by: who(req), name: nameOf(req), ref: str(req.body.ref, 40), note: str(req.body.note, 120) };
+    d.rows = [...d.rows, row].slice(-5000);
+    await deposits.set(d);
+    await deskLog({ kind: 'deposit', by: who(req), name: nameOf(req), text: `Deposit given to the collector${row.ref ? ` (receipt ${row.ref})` : ''}${row.note ? `: ${row.note}` : ''}`, amount });
+    audit(who(req), 'deposit', `Rs ${amount}`);
+    res.json({ deposit: depView(row) });
+  });
+  // Only the owner corrects or removes a deposit, with a reason; the old numbers stay in the log.
+  app.post('/api/admin/deposits/:id', allow('admin'), json, async (req, res) => {
+    const d = deposits.get();
+    const row = d.rows.find((r) => r.id === req.params.id);
+    if (!row || row.void) return res.sendStatus(404);
+    const reason = str(req.body && req.body.reason, 120);
+    if (!reason) return bad(res, 'Write why it is changed.');
+    if (req.body.remove) {
+      row.void = { at: now(), by: who(req), reason };
+      await deposits.set(d);
+      await deskLog({ kind: 'deposit', by: who(req), name: nameOf(req), text: `Deposit of ${rs(row.amount)} (${row.name}) removed: ${reason}`, amount: row.amount });
+      audit(who(req), 'deposit-removed', `${row.id} ${reason}`);
+      return res.json({ deposit: depView(row) });
+    }
+    const amount = money(req.body.amount);
+    if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type the right amount.');
+    row.edits = [...(row.edits || []), { at: now(), by: who(req), was: row.amount, reason }];
+    const was = row.amount;
+    row.amount = amount;
+    if (req.body.ref !== undefined) row.ref = str(req.body.ref, 40);
+    await deposits.set(d);
+    await deskLog({ kind: 'deposit', by: who(req), name: nameOf(req), text: `Deposit changed from ${rs(was)} to ${rs(amount)}: ${reason}`, amount });
+    audit(who(req), 'deposit-changed', `${row.id} ${was} -> ${amount}`);
+    res.json({ deposit: depView(row) });
+  });
+
+  /* ---------- money that never touches the drawer: paid online, it goes straight to the bank ---------- */
+  const LABEL = { esewa: 'eSewa', fonepay: 'Fonepay' };
+  function onlineOf(d) {
+    const by = {};
+    const add = (name, amount) => { const k = LABEL[String(name).toLowerCase()] || name; by[k] = by[k] || { payment: k, total: 0, count: 0 }; by[k].total = money(by[k].total + amount); by[k].count += 1; };
+    for (const b of BILLS.book.get().bills) if (BILLS.counts(b) && BILLS.payDay(b) === d && !isCash(b.payment)) add(b.payment, b.total);
+    // Website and app orders paid online that never got a counter bill.
+    for (const o of orders.get()) {
+      if (!o.paid || o.billNo || o.status === 'cancelled') continue;
+      const p = o.payment || {};
+      const m = ['esewa', 'fonepay'].includes(p.method) ? p.method : p.collected && ['esewa', 'fonepay'].includes(p.collected.method) ? p.collected.method : '';
+      const at = (p.collected && p.collected.at) || o.updatedAt || o.createdAt;
+      if (m && day(at) === d) add(m, o.total);
+    }
+    const seen = bankSeen.get();
+    return Object.values(by).map((r) => Object.assign(r, { seen: seen[`${d}|${r.payment}`] || null })).sort((a, b) => b.total - a.total);
+  }
+  app.get('/api/desk/bank', desk, (req, res) => { const d = /^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : day(now()); res.json({ day: d, rows: onlineOf(d) }); });
+  app.post('/api/admin/bank-seen', allow('admin'), json, async (req, res) => {
+    const d = str(req.body && req.body.day, 10);
+    const payment = str(req.body && req.body.payment, 30);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !payment) return bad(res, 'Choose the day and the payment type.');
+    const all = Object.assign({}, bankSeen.get());
+    if (req.body.on === false) delete all[`${d}|${payment}`]; else all[`${d}|${payment}`] = { at: now(), by: nameOf(req) };
+    // Old ticks are dropped after about two years.
+    const keys = Object.keys(all).sort();
+    for (const k of keys.slice(0, Math.max(0, keys.length - 3000))) delete all[k];
+    await bankSeen.set(all);
+    audit(who(req), 'bank-seen', `${d} ${payment} ${req.body.on === false ? 'off' : 'on'}`);
+    res.json({ day: d, rows: onlineOf(d) });
+  });
+
+  /* ---------- what the counter still has to do today (cards on the staff app's home and the counter page) ---------- */
+  const hhmm = (v, def) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? v : def);
+  const openAt = (d) => Date.parse(`${d}T${hhmm((content.get().brand || {}).open, '07:00')}:00+05:45`);
+  const closeAt = (d) => Date.parse(`${d}T${hhmm((content.get().brand || {}).close, '19:00')}:00+05:45`);
+  function duties() {
+    const today = day(now());
+    const t = Date.now();
+    const o = openSession();
+    const openedToday = cash.get().sessions.some((s) => day(s.openedAt) === today);
+    const dep = depOfDay(today);
+    return {
+      day: today,
+      // "Count the morning cash" from opening time until it is done; "count the evening cash" from closing time.
+      openCash: !o && !openedToday && t >= openAt(today) && t < closeAt(today),
+      staleCash: Boolean(o && day(o.openedAt) < today),
+      closeCash: Boolean(o && day(o.openedAt) === today && t >= closeAt(today)),
+      drawerOpen: Boolean(o),
+      deposit: { today: money(dep.reduce((n, r) => n + r.amount, 0)), count: dep.length },
+    };
+  }
+  app.get('/api/desk/duties', desk, (req, res) => res.json(Object.assign(duties(), { unread: ALERTS() ? ALERTS().unreadOf(req) : 0 })));
 
   /* ---------- cancelling a website or app order, with a reason ---------- */
   const REASONS = { noanswer: 'Customer did not answer', asked: 'Customer asked', nostock: 'Item not available', other: 'Other' };
@@ -214,15 +348,27 @@ module.exports = function cafe(x) {
       log: log.get().rows.filter((r) => day(r.at) === d).reverse(),
       stock,
       cash: cash.get().sessions.filter((s) => day(s.openedAt) === d).map(view),
+      deposits: depOfDay(d).map(depView),
+      online: onlineOf(d),
     };
   }
   app.get('/api/desk/summary', desk, (req, res) => res.json(summary(/^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : day(now()))));
   function summaryText(s) {
     const lines = [`Pick Me Cafe: ${s.day}`, '', `Bills: ${s.sum.bills}, total ${rs(s.sum.total)}`, `Cash ${rs(s.sum.cash)} · Online ${rs(s.sum.online)}${s.sum.discount ? ` · Discounts ${rs(s.sum.discount)}` : ''}`, `Website and app orders: ${s.orders.count} (${s.orders.done} done, ${s.orders.cancelled} cancelled), ${rs(s.orders.total)}`];
+    // Version 18: the day's cash match, the deposit, and the online money that went straight to the bank.
+    const dep = (s.deposits || []).reduce((n, r) => n + r.amount, 0);
+    lines.push('', 'CASH MATCH');
+    if (!s.cash.length) lines.push('  The cash drawer was NOT opened today: the morning cash was not counted, so the cash cannot be matched.');
+    for (const c of s.cash) {
+      lines.push(`  Morning cash (${c.openedBy || 'staff'}): ${rs(c.float)}${c.carry && Math.abs(c.carry.diff) >= 1 ? `  [last night left ${rs(c.carry.expected)}: ${c.carry.diff > 0 ? 'over' : 'SHORT'} by ${rs(Math.abs(c.carry.diff))}]` : ''}`,
+        `  + Cash bills: ${rs(c.sales)}`, ...(c.drivers ? [`  + Cash from the rider: ${rs(c.drivers)}`] : []), `  - Cash taken out (purchases etc.): ${rs(c.out)}`, `  - Deposit to the community bank: ${rs(c.deposit || 0)}`, `  = Should be in the cafe: ${rs(c.expected)}`,
+        c.closedAt ? `  Evening cash counted (${c.closedBy || 'staff'}): ${rs(c.counted)}  ->  ${c.diff === 0 ? 'MATCHES' : c.diff > 0 ? `OVER by ${rs(c.diff)}` : `SHORT by ${rs(-c.diff)}`}` : '  Evening cash: NOT COUNTED YET (the drawer is still open)');
+    }
+    lines.push('', dep || (s.deposits || []).length ? `Deposit to the community bank: ${rs(dep)}` : 'Deposit to the community bank: NOT ENTERED today', ...(s.deposits || []).map((r) => `  ${rs(r.amount)} by ${r.name}${r.ref ? `, receipt ${r.ref}` : ''}${r.note ? ` (${r.note})` : ''}`));
+    if ((s.online || []).length) lines.push('', 'Paid online (goes straight to the bank, not in the drawer):', ...s.online.map((r) => `  ${r.payment}: ${rs(r.total)} in ${r.count} payment${r.count === 1 ? '' : 's'}${r.seen ? ` · seen in the bank by ${r.seen.by}` : ' · not yet checked in the bank'}`));
     if ((s.waiting || []).length) lines.push('', `Bills waiting for payment: ${s.waiting.length}, ${rs(s.waiting.reduce((n, b) => n + b.total, 0))}`, ...s.waiting.map((b) => `  ${b.no} ${rs(b.total)} ${b.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}${b.name ? ` (${b.name})` : ''}`));
     if (s.byStaff.length) lines.push('', 'By staff:', ...s.byStaff.map((b) => `  ${b.name}: ${b.bills} bills, ${rs(b.total)}`));
-    for (const c of s.cash) lines.push('', c.closedAt ? `Cash drawer: opened with ${rs(c.float)}, should be ${rs(c.expected)}, counted ${rs(c.counted)} (${c.diff === 0 ? 'exact' : c.diff > 0 ? `over by ${rs(c.diff)}` : `SHORT by ${rs(-c.diff)}`})` : `Cash drawer still open: opened with ${rs(c.float)}, should hold ${rs(c.expected)} now`);
-    const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts', payout: 'Cash taken out', cash: 'Cash count' };
+    const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts', payout: 'Cash taken out', deposit: 'Deposits', cash: 'Cash count', stock: 'Stock changed by staff' };
     for (const [k, title] of Object.entries(kinds)) { const rows = s.log.filter((r) => r.kind === k); if (rows.length) lines.push('', `${title}:`, ...rows.map((r) => `  ${r.name || ''}: ${r.text}${r.amount ? ` (${rs(r.amount)})` : ''}`)); }
     if (s.stock.length) lines.push('', 'Stock that ran out or is low:', ...s.stock.map((v) => `  ${v.name}: ${v.left} left`));
     return lines.join('\n');
@@ -263,19 +409,36 @@ module.exports = function cafe(x) {
       }
     }
     if (changed) await BILLS.tabs.set(list);
-    // The owner's summary, half an hour after closing time, once a day.
+    // The daily summary by email at 8 PM Nepal time (owner, 30 Nov 2026), every day, once. SUMMARY_AT can move it.
     const today = day(now());
-    const close = String((content.get().brand || {}).close || '19:00');
-    const at = Date.parse(`${today}T${/^\d{2}:\d{2}$/.test(close) ? close : '19:00'}:00+05:45`) + 30 * 60e3;
+    const at = Date.parse(`${today}T${hhmm(process.env.SUMMARY_AT, '20:00')}:00+05:45`);
     const d = log.get();
-    if (t > at && t < at + 3 * 3600e3 && d.summaryDay !== today) {
+    if (t >= at && t < at + 3 * 3600e3 && d.summaryDay !== today) {
       d.summaryDay = today;
       await log.set(d);
       const s = summary(today);
-      if (s.sum.bills || s.orders.count) ownerEmail(`Pick Me Cafe today: ${rs(s.sum.total)} in ${s.sum.bills} bills`, summaryText(s));
+      ownerEmail(`Pick Me Cafe ${today}: ${rs(s.sum.total)} in ${s.sum.bills} bills`, summaryText(s));
     }
+    await remind(t, today);
   }
-  if (process.env.TEAM_CLOCK !== 'off') setInterval(() => tick().catch((e) => console.error('Cafe clock:', e.message)), 60e3).unref();
+  // Reminders (owner, 30 Nov 2026): count the morning cash, count the evening cash, enter the deposit.
+  // Each one rings the working staff phones and stays in the bell; the owner is told when a count is skipped.
+  async function remind(t, today) {
+    const A = ALERTS();
+    if (!A) return;
+    const d = log.get();
+    const r = d.remind && d.remind.day === today ? d.remind : { day: today };
+    const was = JSON.stringify(r);
+    const again = (k, every, max) => { const n = r[`${k}N`] || 0; if (n >= max || t - (r[k] || 0) < every) return false; r[k] = t; r[`${k}N`] = n + 1; return true; };
+    const du = duties();
+    if ((du.openCash || du.staleCash) && again('open', 20 * 60e3, 6)) A.staff(du.staleCash ? "Yesterday's cash drawer is still open" : 'Count the morning cash', du.staleCash ? 'Count the cash, close the drawer in Billing > Bills, then open it again for today.' : 'Count the cash in the drawer and type it in Billing > Bills > Open the drawer.', { kind: 'remind', id: `cash-open-${today}-${r.openN}`, channel: 'alarm' });
+    if (du.openCash && t - openAt(today) > 60 * 60e3 && !r.ownerOpen) { r.ownerOpen = t; A.owner('Morning cash not counted', 'An hour after opening, nobody has counted the morning cash and opened the drawer.', { kind: 'cash', id: `skip-open-${today}` }); }
+    if (du.closeCash && again('close', 15 * 60e3, 6)) A.staff('Count the evening cash', 'Count all the cash in the drawer and type it in Billing > Bills > Count the cash and close.', { kind: 'remind', id: `cash-close-${today}-${r.closeN}`, channel: 'alarm' });
+    if (du.closeCash && t - closeAt(today) > 45 * 60e3 && !r.ownerClose) { r.ownerClose = t; A.owner('Evening cash not counted', '45 minutes after closing time the cash drawer is still open: the evening cash was not counted.', { kind: 'cash', id: `skip-close-${today}` }); }
+    if (!du.deposit.count && t >= closeAt(today) && t < closeAt(today) + 2 * 3600e3 && again('dep', 30 * 60e3, 2)) A.staff("Enter today's deposit", 'If cash was given to the community bank collector today, enter the amount in Billing > Bills > Deposit.', { kind: 'remind', id: `deposit-${today}-${r.depN}`, channel: 'orders' });
+    if (JSON.stringify(r) !== was) { d.remind = r; await log.set(d); }
+  }
+  if (process.env.TEAM_CLOCK !== 'off') setInterval(() => tick().catch((e) => console.error('Cafe clock:', e.message)), 30e3).unref();
 
   // Called by billing.js when a counted item falls to the low number.
   function onLowStock(rows) {
@@ -286,5 +449,31 @@ module.exports = function cafe(x) {
     DELIV.push(DELIV.staffTokens(), rows.some((r) => r.left === 0) ? 'Sold out' : 'Running low', text, { kind: 'stock', id: rows[0].key, channel: 'orders' });
   }
 
-  return { deskLog, onLowStock, photoOf, summary, tick };
+  // Backups: the deposits and the bank ticks travel with a full backup; restoring adds what is missing.
+  function addToBackup(zip) {
+    zip.addFile('deposits.json', Buffer.from(JSON.stringify(deposits.get(), null, 1)));
+    zip.addFile('cash.json', Buffer.from(JSON.stringify(cash.get(), null, 1)));
+    zip.addFile('bank-seen.json', Buffer.from(JSON.stringify(bankSeen.get(), null, 1)));
+  }
+  async function restoreFromBackup(read) {
+    const out = {};
+    const old = read('deposits.json');
+    if (old && Array.isArray(old.rows)) {
+      const d = deposits.get();
+      const have = new Set(d.rows.map((r) => r.id));
+      const add = old.rows.filter((r) => r && r.id && r.at && Number.isFinite(r.amount) && !have.has(r.id));
+      if (add.length) { d.rows = d.rows.concat(add).sort((a, b) => String(a.at).localeCompare(String(b.at))); await deposits.set(d); out.deposits = add.length; }
+    }
+    const c = read('cash.json');
+    if (c && Array.isArray(c.sessions)) {
+      const d = cash.get();
+      const have = new Set(d.sessions.map((r) => r.id));
+      const add = c.sessions.filter((r) => r && r.id && r.openedAt && r.closedAt && !have.has(r.id));
+      if (add.length) { d.sessions = d.sessions.concat(add).sort((a, b) => String(a.openedAt).localeCompare(String(b.openedAt))); await cash.set(d); }
+    }
+    const b = read('bank-seen.json');
+    if (b && typeof b === 'object' && !Array.isArray(b)) await bankSeen.set(Object.assign({}, b, bankSeen.get()));
+    return out;
+  }
+  return { deskLog, onLowStock, photoOf, summary, summaryText, tick, duties, addToBackup, restoreFromBackup };
 };

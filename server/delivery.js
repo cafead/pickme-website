@@ -59,6 +59,8 @@ module.exports = function delivery(x) {
     if (dead.size) await tokens.set(tokens.get().filter((t) => !dead.has(t.token)));
   }
   async function push(list, title, body, data) {
+    // Version 18: what goes to the staff phones is also kept for the bell (server/alerts.js).
+    if (list && list.forStaff && x.onStaffPush) { try { x.onStaffPush(title, body, data); } catch (e) { /* the push still goes out */ } }
     const fcm = [...new Set(list.filter((t) => t.type === 'fcm').map((t) => t.token))];
     pushFcm(fcm, title, body, data).catch((e) => console.error('Push (Firebase) failed:', e.message));
     const to = [...new Set(list.map((t) => t.token))].filter((t) => EXPO.test(t));
@@ -77,7 +79,7 @@ module.exports = function delivery(x) {
     } catch (e) { console.error('Push failed:', e.message); }
   }
   // A staff phone gets order alerts only while its "Working at the cafe" switch is on.
-  const staffTokens = () => tokens.get().filter((t) => t.kind === 'staff' && !t.off);
+  const staffTokens = () => { const l = tokens.get().filter((t) => t.kind === 'staff' && !t.off); l.forStaff = true; return l; };
   const driverTokens = (id) => tokens.get().filter((t) => t.kind === 'driver' && t.staffId === id);
   // A customer's Android phone also gives its Firebase address marked only: 'ride': it gets nothing but the rider line (a quiet notice that replaces itself).
   const customerTokens = (o) => tokens.get().filter((t) => t.kind === 'customer' && !t.only && ((o.device && t.device === o.device) || (o.customerId && t.customerId === o.customerId)));
@@ -115,7 +117,10 @@ module.exports = function delivery(x) {
 
   /* ---------- hooks called from server.js and customers.js ---------- */
   function onNewOrder(o) {
-    push(staffTokens(), `New order ${o.id}`, `${o.type === 'delivery' ? 'Delivery' : o.type === 'pickup' ? 'Pickup' : 'At the cafe'}${o.tableNo ? `, table ${o.tableNo}` : ''} · Rs. ${o.total}`, { kind: 'order', id: o.id, channel: 'alarm' });
+    // Version 18: with a "cafe phone" chosen, only that login rings for the first minute (server/alerts.js).
+    const to = x.ringTokens ? x.ringTokens(o) : staffTokens();
+    if (!to.forStaff && x.onStaffPush) x.onStaffPush(`New order ${o.id}`, `${o.type === 'delivery' ? 'Delivery' : o.type === 'pickup' ? 'Pickup' : 'At the cafe'}${o.tableNo ? `, table ${o.tableNo}` : ''} · Rs. ${o.total}`, { kind: 'order', id: o.id });
+    push(to, `New order ${o.id}`, `${o.type === 'delivery' ? 'Delivery' : o.type === 'pickup' ? 'Pickup' : 'At the cafe'}${o.tableNo ? `, table ${o.tableNo}` : ''} · Rs. ${o.total}`, { kind: 'order', id: o.id, channel: 'alarm' });
   }
   function onCustomerCancel(o) {
     push(staffTokens(), `Order ${o.id} CANCELLED`, 'The customer cancelled it. Do not make it.', { kind: 'cancel', id: o.id, channel: 'alarm' });
@@ -192,6 +197,7 @@ module.exports = function delivery(x) {
     const o = list.find((y) => y.id === req.params.id);
     if (!o || !o.driver || !step) return res.sendStatus(404);
     if (req.session.role === 'driver' && o.driver.id !== myId(req)) return res.sendStatus(403);
+    if (x.riderOnly && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' });
     const by = who(req);
     const before = o.status;
     o.delivery = Object.assign({}, o.delivery, { status: step, [`${step}At`]: new Date().toISOString() });

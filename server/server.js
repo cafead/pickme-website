@@ -288,6 +288,25 @@ function creamCold(data) {
   return true;
 }
 if (creamCold(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// 30 Nov 2026: the cafe has its own phone now. Everything customers see (call, WhatsApp, texts on the website and in
+// the app) moves from the owner's personal number to the cafe's number, once. Payment accounts (eSewa, Fonepay) keep
+// the number they are registered with, so the "payment" part is left alone.
+const OLD_PHONE = '9811847040';
+const CAFE_PHONE = '9768578666';
+function cafePhone(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.phone30) return false;
+  const swap = (v, key) => {
+    if (typeof v === 'string') return v.includes(OLD_PHONE) ? v.split(OLD_PHONE).join(CAFE_PHONE) : v;
+    if (Array.isArray(v)) { for (let i = 0; i < v.length; i += 1) v[i] = swap(v[i]); return v; }
+    if (v && typeof v === 'object') { for (const k of Object.keys(v)) { if (v === data && (k === 'payment' || k === 'fixes')) continue; v[k] = swap(v[k], k); } }
+    return v;
+  };
+  swap(data);
+  data.fixes.phone30 = true;
+  return true;
+}
+if (cafePhone(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
@@ -312,6 +331,7 @@ let BILLS = null; // billing and stock (version 13), set further down
 // Version 12: drivers, delivery tracking and push notifications (server/delivery.js).
 let DELIV = null;
 let TEAM = null;
+let ALERTS = null; // version 18: the bell's list and "the cafe phone rings first" (server/alerts.js)
 let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summaries (server/cafe.js) // version 14: driver times, chat, door payments (server/team.js)
 
 /* ---------- activity log ---------- */
@@ -1110,11 +1130,13 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   // Account and points (server/customers.js): links the order to a signed-in customer and takes points off.
   const pointsError = await CUST.onPlace(order, b, req);
   if (pointsError) return bad(res, pointsError);
+  // Version 18: with a "cafe phone" chosen, it rings first; the other phones (and the rider) wait for it.
+  if (ALERTS) ALERTS.stamp(order);
   await orders.set([order, ...orders.get()]);
   await CUST.afterPlace(order);
   if (BILLS) await BILLS.takeStock(order.lines.map((l) => ({ key: `${l.itemId}|${l.label || ''}`, qty: l.qty }))).catch(() => {});
   DELIV.onNewOrder(order);
-  if (TEAM) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
+  if (TEAM && !(order.ring && order.ring.driverHeld)) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
   audit('public', 'order-placed', order.id);
   notify(`New order ${order.id}: Rs. ${order.total}`, orderText(order));
   res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
@@ -1474,10 +1496,14 @@ app.get('/api/desk/proof/:file', desk, (req, res) => {
   if (!PROOF_NAME.test(req.params.file)) return res.sendStatus(404);
   res.sendFile(path.join(PROOFS, req.params.file), (e) => { if (e && !res.headersSent) res.sendStatus(404); });
 });
+// Version 18: a delivery that is paid at the door and has a rider on it is delivered, paid and closed by the rider.
+// Cafe staff prepare it, mark it ready, print its bill and cancel it; the owner can always do everything.
+const riderOnly = (o, req) => Boolean(o && o.type === 'delivery' && o.driver && !['esewa', 'fonepay'].includes((o.payment || {}).method) && req.session && req.session.role === 'staff');
+const RIDER_ONLY_TEXT = 'The rider delivers this order, takes the payment at the door and closes it. You can prepare it, mark it ready and print its bill.';
 function listRoutes(base, name, store, fields, guard) {
   app.get(`/api/${base}/${name}`, guard, (req, res) => {
     const d = String(req.query.date || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.json(store.get().slice(0, 400));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.json(name === 'orders' && ALERTS ? ALERTS.hush(store.get().slice(0, 400), req) : store.get().slice(0, 400));
     // One day: placed that day, or due that day (?by=due).
     const day = (iso) => new Date(Date.parse(iso) + NP_OFFSET).toISOString().slice(0, 10);
     const due = (x) => (x.schedule && x.schedule.date) || x.date || day(x.createdAt);
@@ -1487,6 +1513,7 @@ function listRoutes(base, name, store, fields, guard) {
     const list = store.get();
     const row = list.find((x) => x.id === req.params.id);
     if (!row) return res.sendStatus(404);
+    if (name === 'orders' && riderOnly(row, req) && ((req.body.status === 'done' && row.status !== 'done') || (req.body.paid === true && !row.paid))) return res.status(403).json({ error: RIDER_ONLY_TEXT, code: 'rider' });
     const before = row.status;
     const done = [];
     for (const [k, check] of Object.entries(fields)) {
@@ -1575,6 +1602,9 @@ DELIV = require('./delivery')({
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
   onDeliveryStep: (o, step, req) => TEAM && TEAM.onDeliveryStep(o, step, req),
   onSpot: (id, spot) => { if (TEAM) TEAM.onSpot(id, spot).catch(() => {}); },
+  onStaffPush: (title, body, data) => { if (ALERTS) ALERTS.onStaffPush(title, body, data); },
+  ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
+  riderOnly, RIDER_ONLY_TEXT,
 });
 TEAM = require('./team')({
   app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET,
@@ -1583,6 +1613,8 @@ TEAM = require('./team')({
   onPaid: (o, method, by) => (BILLS ? BILLS.settleForOrder(o, method, by) : null),
   onCashReceived: (o, by) => CUST.onCashReceived(o, by),
   onCredit: (o, by) => CUST.creditOrder(o, by),
+  ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
+  riderOnly, RIDER_ONLY_TEXT,
 });
 // Version 13: bills made at the counter (server/billing.js).
 BILLS = require('./billing')({
@@ -1595,11 +1627,22 @@ BILLS = require('./billing')({
   // The owner's password typed at the counter (for a big discount). Wrong tries count like wrong logins.
   ownerOk: (req, pw) => { if (loginBlocked(req)) return false; const ok = checkHash(auth.get(), pw); if (!ok) loginFailed(req); return ok; },
   loyalty: { on: () => CUST.pointsOn(), rules: () => CUST.loyaltyRules(), normPhone: (p) => CUST.normPhone(p), balance: (p) => CUST.pointsOf(p).balance, add: (...a) => CUST.addPoints(...a) },
+  riderOnly, RIDER_ONLY_TEXT,
 });
+ALERTS = require('./alerts')({
+  app, Store, json, orders, auth, audit, allow, DELIV, BILLS,
+  onDriverRelease: (o) => (TEAM ? TEAM.onNewOrder(o) : null),
+});
+// The cafe phone on the billing paper follows the website's number (30 Nov 2026), once.
+(function billPhone() {
+  const st = BILLS.setup.get();
+  if (st && typeof st.phone === 'string' && st.phone.includes(OLD_PHONE)) BILLS.setup.set(Object.assign({}, st, { phone: st.phone.split(OLD_PHONE).join(CAFE_PHONE) }));
+})();
 CAFE = require('./cafe')({
   app, Store, json, str, bad, content, orders, auth, audit, allow, who, BILLS, DELIV, NP_OFFSET, ownerEmail, rawImage, sniffImage, UPLOADS,
   needRefund: (o, why) => TEAM.needRefund(o, why),
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
+  alerts: () => ALERTS,
 });
 GROW = require('./grow')({ app, Store, json, str, bad, limit, content, orders, admin, audit, CUST, DELIV, rawImage, sniffImage, UPLOADS, NP_OFFSET });
 CUST.useGrow(GROW);
@@ -1614,6 +1657,7 @@ function makeBackup(full) {
     CUST.addToBackup(zip);
     GROW.addToBackup(zip);
     BILLS.addToBackup(zip);
+    CAFE.addToBackup(zip);
   }
   return zip.toBuffer();
 }
@@ -1652,6 +1696,7 @@ async function restoreBackup(buf, by) {
   Object.assign(out, await CUST.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await GROW.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await BILLS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
+  Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   const saved = read('content.json');
   if (saved && saved.brand && saved.menu) {
     delete saved.soldOut;
@@ -1666,6 +1711,7 @@ async function restoreBackup(buf, by) {
     cheesecakePounds(next);
     extraRules(next);
     creamCold(next);
+    cafePhone(next);
     deliveryCentre(next);
     googleReviewLink(next);
     next._rev = (current._rev || 1) + 1;

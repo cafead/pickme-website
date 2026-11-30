@@ -245,6 +245,7 @@ module.exports = function team(x) {
     const { list, o } = driverOrder(req, res);
     if (!o) return;
     if (!method) return bad(res, 'Choose cash, eSewa or Fonepay.');
+    if (x.riderOnly && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' });
     if (prepaid(o)) return bad(res, `${o.id} was paid online. Do not take money for it.`);
     if (!o.paid) {
       o.paid = true;
@@ -693,7 +694,7 @@ module.exports = function team(x) {
       // Nobody at the counter has acknowledged it.
       if (o.status === 'pending' && age > 28e3 && age < 20 * 60e3 && due(`ack:${o.id}`, 30e3)) {
         const mins = Math.floor(age / 60e3);
-        DELIV.push(DELIV.staffTokens(), `Order ${o.id} is waiting`, `${mins ? `${mins} min` : 'Half a minute'} and nobody has acknowledged it. Rs. ${o.total}.`, { kind: 'order', id: o.id, channel: 'alarm' });
+        DELIV.push(x.ringTokens ? x.ringTokens(o) : DELIV.staffTokens(), `Order ${o.id} is waiting`, `${mins ? `${mins} min` : 'Half a minute'} and nobody has acknowledged it. Rs. ${o.total}.`, { kind: 'order', id: o.id, channel: 'alarm' });
       }
       if (o.status === 'pending' && age > 3 * 60e3 && age < 60 * 60e3 && !(o.alerts && o.alerts.owner)) {
         o.alerts = Object.assign({}, o.alerts, { owner: now() });

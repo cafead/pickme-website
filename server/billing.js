@@ -40,6 +40,12 @@ module.exports = function billing(x) {
     guestPhoto: true,  // dine-in table bills offer "add a guest photo" under the bill (the photo is never stored)
     thanks: 'Thank you for giving us an opportunity to serve you!', // printed under the guest photo
   }, setup.get());
+  const stockName = (k) => {
+    const [id, label] = String(k).split('|');
+    for (const g of (content.get().menu.categories || [])) for (const it of g.items || []) if (it.id === id) return it.name + (label ? ` (${label})` : '');
+    const own = (SETUP().items || []).find((it) => it.id === id);
+    return own ? own.name : 'An item';
+  };
   const stockKey = (v) => (typeof v === 'string' && v.length <= 200 && v.includes('|') ? v : '');
   const stockLeft = (key) => { const n = SETUP().stock[key]; return Number.isFinite(n) ? n : null; };
   // Website: a size with 0 left cannot be ordered; an item whose every size is counted and at 0 shows as sold out.
@@ -126,8 +132,11 @@ module.exports = function billing(x) {
     const st = Object.assign({}, SETUP().stock);
     if (req.body.left === null || req.body.left === '') delete st[k];
     else { const n = Math.round(Number(req.body.left)); if (!(n >= 0 && n <= 99999)) return bad(res, 'Type how many are left.'); st[k] = n; }
+    const wasLeft = SETUP().stock[k];
     await setup.set(Object.assign({}, setup.get(), { stock: st }));
     audit(who(req), 'stock', `${k} = ${st[k] === undefined ? 'not counted' : st[k]}`);
+    // Version 18: every change of a count is kept with the name of who made it.
+    if (x.deskLog && wasLeft !== st[k]) await x.deskLog({ kind: 'stock', by: who(req), name: nameOf(req), text: `${stockName(k)}: ${wasLeft === undefined ? 'not counted' : wasLeft} -> ${st[k] === undefined ? 'not counted' : st[k]}` });
     res.json({ stock: st });
   });
 
@@ -259,6 +268,7 @@ module.exports = function billing(x) {
     const bill = all.bills.find((v) => v.id === req.params.id || v.no === req.params.id);
     if (!bill || bill.cancelled) return res.sendStatus(404);
     if (!bill.unpaid) return bad(res, `Bill ${bill.no} is already paid (${bill.payment}).`);
+    if (bill.orderId && x.riderOnly) { const o = orders.get().find((v) => v.id === bill.orderId); if (o && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' }); }
     const payments = SETUP().payments;
     const payment = payments.includes(req.body.payment) ? req.body.payment : '';
     if (!payment) return bad(res, 'Choose how it was paid.');
@@ -353,6 +363,8 @@ module.exports = function billing(x) {
     }
     const pointsValue = money(used * (L ? Number(L.rupeesPerPoint) || 1 : 1));
     const payments = SETUP().payments;
+    // Version 18: how it was paid is always chosen (cash stays in the drawer, online money goes to the bank).
+    if (!b.payLater && !payments.includes(b.payment)) return bad(res, 'Choose how it was paid: cash or one of the online ways.');
     const payment = payments.includes(b.payment) ? b.payment : payments[0];
     const total = money(subtotal - dAmount - pointsValue);
     const received = Number(b.received) > 0 ? money(b.received) : 0;
@@ -374,6 +386,8 @@ module.exports = function billing(x) {
       if (o.billNo) return bad(res, `This order already has bill ${o.billNo}.`);
       later = o.type;
     }
+    // A delivery paid at the door is paid and closed by its rider: staff print its bill as "pay later".
+    if (orderId && !b.payLater && x.riderOnly) { const o = orders.get().find((v) => v.id === orderId); if (o && !o.paid && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' }); }
     const tabId = /^t_[a-z0-9]{6,30}$/.test(b.tabId || '') ? b.tabId : '';
     // A bill for a website or app order earns its points through the order itself, not twice.
     const earn = L && phone && !orderId ? Math.floor(total * Number(L.percent) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
