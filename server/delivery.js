@@ -43,16 +43,23 @@ module.exports = function delivery(x) {
     fcmAuth = { token: out.access_token, exp: Date.now() + (out.expires_in || 3600) * 1000, project: sa.project_id };
     return fcmAuth;
   }
-  async function pushFcm(list, title, body, data) {
-    if (!list.length) return;
+  // Staff app 1.12: each phone chose its own ringtone; its Android channel is "ring-<tone>" (the old apps only have "alarm").
+  const TONE = /^[a-z]{3,12}$/;
+  const toneFile = (tone) => (tone === 'classic' ? 'alarm' : tone);
+  async function pushFcm(rows, title, body, data) {
+    if (!rows.length) return;
     const a = await fcmToken();
     if (!a) return;
-    const channel = (data && data.channel) || 'orders';
+    const tones = new Map(rows.map((r) => [r.token, r.tone ? `${r.loud ? 'ringa' : 'ring'}-${r.tone}` : '']));
+    const list = [...tones.keys()];
+    const baseChannel = (data && data.channel) || 'orders';
     const flat = {};
     Object.entries(data || {}).forEach(([k, v]) => { flat[k] = String(v); });
     const dead = new Set();
     await Promise.all(list.map(async (t) => {
-      const message = { token: t, notification: { title, body }, data: flat, android: { priority: 'HIGH', ttl: '600s', notification: { channel_id: channel, sound: channel === 'alarm' ? 'alarm' : 'default', tag: flat.id ? `${flat.kind || 'pm'}-${flat.id}` : undefined, default_vibrate_timings: channel !== 'alarm', ...(channel === 'alarm' ? { vibrate_timings: ['0s', '0.6s', '0.3s', '0.6s', '0.3s', '0.9s'], notification_priority: 'PRIORITY_MAX', visibility: 'PUBLIC' } : {}) } } };
+      const own = baseChannel === 'alarm' ? tones.get(t) : ''; // "ring-bell", "ringa-chime", or '' for an app before 1.12
+      const channel = baseChannel;
+      const message = { token: t, notification: { title, body }, data: flat, android: { priority: 'HIGH', ttl: '600s', notification: { channel_id: own || channel, sound: channel === 'alarm' ? toneFile(own ? own.split('-')[1] : 'classic') : 'default', tag: flat.id ? `${flat.kind || 'pm'}-${flat.id}` : undefined, default_vibrate_timings: channel !== 'alarm', ...(channel === 'alarm' ? { vibrate_timings: ['0s', '0.6s', '0.3s', '0.6s', '0.3s', '0.9s'], notification_priority: 'PRIORITY_MAX', visibility: 'PUBLIC' } : {}) } } };
       const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
       if (r.status === 404 || r.status === 400) { const e = await r.json().catch(() => ({})); if (/UNREGISTERED|not a valid FCM|registration token/i.test(JSON.stringify(e))) dead.add(t); else console.error('Push (Firebase) refused:', JSON.stringify(e).slice(0, 300)); }
     }));
@@ -61,12 +68,13 @@ module.exports = function delivery(x) {
   async function push(list, title, body, data) {
     // Version 18: what goes to the staff phones is also kept for the bell (server/alerts.js).
     if (list && list.forStaff && x.onStaffPush) { try { x.onStaffPush(title, body, data); } catch (e) { /* the push still goes out */ } }
-    const fcm = [...new Set(list.filter((t) => t.type === 'fcm').map((t) => t.token))];
-    pushFcm(fcm, title, body, data).catch((e) => console.error('Push (Firebase) failed:', e.message));
+    pushFcm(list.filter((t) => t.type === 'fcm'), title, body, data).catch((e) => console.error('Push (Firebase) failed:', e.message));
     const to = [...new Set(list.map((t) => t.token))].filter((t) => EXPO.test(t));
     if (!to.length) return;
     const expoChannel = ['deliveries', 'offers'].includes(data && data.channel) ? data.channel : 'orders';
-    const messages = to.map((t) => ({ to: t, title, body, data: data || {}, sound: 'default', priority: 'high', channelId: expoChannel }));
+    // iPhones with the staff app 1.12 or later ring with their chosen ringtone (the sound file is inside the app).
+    const iosTone = new Map(list.filter((t) => t.tone && t.platform === 'ios' && t.app === 'team').map((t) => [t.token, t.tone]));
+    const messages = to.map((t) => ({ to: t, title, body, data: data || {}, sound: data && data.channel === 'alarm' && iosTone.get(t) ? `${toneFile(iosTone.get(t))}.wav` : 'default', priority: 'high', channelId: expoChannel }));
     try {
       for (let i = 0; i < messages.length; i += 90) {
         const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(messages.slice(i, i + 90)) });
@@ -93,7 +101,7 @@ module.exports = function delivery(x) {
     const s = readSession(req);
     const c = x.readCust(req);
     const kind = s && s.role === 'driver' ? 'driver' : s ? 'staff' : 'customer';
-    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), off: req.body.off === true, at: new Date().toISOString() };
+    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), ...(req.body.app === 'team' && TONE.test(req.body.tone || '') ? { tone: req.body.tone, loud: req.body.loud === true } : {}), off: req.body.off === true, at: new Date().toISOString() };
     // Version 16: the customer's "Offers and news" switch stays with the phone when it registers again.
     const prev = tokens.get().find((t) => t.token === token && t.kind === kind);
     if (kind === 'customer') row.offers = req.body.offers !== undefined ? Boolean(req.body.offers) : Boolean(prev && prev.offers);

@@ -44,6 +44,10 @@
           "defaultChannel": "orders",
           "sounds": [
             "./assets/alarm.wav",
+            "./assets/bell.wav",
+            "./assets/chime.wav",
+            "./assets/phone.wav",
+            "./assets/loud.wav",
             "./assets/chat.wav"
           ]
         }

@@ -13,6 +13,26 @@ export const BUILD = Number((Constants.expoConfig && Constants.expoConfig.extra 
 export const VERSION = BUILD ? `1.${BUILD}` : 'test';
 let pushToken = '';
 let ready = false;
+// Version 1.12: each phone chooses its own ring for orders. Every ringtone has its own Android channel ("ring-<id>"),
+// because a channel's sound cannot be changed once it exists; a fresh channel also repairs a phone whose old "alarm"
+// channel was left silent. The server is told the choice, so the ring is the same with the app closed.
+export const TONES = [
+  { id: 'classic', name: 'Classic alarm', file: 'alarm.wav' },
+  { id: 'bell', name: 'Bell', file: 'bell.wav' },
+  { id: 'chime', name: 'Chime', file: 'chime.wav' },
+  { id: 'phone', name: 'Telephone', file: 'phone.wav' },
+  { id: 'loud', name: 'Loud beeps', file: 'loud.wav' },
+];
+let tone = 'classic';
+// Two channels per ringtone. "ring-<id>" sounds like any other app's notification (the phone's normal notification
+// volume): the default since 1.12, because the cafe phone rang for calls and other apps but stayed silent for orders
+// (the older "alarm" channel plays on the ALARM volume, which was down). "ringa-<id>" uses the alarm volume, so it
+// also sounds while the phone is on silent or vibrate: a switch for phones that want that.
+let loud = false;
+const toneOf = (id) => TONES.find((t) => t.id === id) || TONES[0];
+const chan = (id) => `${loud ? 'ringa' : 'ring'}-${id || tone}`;
+export const getTone = () => tone;
+export const getLoud = () => loud;
 const tapped = new Set();
 export const onTap = (fn) => { tapped.add(fn); return () => tapped.delete(fn); };
 
@@ -20,6 +40,14 @@ export async function setupNotifications() {
   try {
     Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
     const A = Notifications.AndroidImportance;
+    const kept = await AsyncStorage.getItem('pms.tone').catch(() => null);
+    if (kept && TONES.some((t) => t.id === kept)) tone = kept;
+    loud = (await AsyncStorage.getItem('pms.loud').catch(() => null)) === 'on';
+    for (const t of TONES) {
+      const base = { importance: A.MAX, sound: t.file, vibrationPattern: [0, 600, 300, 600, 300, 900], lightColor: '#C2412D', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC };
+      await Notifications.setNotificationChannelAsync(`ring-${t.id}`, { ...base, name: `Orders and table calls: ${t.name}`, audioAttributes: { usage: Notifications.AndroidAudioUsage.NOTIFICATION, contentType: Notifications.AndroidAudioContentType.SONIFICATION } });
+      await Notifications.setNotificationChannelAsync(`ringa-${t.id}`, { ...base, name: `Orders and table calls: ${t.name} (also on silent)`, bypassDnd: true, audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION } });
+    }
     await Notifications.setNotificationChannelAsync('alarm', { name: 'New orders, deliveries and table calls', importance: A.MAX, sound: 'alarm.wav', vibrationPattern: [0, 600, 300, 600, 300, 900], lightColor: '#C2412D', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC, audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION } });
     await Notifications.setNotificationChannelAsync('chat', { name: 'Messages from customers', importance: A.HIGH, sound: 'chat.wav', vibrationPattern: [0, 200, 120, 200], lightColor: '#B8913E' });
     // Where the scooter is, as one line that keeps being replaced; shown on the lock screen, without a sound.
@@ -43,7 +71,26 @@ export async function askPermission() {
 export async function ring(title, body, kind = 'alarm') {
   if (kind === 'alarm') Vibration.vibrate([0, 600, 300, 600, 300, 900]);
   if (!ready) return;
-  try { await Notifications.scheduleNotificationAsync({ content: { title, body, sound: kind === 'alarm' ? 'alarm.wav' : kind === 'chat' ? 'chat.wav' : true, priority: Notifications.AndroidNotificationPriority.MAX }, trigger: { channelId: kind } }); } catch (e) { /* ignore */ }
+  try { await Notifications.scheduleNotificationAsync({ content: { title, body, sound: kind === 'alarm' ? toneOf(tone).file : kind === 'chat' ? 'chat.wav' : true, priority: Notifications.AndroidNotificationPriority.MAX }, trigger: { channelId: kind === 'alarm' ? chan() : kind } }); } catch (e) { /* ignore */ }
+}
+// Plays one ringtone once, so staff can hear it before choosing.
+export async function playTone(id) {
+  const t = toneOf(id);
+  Notifications.dismissAllNotificationsAsync().catch(() => {});
+  if (!ready) return;
+  try { await Notifications.scheduleNotificationAsync({ content: { title: `Ringtone: ${t.name}`, body: 'This is how a new order sounds on this phone.', sound: t.file, priority: Notifications.AndroidNotificationPriority.MAX }, trigger: { channelId: chan(t.id) } }); } catch (e) { /* ignore */ }
+}
+// Keeps the choice on this phone and tells the server (for the ring with the app closed).
+export async function setTone(id) {
+  tone = toneOf(id).id;
+  await AsyncStorage.setItem('pms.tone', tone).catch(() => {});
+  if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud).catch(() => {});
+}
+// "Ring on silent too": the alarm volume instead of the notification volume.
+export async function setLoud(on) {
+  loud = Boolean(on);
+  await AsyncStorage.setItem('pms.loud', loud ? 'on' : 'off').catch(() => {});
+  if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud).catch(() => {});
 }
 export const quiet = () => { Vibration.cancel(); Notifications.dismissAllNotificationsAsync().catch(() => {}); };
 
@@ -64,7 +111,7 @@ export async function registerForPush() {
     const t = ios ? await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined) : await Notifications.getDevicePushTokenAsync();
     if (!t || !t.data) return 'The phone gave no notification address.';
     pushToken = t.data;
-    await registerPush(t.data, BUILD, !(await isWorking()), ios);
+    await registerPush(t.data, BUILD, !(await isWorking()), ios, tone, loud);
     return '';
   } catch (e) { return String((e && e.message) || 'Notifications could not be set up.'); }
 }

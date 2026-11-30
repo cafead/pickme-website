@@ -1,8 +1,5 @@
-- New on the home screen: a big "Take a new order" button, and Update inventory, Deposit and Cash drawer right under it
-- Bell at the top: tap it to look back at notifications (low stock, new orders, cancellations, the rider, reminders)
-- Deposit: enter the cash given to the community bank collector every day; it is taken off the drawer and shown in the evening summary
-- Cash: count the morning cash and the evening cash; the app reminds you, and morning + cash bills - cash out - deposit must match the evening count
-- Paying a bill: you must choose Cash or the online way each time; online money goes to the bank, not the drawer
-- Finished today now lists every bill printed today, marked dine-in, pickup or delivery
-- The cafe phone rings first for online orders; other phones ring if nobody acknowledges in a minute (the owner sets it in Billing > Set-up)
-- Pay-on-delivery orders are delivered, paid and closed by the rider on every phone
+- Ringtones: in More > This phone, choose your own ring for orders (Classic alarm, Bell, Chime, Telephone, Loud beeps); tap one to hear it
+- Orders now ring like any other app's notification, so a phone that rings for calls and other apps rings for orders too (before, a phone with its alarm volume down only vibrated)
+- New switch "Ring on silent too" for phones that must ring even on silent or vibrate
+- From 1.11: "Take a new order", Update inventory, Deposit and Cash drawer on the home screen; the bell; every bill of the day in Finished today, marked dine-in, pickup or delivery
+- From 1.11: the cafe phone rings first for online orders; the rider rings at once for a delivery

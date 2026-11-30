@@ -92,7 +92,7 @@ export async function sendDriverLocation(tok, p) {
 }
 
 // push and the app's own version
-export const registerPush = (t, build, off, ios) => post('/api/push/register', { token: t, ...(ios ? {} : { type: 'fcm' }), app: 'team', build, platform: ios ? 'ios' : 'android', off: Boolean(off) });
+export const registerPush = (t, build, off, ios, tone, loud) => post('/api/push/register', { token: t, ...(ios ? {} : { type: 'fcm' }), app: 'team', build, platform: ios ? 'ios' : 'android', off: Boolean(off), ...(tone ? { tone, loud: Boolean(loud) } : {}) });
 export const pushWorking = (t, on) => post('/api/push/working', { token: t, on: Boolean(on) });
 export const pushUnregister = (t) => post('/api/push/unregister', { token: t });
 export const version = () => post('/api/team/version/check');

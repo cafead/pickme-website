@@ -9,7 +9,7 @@ import * as api from './api';
 import { useApp } from './store';
 import { C, rs, shadow } from './theme';
 import { Top, Card, Btn, Rise, Small, P, H2, Note, Press, Sheet, Chip, Bar, Field, Toggle, Avatar, useToast } from './ui';
-import { VERSION, ring, registerForPush } from './notify';
+import { VERSION, ring, registerForPush, TONES, getTone, setTone, playTone, getLoud, setLoud } from './notify';
 import { vibeOn, setVibe } from './press';
 import * as printer from './printer';
 import { checkUpdate } from './update';
@@ -133,6 +133,9 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
   const [photoBusy, setPhotoBusy] = useState(false);
   const toast = useToast();
   const [vibe, setV] = useState(vibeOn());
+  const [tone, setToneState] = useState(getTone());
+  const chooseTone = async (id) => { setToneState(id); await setTone(id); playTone(id); };
+  const [loud, setLoudState] = useState(getLoud());
   const [saved, setSaved] = useState(null);
   const upd = update;
   const [push, setPush] = useState(pushProblem);
@@ -196,6 +199,14 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
           <H2>This phone</H2>
           {!driver ? <View style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>Working at the cafe</P><Small>Off = this phone does not ring for orders</Small></View><Toggle value={working} onValueChange={setWorking} /></View> : null}
           <View style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>Vibration</P></View><Toggle value={vibe} onValueChange={(v) => { setVibe(v); setV(v); }} /></View>
+          <View style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
+            <P style={{ fontWeight: '700' }}>Ringtone for orders</P>
+            <Small>Tap one to hear it. It is this phone's ring for new orders, deliveries and table calls.</Small>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              {TONES.map((t) => <Chip key={t.id} text={`${tone === t.id ? '✓ ' : '♪ '}${t.name}`} on={tone === t.id} onPress={() => chooseTone(t.id)} />)}
+            </View>
+          </View>
+          {Platform.OS === 'android' ? <View style={s.setRow}><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>Ring on silent too</P><Small>{loud ? 'On: orders ring on the ALARM volume, even when the phone is on silent or vibrate. No sound? Turn the alarm volume up.' : 'Off: orders ring like any other app, on the notification volume.'}</Small></View><Toggle value={loud} onValueChange={async (v) => { setLoudState(v); await setLoud(v); playTone(tone); }} /></View> : null}
           {push ? <Note kind="warn" style={{ marginTop: 10 }}>Alerts with the app closed are not working on this phone yet: {push} The phone still rings while the app is open.</Note> : <Note kind="ok" style={{ marginTop: 10 }}>Alerts are set up on this phone.</Note>}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
             <Btn small kind="soft" title="Test the ring" style={{ flex: 1 }} onPress={() => ring('Test: new order', 'This is how a new order sounds.')} />
