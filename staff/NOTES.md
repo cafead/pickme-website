@@ -1,3 +1,8 @@
-- Guest photo on dine-in bills: when you print the bill of a table order, choose a photo of the guests from the gallery and it prints in the middle under the bill, with a thank-you line. No photo is fine: just press Print
-- Table bills now wait for you to press Print (so you can add the photo first); takeaway bills print at once as before
-- The photo is not saved anywhere. The owner can switch it off or change the thank-you line in Billing > Set-up
+- New on the home screen: a big "Take a new order" button, and Update inventory, Deposit and Cash drawer right under it
+- Bell at the top: tap it to look back at notifications (low stock, new orders, cancellations, the rider, reminders)
+- Deposit: enter the cash given to the community bank collector every day; it is taken off the drawer and shown in the evening summary
+- Cash: count the morning cash and the evening cash; the app reminds you, and morning + cash bills - cash out - deposit must match the evening count
+- Paying a bill: you must choose Cash or the online way each time; online money goes to the bank, not the drawer
+- Finished today now lists every bill printed today, marked dine-in, pickup or delivery
+- The cafe phone rings first for online orders; other phones ring if nobody acknowledges in a minute (the owner sets it in Billing > Set-up)
+- Pay-on-delivery orders are delivered, paid and closed by the rider on every phone
