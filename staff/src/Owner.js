@@ -35,6 +35,7 @@ const GROUPS = [
   ['Money and reports', [
     ['📊', 'Sales report', 'Totals, best sellers, busiest hours', vw('sales'), 'Sales'],
     ['🧾', 'Bills', 'Any day\'s bills, cancel a bill, cash drawer', '/bill#bills', 'Bills'],
+    ['💵', 'Cash, deposit and bank', 'Morning and evening cash, the daily deposit, online money seen in the bank', '/bill#cash', 'Cash and deposit'],
     ['🛠', 'Billing set-up', 'Bill text, payment types, tables, discount limit', '/bill#setup', 'Billing set-up'],
     ['📋', 'Daily summary', 'Any day: sales, cancellations, discounts', 'summary', ''],
     ['⭐', 'Customers and points', 'Accounts, add or take points', vw('customers'), 'Customers and points'],
@@ -49,6 +50,8 @@ const GROUPS = [
     ['🪑', 'Bookings', 'Confirm, seat, decline', vw('bookings'), 'Bookings'],
     ['💬', 'Customer reviews', 'Approve or hide reviews', vw('reviews'), 'Reviews'],
     ['✉️', 'Website messages', 'Messages sent from the website', vw('messages'), 'Messages'],
+    ['📦', 'Update inventory', 'Count what is left of cakes, pastries, ramen', '/bill#stock', 'Update inventory'],
+    ['📞', 'Which phone rings first', 'The cafe phone rings first for online orders; the others after a minute', '/bill#setup', 'Billing set-up'],
     ['🚫', 'Sold out today', 'And points lookup', '/counter', 'Counter tools'],
     ['🔳', 'Table QR codes', 'A QR code for every table', vw('tables'), 'Table QR codes'],
     ['📄', 'Print menu', 'The paper menu, A4 view', '/admin/print-menu', 'Print menu'],

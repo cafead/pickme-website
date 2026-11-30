@@ -48,6 +48,11 @@ export const refundDone = (o, how) => post(`/api/desk/orders/${id(o)}/refund`, {
 export const driverCash = () => get('/api/desk/driver-cash');
 export const driverRecord = (from, to) => get(`/api/desk/driver-record?from=${from || ''}&to=${to || ''}`);
 export const billsSummary = (from, to) => get(`/api/desk/bills-summary?from=${from}&to=${to}`);
+// Version 18 (staff app 1.11): today's bills with their kind, what still has to be done today, the bell's list.
+export const bills = (date) => get(`/api/desk/bills${date ? `?date=${date}` : ''}`);
+export const duties = () => get('/api/desk/duties');
+export const notices = () => get('/api/desk/notices');
+export const noticesSeen = () => post('/api/desk/notices/seen');
 
 export const tabs = () => get('/api/desk/tabs');
 export const billSetup = () => get('/api/desk/bill-setup');

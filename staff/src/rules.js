@@ -1,18 +1,17 @@
-// Pay-on-delivery rules (owner, 29 Nov 2026): ANDROID ONLY for now. The iPhone copy follows in a later build:
-// set DRIVER_ONLY_COD to true for every platform (see claude/pick-me-app-build-log.md, "iPhone later").
+// Pay-on-delivery rules (owner, 29 Nov 2026). Since version 18 (30 Nov 2026) they hold on every phone and are
+// enforced by the server too (a staff login gets "the rider closes it" for Done / Paid on such an order).
 //
 // 1. A delivery that is paid at the door (pay on delivery / pay later) can only be started, delivered, paid and closed by the
 //    delivery driver. Cafe staff keep: acknowledge, prepare, mark ready, print the bill, cancel, take the driver's cash.
 //    The owner keeps every button (so a dead driver phone never locks an order).
 // 2. A message tells the kitchen when to start if the driver arrives later than the food is ready. Display only: it never
 //    stops staff from pressing Preparing or anything else.
-import { Platform } from 'react-native';
 import { clock } from './theme';
 
-export const DRIVER_ONLY_COD = Platform.OS === 'android';
+export const DRIVER_ONLY_COD = true;
 
-// The driver takes the money at the door: every delivery that was not paid online.
-export const driverCollects = (o) => Boolean(o && o.type === 'delivery' && !['esewa', 'fonepay'].includes((o.payment || {}).method));
+// The driver takes the money at the door: every delivery with a rider on it that was not paid online.
+export const driverCollects = (o) => Boolean(o && o.type === 'delivery' && o.driver && !['esewa', 'fonepay'].includes((o.payment || {}).method));
 // True when THIS login (staff, not the owner) may not start the ride, deliver, take the payment or close this order.
 export const lockedForStaff = (o, role) => DRIVER_ONLY_COD && role === 'staff' && driverCollects(o);
 

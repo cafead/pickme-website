@@ -286,3 +286,16 @@ button.ok { background: #1E5631; border-color: #1E5631; }
 .rc img.guest { width: 75%; max-width: 75%; margin: 6px auto; image-rendering: pixelated; }
 .sheet .guestbox { margin: 10px 0 2px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; display: grid; gap: 8px; }
 .sheet .guestbox p { margin: 0; }
+
+/* Version 18: the payment must be chosen; cash and online money are told apart; the Cash tab. */
+.choosepay { text-align: center; font-weight: 700; color: #8A5A00; }
+.moneynote { text-align: center; font-size: .9rem; padding: 6px 10px; border-radius: 8px; }
+.moneynote.cash { background: #F3EADB; }
+.moneynote.bank { background: #E3EEF9; color: #1D4F87; }
+.money .match { font-variant-numeric: tabular-nums; }
+.bankrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.bankrow button { min-height: 34px; padding: 0 12px; border-radius: 999px; margin-left: auto; }
+.deps td, .deps th { padding: 6px 8px; text-align: left; vertical-align: top; }
+.deps tr.void td { text-decoration: line-through; color: #9b8f80; }
+.deps tr.void td small { text-decoration: none; display: inline-block; }
+.deps button.quiet { min-height: 30px; padding: 0 8px; }

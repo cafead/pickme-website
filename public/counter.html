@@ -79,6 +79,23 @@
   #slip { display: none; }
   /* version 11 */
   .calls { display: grid; gap: 8px; margin-bottom: 12px; }
+  /* Version 18: quick buttons, reminder cards and the bell */
+  .quickrow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .quickrow a { flex: 1 1 150px; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--line); background: #fff; color: inherit; text-decoration: none; font-weight: 700; text-align: center; }
+  .quickrow a.go { background: #B8913E; border-color: #B8913E; color: #fff; }
+  .quickrow a small { display: block; font-weight: 500; opacity: .8; }
+  .duties { display: grid; gap: 8px; margin-bottom: 12px; }
+  .duties a { display: block; padding: 10px 14px; border-radius: 12px; background: #FBE3DE; border: 1px solid #E3A99F; color: #7A2318; font-weight: 700; text-decoration: none; }
+  #bell { position: relative; }
+  #bell .n { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #C2412D; color: #fff; font-size: .72rem; line-height: 20px; text-align: center; }
+  #bellpane { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%); z-index: 60; background: #fff; box-shadow: -8px 0 30px rgba(0,0,0,.25); display: flex; flex-direction: column; }
+  #bellpane header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  #bellpane .rows { overflow: auto; padding: 8px 14px 20px; }
+  #bellpane .nrow { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #bellpane .nrow.unread strong::before { content: '● '; color: #C2412D; }
+  #bellpane .nrow small { color: var(--soft); }
+  .hushnote { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #E3EEF9; color: #1D4F87; font-weight: 600; }
+  .ridernote { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #F3EADB; font-weight: 600; }
   .call { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; border-radius: 12px; background: var(--new); color: #fff; font-weight: 600; font-size: 1.05rem; }
   .call small { font-weight: 400; opacity: .85; }
   .call button { margin-left: auto; background: #fff; color: var(--new); border-color: #fff; }
@@ -164,6 +181,7 @@
 <header class="bar">
   <h1>Pick Me Cafe counter <small id="who"></small></h1>
   <div class="right">
+    <button type="button" id="bell" title="Notifications">🔔 Notifications<span class="n" id="bell-n" hidden>0</span></button>
     <button type="button" id="sound" class="sound-off" title="New orders and table calls make a sound">Turn sound on</button>
     <small id="sync">Connecting</small>
     <button type="button" id="refresh">Refresh now</button>
@@ -196,6 +214,13 @@
       </select>
     </div>
   </div>
+  <div class="quickrow">
+    <a class="go" href="/bill">＋ Take a new order<small>table, takeaway or later</small></a>
+    <a href="/bill#stock">📦 Update inventory<small>count what is left</small></a>
+    <a href="/bill#deposit" id="q-dep">🏦 Deposit<small id="q-dep-s">enter today's deposit</small></a>
+    <a href="/bill#cash">💵 Cash drawer<small>morning and evening count</small></a>
+  </div>
+  <div class="duties" id="duties"></div>
   <div class="calls" id="calls" aria-live="assertive"></div>
   <p class="alert" id="to-check" role="status"></p>
   <p class="alert" id="to-points" role="status"></p>
@@ -284,10 +309,14 @@
     if (o.pointsEarned) bits.push(`${o.pointsEarned} points earned`);
     return bits.length ? `<p><b>Points:</b> ${esc(bits.join(' · '))}</p>` : '';
   }
+  // Version 18: a delivery paid at the door with a rider on it is closed by the rider; staff do not get Done / Paid for it.
+  const riderOnly = (o) => S.role === 'staff' && o.type === 'delivery' && o.driver && !['esewa', 'fonepay'].includes((o.payment || {}).method) && !CLOSED.includes(o.status);
   function orderCard(o) {
     return `<article class="card ${esc(o.status)}${toCheck(o) ? ' to-check' : ''}${askPts(o) ? ' pts-ask' : ''}">
       <header><strong>${esc(o.id)}</strong><span class="tag">${TYPE[o.type]}${o.tableNo ? ` · table ${esc(o.tableNo)}` : ''}</span><span class="step step--${esc(o.status)}">${NAMES[o.status] || esc(o.status)}${o.cancelledBy === 'customer' ? ' by guest' : ''}</span><span class="step ${o.paid ? 'step--done' : ''}">${o.paid ? 'Paid' : 'Not paid'}</span><small>${when(o.createdAt)}</small><b>${rs(o.total)}</b></header>
       ${checkBox(o)}${ptsBox(o)}
+      ${o.hush ? '<p class="hushnote">The cafe phone has this order first. This screen rings if it is not acknowledged in time.</p>' : ''}
+      ${riderOnly(o) ? '<p class="ridernote">Pay on delivery: the rider delivers it, takes the payment at the door and closes it. You prepare it, mark it ready and print its bill.</p>' : ''}
       <p>${contact(o)}</p>
       <p><b>For:</b> ${forWhen(o)}</p>
       ${line('Address', o.address)}
@@ -297,9 +326,9 @@
       ${line('On the cake', o.cakeMessage)}${line('Occasion', o.occasion)}${line('Notes', o.notes)}
       <p><b>Payment:</b> ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? '<span class="codbox">Pay on delivery (cash or QR)' + (o.payment.change ? `, bring change for Rs. ${o.payment.change}` : '') + '</span>' : esc(o.payment.method)}${o.payment.txn ? `, code ${esc(o.payment.txn)}` : ''}${o.paid ? ' · checked' : ''}</p>
       <footer>
-        ${o.status === 'pending' ? `<span class="acc"><b>Acknowledge, ready in</b>${[5, 10, 15, 20, 30].map((m) => `<button type="button" class="main" data-acc="${esc(o.id)}" data-min="${m}">${m}</button>`).join('')}<input type="number" min="1" max="600" placeholder="min" aria-label="Minutes" id="accmin-${esc(o.id)}"><button type="button" class="main" data-acc="${esc(o.id)}">OK</button></span>` : CLOSED.includes(o.status) ? '' : `<button type="button" data-moretime="${esc(o.id)}">New ready time</button>`}${quick('orders', o, 'done', 'Mark done')}
+        ${o.status === 'pending' ? `<span class="acc"><b>Acknowledge, ready in</b>${[5, 10, 15, 20, 30].map((m) => `<button type="button" class="main" data-acc="${esc(o.id)}" data-min="${m}">${m}</button>`).join('')}<input type="number" min="1" max="600" placeholder="min" aria-label="Minutes" id="accmin-${esc(o.id)}"><button type="button" class="main" data-acc="${esc(o.id)}">OK</button></span>` : CLOSED.includes(o.status) ? '' : `<button type="button" data-moretime="${esc(o.id)}">New ready time</button>`}${riderOnly(o) ? '' : quick('orders', o, 'done', 'Mark done')}
         <button type="button" data-chat="${esc(o.id)}">Chat${chatCount(o.id)}</button>${CLOSED.includes(o.status) ? '' : `<button type="button" data-cancelorder="${esc(o.id)}">Cancel order</button>`}
-        ${o.paid ? '' : `<button type="button" class="main" data-paid="${esc(o.id)}">Mark paid</button>`}
+        ${o.paid || riderOnly(o) ? '' : `<button type="button" class="main" data-paid="${esc(o.id)}">Mark paid</button>`}
         <select data-patch="orders" data-id="${esc(o.id)}" data-key="status" aria-label="Status">${steps(ORDER_STEPS, o.status)}</select>
         ${o.paid ? `<button type="button" data-unpaid="${esc(o.id)}">Mark not paid</button>` : ''}
       </footer>
@@ -480,10 +509,11 @@
       S.orders = o; S.bookings = b; S.calls = calls; S.drivers = drivers; S.rides = rides; S.riderSt = riderSt;
       if (S.chats && chats.unread > S.chats.unread) { toast('New message from a customer.', 8000); alertNew('New message from a customer'); }
       S.chats = chats; paintChatBtn();
-      const ids = new Set([...o, ...b].map((x) => x.id));
+      // Version 18: an order the cafe phone has first ("hush") does not ring here yet; it counts as new once the wait is over.
+      const ids = new Set([...o.filter((x) => !x.hush), ...b].map((x) => x.id));
       const callIds = new Set(calls.map((c) => c.id));
       if (S.known) {
-        const fresh = [...o, ...b].filter((x) => !S.known.has(x.id));
+        const fresh = [...o.filter((x) => !x.hush), ...b].filter((x) => !S.known.has(x.id));
         const freshCalls = calls.filter((c) => !S.knownCalls.has(c.id));
         if (fresh.length) toast(`New: ${fresh.map((x) => x.id).join(', ')}`, 8000);
         if (freshCalls.length) toast(freshCalls.map((c) => `Table ${c.table}: ${c.label}`).join(' · '), 9000);
@@ -494,10 +524,11 @@
       }
       S.states = new Map(o.map((x) => [x.id, x.status]));
       // A soft reminder every 30 seconds while an order waits over a minute to be acknowledged, or a table call is open.
-      const waiting = o.some((x) => x.status === 'pending' && Date.now() - Date.parse(x.createdAt) > 60e3) || calls.some((c) => Date.now() - Date.parse(c.at) > 45e3);
+      const waiting = o.some((x) => x.status === 'pending' && !x.hush && Date.now() - Date.parse(x.createdAt) > 60e3) || calls.some((c) => Date.now() - Date.parse(c.at) > 45e3);
       if (waiting && Date.now() - (S.nag || 0) > 30e3) { S.nag = Date.now(); ring(true); }
       S.known = ids;
       S.knownCalls = callIds;
+      loadDuties();
       $('sync').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
       draw();
     } catch (e) { if (!quiet && e.message !== 'login') toast(e.message); }
@@ -508,12 +539,41 @@
     $('gate').hidden = true;
     S.cafe = me.cafe || S.cafe;
     $('who').textContent = '· ' + me.name;
+    S.role = me.role;
     $('to-admin').hidden = me.role !== 'admin';
     paintSound();
     load(false);
     clearInterval(S.timer);
     // Keeps checking even when the tab is in the background, so the sound still plays.
     S.timer = setInterval(() => load(true), 8000);
+  }
+
+  /* Version 18: what still has to be done today (cash counts, the deposit) and the bell */
+  async function loadDuties() {
+    try {
+      const d = await api('GET', '/api/desk/duties');
+      const rows = [];
+      if (d.staleCash) rows.push("Yesterday's cash drawer is still open: count the cash and close it, then open today's. Tap here.");
+      if (d.openCash) rows.push('Count the morning cash and open the drawer. Tap here.');
+      if (d.closeCash) rows.push('Closing time: count the evening cash and close the drawer. Tap here.');
+      $('duties').innerHTML = rows.map((t) => `<a href="/bill#cash">💵 ${esc(t)}</a>`).join('');
+      $('q-dep-s').textContent = d.deposit.count ? `today: ${rs(d.deposit.today)} entered` : "enter today's deposit";
+      $('bell-n').hidden = !d.unread; $('bell-n').textContent = d.unread > 99 ? '99+' : d.unread;
+    } catch (e) { /* next time */ }
+  }
+  async function openBell() {
+    let pane = document.getElementById('bellpane');
+    if (pane) { pane.remove(); return; }
+    pane = document.createElement('div'); pane.id = 'bellpane';
+    pane.innerHTML = '<header><strong>Notifications</strong><button type="button" id="bell-close">Close</button></header><div class="rows"><p>Loading…</p></div>';
+    document.body.appendChild(pane);
+    pane.querySelector('#bell-close').addEventListener('click', () => pane.remove());
+    try {
+      const d = await api('GET', '/api/desk/notices');
+      pane.querySelector('.rows').innerHTML = d.rows.length ? d.rows.map((r) => `<div class="nrow${r.unread ? ' unread' : ''}"><strong>${esc(r.title)}</strong>${r.to === 'owner' ? ' <small>(owner only)</small>' : ''}<br>${esc(r.body)}<br><small>${when(r.at)}</small></div>`).join('') : '<p>No notifications in the last days. Low stock, new orders, cancellations, the rider and reminders are listed here.</p>';
+      await api('POST', '/api/desk/notices/seen');
+      $('bell-n').hidden = true;
+    } catch (e) { pane.querySelector('.rows').innerHTML = `<p>${esc(e.message)}</p>`; }
   }
 
   /* sound and flashing for new orders and table calls (browsers need one tap first: "Turn sound on") */
@@ -610,6 +670,7 @@
   });
   $('logout').addEventListener('click', async () => { await api('POST', '/api/auth/logout').catch(() => {}); S.known = null; gate(''); });
   $('refresh').addEventListener('click', () => load(false));
+  $('bell').addEventListener('click', openBell);
   $('search').addEventListener('input', draw);
   $('filter').addEventListener('change', draw);
   $('viewer-close').addEventListener('click', () => { $('viewer').hidden = true; });

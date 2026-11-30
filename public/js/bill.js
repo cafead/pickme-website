@@ -12,9 +12,11 @@
   const rs = (n) => 'Rs ' + money(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const IN_APP = Boolean(window.ReactNativeWebView);
   const toApp = (m) => window.ReactNativeWebView.postMessage(JSON.stringify(m));
-  // Android staff app (29 Nov 2026): a delivery paid at the door is paid and closed by the rider only. Staff may print its bill ("pay later").
-  const riderCollects = (o) => Boolean(o && o.type === 'delivery' && !['esewa', 'fonepay'].includes((o.payment || {}).method));
-  const staffLocked = (o) => Boolean(window.PM_DRIVER_ONLY && S.me && S.me.role === 'staff' && riderCollects(o));
+  // A delivery paid at the door, with a rider on it, is paid and closed by the rider only (29 Nov 2026; since version 18
+  // the server enforces it for every phone and for this website). Staff may print its bill ("pay later"); the owner can do everything.
+  const riderCollects = (o) => Boolean(o && o.type === 'delivery' && o.driver && !['esewa', 'fonepay'].includes((o.payment || {}).method));
+  const staffLocked = (o) => Boolean(S.me && S.me.role === 'staff' && riderCollects(o));
+  const bankNote = (m) => (!m ? '' : /cash/i.test(m) ? '<p class="moneynote cash">Cash: it goes in the drawer.</p>' : `<p class="moneynote bank">${esc(m)}: paid online, it goes straight to the bank (never in the drawer).</p>`);
   const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const S = { me: null, content: null, setup: null, tab: 'new', sec: 0, q: '', bill: fresh(), orders: [], tabs: [], bills: null, busy: false, pts: null, cartOpen: false, logo: null, freq: null, last: null, cash: null };
   try { S.last = JSON.parse(localStorage.getItem('pm_last_bill') || 'null'); } catch (e) { S.last = null; }
@@ -223,7 +225,6 @@
     const b = S.bill;
     const t = totals(b);
     const pays = S.setup.payments;
-    if (!pays.includes(b.payment)) b.payment = pays[0];
     const cap = Number(S.setup.maxDiscount);
     const over = t.subtotal > 0 && t.discount / t.subtotal * 100 > cap + 1e-9 && S.me.role !== 'admin';
     const L = S.content.loyalty || {};
@@ -390,7 +391,8 @@
     const b = S.bill;
     if (!b.lines.length) return;
     if (b.pan && !/^\d{9}$/.test(b.pan.trim())) return toast('A PAN number has 9 digits. Check it, or leave it empty.', true);
-    S.pay = { method: b.payment || S.setup.payments[0], keep: false };
+    // Version 18: how the customer pays is chosen every time (nothing is ticked by itself), so online money is never saved as cash.
+    S.pay = { method: '', keep: false };
     paintPay();
   }
   function paintPay() {
@@ -408,12 +410,14 @@
       return;
     }
     $('sheet').innerHTML = `<div class="paybox"><p class="soft" style="text-align:center">${esc(billTitle())}</p><h2 class="paytotal">${rs(t.total)}</h2>
+      ${m ? '' : '<p class="choosepay">How does the customer pay? Choose one.</p>'}
       <div class="pay big">${S.setup.payments.map((x) => `<button type="button" data-paym="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
+      ${bankNote(m)}
       ${cashy ? `<div class="fields"><label>Money received<input id="pay-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.received)}" placeholder="${t.total}"></label><label>Change to give<input id="pay-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div><div class="askopts">${notes.map((v) => `<button type="button" data-rec="${v}">${v === t.total ? 'Exact' : v}</button>`).join('')}</div>` : ''}
       ${!cashy && !qr && /esewa|fone/i.test(m) ? `<p class="warn">There is no ${esc(m)} QR picture on the website yet (Admin, Payment). Take the payment the usual way, then tap Paid.</p>` : ''}
       ${b.orderId && ['delivery', 'pickup'].includes(b.orderType) ? `<button type="button" class="paylater" data-do="pay-later">🧾 Print the bill, pay later<small>${b.orderType === 'delivery' ? 'The rider takes cash or shows the QR at the door' : 'The customer pays when collecting it'}</small></button>` : ''}
       ${b.kind === 'later' ? `<label class="check"><input type="checkbox" id="pay-keep"${S.pay.keep ? ' checked' : ''}> The customer collects it later (keep it on the list as PAID)</label>` : ''}
-      <div class="btns">${qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}<button type="button" data-do="pay-noprint">Paid: save without printing</button><button type="button" data-do="close-sheet">Back</button></div></div>`;
+      <div class="btns">${!m ? '' : qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}${m ? '<button type="button" data-do="pay-noprint">Paid: save without printing</button>' : ''}<button type="button" data-do="close-sheet">Back</button></div></div>`;
     $('sheet').hidden = false;
   }
   function closeQr() { const q = $('qrbox'); if (q) q.remove(); if (IN_APP) toApp({ type: 'bright', on: false }); }
@@ -429,6 +433,7 @@
   }
   function doPay(andPrint) {
     const b = S.bill;
+    if (!S.pay.method) return toast('Choose how the customer pays.', true);
     b.payment = S.pay.method;
     const rec = $('pay-rec'); if (rec) b.received = rec.value;
     const keep = $('pay-keep'); S.pay.keep = Boolean(keep && keep.checked);
@@ -442,8 +447,8 @@
     let bill;
     try { bill = await api('GET', `/api/desk/bills/${encodeURIComponent(id)}`); } catch (e) { return toast(e.message, true); }
     if (!bill.unpaid) return toast(`Bill ${bill.no} is already paid.`);
-    if (bill.payWhen === 'delivery' && window.PM_DRIVER_ONLY && S.me.role === 'staff') return toast('The rider takes the payment for a delivery, at the door.', true);
-    S.settle = { bill, method: S.setup.payments[0], received: '' };
+    if (bill.payWhen === 'delivery' && S.me.role === 'staff' && staffLocked(S.orders.find((v) => v.id === bill.orderId))) return toast('The rider takes the payment for a delivery, at the door.', true);
+    S.settle = { bill, method: '', received: '' };
     paintSettle();
   }
   function paintSettle() {
@@ -451,15 +456,18 @@
     const cashy = /cash/i.test(m); const qr = qrOf(m);
     const change = Number(st.received) > b.total ? money(Number(st.received) - b.total) : 0;
     $('sheet').innerHTML = `<div class="paybox"><p class="soft" style="text-align:center">Bill ${esc(b.no)}${b.customer.name ? ` · ${esc(b.customer.name)}` : ''}${b.orderId ? ` · order ${esc(b.orderId)}` : ''}</p><h2 class="paytotal">${rs(b.total)}</h2>
+      ${m ? '' : '<p class="choosepay">How does the customer pay? Choose one.</p>'}
       <div class="pay big">${S.setup.payments.map((x) => `<button type="button" data-setm="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
+      ${bankNote(m)}
       ${cashy ? `<div class="fields"><label>Money received<input id="set-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(st.received)}" placeholder="${b.total}"></label><label>Change to give<input id="set-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div>` : ''}
-      <div class="btns">${qr ? `<button type="button" class="main" data-do="settle-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="settle-done">Paid: close the bill</button>`}<button type="button" data-do="close-sheet">Back</button></div></div>`;
+      <div class="btns">${!m ? '' : qr ? `<button type="button" class="main" data-do="settle-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="settle-done">Paid: close the bill</button>`}<button type="button" data-do="close-sheet">Back</button></div></div>`;
     $('sheet').hidden = false;
     const rec = $('set-rec');
     if (rec) rec.addEventListener('input', () => { st.received = rec.value; const c = Number(rec.value) > b.total ? money(Number(rec.value) - b.total) : 0; $('set-change').value = c ? rs(c) : ''; });
   }
   async function doSettle() {
     const st = S.settle; if (!st || S.busy) return;
+    if (!st.method) return toast('Choose how it was paid.', true);
     const r = $('set-rec'); if (r) st.received = r.value;
     S.busy = true;
     try {
@@ -525,9 +533,9 @@
     const s = d.summary;
     const owner = S.me.role === 'admin';
     return `<div class="today"><label>Day <input type="date" id="day" value="${esc(d.date)}"></label><span><b class="num">${s.count}</b> bills</span><span>Total <b class="num">${rs(s.total)}</b></span>${Object.entries(s.byPayment).map(([k, v]) => `<span>${esc(k)} <b class="num">${rs(v)}</b></span>`).join('')}${s.discount ? `<span>Discounts <b class="num">${rs(s.discount)}</b></span>` : ''}${s.cancelled ? `<span>${s.cancelled} cancelled</span>` : ''}<button type="button" data-do="day-report">Print the day's report</button></div>
-      ${(s.waiting || []).length ? `<div class="box waiting"><h2>Waiting for payment (${s.waiting.length})</h2>${s.waiting.map((w) => `<p class="wrow"><b>${esc(w.no)}</b> <span class="num">${rs(w.total)}</span> <span class="tag">${w.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}</span> ${esc(w.name || '')}${w.orderId ? ` · ${esc(w.orderId)}` : ''} ${w.payWhen === 'delivery' && window.PM_DRIVER_ONLY && S.me.role === 'staff' ? '' : `<button type="button" class="main" data-settle="${esc(w.id)}">Take payment</button>`}</p>`).join('')}<p class="soft">These are not in the totals until they are paid. A delivery is closed by the rider at the door.</p></div>` : ''}
+      ${(s.waiting || []).length ? `<div class="box waiting"><h2>Waiting for payment (${s.waiting.length})</h2>${s.waiting.map((w) => `<p class="wrow"><b>${esc(w.no)}</b> <span class="num">${rs(w.total)}</span> <span class="tag">${w.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}</span> ${esc(w.name || '')}${w.orderId ? ` · ${esc(w.orderId)}` : ''} ${w.payWhen === 'delivery' && S.me.role === 'staff' && staffLocked(S.orders.find((v) => v.id === w.orderId)) ? '' : `<button type="button" class="main" data-settle="${esc(w.id)}">Take payment</button>`}</p>`).join('')}<p class="soft">These are not in the totals until they are paid. A delivery is closed by the rider at the door.</p></div>` : ''}
       ${cashHtml()}${totalsHtml()}
-      <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag${b.unpaid ? ' wait' : ''}">${b.unpaid ? 'WAITING FOR PAYMENT' : esc(b.payment)}</span>${b.byName ? `<span class="soft">${esc(b.byName)}</span>` : ''}${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
+      <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag">${b.type === 'dinein' ? `Dine-in${b.table ? ` · table ${esc(b.table)}` : ''}` : b.type === 'delivery' ? 'Delivery' : 'Pickup'}</span><span class="tag${b.unpaid ? ' wait' : ''}">${b.unpaid ? 'WAITING FOR PAYMENT' : esc(b.payment)}</span>${b.byName ? `<span class="soft">${esc(b.byName)}</span>` : ''}${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
         <p class="soft">${b.lines.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}`).join(', ')}${b.cancelled ? ` · cancelled: ${esc(b.cancelled.reason)}` : ''}</p>
         <footer><button type="button" data-open="${esc(b.id)}">See and print</button>${owner && !b.cancelled ? `<button type="button" class="danger" data-cancel="${esc(b.id)}">Cancel this bill</button>` : ''}</footer></article>`).join('') : '<p class="box soft">No bills on this day.</p>'}</div>`;
   }
@@ -604,6 +612,7 @@
         <div class="fields"><label>How many tables the cafe has<input name="tables" type="number" min="1" max="60" step="1" value="${esc(s.tables || 5)}"></label><label>Low-stock notice at this many left<input name="lowStock" type="number" min="0" max="999" step="1" value="${esc(s.lowStock ?? 3)}"></label><label class="wide">Menu sections that are counted in Stock, with commas (empty = cakes, pastries and ramen by themselves)<input name="stockGroups" maxlength="400" value="${esc((s.stockGroups || []).join(', '))}" placeholder="${esc(groups().slice(0, 3).join(', '))}"></label></div>
         <div class="actions"><button class="main" type="submit">Save the set-up</button><button type="button" data-do="test-print">Print a test bill</button></div>
       </form>
+      ${ringHtml()}
       <form class="box" id="csv-form"><h2>Download bills for your accountant</h2>
         <div class="fields"><label>From<input type="date" name="from" value="${today}"></label><label>To<input type="date" name="to" value="${today}"></label></div>
         <p style="margin-top:10px"><button type="submit">Download (opens in Excel)</button></p>
@@ -618,6 +627,17 @@
         </ul>
       </div>
     </div>`;
+  }
+  // Version 18: the login that rings first for a new website or app order (the cafe's own phone).
+  function ringHtml() {
+    const r = S.ring; if (!r) return '';
+    return `<form class="box" id="ring-form" onsubmit="return false"><h2>Which phone rings first for online orders</h2>
+      <p class="help">Choose the login that is signed in on the cafe phone. A new website or app order rings only that login first. If nobody acknowledges it in the waiting time, every other staff phone rings too. If that login is off duty or not signed in anywhere, every phone rings at once.</p>
+      <div class="fields"><label class="wide">Rings first<select name="staffId"><option value="">Nobody: every phone rings at once</option>${r.logins.map((l) => `<option value="${esc(l.id)}"${l.id === r.staffId ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+        <label>The other phones wait (seconds)<input name="sec" type="number" min="15" max="600" step="5" value="${esc(r.sec)}"></label>
+        <label class="check"><input type="checkbox" name="driver"${r.driver ? ' checked' : ''}> The rider's phone waits too (he is rung once the order is acknowledged, or after the wait)</label></div>
+      ${r.staffId ? `<p class="help">${r.ringing ? 'That login is signed in on a phone and on duty: it rings first now.' : '<b>That login is not signed in on any phone, or is off duty: every phone rings at once until it is.</b>'}</p>` : ''}
+      <p style="margin-top:10px"><button type="button" class="main" data-do="ring-save">Save</button></p></form>`;
   }
   const rowHtml = (it) => `<tr><td><input data-c="name" maxlength="80" placeholder="Name" value="${esc(it.name || '')}"></td><td><input data-c="group" maxlength="40" placeholder="Group" value="${esc(it.group || '')}"></td><td style="width:96px"><input data-c="price" type="number" min="0" step="any" placeholder="Price" value="${esc(it.price ?? '')}"><input data-c="id" type="hidden" value="${esc(it.id || '')}"></td><td><button type="button" class="quiet danger" data-do="del-row" aria-label="Remove this line">✕</button></td></tr>`;
 
@@ -788,7 +808,8 @@
           put(29, 118, 48, 0, wb & 255, wb >> 8, n & 255, n >> 8);
           for (let i = y0 * wb; i < (y0 + n) * wb; i += 1) out.push(pic.bits[i]);
         }
-        put(27, 97, 0, 10);
+        // The logo gets an empty line after it; under the guest photo the thank-you line follows at once (owner, 30 Nov 2026).
+        if (r[0] === 'logo') put(27, 97, 0, 10); else put(27, 97, 0);
       } else if (r[0] === 'title') { put(27, 69, 1, 29, 33, 17); wrap(r[1], Math.floor(W / 2)).forEach((l) => { text(' '.repeat(Math.floor(margin / 2)) + centre(l, Math.floor(W / 2))); put(10); }); put(29, 33, 0, 27, 69, 0); }
       else if (r[0] === 'c') wrap(r[1], W).forEach((l) => line(centre(l)));
       else if (r[0] === 'b') { put(27, 69, 1); wrap(r[1], W).forEach((l) => line(centre(l))); put(27, 69, 0); }
@@ -955,8 +976,9 @@
     if (tab === 'new') { v.innerHTML = newView(); paintItems(); paintCart(); paintDock(); paintPicker(); }
     else if (tab === 'orders') { v.innerHTML = ordersView(); }
     else if (tab === 'bills') { v.innerHTML = billsView(); try { await Promise.all([loadCash(), loadBills(S.bills && S.bills.date), loadTotals(S.range || 'today', (S.totals || {}).from, (S.totals || {}).to)]); if (S.tab === 'bills') v.innerHTML = billsView(); } catch (e) { toast(e.message, true); } }
+    else if (tab === 'cash') { v.innerHTML = cashView(); try { await loadMoney(); if (S.tab === 'cash') v.innerHTML = cashView(); } catch (e) { toast(e.message, true); } }
     else if (tab === 'stock') { v.innerHTML = stockView(); }
-    else if (tab === 'setup') { v.innerHTML = setupView(); }
+    else if (tab === 'setup') { v.innerHTML = setupView(); if (S.me.role === 'admin') { try { S.ring = await api('GET', '/api/admin/first-ring'); if (S.tab === 'setup') v.innerHTML = setupView(); } catch (e) { /* the rest of the set-up still works */ } } }
   }
   async function loadOrders() {
     try { S.orders = await api('GET', '/api/desk/orders'); } catch (e) { return; }
@@ -1020,23 +1042,71 @@
 
   /* ---------- the cash drawer and the day's summary (Bills tab) ---------- */
   const hm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' });
+  // Version 18: the day's cash match. Morning cash + cash bills + cash from the rider - cash taken out - deposit = evening cash.
+  const matchLine = (c) => `<p class="soft match">Morning ${rs(c.float)} + cash bills ${rs(c.sales)}${c.drivers ? ` + from the rider ${rs(c.drivers)}` : ''} − taken out ${rs(c.out)} − deposit ${rs(c.deposit || 0)} = <b>${rs(c.expected)}</b></p>`;
   function cashHtml() {
     const c = S.cash; if (!c) return '';
     const o = c.open; const last = c.last && c.last[0];
-    const lastLine = last ? `<p class="soft">Last count (${hm(last.closedAt)}, ${esc(last.closedBy)}): should be ${rs(last.expected)}, counted ${rs(last.counted)}: <b class="${last.diff < 0 ? 'bad' : ''}">${last.diff === 0 ? 'exact' : last.diff > 0 ? `over by ${rs(last.diff)}` : `short by ${rs(-last.diff)}`}</b></p>` : '';
+    const lastLine = last ? `${matchLine(last)}<p class="soft">Last count (${hm(last.closedAt)}, ${esc(last.closedBy)}): should be ${rs(last.expected)}, counted ${rs(last.counted)}: <b class="${last.diff < 0 ? 'bad' : ''}">${last.diff === 0 ? 'it matches' : last.diff > 0 ? `over by ${rs(last.diff)}` : `short by ${rs(-last.diff)}`}</b></p>${c.carry ? `<p class="soft">Left in the cafe after that count: <b>${rs(c.carry.expected)}</b>. This morning's cash should be the same.</p>` : ''}` : '';
+    const carryLine = o && o.carry && Math.abs(o.carry.diff) >= 1 ? `<p class="warn">This morning's cash (${rs(o.float)}) is ${o.carry.diff > 0 ? 'over' : 'short'} by ${rs(Math.abs(o.carry.diff))} against last night's count (${rs(o.carry.expected)}). The owner has been told.</p>` : '';
     return `<div class="totals cashbox"><div class="tot-top"><b>Cash drawer</b>${o ? `<span class="tag ok">Open since ${hm(o.openedAt)} · ${esc(o.openedBy)}</span>` : '<span class="tag wait">Not opened today</span>'}<button type="button" data-do="summary">Today's summary</button></div>
-      ${o ? `<div class="tot-nums"><span>Started with <b class="num">${rs(o.float)}</b></span><span>Cash bills <b class="num">${rs(o.sales)}</b></span>${o.drivers ? `<span>From the driver <b class="num">${rs(o.drivers)}</b></span>` : ''}<span>Taken out <b class="num">${rs(o.out)}</b></span><span>Should hold <b class="num">${rs(o.expected)}</b></span></div>
-        ${(o.payouts || []).length ? `<p class="soft">${o.payouts.map((p) => `${rs(p.amount)} ${esc(p.reason)} (${esc(p.by)})`).join(' · ')}</p>` : ''}
-        <div class="tot-top"><button type="button" data-do="cash-out">Take cash out</button><button type="button" class="main" data-do="cash-close">Count the cash and close</button></div>`
-    : `<div class="tot-top"><button type="button" class="main" data-do="cash-open">Open the drawer: type the cash in it</button></div>${lastLine}`}</div>`;
+      ${o ? `<div class="tot-nums"><span>Morning cash <b class="num">${rs(o.float)}</b></span><span>Cash bills <b class="num">${rs(o.sales)}</b></span>${o.drivers ? `<span>From the rider <b class="num">${rs(o.drivers)}</b></span>` : ''}<span>Taken out <b class="num">${rs(o.out)}</b></span><span>Deposit <b class="num">${rs(o.deposit || 0)}</b></span><span>Should hold <b class="num">${rs(o.expected)}</b></span></div>${carryLine}
+        ${(o.payouts || []).length ? `<p class="soft">Taken out: ${o.payouts.map((p) => `${rs(p.amount)} ${esc(p.reason)} (${esc(p.by)})`).join(' · ')}</p>` : ''}
+        <div class="tot-top"><button type="button" data-do="cash-out">Take cash out (purchase…)</button><button type="button" data-do="dep-add">Deposit to the bank collector</button><button type="button" class="main" data-do="cash-close">Count the evening cash and close</button></div>`
+    : `<div class="tot-top"><button type="button" class="main" data-do="cash-open">Count the morning cash and open the drawer</button></div>${lastLine}`}</div>`;
   }
   async function loadCash() { try { S.cash = await api('GET', '/api/desk/cash'); } catch (e) { /* later */ } }
+  /* ---------- version 18: the Cash tab (drawer, the daily deposit, online money that goes to the bank) ---------- */
+  const dayTime = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' });
+  async function loadMoney(bankDay) {
+    const [c, dep, bank] = await Promise.all([api('GET', '/api/desk/cash'), api('GET', '/api/desk/deposits'), api('GET', `/api/desk/bank${bankDay || (S.bank && S.bank.day) ? `?day=${bankDay || S.bank.day}` : ''}`)]);
+    S.cash = c; S.deps = dep; S.bank = bank;
+  }
+  function depositHtml() {
+    const d = S.deps; if (!d) return '';
+    const owner = S.me.role === 'admin';
+    return `<div class="totals cashbox"><div class="tot-top"><b>Deposit (community bank)</b>${d.today ? `<span class="tag ok">Today: ${rs(d.today)}</span>` : '<span class="tag wait">Not entered today</span>'}<button type="button" class="main" data-do="dep-add">Enter today's deposit</button></div>
+      <p class="soft">The cash given to the collector who comes every day. Enter it here each day: it is taken off the drawer and shown in the evening summary. Only the owner can change or remove an entry.</p>
+      ${d.rows.length ? `<table class="tot-days deps"><tr><th>When</th><th>Amount</th><th>By</th><th>Receipt / note</th>${owner ? '<th></th>' : ''}</tr>${d.rows.slice(0, 60).map((r) => `<tr class="${r.void ? 'void' : ''}"><td>${esc(dayTime(r.at))}</td><td><b>${rs(r.amount)}</b>${r.edits ? `<br><small>was ${rs(r.edits[0].was)}</small>` : ''}</td><td>${esc(r.name)}</td><td>${esc([r.ref, r.note].filter(Boolean).join(' · '))}${r.void ? `<br><small>removed: ${esc(r.void.reason)}</small>` : r.edits ? `<br><small>changed: ${esc(r.edits[r.edits.length - 1].reason)}</small>` : ''}</td>${owner ? `<td>${r.void ? '' : `<button type="button" class="quiet" data-dep-edit="${esc(r.id)}">Change</button><button type="button" class="quiet danger" data-dep-del="${esc(r.id)}">Remove</button>`}</td>` : ''}</tr>`).join('')}</table><p class="soft">Last 30 days: <b>${rs(d.total)}</b> in ${d.count} deposit${d.count === 1 ? '' : 's'}.</p>` : '<p class="soft">No deposits entered yet.</p>'}</div>`;
+  }
+  function bankHtml() {
+    const b = S.bank; if (!b) return '';
+    const owner = S.me.role === 'admin';
+    return `<div class="totals cashbox"><div class="tot-top"><b>Paid online</b><label>Day <input type="date" id="bank-day" value="${esc(b.day)}"></label></div>
+      <p class="soft">Money paid by Fonepay, eSewa or card goes straight to the bank. It is never in the drawer and never part of the cash count or the deposit.${owner ? ' Tick it when you have seen it in the bank statement.' : ''}</p>
+      ${b.rows.length ? b.rows.map((r) => `<p class="bankrow"><b>${esc(r.payment)}</b> <span class="num">${rs(r.total)}</span> <span class="soft">${r.count} payment${r.count === 1 ? '' : 's'}</span> ${r.seen ? `<span class="tag ok">✓ Seen in the bank · ${esc(r.seen.by)}</span>` : '<span class="tag wait">Not checked in the bank yet</span>'}${owner ? `<button type="button" data-bank="${esc(r.payment)}" data-on="${r.seen ? '0' : '1'}">${r.seen ? 'Undo' : 'Seen in the bank'}</button>` : ''}</p>`).join('') : '<p class="soft">No online payments on this day.</p>'}</div>`;
+  }
+  const cashView = () => (S.cash ? `<div class="money">${cashHtml()}${depositHtml()}${bankHtml()}</div>` : '<p class="box soft">Loading…</p>');
+  async function repaintMoney() { await loadMoney(); if (S.tab === 'cash') $('view').innerHTML = cashView(); else if (S.tab === 'bills') $('view').innerHTML = billsView(); }
+  async function depositDo(d) {
+    try {
+      if (d.do === 'dep-add') {
+        const v = await ask({ title: "Today's deposit", text: 'How much cash was given to the community bank collector?', fields: [{ name: 'amount', label: 'Rupees given', type: 'number', required: true }, { name: 'ref', label: 'Receipt or passbook number (if any)' }, { name: 'note', label: 'Note (if any)' }], ok: 'Save the deposit' });
+        if (!v) return;
+        await api('POST', '/api/desk/deposits', { amount: Number(v.amount), ref: v.ref, note: v.note });
+        toast('Deposit saved.');
+      } else if (d.depEdit) {
+        const row = S.deps.rows.find((r) => r.id === d.depEdit); if (!row) return;
+        const v = await ask({ title: 'Change this deposit', text: `Now ${rs(row.amount)}, entered by ${row.name}. The old amount stays in the log.`, fields: [{ name: 'amount', label: 'Right amount', type: 'number', required: true, value: String(row.amount) }, { name: 'reason', label: 'Why is it changed?', required: true }], ok: 'Change it' });
+        if (!v) return;
+        await api('POST', `/api/admin/deposits/${row.id}`, { amount: Number(v.amount), reason: v.reason });
+        toast('Deposit changed.');
+      } else if (d.depDel) {
+        const row = S.deps.rows.find((r) => r.id === d.depDel); if (!row) return;
+        const v = await ask({ title: 'Remove this deposit?', text: `${rs(row.amount)}, entered by ${row.name}. It stays in the list, struck out.`, input: { label: 'Why is it removed?' }, ok: 'Remove it' });
+        if (!v) return;
+        await api('POST', `/api/admin/deposits/${row.id}`, { remove: true, reason: v });
+        toast('Deposit removed.');
+      }
+      await repaintMoney();
+    } catch (e) { toast(e.message, true); }
+  }
   async function cashDo(what) {
     try {
-      if (what === 'cash-open') { const v = await ask({ title: 'Open the cash drawer', text: 'Count the cash that is in the drawer now.', input: { label: 'Rupees in the drawer', type: 'number' }, ok: 'Open' }); if (v === '' || v == null) return; await api('POST', '/api/desk/cash/open', { float: Number(v) }); toast('Drawer opened.'); }
+      if (what === 'cash-open') { const v = await ask({ title: 'Morning cash', text: `Count the cash that is in the drawer now.${S.cash && S.cash.carry ? ` Last night's count left ${rs(S.cash.carry.expected)}.` : ''}`, input: { label: 'Rupees in the drawer', type: 'number' }, ok: 'Open' }); if (v === '' || v == null) return; await api('POST', '/api/desk/cash/open', { float: Number(v) }); toast('Drawer opened.'); }
       if (what === 'cash-out') { const v = await ask({ title: 'Take cash out', fields: [{ name: 'amount', label: 'How much', type: 'number', required: true }, { name: 'reason', label: 'What for (milk, gas, supplier…)', required: true }], ok: 'Record it' }); if (!v) return; await api('POST', '/api/desk/cash/out', { amount: Number(v.amount), reason: v.reason }); toast('Recorded.'); }
-      if (what === 'cash-close') { const v = await ask({ title: 'Count the cash and close', text: 'Count all the cash in the drawer and type the total.', input: { label: 'Rupees counted', type: 'number' }, ok: 'Close the drawer' }); if (v === '' || v == null) return; const r = await api('POST', '/api/desk/cash/close', { counted: Number(v) }); const d = r.closed.diff; toast(d === 0 ? 'The cash is exact.' : d > 0 ? `Over by ${rs(d)}.` : `Short by ${rs(-d)}.`, d < 0); }
-      await loadCash(); if (S.tab === 'bills') $('view').innerHTML = billsView();
+      if (what === 'cash-close') { const v = await ask({ title: 'Evening cash', text: `Count all the cash in the drawer and type the total. Enter today's deposit first if the collector came.`, input: { label: 'Rupees counted', type: 'number' }, ok: 'Close the drawer' }); if (v === '' || v == null) return; const r = await api('POST', '/api/desk/cash/close', { counted: Number(v) }); const d = r.closed.diff; toast(d === 0 ? 'The cash matches.' : d > 0 ? `Over by ${rs(d)}. The owner is told.` : `Short by ${rs(-d)}. The owner is told.`, d !== 0); }
+      if (S.tab === 'cash') await repaintMoney(); else { await loadCash(); if (S.tab === 'bills') $('view').innerHTML = billsView(); }
     } catch (e) { toast(e.message, true); }
   }
   async function showSummary() {
@@ -1116,6 +1186,13 @@
     if (d.do === 'wa') return sendWhatsApp();
     if (d.do === 'summary') return showSummary();
     if (['cash-open', 'cash-out', 'cash-close'].includes(d.do)) return cashDo(d.do);
+    if (d.do === 'dep-add' || d.depEdit || d.depDel) return depositDo(d);
+    if (d.bank) { try { S.bank = await api('POST', '/api/admin/bank-seen', { day: S.bank.day, payment: d.bank, on: d.on === '1' }); if (S.tab === 'cash') $('view').innerHTML = cashView(); } catch (err) { toast(err.message, true); } return; }
+    if (d.do === 'ring-save') {
+      const f = $('ring-form');
+      try { S.ring = await api('PUT', '/api/admin/first-ring', { staffId: f.staffId.value, sec: Number(f.sec.value), driver: f.driver.checked }); toast(S.ring.staffId ? 'Saved. New online orders ring that login first.' : 'Saved. Every phone rings at once.'); show('setup'); } catch (err) { toast(err.message, true); }
+      return;
+    }
     if (d.do === 'move') {
       if (!(await leaveBill())) return;
       const n = Number(S.setup.tables) || 5;
@@ -1206,6 +1283,7 @@
     if (t.dataset.f === 'dKind') { S.bill.dKind = t.value; paintCart(); paintDock(); }
     if ((t.id === 'tot-from' || t.id === 'tot-to') && $('tot-from').value && $('tot-to').value) { try { await loadTotals('custom', $('tot-from').value, $('tot-to').value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'day' && t.value) { try { await loadBills(t.value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
+    if (t.id === 'bank-day' && t.value) { try { await loadMoney(t.value); if (S.tab === 'cash') $('view').innerHTML = cashView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'guest-file' && t.files && t.files[0]) {
       const file = t.files[0]; t.value = '';
       try { toast('Making the photo ready…'); S.guest = await guestDots(file); if (S.open) paintPaper(); } catch (err) { toast(err.message, true); }
@@ -1285,7 +1363,9 @@
     if (m) {
       const o = S.orders.find((v) => v.id === m[1]);
       if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
-    } else if (['stock', 'bills', 'orders'].includes(hash) || (hash === 'setup' && S.me.role === 'admin')) show(hash);
+    } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (hash === 'setup' && S.me.role === 'admin')) show(hash);
+    else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
+    else if (/^bill=/.test(hash)) { await show('bills'); try { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(hash.slice(5))}`); openPaper(billRows(bl, true), { label: bl.no }); } catch (e) { toast(e.message, true); } }
     else {
       await show('new');
       // #tab=<id>&add (staff app "+ Add items"): the menu, with the table's order already open in the bar.

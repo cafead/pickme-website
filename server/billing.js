@@ -293,7 +293,9 @@ module.exports = function billing(x) {
   // Bills of one day (Nepal time), newest first, with the day's totals.
   app.get('/api/desk/bills', desk, (req, res) => {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : day(new Date().toISOString());
-    const list = book.get().bills.filter((b) => day(b.at) === d).reverse();
+    // Version 18: each bill says what it was: at a table (dine-in), a pickup / takeaway, or a delivery.
+    const typeOf = (bl) => { const o = bl.orderId && orders.get().find((v) => v.id === bl.orderId); return o ? o.type : bl.table ? 'dinein' : 'pickup'; };
+    const list = book.get().bills.filter((b) => day(b.at) === d).reverse().map((bl) => Object.assign({}, bl, { type: typeOf(bl) }));
     const good = book.get().bills.filter((b) => counts(b) && payDay(b) === d);
     const byPay = {};
     good.forEach((b) => { byPay[b.payment] = money((byPay[b.payment] || 0) + b.total); });
