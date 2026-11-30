@@ -120,11 +120,22 @@ module.exports = function alerts(x) {
   }
   if (process.env.TEAM_CLOCK !== 'off') setInterval(() => tick().catch((e) => console.error('Alerts clock:', e.message)), 5e3).unref();
 
+  // Which phones the server can ring: one row per phone that registered for notifications, with its login, the app
+  // version and whether it is on duty. The owner sees it under "Which phone rings first" (to find a silent phone).
+  function phones() {
+    const names = new Map((auth.get().staff || []).map((s) => [s.id, `${s.name} (${s.username})`]));
+    names.set('owner', 'Owner login');
+    return DELIV.tokens.get().filter((t) => t.kind === 'staff' || t.kind === 'driver').map((t) => ({
+      staffId: t.staffId, login: names.get(t.staffId) || 'A removed login', kind: t.kind, platform: t.platform || (t.type === 'fcm' ? 'android' : 'ios'),
+      app: t.app === 'team' ? `Staff app 1.${t.build || '?'}` : "Customers' app (old staff mode)", onDuty: !t.off, tone: t.tone || '', at: t.at,
+      openNow: Date.now() - (lastSeen.get(t.staffId) || 0) < 25e3,
+    })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  }
   // The owner's choice, saved with the billing set-up (so it travels with the backup).
   app.get('/api/admin/first-ring', allow('admin'), (req, res) => {
     const logins = [{ id: 'owner', name: 'Owner login' }, ...(auth.get().staff || []).filter((s) => s.active && s.role !== 'driver').map((s) => ({ id: s.id, name: `${s.name} (${s.username})` }))];
     const f = setting();
-    res.json({ ...f, logins, ringing: Boolean(first()) });
+    res.json({ ...f, logins, ringing: Boolean(first()), phones: phones() });
   });
   app.put('/api/admin/first-ring', allow('admin'), json, async (req, res) => {
     const b = req.body || {};
@@ -134,7 +145,7 @@ module.exports = function alerts(x) {
     if (!(sec >= 15 && sec <= 600)) return res.status(400).json({ error: 'The waiting time must be between 15 seconds and 10 minutes.' });
     await BILLS.setup.set(Object.assign({}, BILLS.setup.get(), { firstRing: { staffId: id, sec, driver: b.driver !== false } }));
     x.audit('owner', 'first-ring', id || 'off');
-    res.json({ ...setting(), ringing: Boolean(first()) });
+    res.json({ ...setting(), logins: [{ id: 'owner', name: 'Owner login' }, ...(auth.get().staff || []).filter((s) => s.active && s.role !== 'driver').map((s) => ({ id: s.id, name: `${s.name} (${s.username})` }))], ringing: Boolean(first()), phones: phones() });
   });
 
   return { note, onStaffPush, owner, staff, unreadOf, stamp, ringTokens, hush, waiting, tick, first, idOf };
