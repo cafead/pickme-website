@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Builds BOTH iPhone apps (Pick Me Cafe Staff and Pick Me Cafe) with EAS and sends them to App Store Connect /
 # TestFlight. Run on the owner's Mac, in Terminal (one line):
-#   curl -fsSL https://raw.githubusercontent.com/cafead/pickme-website/main/tools/build-iphone.command | zsh -s -- <branch>
+#   zsh <(curl -fsSL https://raw.githubusercontent.com/cafead/pickme-website/main/tools/build-iphone.command) <branch>
+# (not "curl ... | zsh": the questions need the keyboard)
 # It downloads the code of <branch> (default main) into a new folder in ~/Desktop/CC, then builds.
 # It may ask for: the Expo login, the Apple ID of the developer account (Arpana's), its password and the 6-digit code.
 # Questions about certificates / profiles / push keys: press Enter (yes). Each build takes 15 to 30 minutes.
