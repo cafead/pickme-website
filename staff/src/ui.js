@@ -107,10 +107,15 @@ export function Note({ children, kind = 'info', style }) {
 // `inputRef` lets a screen move the typing to this box (the keyboard's Next key on the login).
 export function Field({ label, style, inputRef, ...rest }) {
   const [focus, setFocus] = useState(false);
+  // autoFocus inside a sheet: an iPhone ignores it while the sheet is still sliding up (seen on the iPhone simulator,
+  // 1 Dec 2026: "Other amount" opened without its keyboard). The box is focused again once the sheet is up.
+  const own = useRef(null);
+  const ref = inputRef || own;
+  useEffect(() => { if (!rest.autoFocus) return undefined; const t = setTimeout(() => { try { if (ref.current && !ref.current.isFocused()) ref.current.focus(); } catch (e) { /* no keyboard */ } }, 400); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={[{ marginBottom: 12 }, style]}>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput ref={inputRef} placeholderTextColor="#B3A794" {...rest} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[s.input, focus && { borderColor: C.gold, backgroundColor: '#fff' }, rest.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
+      <TextInput ref={ref} placeholderTextColor="#B3A794" {...rest} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[s.input, focus && { borderColor: C.gold, backgroundColor: '#fff' }, rest.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
     </View>
   );
 }
