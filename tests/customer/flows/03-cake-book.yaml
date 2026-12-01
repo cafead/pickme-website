@@ -30,7 +30,6 @@ appId: np.com.pickmecafe.app
 - hideKeyboard
 - tapOn: "Close"
 - waitForAnimationToEnd
-- hideKeyboard
 - tapOn: "Book"
 - waitForAnimationToEnd
 - tapOn: "Tomorrow"

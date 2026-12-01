@@ -61,14 +61,16 @@ appId: np.com.pickmecafe.app
     id: "f-note-for-the-cafe"
 - inputText: "Testing"
 - takeScreenshot: b09-note-keyboard-up
-- hideKeyboard
 - scrollUntilVisible:
     element: "Pickup"
     direction: UP
 - tapOn: "Pickup"
 - waitForAnimationToEnd
 - takeScreenshot: b10-pickup
-- hideKeyboard
+# a tap on plain text closes the keyboard (hideKeyboard acts as Back on Android and would close the sheet)
+- tapOn:
+    text: "Ordering from abroad.*"
+    optional: true
 - tapOn: "Place order"
 - extendedWaitUntil:
     visible: ".*Chat with the cafe.*"
