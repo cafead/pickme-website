@@ -12,7 +12,8 @@
  *   is switched off duty / not signed in anywhere, everyone rings at once as before.
  */
 const crypto = require('crypto');
-const { v2From } = require('../staff/version.json');
+// Staff app version names (2.0 from GitHub build 17); a default when the staff folder is not deployed.
+const { v2From } = (() => { try { return require('../staff/version.json'); } catch (e) { return { v2From: 17 }; } })();
 const vlabel = (b) => (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
 
 module.exports = function alerts(x) {

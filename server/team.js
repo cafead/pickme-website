@@ -15,7 +15,8 @@
  * - Driver record (deliveries, km, cash) and the staff app's "new version" notice (GitHub releases "staff-N").
  */
 // Version names (owner, 1 Dec 2026: the new version is 2.0): builds before v2From are 1.<build>, then 2.<build - v2From>.
-const { v2From } = require('../staff/version.json');
+// Staff app version names (2.0 from GitHub build 17); a default when the staff folder is not deployed.
+const { v2From } = (() => { try { return require('../staff/version.json'); } catch (e) { return { v2From: 17 }; } })();
 const vlabel = (b) => (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
 
 module.exports = function team(x) {
