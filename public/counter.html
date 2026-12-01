@@ -116,6 +116,10 @@
   .card.pts-ask { border-left-color: #2E8B57; }
   .sound-off { background: #FFD27A !important; color: var(--ink) !important; border-color: #FFD27A !important; }
   body.flash .bar { animation: flash 1s steps(2) 6; }
+  /* 2 Dec 2026: /counter#soldout and /counter#points open that one tool alone (staff app: More > Sold out today, Points lookup) */
+  body.only .tools, body.only .quickrow, body.only #duties, body.only #calls, body.only #to-check, body.only #to-points, body.only #today, body.only .bar .right, body.only #chat-btn { display: none !important; }
+  body.only.inapp .bar { display: none; }
+  body.only .so-items button { min-height: 44px; }
   @keyframes flash { 50% { background: var(--new); } }
   .so-group { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
   .so-group h2 { font-size: 1rem; margin-bottom: 8px; }
@@ -269,6 +273,9 @@
   const TABLE_STEPS = ['pending', 'confirmed', 'seated', 'done', 'declined'];
   const CLOSED = ['done', 'cancelled', 'declined'];
   const NAMES = { pending: 'Pending', acknowledged: 'Acknowledged', preparing: 'Preparing', ready: 'Ready', done: 'Done', cancelled: 'Cancelled', confirmed: 'Confirmed', seated: 'Seated', declined: 'Declined' };
+  // One tool alone: /counter#soldout or /counter#points (the staff app's More rows open these).
+  const ONLY = ({ '#soldout': 'soldout', '#points': 'points' })[location.hash] || '';
+  window.addEventListener('hashchange', () => { if (ONLY || /^#(soldout|points)$/.test(location.hash)) location.reload(); });
   const S = { tab: 'orders', orders: [], bookings: [], calls: [], menu: [], drivers: [], known: null, knownCalls: null, timer: null, cafe: 'Pick Me Cafe', sound: false, look: null };
 
   function toast(msg, ms) {
@@ -556,6 +563,14 @@
     S.role = me.role;
     $('to-admin').hidden = me.role !== 'admin';
     paintSound();
+    if (ONLY) {
+      S.tab = ONLY;
+      document.body.classList.add('only');
+      if (window.ReactNativeWebView) document.body.classList.add('inapp');
+      document.querySelector('.bar h1').textContent = ONLY === 'soldout' ? 'Sold out today' : 'Points lookup';
+      document.title = document.querySelector('.bar h1').textContent + ' | Pick Me Cafe';
+      if (ONLY === 'soldout') loadMenu().then(draw).catch((err) => toast(err.message));
+    }
     load(false);
     clearInterval(S.timer);
     // Keeps checking even when the tab is in the background, so the sound still plays.
@@ -647,6 +662,7 @@
     });
   }
   function alertNew(text) {
+    if (ONLY) return; // one tool alone (staff app): the app itself rings for orders
     ring(false);
     setTimeout(() => ring(false), 1500);
     document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash');
