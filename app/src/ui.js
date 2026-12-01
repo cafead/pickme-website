@@ -108,7 +108,8 @@ export function Sheet({ open, onClose, onBack, title, children, footer, keepFoot
           (edge to edge), so without this the boxes and the button stayed hidden behind the keyboard: seen in the
           Android Studio emulator, 1 Dec 2026 (sign-in sheet, checkout). */}
       <KeyboardAvoidingView behavior="padding" style={s.shade}>
-        <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
+        {/* the dim area above the sheet: a tap closes it; screen readers use the ✕ button instead (two "Close"s confused TalkBack and the tests) */}
+        <Pressable style={{ flex: 1 }} onPress={onClose} accessible={false} importantForAccessibility="no" />
         <View style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
           <View style={s.grab} />
           <View style={s.sheetHead}>
