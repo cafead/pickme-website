@@ -1,8 +1,3 @@
-- Version 2.0: cleaner screens, one look everywhere, short labels with a small "i" for explanations
-- Counter: one tap on the bell clears its number; the round + is gone (use "Take a new order"); Inventory, Expense, Deposit, Cash and Finished today now live in Billing
-- Opening the app clears its notifications from the phone
-- Billing opens on the Orders list with "Take a new order"; Bills show the day by payment type with search and filters; Cash shows the drawer as one number and today's money in one list; the day's summary as cards
-- Orders still open after 3 hours leave the Counter and the person who opened them is asked to close them
-- Customer chats: Close a chat when it is sorted (it waits in Past chats and comes back if the customer writes again); customers can send a photo (deleted after 5 days)
-- Settings: ringtone, ring until answered, which alerts ring here, softer chat sound, keep the screen on, large text, night look, printing by itself and copies, change password, report a problem
-- "Working at the cafe" goes off at closing time on every phone; the cafe phone comes on again at opening time
+- Version 2.1: More > Sold out today and Points lookup each open their own tool (both opened the whole counter page before)
+- The Owner dashboard has separate Sold out today and Points lookup tiles
+- Everything new in 2.0: cleaner screens, Billing (Orders, Bills, Cash, summary cards), Settings, customer chats with Close and photos, Arpana's daily greeting
