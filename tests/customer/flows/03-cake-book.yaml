@@ -31,6 +31,7 @@ appId: np.com.pickmecafe.app
 - tapOn:
     text: "Cakes need at least.*"
     optional: true
+- waitForAnimationToEnd
 - tapOn: "Close"
 - waitForAnimationToEnd
 - tapOn: "Book"
@@ -38,7 +39,8 @@ appId: np.com.pickmecafe.app
 - tapOn: "Tomorrow"
 - waitForAnimationToEnd
 - takeScreenshot: c05-book-day
-- tapOn: "10:00 AM"
+# the test cafe opens at midnight (open all day), so the first times are just after 12 AM
+- tapOn: "12:30 AM"
 - scrollUntilVisible:
     element:
       id: "f-your-name"
