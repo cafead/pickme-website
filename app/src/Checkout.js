@@ -215,13 +215,14 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Small>Total to pay</Small><Text style={s.total}>{rs(total)}</Text></View>
+        {err ? <Note kind="bad">{err}</Note> : null}{/* next to the button, so it is seen without scrolling */}
         <Button title={busy ? 'Sending…' : 'Place order'} onPress={send} disabled={busy} />
       </View>}>
       <Pressable onPress={() => setStep('cart')}><Text style={s.back}>‹ Back to your order</Text></Pressable>
 
       <Text style={s.h}>How</Text>
       <View style={s.wrap}>
-        {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ...(noDelivery ? [] : [['delivery', 'Delivery']])].map(([k, t]) => <Chip key={k} text={t} on={type === k} onPress={() => setType(k)} />)}
+        {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ...(noDelivery ? [] : [['delivery', 'Delivery']])].map(([k, t]) => <Chip key={k} text={t} on={type === k} onPress={() => { setType(k); setErr(''); }} />)}
       </View>
       {noDelivery ? <Small style={{ marginTop: 8 }}>Delivery is not available right now. You can order for pickup or at the cafe.</Small> : null}
       {type === 'delivery' && est && est.busy ? <View style={{ marginTop: 8 }}><Note kind="bad">{est.text}</Note></View> : null}
@@ -338,7 +339,6 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         </ScrollView>
       </Modal>
 
-      {err ? <View style={{ marginTop: 12 }}><Note kind="bad">{err}</Note></View> : null}
       <MapPicker open={mapOpen} content={c} start={loc} onClose={() => setMapOpen(false)} onPick={(p) => { setLoc(p); setMapOpen(false); }} />
     </Sheet>
   );

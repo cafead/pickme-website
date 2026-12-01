@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, BackHandler, Animated, ActivityIndicator, Image, Platform, Linking } from 'react-native';
+import { View, Text, StyleSheet, BackHandler, Animated, ActivityIndicator, Image, Platform, Linking, Keyboard, KeyboardAvoidingView } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as api from './src/api';
 import { Pressable } from './src/press';
@@ -108,6 +108,17 @@ function Shell() {
     return () => sub.remove();
   }, [tab, pick, event, cartOpen, orderId, chat, review]);
 
+  // The keyboard (1 Dec 2026, seen in the Android Studio emulator): Android no longer shrinks the app for the keyboard,
+  // so a box near the bottom (Book a table: name, phone) stayed hidden behind it. The screen now ends above the
+  // keyboard, and the bottom bar and the order bar step aside while it is up.
+  const [kb, setKb] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
+    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+
   if (!content) {
     return (
       <View style={[st.center, { paddingTop: inset.top }]}>
@@ -141,7 +152,7 @@ function Shell() {
   const orderUsual = (lines) => { const had = cart.length; lines.forEach((l) => addToCart(l)); setCartStep(had ? 'cart' : 'details'); setCartOpen(true); };
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: inset.top }}>
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={{ flex: 1, backgroundColor: C.bg, paddingTop: inset.top }}>
       <View style={{ flex: 1 }}>
         {tab === 'home' ? <Home go={go} openEvent={setEvent} orderUsual={orderUsual} /> : null}
         {tab === 'menu' ? <Menu go={go} pickItem={pickItem} /> : null}
@@ -151,7 +162,7 @@ function Shell() {
         {tab === 'me' ? <Account go={go} openChat={openChat} /> : null}
       </View>
 
-      {count ? (
+      {count && !kb ? (
         <Pressable onPress={() => { setCartStep('cart'); setCartOpen(true); }} style={[st.cartBar, { bottom: 72 + Math.max(inset.bottom, 8) }]} accessibilityRole="button" accessibilityLabel={`Your order, ${count} items, ${rs(total)}`}>
           <View style={st.cartCount}><Text style={{ color: C.gold, fontWeight: '700' }}>{count}</Text></View>
           <Text style={st.cartText}>View your order</Text>
@@ -159,7 +170,7 @@ function Shell() {
         </Pressable>
       ) : null}
 
-      <View style={[st.tabs, { paddingBottom: Math.max(inset.bottom, 8) }]}>
+      <View style={[st.tabs, { paddingBottom: Math.max(inset.bottom, 8) }, kb && { display: 'none' }]}>
         {tabList.map((t) => (
           <Pressable key={t.id} onPress={() => setTab(t.id)} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} accessibilityLabel={t.label}>
             <Text style={[st.tabIcon, tab === t.id && { opacity: 1 }]}>{t.icon}</Text>
@@ -191,7 +202,7 @@ function Shell() {
       <Animated.View pointerEvents="none" style={[st.toast, { opacity: fade, bottom: 140 + inset.bottom }]}>
         <Text style={{ color: '#fff', fontWeight: '600' }}>{toast}</Text>
       </Animated.View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

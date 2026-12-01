@@ -315,7 +315,7 @@ function SignedIn({ go, openChat, refresh, bio, setBio, open, setOpen }) {
         <Row icon="📍" title="Delivery addresses" onPress={() => setOpen('addresses')} />
         <Row icon="🔒" title={me.hasPassword ? 'Change password' : 'Set a password'} onPress={() => setOpen('password')} />
         {refOn ? <Row icon="🤝" title="Refer friends" sub={`Friends get ${rs((content && content.referral && content.referral.welcome) || 100)} off, you get points`} onPress={() => setOpen('refer')} /> : null}
-        {bio.kind ? <Row icon={bio.kind === 'Face ID' ? '🙂' : '👆'} title="Biometric login" sub={`Sign in with ${bio.kind} on this phone`} right={<Switch value={bio.saved} onValueChange={toggleBio} trackColor={{ true: C.gold }} />} /> : null}
+        {bio.kind ? <Row icon={bio.kind === 'Face ID' ? '🙂' : '👆'} title="Biometric login" sub={`Sign in with ${bio.kind} on this phone`} right={<Switch value={bio.saved} onValueChange={toggleBio} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} /> : null}
         <Row icon="💬" title="Chat with the cafe" onPress={() => openChat(null)} />
         <OffersRow />
         <VibeRow />
@@ -494,14 +494,14 @@ function OffersRow() {
   const { offers, setOffers } = useApp();
   if (Platform.OS === 'web') return null;
   const flip = async (v) => { if (v && !(await askPermission())) { Alert.alert('Notifications are off', 'Please allow notifications for Pick Me Cafe in the phone settings first.'); return; } setOffers(v); };
-  return <Row icon="📣" title="Offers and news" sub="At most 2 a week" right={<Switch value={offers} onValueChange={flip} trackColor={{ true: C.gold }} />} />;
+  return <Row icon="📣" title="Offers and news" sub="At most 2 a week" right={<Switch value={offers} onValueChange={flip} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} />;
 }
 
 // Vibration on every tap, for the whole app (kept on this phone).
 function VibeRow() {
   const [on, setOn] = useState(vibeOn());
   if (Platform.OS === 'web') return null;
-  return <Row icon="📳" title="Vibration" sub="A short buzz on every tap" right={<Switch value={on} onValueChange={(v) => { setOn(v); setVibe(v); }} trackColor={{ true: C.gold }} />} />;
+  return <Row icon="📳" title="Vibration" sub="A short buzz on every tap" right={<Switch value={on} onValueChange={(v) => { setOn(v); setVibe(v); }} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} />;
 }
 
 const s = StyleSheet.create({

@@ -71,9 +71,12 @@ export function Sheet({ open, onClose, onBack, title, children, footer }) {
   const inset = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onBack || onClose} statusBarTranslucent>
-      <View style={s.shade}>
+      {/* The keyboard: the sheet rises above it on Android too. Android no longer shrinks the window for the keyboard
+          (edge to edge), so without this the boxes and the button stayed hidden behind the keyboard: seen in the
+          Android Studio emulator, 1 Dec 2026 (sign-in sheet, checkout). */}
+      <KeyboardAvoidingView behavior="padding" style={s.shade}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
+        <View style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
           <View style={s.grab} />
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>
@@ -81,8 +84,8 @@ export function Sheet({ open, onClose, onBack, title, children, footer }) {
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}>{children}</ScrollView>
           {footer ? <View style={s.sheetFoot}>{footer}</View> : null}
-        </KeyboardAvoidingView>
-      </View>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -143,7 +146,7 @@ export const s = StyleSheet.create({
   sheetTitle: { flex: 1, fontFamily: SERIF, fontSize: 22, color: C.brown },
   close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.card },
   sheetFoot: { paddingHorizontal: 20, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.line },
-  day: { width: 82, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
+  day: { width: 92, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
   dayTop: { color: C.muted, fontSize: 12 },
   dayMid: { color: C.brown, fontSize: 15, fontWeight: '600', marginVertical: 2 },
   daySub: { color: C.muted, fontSize: 12 },

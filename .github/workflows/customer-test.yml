@@ -1,0 +1,56 @@
+# A TEST copy of the customers' app for the Android Studio emulator: "Pick Me Test" (its own package, so it installs
+# next to the real app). Built on a push to the branch "customer-test" and kept as the pre-release "t" (never
+# "latest", never offered to customers): https://github.com/cafead/pickme-website/releases/download/t/t.apk
+name: Customer app test APK (for the emulator)
+
+on:
+  push:
+    branches: [customer-test]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: customer-test
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      APP_VARIANT: test
+      EXPO_NO_TELEMETRY: 1
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install --clean
+      - name: Build the APK (emulators on a Mac and real phones)
+        working-directory: app/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+      - run: cp android/app/build/outputs/apk/release/app-release.apk ../t.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: t
+          name: TEST copy of the customers' app (for checking only, not for customers)
+          prerelease: true
+          make_latest: false
+          files: t.apk
+          body: |
+            "Pick Me Test": the customers' app as it will be in the next version, for checking on an emulator or a test phone.
+            It installs next to the real app. Build ${{ github.run_number }} of ${{ github.sha }}.
