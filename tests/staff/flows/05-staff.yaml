@@ -30,9 +30,9 @@ appId: np.com.pickmecafe.staff
     timeout: 90000
 - tapOn: "Cash"
 - extendedWaitUntil:
-    visible: "Give to the owner"
+    visible: ".*Give to the owner.*"
     timeout: 30000
-- tapOn: "Give to the owner"
+- tapOn: ".*Give to the owner.*"
 - extendedWaitUntil:
     visible: "Cash handed to the owner"
     timeout: 30000

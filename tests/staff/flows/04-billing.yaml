@@ -18,7 +18,7 @@ appId: np.com.pickmecafe.staff
 - tapOn: ".*Take a new order.*"
 - waitForAnimationToEnd
 - takeScreenshot: d01b-billing-picker
-- tapOn: "Takeaway"
+- tapOn: ".*Takeaway.*"
 - extendedWaitUntil:
     visible: "Search an item"
     timeout: 30000
@@ -42,9 +42,9 @@ appId: np.com.pickmecafe.staff
 - scroll
 - takeScreenshot: d05-billing-cash-scrolled
 - scrollUntilVisible:
-    element: "Expense"
+    element: ".*Expense"
     direction: UP
-- tapOn: "Expense"
+- tapOn: ".*Expense"
 - extendedWaitUntil:
     visible: "Save the expense"
     timeout: 30000

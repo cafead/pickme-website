@@ -65,6 +65,9 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: b10-settings-scrolled
 - scroll
 - takeScreenshot: b10b-settings-end
+- scrollUntilVisible:
+    element: "Report a problem"
+    direction: DOWN
 - tapOn: "Report a problem"
 - waitForAnimationToEnd
 - inputText: "test from the emulator"
