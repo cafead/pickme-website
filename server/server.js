@@ -738,6 +738,8 @@ function renderPage(req, opts) {
     `<meta property="og:url" content="${attr(o.url)}">`,
     image ? `<meta property="og:image" content="${attr(image)}">` : '',
     `<meta name="twitter:card" content="summary_large_image">`,
+    // Version 23: the App Store's own "Open / Get" bar on iPhones (only when the App Store link is set).
+    (/id(\d{6,})/.exec((c.appCard || {}).appStore || '') ? `<meta name="apple-itunes-app" content="app-id=${/id(\d{6,})/.exec(c.appCard.appStore)[1]}">` : ''),
     o.noindex ? '<meta name="robots" content="noindex, nofollow">' : '',
     o.noindex ? '' : `<script type="application/ld+json">${JSON.stringify(cafeData(c, base)).replace(/</g, '\\u003c')}</script>`,
   ].filter(Boolean).join('\n');
@@ -848,7 +850,7 @@ app.get('/robots.txt', (req, res) => {
 });
 app.get('/sitemap.xml', (req, res) => {
   const base = siteBase(req);
-  const urls = [`${base}/`, ...Object.keys(PAGES).map((k) => `${base}/${k}`), ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
+  const urls = [`${base}/`, ...Object.keys(PAGES).map((k) => `${base}/${k}`), `${base}/app`, ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${attr(u)}</loc></url>`).join('\n')}\n</urlset>\n`);
 });
 // Lets people add the website to their phone's home screen like an app.

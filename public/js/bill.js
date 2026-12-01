@@ -636,11 +636,13 @@
     const all = [];
     // Only things that come in pieces are counted (cakes, pastries, ramen...), never drinks made to order.
     const groupsOn = Array.isArray(S.setup.stockGroups) ? S.setup.stockGroups : null;
-    const pieces = (i) => (groupsOn ? groupsOn.includes(i.group) : /cake|pastr|ramen|brownie|muffin|croissant|donut|doughnut|cookie/i.test(`${i.group} ${i.name}`));
+    // Version 2.0 (owner, 1 Dec 2026: "count cigarettes"): cigarettes and every counter-only item can be counted too.
+    const CIG = /cigar|surya|shikhar|sikhar|khukuri|marlboro|tobacco/i;
+    const pieces = (i) => i.counter || CIG.test(`${i.group} ${i.name}`) || (groupsOn ? groupsOn.includes(i.group) : /cake|pastr|ramen|brownie|muffin|croissant|donut|doughnut|cookie/i.test(`${i.group} ${i.name}`));
     catalogue().forEach((i) => i.prices.forEach((p) => { if (pieces(i) || st[p.key] !== undefined) all.push({ key: p.key, name: i.name + (p.label ? ` (${p.label})` : '') }); }));
     const counted = all.filter((x) => st[x.key] !== undefined);
     return `<div class="setup"><div class="box"><h2>Counted items</h2>
-      <p class="help">Type how many are left of things you count, like cake slices. Every bill and every website or app order takes them off. At 0 the website and the app show it as sold out by themselves. Only things that come in pieces can be counted (cakes, pastries, ramen); coffee and other drinks are never counted. When one runs low, the staff phones get a notice.</p>
+      <details class="hint"><summary aria-label="What is this?">i</summary><p>Type how many are left of things you count, like cake slices. Every bill and every website or app order takes them off. At 0 the website and the app show it as sold out by themselves. Only things that come in pieces can be counted (cakes, pastries, ramen); coffee and other drinks are never counted. When one runs low, the staff phones get a notice.</p></details>
       ${counted.length ? `<table class="stock"><tbody>${counted.map((x) => `<tr><td>${esc(x.name)}</td><td style="width:110px"><input type="number" min="0" step="1" inputmode="numeric" data-stock="${esc(x.key)}" value="${st[x.key]}" aria-label="Left"></td><td><button type="button" class="quiet danger" data-unstock="${esc(x.key)}" aria-label="Stop counting">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="soft">Nothing is counted yet.</p>'}
       <form id="stock-form" class="typed" style="grid-template-columns:1fr 110px auto"><select name="key" required><option value="">Count another item…</option>${all.filter((x) => st[x.key] === undefined).map((x) => `<option value="${esc(x.key)}">${esc(x.name)}</option>`).join('')}</select><input name="left" type="number" min="0" step="1" inputmode="numeric" placeholder="How many" required><button type="submit">Add</button></form>
     </div></div>`;

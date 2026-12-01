@@ -933,6 +933,7 @@
       </div>
       <p class="foot-line">${ICON.heart}<span${ed('footer.line')}>${esc(c.footer.line)}</span></p>
       ${c.footer.note ? `<p class="foot-note"${ed('footer.note')}>${esc(c.footer.note)}</p>` : ''}
+      <p class="foot-links"><a href="/app">Get the Pick Me app</a> · <a href="/privacy">Privacy</a></p>
       <p class="foot-staff"><button type="button" class="lock-btn" data-act="lock" aria-label="Staff login: tap twice">${ICON.lock}</button></p>
     </footer>
     ${bar.show !== false && (links.length || wa) ? `<div class="float-bar">${links.map((s) => icon(s, 'fb')).join('')}${wa ? waIcon('fb') : ''}</div>` : ''}
@@ -1444,6 +1445,7 @@
           ${c.deliveryOff ? '<p class="hint f--wide">Delivery is not available right now. You can order for pickup or at the cafe.</p>' : ''}
           <p class="deliv-note f--wide" id="co-deliv-note" hidden></p>
           <label class="f" id="co-table"${type === 'dinein' ? '' : ' hidden'}><span>${TABLE ? 'Table number <small>(from the QR on your table)</small>' : 'Table number (optional)'}</span>${TABLE ? `<input name="tableNo" id="co-tableno" maxlength="20" value="${esc(TABLE)}" inputmode="numeric" class="is-table">` : `<select name="tableNo" id="co-tableno"><option value="">Choose your table</option>${Array.from({ length: Number(c.tables) || 5 }, (_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join('')}</select>`}</label>
+          <p class="hint f--wide">Ordering from abroad? Enter the name and phone of the person collecting.</p>
           <label class="f"><span id="co-phone-label">${phoneNeeded ? 'Phone' : 'Phone (optional)'}</span><input name="phone" id="co-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX"${phoneNeeded ? ' required' : ''}></label>
           <label class="f"><span>Your name (optional)</span><input name="name" id="co-name" autocomplete="name" maxlength="80"></label>
           <label class="f f--wide" id="co-addr"${type === 'delivery' ? '' : ' hidden'}><span>Delivery address (optional, we will call if it is missing)</span><textarea name="address" id="co-address" rows="2" maxlength="300" placeholder="Tole, landmark, ward"></textarea><small class="hint">${esc(c.payment.deliveryNote)}</small></label>
@@ -2203,8 +2205,10 @@
     if (!box) return;
     const me = signedIn() ? A.me.me : null;
     const title = me ? `${avatarHtml(me)} Hi${me.name ? ' ' + esc(me.name.split(' ')[0]) : ''}` : 'Your orders';
-    const top = `<header><h2>${['signin', 'signup', 'reset'].includes(A.view) ? ({ signin: 'Sign in', signup: 'Create an account', reset: 'Forgot password' })[A.view] : title}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>`;
+    const top = `<header><h2>${['signin', 'signup', 'reset'].includes(A.view) ? ({ signin: 'Your account', signup: 'Your account', reset: 'Forgot password' })[A.view] : title}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>`;
     let body = '';
+    // Version 23 (owner, 1 Dec 2026): sign in, create an account and forgot password are one page with a switch on top.
+    const sw = ['signin', 'signup', 'reset'].includes(A.view) && codesOn() ? `<div class="acct-switch" role="tablist"><button type="button" role="tab" class="${A.view === 'signup' ? '' : 'on'}" data-act="account" data-id="signin">Sign in</button><button type="button" role="tab" class="${A.view === 'signup' ? 'on' : ''}" data-act="account" data-id="signup">Create account</button></div>` : '';
     if (A.view === 'signin') body = signinHtml();
     else if (A.view === 'signup') body = signupHtml();
     else if (A.view === 'reset') body = resetHtml();
@@ -2212,7 +2216,7 @@
     else if (A.view === 'settings') body = tabsHtml() + settingsHtml();
     else if (A.view === 'friends') body = tabsHtml() + friendsHtml();
     else body = tabsHtml() + ordersViewHtml();
-    box.innerHTML = top + body;
+    box.innerHTML = top + sw + body;
     if (A.view === 'signin' || A.view === 'signup') paintGoogle();
     if (A.view === 'orders') paintTracks();
     if (A.view === 'friends' && !A.ref && signedIn()) loadRef();
@@ -2318,7 +2322,7 @@
         <label class="f f--wide"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
         <p class="form-msg f--wide" role="alert"></p>
         <button class="btn f--wide" type="submit"><span>Sign in</span></button>
-        ${codesOn() ? `<div class="row f--wide"><button type="button" class="link-btn" data-act="account" data-id="reset"><span>Forgot password</span></button><button type="button" class="link-btn" data-act="account" data-id="signup"><span>Create an account</span></button></div>` : ''}
+        ${codesOn() ? `<div class="row f--wide"><button type="button" class="link-btn" data-act="account" data-id="reset"><span>Forgot password?</span></button></div>` : ''}
         <button type="button" class="link-btn f--wide" data-act="account" data-id="orders"><span>Back</span></button>
       </form>`;
   }

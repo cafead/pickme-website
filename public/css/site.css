@@ -432,6 +432,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 @media (hover: hover) { .soc a:hover { background: var(--accent); transform: translateY(-3px); } .soc a:hover svg { color: #fff; } }
 .foot-line { margin-top: 26px; display: inline-flex; align-items: center; gap: 10px; font: italic 500 1.2rem var(--f-ital); letter-spacing: .18em; color: var(--accent); }
 .foot-note { margin-top: 8px; color: var(--muted); font-size: .9rem; }
+.foot-links { margin-top: 10px; text-align: center; font-size: .9rem; color: var(--muted); }
+.foot-links a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 /* the little staff lock: faint, and it needs two taps */
 .foot-staff { margin-top: 14px; }
 .lock-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); opacity: .32; cursor: default; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity .3s; }
@@ -1060,3 +1062,7 @@ button.chat-row { width: 100%; font: inherit; text-align: left; cursor: pointer;
   border: 1px solid var(--line); border-radius: 999px; padding: .55em 1.1em; margin-right: .8em; cursor: pointer;
 }
 .f input[type="file"]::file-selector-button:hover { background: color-mix(in srgb, var(--gold) 18%, var(--bg)); }
+/* Version 23: one page for sign in / create account (a switch on top). */
+.acct-switch { display: flex; gap: 4px; margin: 4px 0 14px; padding: 4px; border-radius: 999px; background: rgba(0, 0, 0, .06); }
+.acct-switch button { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+.acct-switch button.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
