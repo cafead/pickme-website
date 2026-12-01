@@ -21,6 +21,9 @@ const login = async (body) => (await call('POST', '/api/auth/login', { app: true
   const D = await login({ username: 'pempa', password: 'pass1234' });
   log(Boolean(S && D), 'staff and rider logins');
   const c = (await call('GET', '/api/content')).j;
+  // The test cafe is open all day, so online orders are taken whatever time the test runs (the live cafe: 7 AM to 7 PM).
+  { const n = JSON.parse(JSON.stringify(c)); n.brand.open = '00:00'; n.brand.close = '23:59'; delete n.soldOut; delete n.deliveryOff; delete n.tables;
+    const r = await call('PUT', '/api/admin/content?force=1', n, A); log(r.s === 200, 'open all day', r.j); }
   const items = []; (c.menu.categories || []).forEach((g) => (g.items || []).forEach((i) => { if ((i.prices || []).length && i.show !== false) items.push(i); }));
   const line = (n, qty = 1) => ({ itemId: items[n % items.length].id, label: items[n % items.length].prices[0].label || '', qty });
   const place = async (extra) => { const r = await call('POST', '/api/orders', { name: 'Sita Gurung', phone: '9800000001', lines: [line(0), line(3, 2)], ...extra }); log(r.s === 200, `order ${extra.type}${extra.note ? ` (${extra.note})` : ''}`, r.j); return r.j.order || r.j; };

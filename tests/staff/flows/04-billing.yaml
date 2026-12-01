@@ -18,7 +18,7 @@ appId: np.com.pickmecafe.staff
 - tapOn: ".*Take a new order.*"
 - waitForAnimationToEnd
 - takeScreenshot: d01b-billing-picker
-- tapOn: ".*Takeaway.*"
+- tapOn: "Takeaway\\s+pay now"
 - extendedWaitUntil:
     visible: "Search an item"
     timeout: 30000
