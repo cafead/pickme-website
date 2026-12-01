@@ -24,7 +24,8 @@ function fingerprint() {
   for (const f of [...new Set(String(appJson).match(/\.\/assets\/[\w./-]+/g) || [])].sort()) if (fs.existsSync(path.join(dir, f))) h.update(read(f));
   if (fs.existsSync(path.join(dir, 'google-services.json'))) h.update(read('google-services.json'));
   // app.config.js, without the lines that change on every build (version numbers come from the environment).
-  h.update(String(read('app.config.js')).replace(/^.*STORE_VERSION = .*$/m, ''));
+  // The test-build lines at the end (GitHub emulator / simulator tests only) are left out too.
+  h.update(String(read('app.config.js')).replace(/^.*STORE_VERSION = .*$/m, '').replace(/\n\/\/ test build:[\s\S]*$/, '\n'));
   return h.digest('hex').slice(0, 16);
 }
 

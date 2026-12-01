@@ -15,6 +15,7 @@ export const Label = ({ children }) => <Text style={s.label}>{children}</Text>;
 export function Button({ title, onPress, kind = 'main', disabled, style, icon }) {
   return (
     <Pressable
+      testID={`b-${String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
       onPress={disabled ? undefined : onPress}
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled) }}
@@ -42,11 +43,14 @@ export function Photo({ uri, style, round }) {
   return <Image source={{ uri: src }} style={[style, { backgroundColor: C.goldSoft }, round && { borderRadius: 999 }]} resizeMode="cover" />;
 }
 
+// Each box gets a test name from its label ("Your name" -> f-your-name) for the automatic phone tests.
+const fieldId = (label) => `f-${String(label || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 export function Field({ label, value, onChangeText, placeholder, keyboardType, multiline, maxLength, hint, autoCapitalize, secure, autoComplete, textContentType }) {
   return (
     <View style={{ marginBottom: 14 }}>
       {label ? <Label>{label}</Label> : null}
       <TextInput
+        testID={fieldId(label)}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -71,9 +75,12 @@ export function Sheet({ open, onClose, onBack, title, children, footer }) {
   const inset = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onBack || onClose} statusBarTranslucent>
-      <View style={s.shade}>
+      {/* The keyboard: the sheet rises above it on Android too. Android no longer shrinks the window for the keyboard
+          (edge to edge), so without this the boxes and the button stayed hidden behind the keyboard: seen in the
+          Android Studio emulator, 1 Dec 2026 (sign-in sheet, checkout). */}
+      <KeyboardAvoidingView behavior="padding" style={s.shade}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
+        <View style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
           <View style={s.grab} />
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>
@@ -81,8 +88,8 @@ export function Sheet({ open, onClose, onBack, title, children, footer }) {
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}>{children}</ScrollView>
           {footer ? <View style={s.sheetFoot}>{footer}</View> : null}
-        </KeyboardAvoidingView>
-      </View>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -131,7 +138,7 @@ export const s = StyleSheet.create({
   btnSoft: { backgroundColor: C.goldSoft, elevation: 0, shadowOpacity: 0 },
   btnLine: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.gold, elevation: 0, shadowOpacity: 0 },
   btnText: { color: '#fff', fontSize: 16, fontWeight: '600', letterSpacing: 0.3 },
-  chip: { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center' },
+  chip: { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: C.gold, borderColor: C.gold },
   chipText: { color: C.brown, fontSize: 14, fontWeight: '500' },
   chipSub: { color: C.muted, fontSize: 12, marginTop: 1 },
@@ -143,7 +150,7 @@ export const s = StyleSheet.create({
   sheetTitle: { flex: 1, fontFamily: SERIF, fontSize: 22, color: C.brown },
   close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.card },
   sheetFoot: { paddingHorizontal: 20, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.line },
-  day: { width: 82, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
+  day: { width: 92, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
   dayTop: { color: C.muted, fontSize: 12 },
   dayMid: { color: C.brown, fontSize: 15, fontWeight: '600', marginVertical: 2 },
   daySub: { color: C.muted, fontSize: 12 },

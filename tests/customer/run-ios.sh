@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# The customers' app on iPhone simulators (GitHub Mac), against the test server on the same machine.
+# Usage: run-ios.sh <path to the .app> "<simulator name>" [more names]
+set -u
+APP_PATH="$1"; shift
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; HERE="$ROOT/tests/customer"
+OUT_ALL="${OUT:-$ROOT/out}"; mkdir -p "$OUT_ALL"
+export PATH="$PATH:$HOME/.maestro/bin"; export MAESTRO_CLI_NO_ANALYTICS=1; export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
+for NAME in "$@"; do
+  UDID=$(xcrun simctl list devices available | grep -F "$NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+  [ -z "$UDID" ] && { echo "no simulator called $NAME"; continue; }
+  OUT="$OUT_ALL/customer-ios-$(echo "$NAME" | tr ' ()' '---' | tr -s '-')"; mkdir -p "$OUT"; touch "$OUT/.start"
+  echo "##### customers' app on $NAME $(date +%T)"
+  pkill -f "server/server.js" 2>/dev/null; sleep 1; rm -rf /tmp/pm-test
+  ( cd "$ROOT" && DATA_DIR=/tmp/pm-test ADMIN_PASSWORD=test-pass-123 PORT=3111 ROUTES=off TEST_CODES=1 TZ=Asia/Kathmandu LAUNCH_AT=2020-01-01T00:00:00Z nohup node server/server.js > /tmp/server.log 2>&1 & )
+  sleep 4
+  bash "$HERE/prepare.sh" /tmp/server.log > "$OUT/prepare.txt" 2>&1
+  xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1
+  xcrun simctl install "$UDID" "$APP_PATH" && echo "app installed"
+  shot() { xcrun simctl io "$UDID" screenshot "$OUT/$1.png" > /dev/null 2>&1 || true; }
+  gather() { find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done; }
+  for F in 01-tabs.yaml 02-order.yaml 03-cake-book.yaml 04-account.yaml; do
+    echo "=== $F $(date +%T)"; ( cd "$OUT" && maestro --device "$UDID" test "$HERE/flows/$F" > "$OUT/log-$F.txt" 2>&1 ) & pid=$!
+    ( sleep 900; kill $pid 2>/dev/null ) & w=$!; wait $pid; r=$?; kill $w 2>/dev/null
+    echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${F%.yaml}"; tail -12 "$OUT/log-$F.txt"; }; gather
+  done
+  cp /tmp/server.log "$OUT/server-log.txt" 2>/dev/null
+  xcrun simctl shutdown "$UDID" 2>/dev/null; rm -f "$OUT/.start"
+done
+pkill -f "server/server.js" 2>/dev/null; exit 0

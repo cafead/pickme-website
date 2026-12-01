@@ -29,3 +29,7 @@ module.exports = ({ config }) => {
     extra: { ...config.extra, runtime: NATIVE.runtime, store: STORE_VERSION },
   };
 };
+// test build: the GitHub emulator / simulator tests (scripts/test-build.js; real builds are not changed). Everything
+// from this line down is left out of the native fingerprint (scripts/native-hash.js).
+const realConfig = module.exports;
+module.exports = (ctx) => require('./scripts/test-build')(realConfig(ctx));

@@ -1,0 +1,47 @@
+appId: np.com.pickmecafe.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Cakes"
+    timeout: 90000
+- tapOn: "Cakes"
+- waitForAnimationToEnd
+- scroll
+- takeScreenshot: c01-cake-scrolled
+- tapOn: "Continue.*"
+- waitForAnimationToEnd
+- takeScreenshot: c02-cake-details
+- scroll
+- takeScreenshot: c03-cake-details-scrolled
+- tapOn:
+    id: "f-name-or-words-on-the-cake"
+- inputText: "Happy Birthday Sita"
+- takeScreenshot: c04-cake-words-keyboard-up
+- tapOn: "Close"
+- waitForAnimationToEnd
+- tapOn: "Book"
+- waitForAnimationToEnd
+- tapOn: "Tomorrow"
+- waitForAnimationToEnd
+- takeScreenshot: c05-book-day
+- tapOn: "10:00 AM"
+- scrollUntilVisible:
+    element:
+      id: "f-your-name"
+    direction: DOWN
+- tapOn:
+    id: "f-your-name"
+- inputText: "Anita"
+- takeScreenshot: c06-book-name-keyboard-up
+- tapOn:
+    id: "f-phone"
+- inputText: "9800000004"
+- takeScreenshot: c07-book-phone-keyboard-up
+- tapOn:
+    id: "f-anything-we-should-know"
+- inputText: "Window table please"
+- takeScreenshot: c08-book-remarks-keyboard-up
+- tapOn:
+    id: "b-request-booking"
+- waitForAnimationToEnd
+- takeScreenshot: c09-booked
