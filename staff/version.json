@@ -1,0 +1,1 @@
+{ "v2From": 17, "note": "Version names: GitHub build numbers below v2From are 1.<build>; from v2From on they are 2.<build - v2From> (owner, 1 Dec 2026: the new version is 2.0). Used by app.config.js, the app, the server and the APK workflow." }

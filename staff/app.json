@@ -49,7 +49,8 @@
             "./assets/chime.wav",
             "./assets/phone.wav",
             "./assets/loud.wav",
-            "./assets/chat.wav"
+            "./assets/chat.wav",
+            "./assets/soft.wav"
           ]
         }
       ],

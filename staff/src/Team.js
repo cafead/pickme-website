@@ -5,7 +5,7 @@ import { View, Text, FlatList, TextInput, StyleSheet, Keyboard } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
-import { C, clock, shadow } from './theme';
+import { C, clock, shadow, themed } from './theme';
 import { Press, Empty, Avatar, KeyboardLift } from './ui';
 
 const NP_DAY = (iso) => new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(0, 10);
@@ -77,14 +77,14 @@ export default function Team({ active, pad = 0, switcher }) {
     </View>
   );
 }
-const s = StyleSheet.create({
+const s = themed(() => ({
   top: { backgroundColor: C.dark, paddingHorizontal: 18, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   day: { alignSelf: 'center', color: C.muted, fontSize: 12, fontWeight: '700', marginVertical: 8 },
   msg: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   me: { backgroundColor: C.dark, borderBottomRightRadius: 6 },
-  them: { backgroundColor: '#fff', borderBottomLeftRadius: 6, ...shadow },
+  them: { backgroundColor: C.card, borderBottomLeftRadius: 6, ...shadow },
   name: { color: C.goldDark, fontWeight: '800', fontSize: 12.5, marginBottom: 2 },
-  form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: C.line },
+  form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
   input: { flex: 1, maxHeight: 110, backgroundColor: '#FBF8F2', borderWidth: 1.5, borderColor: C.line, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, color: C.ink },
   send: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.dark, alignItems: 'center', justifyContent: 'center' },
-});
+}));

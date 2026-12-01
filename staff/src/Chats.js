@@ -1,12 +1,12 @@
 // Messages from customers. Staff answer here; the driver does not chat. Each order has its own thread, and a
 // guest can also write before ordering.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, TextInput, Linking, StyleSheet, ScrollView, Keyboard } from 'react-native';
+import { View, Text, FlatList, TextInput, Linking, StyleSheet, ScrollView, Keyboard, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
-import { C, clock, ago, shadow } from './theme';
-import { Press, Rise, Empty, Small, Btn, Pulse, KeyboardLift } from './ui';
+import { C, clock, ago, shadow, themed } from './theme';
+import { Press, Rise, Empty, Small, Btn, Pulse, KeyboardLift, Seg, useToast } from './ui';
 
 const QUICK = ['On it!', 'Your order is being made now.', 'It leaves the cafe in a few minutes.', 'Our driver is on the way.', 'Sorry for the wait, it is almost ready.', 'Thank you!'];
 
@@ -17,7 +17,14 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
   const { data, refresh } = useApp();
   const [t, setT] = useState(null);
   const [text, setText] = useState('');
+  const [past, setPast] = useState(null); // version 2.0: closed chats (null = the open list is shown)
+  const toast = useToast();
   const list = useRef(null);
+  const showPast = async (on) => { if (!on) return setPast(null); setPast([]); try { setPast((await api.pastChats()).rows || []); } catch (e) { setPast([]); } };
+  // Version 2.0 (owner, 1 Dec 2026): a chat that is sorted out is closed: it leaves the list and waits under "Past
+  // chats"; it comes back here by itself when the customer writes again.
+  const closeIt = async () => { try { await api.closeChat(thread); toast('Chat closed. It comes back if the customer writes again.'); onThread(''); refresh(); } catch (e) { toast(e.message, 'bad'); } };
+  const reopen = async () => { try { await api.closeChat(thread, true); toast('Chat open again'); refresh(); setPast(null); } catch (e) { toast(e.message, 'bad'); } };
   useEffect(() => {
     if (!open || !thread) { setT(null); return undefined; }
     let live = true;
@@ -49,12 +56,14 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
             {thread && t && t.name && !/^g-/.test(thread) ? <Text style={{ color: '#D9BF86', fontSize: 13 }}>{t.name}</Text> : null}
           </View>
           {thread && phone ? <Btn small kind="soft" icon="📞" title="Call" onPress={() => Linking.openURL(`tel:${phone}`)} /> : null}
+          {thread && t ? (t.closed ? <Btn small kind="soft" title="Open again" onPress={reopen} /> : <Btn testID="chat-close" small kind="soft" icon="✓" title="Close" onPress={closeIt} />) : null}
          </View>
           {!thread ? switcher || null : null}
+          {!thread ? <Seg style={{ marginTop: 8 }} value={past ? 'past' : 'open'} onChange={(v) => showPast(v === 'past')} items={[{ key: 'open', label: 'Open', count: data.chats.unread }, { key: 'past', label: `Past chats${data.chats.pastCount ? ` (${data.chats.pastCount})` : ''}` }]} /> : null}
         </View>
         {!thread ? (
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad + 30 }}>
-            {data.chats.rows.length ? data.chats.rows.map((r, n) => (
+            {(past || data.chats.rows).length ? (past || data.chats.rows).map((r, n) => (
               <Rise key={r.id} delay={Math.min(n, 8) * 45}>
                 <Press onPress={() => onThread(r.id)} scale={0.98} style={s.row}>
                   <View style={[s.avatar, r.unread && { backgroundColor: C.bad }]}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{(r.name || (r.kind === 'guest' ? 'G' : '#')).slice(0, 1).toUpperCase()}</Text></View>
@@ -69,7 +78,7 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
                   </View>
                 </Press>
               </Rise>
-            )) : <Empty icon="💬" title="No messages" text="When a customer writes from the website or their order page, it shows here and this phone rings." />}
+            )) : past ? <Empty icon="🗂" title="No past chats" text="Chats you close are kept here for 14 days." /> : <Empty icon="💬" title="No open chats" text="When a customer writes from the website or the app, it shows here and this phone rings." />}
           </ScrollView>
         ) : (
           <>
@@ -78,7 +87,9 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
               ListEmptyComponent={<Empty icon="✍️" title="No messages yet" text="Write the first one. The customer sees it on their order page." />}
               renderItem={({ item: m }) => (
                 <View style={[s.msg, m.from === 'staff' ? s.me : s.them]}>
-                  <Text style={{ color: m.from === 'staff' ? '#fff' : C.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text>
+                  {m.photo ? <Press onPress={() => Linking.openURL(api.BASE + m.photo)} scale={0.98}><Image source={{ uri: api.BASE + m.photo }} style={s.photo} resizeMode="cover" /></Press> : null}
+                  {m.photoGone ? <Text style={{ color: C.muted, fontSize: 13, fontStyle: 'italic' }}>📷 Photo removed after 5 days</Text> : null}
+                  {m.text ? <Text style={{ color: m.from === 'staff' ? '#fff' : C.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text> : null}
                   <Text style={{ color: m.from === 'staff' ? 'rgba(255,255,255,0.75)' : C.muted, fontSize: 11, marginTop: 3, textAlign: 'right' }}>{m.from === 'staff' && m.name ? `${m.name} · ` : ''}{clock(m.at)}</Text>
                 </View>
               )} />
@@ -95,18 +106,19 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
     </View>
   );
 }
-const s = StyleSheet.create({
+const s = themed(() => ({
+  photo: { width: 220, height: 220, borderRadius: 12, marginBottom: 4, backgroundColor: C.line },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   top: { backgroundColor: C.dark, paddingHorizontal: 14, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   back: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 20, padding: 14, marginBottom: 10, ...shadow },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 20, padding: 14, marginBottom: 10, ...shadow },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
   badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   msg: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   me: { alignSelf: 'flex-end', backgroundColor: C.gold, borderBottomRightRadius: 6 },
-  them: { alignSelf: 'flex-start', backgroundColor: '#fff', borderBottomLeftRadius: 6, ...shadow },
+  them: { alignSelf: 'flex-start', backgroundColor: C.card, borderBottomLeftRadius: 6, ...shadow },
   quick: { backgroundColor: C.goldSoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: C.line },
+  form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
   input: { flex: 1, maxHeight: 110, backgroundColor: '#FBF8F2', borderWidth: 1.5, borderColor: C.line, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, color: C.ink },
   send: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
-});
+}));

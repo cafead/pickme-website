@@ -7,10 +7,13 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { registerPush, pushWorking, pushUnregister } from './api';
+import { registerPush, pushWorking, pushUnregister, pushState } from './api';
+import * as prefs from './prefs';
 
 export const BUILD = Number((Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.build) || 0);
-export const VERSION = BUILD ? `1.${BUILD}` : 'test';
+const { v2From } = require('../version.json'); // eslint-disable-line global-require
+export const label = (b) => (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
+export const VERSION = BUILD ? label(BUILD) : 'test';
 let pushToken = '';
 let ready = false;
 // Version 1.12: each phone chooses its own ring for orders. Every ringtone has its own Android channel ("ring-<id>"),
@@ -50,6 +53,8 @@ export async function setupNotifications() {
     }
     await Notifications.setNotificationChannelAsync('alarm', { name: 'New orders, deliveries and table calls', importance: A.MAX, sound: 'alarm.wav', vibrationPattern: [0, 600, 300, 600, 300, 900], lightColor: '#C2412D', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC, audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION } });
     await Notifications.setNotificationChannelAsync('chat', { name: 'Messages from customers', importance: A.HIGH, sound: 'chat.wav', vibrationPattern: [0, 200, 120, 200], lightColor: '#B8913E' });
+    // Version 2.0: a softer sound for chats (customers and the team), so a message never sounds like a new order.
+    await Notifications.setNotificationChannelAsync('chat-soft', { name: 'Messages (soft sound)', importance: A.HIGH, sound: 'soft.wav', vibrationPattern: [0, 120], lightColor: '#B8913E' });
     // Where the scooter is, as one line that keeps being replaced; shown on the lock screen, without a sound.
     await Notifications.setNotificationChannelAsync('ride', { name: 'Delivery on the way (a line with the scooter)', importance: A.LOW, sound: null, vibrationPattern: null, lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC });
     await Notifications.setNotificationChannelAsync('orders', { name: 'Order updates', importance: A.DEFAULT, lightColor: '#B8913E' });
@@ -68,10 +73,11 @@ export async function askPermission() {
   } catch (e) { return false; }
 }
 // Rings on this phone now (the app saw something new itself).
+const soft = () => prefs.get('softChat') !== false;
 export async function ring(title, body, kind = 'alarm') {
   if (kind === 'alarm') Vibration.vibrate([0, 600, 300, 600, 300, 900]);
   if (!ready) return;
-  try { await Notifications.scheduleNotificationAsync({ content: { title, body, sound: kind === 'alarm' ? toneOf(tone).file : kind === 'chat' ? 'chat.wav' : true, priority: Notifications.AndroidNotificationPriority.MAX }, trigger: { channelId: kind === 'alarm' ? chan() : kind } }); } catch (e) { /* ignore */ }
+  try { await Notifications.scheduleNotificationAsync({ content: { title, body, sound: kind === 'alarm' ? toneOf(tone).file : kind === 'chat' ? (soft() ? 'soft.wav' : 'chat.wav') : true, priority: Notifications.AndroidNotificationPriority.MAX }, trigger: { channelId: kind === 'alarm' ? chan() : kind === 'chat' && soft() ? 'chat-soft' : kind } }); } catch (e) { /* ignore */ }
 }
 // Plays one ringtone once, so staff can hear it before choosing.
 export async function playTone(id) {
@@ -84,15 +90,44 @@ export async function playTone(id) {
 export async function setTone(id) {
   tone = toneOf(id).id;
   await AsyncStorage.setItem('pms.tone', tone).catch(() => {});
-  if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud).catch(() => {});
+  if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud, extra()).catch(() => {});
 }
 // "Ring on silent too": the alarm volume instead of the notification volume.
 export async function setLoud(on) {
   loud = Boolean(on);
   await AsyncStorage.setItem('pms.loud', loud ? 'on' : 'off').catch(() => {});
-  if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud).catch(() => {});
+  if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud, extra()).catch(() => {});
 }
 export const quiet = () => { Vibration.cancel(); Notifications.dismissAllNotificationsAsync().catch(() => {}); };
+// Version 2.0: what this phone tells the server besides its ring: the kinds of alerts it does not want, and the
+// softer sound for chats.
+const extra = () => ({ mute: prefs.get('mute') || [], softChat: prefs.get('softChat') !== false });
+export async function sendPrefs() { if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud, extra()).catch(() => {}); }
+// The server may switch "Working at the cafe" (off at closing time, the cafe phone on at opening): the phone follows.
+export async function syncWorking() {
+  if (!pushToken) return null;
+  try {
+    const r = await pushState(pushToken);
+    if (!r || !r.known) return null;
+    await AsyncStorage.setItem('pms.working', r.on ? 'on' : 'off').catch(() => {});
+    return r.on;
+  } catch (e) { return null; }
+}
+// Version 2.0: opening the app clears its notifications from the phone (and the number on the app icon). The line with
+// the scooter stays while a delivery is on the road.
+export async function clearShade() {
+  try {
+    const list = await Notifications.getPresentedNotificationsAsync();
+    for (const n of list) {
+      const c = (n && n.request && n.request.content) || {};
+      const d = c.data || {};
+      const ch = n.request && n.request.trigger && (n.request.trigger.channelId || (n.request.trigger.remoteMessage && n.request.trigger.remoteMessage.notification && n.request.trigger.remoteMessage.notification.channelId));
+      if (d.kind === 'ride' || ch === 'ride') continue;
+      await Notifications.dismissNotificationAsync(n.request.identifier).catch(() => {});
+    }
+    await Notifications.setBadgeCountAsync(0).catch(() => {});
+  } catch (e) { Notifications.dismissAllNotificationsAsync().catch(() => {}); }
+}
 
 export const isWorking = async () => (await AsyncStorage.getItem('pms.working').catch(() => null)) !== 'off';
 export async function setWorking(on) {
@@ -111,7 +146,8 @@ export async function registerForPush() {
     const t = ios ? await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined) : await Notifications.getDevicePushTokenAsync();
     if (!t || !t.data) return 'The phone gave no notification address.';
     pushToken = t.data;
-    await registerPush(t.data, BUILD, !(await isWorking()), ios, tone, loud);
+    await syncWorking();
+    await registerPush(t.data, BUILD, !(await isWorking()), ios, tone, loud, extra());
     return '';
   } catch (e) { return String((e && e.message) || 'Notifications could not be set up.'); }
 }

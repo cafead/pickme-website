@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
-import { C, shadow } from './theme';
+import { C, shadow, themed } from './theme';
 import { Btn, Field, Rise, Press, Note } from './ui';
 
 export default function Login() {
@@ -58,7 +58,7 @@ export default function Login() {
     </LinearGradient>
   );
 }
-const s = StyleSheet.create({
+const s = themed(() => ({
   logo: { width: 112, height: 112, borderRadius: 56, backgroundColor: '#FAF6EF', alignItems: 'center', justifyContent: 'center', ...shadow, elevation: 10 },
   title: { color: '#fff', fontSize: 30, fontWeight: '800', marginTop: 16, letterSpacing: -0.5 },
   sub: { color: '#D9BF86', fontSize: 14, fontWeight: '800', letterSpacing: 6, marginTop: 2 },
@@ -67,4 +67,4 @@ const s = StyleSheet.create({
   segBtn: { flex: 1, paddingVertical: 10, borderRadius: 11, alignItems: 'center' },
   segOn: { backgroundColor: C.dark },
   segText: { fontWeight: '700', color: C.muted, fontSize: 14 },
-});
+}));
