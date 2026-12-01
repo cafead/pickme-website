@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { Pressable } from './press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -92,6 +92,16 @@ export function Field({ label, value, onChangeText, placeholder, keyboardType, m
 export function Sheet({ open, onClose, onBack, title, children, footer }) {
   const inset = useSafeAreaInsets();
   const scroll = useRef(null);
+  // While typing, the footer (totals, Place order) steps aside so the boxes have room on a small phone; it comes back
+  // when the keyboard closes (1 Dec 2026, Android 12 test phone: only one box was left in view).
+  const [kb, setKb] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const ios = Platform.OS === 'ios';
+    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
+    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
+    return () => { a.remove(); b.remove(); setKb(false); };
+  }, [open]);
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onBack || onClose} statusBarTranslucent>
       {/* The keyboard: the sheet rises above it on Android too. Android no longer shrinks the window for the keyboard
@@ -106,7 +116,7 @@ export function Sheet({ open, onClose, onBack, title, children, footer }) {
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel="Close"><Text style={{ fontSize: 20, color: C.brown }}>✕</Text></Pressable>
           </View>
           <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}><SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider></ScrollView>
-          {footer ? <View style={s.sheetFoot}>{footer}</View> : null}
+          {footer && !kb ? <View style={s.sheetFoot}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>
