@@ -127,7 +127,7 @@ export function Record({ open, onClose }) {
   );
 }
 
-export default function More({ openWeb, openTotals, openRecord, openUpdate, update, auto }) {
+export default function More({ openWeb, openTotals, openRecord, openUpdate, update, auto, openOwner }) {
   const { session, logout, working, setWorking, pushProblem, data, refresh, photo, setPhoto } = useApp();
   const [sum, setSum] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -169,6 +169,16 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
         </Press>
       )} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+        {owner && openOwner ? (
+          <Rise><Press onPress={openOwner} scale={0.98} style={{ backgroundColor: C.dark, borderRadius: 22, padding: 16, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 14, ...shadow }}>
+            <Text style={{ fontSize: 30 }}>👑</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>Owner dashboard</Text>
+              <Text style={{ color: '#D9BF86', fontSize: 13, marginTop: 2 }}>Menu and prices, reports, cash, staff, backups</Text>
+            </View>
+            <Text style={{ color: '#D9BF86', fontSize: 24, fontWeight: '700' }}>›</Text>
+          </Press></Rise>
+        ) : null}
         {upd ? (
           <Rise><Card style={{ backgroundColor: C.blueSoft }}>
             <H2>⬆️ Version {upd.version || `1.${upd.build}`} {auto ? 'is coming' : 'is ready'}</H2>

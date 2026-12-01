@@ -18,6 +18,8 @@
  * and the daily summary by email at 8 PM Nepal time.
  *
  * Files: cash.json { sessions[] }, desk-log.json { rows[], summaryDay, remind }, deposits.json { rows[] }, bank-seen.json {}.
+ * Version 20 (1 Dec 2026): cash handed to the owner at the end of the day (handovers.json { rows[] }): staff enter
+ * the amount, the owner confirms "Received" on her phone; it leaves the drawer like a deposit.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -30,6 +32,7 @@ module.exports = function cafe(x) {
   const deposits = new Store('deposits.json', { rows: [] });
   const expenses = new Store('expenses.json', { rows: [] }); // version 19: money spent for the cafe (milk, gas...), in cash or online
   const bankSeen = new Store('bank-seen.json', {});
+  const handovers = new Store('handovers.json', { rows: [] }); // version 20: cash staff hand to the owner
   const log = new Store('desk-log.json', { rows: [], summaryDay: '' });
   const desk = allow('admin', 'staff');
   const team = allow('admin', 'staff', 'driver');
@@ -121,14 +124,17 @@ module.exports = function cafe(x) {
     const out = (s.payouts || []).reduce((n, p) => n + p.amount, 0) + spent;
     // Version 18: cash handed to the community bank's collector leaves the drawer too.
     const deposit = deposits.get().rows.filter((r) => !r.void && ms(r.at) >= from && ms(r.at) <= end).reduce((n, r) => n + r.amount, 0);
-    return { sales: money(sales), drivers: money(drivers), out: money(out), deposit: money(deposit), expected: money(s.float + sales + drivers - out - deposit) };
+    // Version 20: so does cash handed to the owner while the drawer is open.
+    const handed = handovers.get().rows.filter((r) => !r.void && ms(r.at) >= from && ms(r.at) <= end).reduce((n, r) => n + r.amount, 0);
+    return { sales: money(sales), drivers: money(drivers), out: money(out), deposit: money(deposit), handed: money(handed), expected: money(s.float + sales + drivers - out - deposit - handed) };
   }
   // What last night's count left in the cafe (less anything deposited after it): the next morning's cash should be this.
   function carry() {
     const last = cash.get().sessions.filter((v) => v.closedAt).sort((a, b) => ms(b.closedAt) - ms(a.closedAt))[0];
     if (!last) return null;
     const after = deposits.get().rows.filter((r) => !r.void && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0)
-      + expenses.get().rows.filter((r) => !r.void && r.method === 'cash' && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0);
+      + expenses.get().rows.filter((r) => !r.void && r.method === 'cash' && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0)
+      + handovers.get().rows.filter((r) => !r.void && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0); // handed to the owner after the count
     return { expected: money(last.counted - after), at: last.closedAt, by: last.closedBy };
   }
   const openSession = () => cash.get().sessions.find((s) => !s.closedAt) || null;
@@ -181,7 +187,7 @@ module.exports = function cafe(x) {
     audit(who(req), 'cash-close', `counted ${counted}, expected ${s.expected}`);
     if (Math.abs(s.diff) >= 1) {
       await deskLog({ kind: 'cash', by: who(req), name: nameOf(req), text: `Cash count: ${s.diff > 0 ? 'over' : 'short'} by ${rs(Math.abs(s.diff))}`, amount: Math.abs(s.diff) });
-      if (ALERTS()) ALERTS().owner(`Evening cash is ${s.diff > 0 ? 'over' : 'SHORT'} by ${rs(Math.abs(s.diff))}`, `Should be ${rs(s.expected)} (morning ${rs(s.float)} + cash bills ${rs(s.sales)}${s.drivers ? ` + from the rider ${rs(s.drivers)}` : ''} - taken out ${rs(s.out)} - deposit ${rs(s.deposit)}), counted ${rs(counted)} by ${nameOf(req)}.`, { kind: 'cash', id: s.id });
+      if (ALERTS()) ALERTS().owner(`Evening cash is ${s.diff > 0 ? 'over' : 'SHORT'} by ${rs(Math.abs(s.diff))}`, `Should be ${rs(s.expected)} (morning ${rs(s.float)} + cash bills ${rs(s.sales)}${s.drivers ? ` + from the rider ${rs(s.drivers)}` : ''} - taken out ${rs(s.out)} - deposit ${rs(s.deposit)}${s.handed ? ` - handed to the owner ${rs(s.handed)}` : ''}), counted ${rs(counted)} by ${nameOf(req)}.`, { kind: 'cash', id: s.id });
     }
     res.json({ closed: s });
   });
@@ -327,6 +333,87 @@ module.exports = function cafe(x) {
   /* ---------- what the counter still has to do today (cards on the staff app's home and the counter page) ---------- */
   const hhmm = (v, def) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? v : def);
   const openAt = (d) => Date.parse(`${d}T${hhmm((content.get().brand || {}).open, '07:00')}:00+05:45`);
+  const summaryAt = (d) => Date.parse(`${d}T${hhmm(process.env.SUMMARY_AT, '20:00')}:00+05:45`); // when that day's summary email goes out
+  /* ---------- version 20: cash handed to the owner ---------- */
+  // At the end of the day staff keep some change in the cafe and give the rest of the cash to the owner (owner, 30 Nov
+  // 2026). Staff type the amount (it is not a fixed number); the owner's phone gets a notice and she taps "Received",
+  // or says what she really got. Only the owner changes or removes an entry, with a reason.
+  const handView = (r) => ({ id: r.id, at: r.at, day: day(r.at), amount: r.amount, name: r.name, note: r.note || '', got: r.got || null, ...(r.void ? { void: r.void } : {}), ...(r.edits && r.edits.length ? { edits: r.edits } : {}) });
+  const handOfDay = (d) => handovers.get().rows.filter((r) => !r.void && day(r.at) === d);
+  const handWaiting = () => handovers.get().rows.filter((r) => !r.void && !r.got).slice(-20);
+  // What is left in the cafe now: the drawer's "should hold" while it is open, else last night's count less what left after it.
+  const leftNow = () => { const o = openSession(); if (o) return expected(o).expected; const c = carry(); return c ? c.expected : null; };
+  app.get('/api/desk/handovers', desk, (req, res) => {
+    const today = day(now());
+    const ok = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+    const from = ok(req.query.from) ? req.query.from : day(new Date(Date.now() - 30 * 86400e3).toISOString());
+    const to = ok(req.query.to) ? req.query.to : today;
+    const rows = handovers.get().rows.filter((r) => { const k = day(r.at); return k >= from && k <= to; }).reverse();
+    const good = rows.filter((r) => !r.void);
+    res.json({ from, to, today: money(handOfDay(today).reduce((n, r) => n + r.amount, 0)), total: money(good.reduce((n, r) => n + r.amount, 0)), count: good.length, waiting: handWaiting().length, left: leftNow(), rows: rows.slice(0, 400).map(handView) });
+  });
+  app.post('/api/desk/handovers', desk, json, async (req, res) => {
+    const amount = money(req.body && req.body.amount);
+    if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type how much cash was given to the owner.');
+    const d = handovers.get();
+    const twin = d.rows.find((r) => !r.void && r.amount === amount && r.by === who(req) && Date.now() - ms(r.at) < 20e3); // a double tap is saved once
+    if (twin) return res.json({ handover: handView(twin), left: leftNow() });
+    const row = { id: 'h_' + crypto.randomBytes(5).toString('hex'), at: now(), amount, by: who(req), name: nameOf(req), note: str(req.body.note, 120) };
+    // The owner entering it herself has the money in her hand: no second step.
+    if (req.session && req.session.role === 'admin') row.got = { at: row.at, by: nameOf(req), amount };
+    d.rows = [...d.rows, row].slice(-5000);
+    await handovers.set(d);
+    await deskLog({ kind: 'handover', by: who(req), name: nameOf(req), text: `Cash handed to the owner${row.note ? `: ${row.note}` : ''}${row.got ? ' (entered by the owner)' : ''}`, amount });
+    audit(who(req), 'handover', `Rs ${amount}`);
+    const left = leftNow();
+    if (!row.got && ALERTS()) ALERTS().owner(`${row.name} handed you ${rs(amount)}`, `Tap "Received" in the app when you have the cash.${left != null ? ` Change left in the cafe: ${rs(left)}.` : ''}`, { kind: 'handover', id: row.id });
+    res.json({ handover: handView(row), left });
+  });
+  // The owner has the cash: "Received" (or the amount she really got, when it is different).
+  app.post('/api/admin/handovers/:id/received', allow('admin'), json, async (req, res) => {
+    const d = handovers.get();
+    const row = d.rows.find((r) => r.id === req.params.id);
+    if (!row || row.void) return res.status(404).json({ error: 'That entry was not found.' });
+    if (row.got) return res.json({ handover: handView(row) });
+    const given = req.body && req.body.amount != null && req.body.amount !== '' ? money(req.body.amount) : row.amount;
+    if (!(given >= 0 && given <= 1e7) || !Number.isFinite(given)) return bad(res, 'Type how much cash you received.');
+    row.got = { at: now(), by: nameOf(req), amount: given };
+    await handovers.set(d);
+    const diff = money(given - row.amount);
+    if (Math.abs(diff) >= 1) {
+      const text = `Cash handed to the owner: ${row.name} entered ${rs(row.amount)}, the owner received ${rs(given)} (${diff > 0 ? 'more' : 'LESS'} by ${rs(Math.abs(diff))})`;
+      await deskLog({ kind: 'handover', by: who(req), name: nameOf(req), text, amount: Math.abs(diff) });
+      if (ALERTS()) ALERTS().owner('Cash handed over does not match', text, { kind: 'handover', id: row.id });
+    } else await deskLog({ kind: 'handover', by: who(req), name: nameOf(req), text: `The owner received the cash handed over by ${row.name}`, amount: given });
+    audit(who(req), 'handover-received', `${row.id} ${given}`);
+    if (ALERTS()) ALERTS().staff('The owner has the cash', `${rs(given)} handed over by ${row.name}: received.`, { kind: 'handover', id: row.id, channel: 'orders' });
+    res.json({ handover: handView(row) });
+  });
+  app.post('/api/admin/handovers/:id', allow('admin'), json, async (req, res) => {
+    const d = handovers.get();
+    const row = d.rows.find((r) => r.id === req.params.id);
+    if (!row || row.void) return res.status(404).json({ error: 'That entry was not found.' });
+    const reason = str(req.body && req.body.reason, 160);
+    if (!reason) return bad(res, 'Write why it is changed.');
+    if (req.body.remove) {
+      row.void = { at: now(), by: nameOf(req), reason };
+      await handovers.set(d);
+      await deskLog({ kind: 'handover', by: who(req), name: nameOf(req), text: `Cash handed to the owner, ${rs(row.amount)} (${row.name}), removed: ${reason}`, amount: row.amount });
+      audit(who(req), 'handover-removed', `${row.id} ${reason}`);
+      return res.json({ handover: handView(row) });
+    }
+    const amount = money(req.body.amount);
+    if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type the right amount.');
+    const was = row.amount;
+    row.edits = [...(row.edits || []), { at: now(), by: nameOf(req), was, reason }];
+    row.amount = amount;
+    if (row.got) row.got.amount = amount;
+    await handovers.set(d);
+    await deskLog({ kind: 'handover', by: who(req), name: nameOf(req), text: `Cash handed to the owner changed from ${rs(was)} to ${rs(amount)}: ${reason}`, amount });
+    audit(who(req), 'handover-changed', `${row.id} ${was} -> ${amount}`);
+    res.json({ handover: handView(row) });
+  });
+
   const closeAt = (d) => Date.parse(`${d}T${hhmm((content.get().brand || {}).close, '19:00')}:00+05:45`);
   function duties() {
     const today = day(now());
@@ -343,6 +430,8 @@ module.exports = function cafe(x) {
       drawerOpen: Boolean(o),
       deposit: { today: money(dep.reduce((n, r) => n + r.amount, 0)), count: dep.length },
       expense: expSum(expOfDay(today)),
+      // Version 20: cash handed to the owner today, and the entries still waiting for her "Received".
+      handover: { today: money(handOfDay(today).reduce((n, r) => n + r.amount, 0)), count: handOfDay(today).length, waiting: handWaiting().map(handView) },
     };
   }
   app.get('/api/desk/duties', desk, (req, res) => res.json(Object.assign(duties(), { unread: ALERTS() ? ALERTS().unreadOf(req) : 0 })));
@@ -409,6 +498,10 @@ module.exports = function cafe(x) {
       cash: cash.get().sessions.filter((s) => day(s.openedAt) === d).map(view),
       deposits: depOfDay(d).map(depView),
       expenses: expOfDay(d).map(expView),
+      handovers: handOfDay(d).map(handView),
+      // Handed over the evening before, after that day's 8 PM summary had gone out.
+      handLate: handOfDay(day(new Date(Date.parse(`${d}T12:00:00+05:45`) - 86400e3).toISOString())).filter((r) => ms(r.at) >= summaryAt(day(r.at))).map(handView),
+      left: d === day(now()) ? leftNow() : null,
       online: onlineOf(d),
     };
   }
@@ -421,15 +514,21 @@ module.exports = function cafe(x) {
     if (!s.cash.length) lines.push('  The cash drawer was NOT opened today: the morning cash was not counted, so the cash cannot be matched.');
     for (const c of s.cash) {
       lines.push(`  Morning cash (${c.openedBy || 'staff'}): ${rs(c.float)}${c.carry && Math.abs(c.carry.diff) >= 1 ? `  [last night left ${rs(c.carry.expected)}: ${c.carry.diff > 0 ? 'over' : 'SHORT'} by ${rs(Math.abs(c.carry.diff))}]` : ''}`,
-        `  + Cash bills: ${rs(c.sales)}`, ...(c.drivers ? [`  + Cash from the rider: ${rs(c.drivers)}`] : []), `  - Cash taken out (purchases etc.): ${rs(c.out)}`, `  - Deposit to the community bank: ${rs(c.deposit || 0)}`, `  = Should be in the cafe: ${rs(c.expected)}`,
+        `  + Cash bills: ${rs(c.sales)}`, ...(c.drivers ? [`  + Cash from the rider: ${rs(c.drivers)}`] : []), `  - Cash taken out (purchases etc.): ${rs(c.out)}`, `  - Deposit to the community bank: ${rs(c.deposit || 0)}`, ...(c.handed ? [`  - Handed to the owner: ${rs(c.handed)}`] : []), `  = Should be in the cafe: ${rs(c.expected)}`,
         c.closedAt ? `  Evening cash counted (${c.closedBy || 'staff'}): ${rs(c.counted)}  ->  ${c.diff === 0 ? 'MATCHES' : c.diff > 0 ? `OVER by ${rs(c.diff)}` : `SHORT by ${rs(-c.diff)}`}` : '  Evening cash: NOT COUNTED YET (the drawer is still open)');
     }
     lines.push('', dep || (s.deposits || []).length ? `Deposit to the community bank: ${rs(dep)}` : 'Deposit to the community bank: NOT ENTERED today', ...(s.deposits || []).map((r) => `  ${rs(r.amount)} by ${r.name}${r.ref ? `, receipt ${r.ref}` : ''}${r.note ? ` (${r.note})` : ''}`));
+    // Version 20: cash handed to the owner, and the change that stays in the cafe.
+    const hand = s.handovers || [];
+    const handLine = (r) => `  ${rs(r.amount)} by ${r.name}${r.note ? ` (${r.note})` : ''} · ${r.got ? (Math.abs(r.got.amount - r.amount) >= 1 ? `the owner received ${rs(r.got.amount)}: DOES NOT MATCH` : `received by ${r.got.by}`) : 'WAITING for the owner to confirm'}`;
+    lines.push('', hand.length ? `Handed to the owner: ${rs(hand.reduce((n, r) => n + r.amount, 0))}` : 'Handed to the owner: nothing entered today', ...hand.map(handLine));
+    if ((s.handLate || []).length) lines.push(`Handed over after yesterday's summary: ${rs(s.handLate.reduce((n, r) => n + r.amount, 0))}`, ...s.handLate.map(handLine));
+    if (s.left != null) lines.push(`Change left in the cafe: ${rs(s.left)}`);
     if ((s.expenses || []).length) { const e = expSum(s.expenses); lines.push('', `Expenses: ${rs(e.cash + e.online)} (cash from the cafe ${rs(e.cash)}, paid online ${rs(e.online)})`, ...s.expenses.map((r) => `  ${rs(r.amount)} ${r.what} · ${r.method === 'cash' ? 'cash' : 'online'} · ${r.name}${r.note ? ` (${r.note})` : ''}`)); } else lines.push('', 'Expenses: none entered today');
     if ((s.online || []).length) lines.push('', 'Paid online (goes straight to the bank, not in the drawer):', ...s.online.map((r) => `  ${r.payment}: ${rs(r.total)} in ${r.count} payment${r.count === 1 ? '' : 's'}${r.seen ? ` · seen in the bank by ${r.seen.by}` : ' · not yet checked in the bank'}`));
     if ((s.waiting || []).length) lines.push('', `Bills waiting for payment: ${s.waiting.length}, ${rs(s.waiting.reduce((n, b) => n + b.total, 0))}`, ...s.waiting.map((b) => `  ${b.no} ${rs(b.total)} ${b.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}${b.name ? ` (${b.name})` : ''}`));
     if (s.byStaff.length) lines.push('', 'By staff:', ...s.byStaff.map((b) => `  ${b.name}: ${b.bills} bills, ${rs(b.total)}`));
-    const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts', payout: 'Cash taken out', expense: 'Expenses (who entered or changed them)', deposit: 'Deposits', cash: 'Cash count', stock: 'Stock changed by staff' };
+    const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts', payout: 'Cash taken out', expense: 'Expenses (who entered or changed them)', deposit: 'Deposits', handover: 'Cash handed to the owner', cash: 'Cash count', stock: 'Stock changed by staff' };
     for (const [k, title] of Object.entries(kinds)) { const rows = s.log.filter((r) => r.kind === k); if (rows.length) lines.push('', `${title}:`, ...rows.map((r) => `  ${r.name || ''}: ${r.text}${r.amount ? ` (${rs(r.amount)})` : ''}`)); }
     if (s.stock.length) lines.push('', 'Stock that ran out or is low:', ...s.stock.map((v) => `  ${v.name}: ${v.left} left`));
     return lines.join('\n');
@@ -514,6 +613,7 @@ module.exports = function cafe(x) {
   function addToBackup(zip) {
     zip.addFile('deposits.json', Buffer.from(JSON.stringify(deposits.get(), null, 1)));
     zip.addFile('expenses.json', Buffer.from(JSON.stringify(expenses.get(), null, 1)));
+    zip.addFile('handovers.json', Buffer.from(JSON.stringify(handovers.get(), null, 1)));
     zip.addFile('cash.json', Buffer.from(JSON.stringify(cash.get(), null, 1)));
     zip.addFile('bank-seen.json', Buffer.from(JSON.stringify(bankSeen.get(), null, 1)));
   }
@@ -532,6 +632,13 @@ module.exports = function cafe(x) {
       const have = new Set(d.rows.map((r) => r.id));
       const add = ex.rows.filter((r) => r && r.id && r.at && Number.isFinite(r.amount) && !have.has(r.id));
       if (add.length) { d.rows = d.rows.concat(add).sort((a, b) => String(a.at).localeCompare(String(b.at))); await expenses.set(d); out.expenses = add.length; }
+    }
+    const ho = read('handovers.json');
+    if (ho && Array.isArray(ho.rows)) {
+      const d = handovers.get();
+      const have = new Set(d.rows.map((r) => r.id));
+      const add = ho.rows.filter((r) => r && r.id && r.at && Number.isFinite(r.amount) && !have.has(r.id));
+      if (add.length) { d.rows = d.rows.concat(add).sort((a, b) => String(a.at).localeCompare(String(b.at))); await handovers.set(d); out.handovers = add.length; }
     }
     const c = read('cash.json');
     if (c && Array.isArray(c.sessions)) {

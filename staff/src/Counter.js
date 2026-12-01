@@ -6,6 +6,7 @@ import * as api from './api';
 import { useApp } from './store';
 import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago, minsLeft } from './theme';
 import { Top, Card, Pill, Chip, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Press, Bar, Toggle, Avatar, RideBar, Sheet, Field, useToast, useTick } from './ui';
+import { Approvals, Handovers } from './Owner';
 import { quiet } from './notify';
 import { holdHint } from './rules';
 
@@ -263,6 +264,8 @@ export default function Counter({ openOrder, openChat, openWeb }) {
   const unread = readAt && Date.now() - readAt < 6000 ? 0 : du.unread || 0;
   const dep = du.deposit || { today: 0, count: 0 };
   const exp = du.expense || { cash: 0, online: 0, count: 0 };
+  const hand = du.handover || { today: 0, count: 0, waiting: [] }; // 1.14: cash handed to the owner
+  const admin = session.role === 'admin';
   const bills = data.bills || [];
   const goodBills = bills.filter((b) => !b.cancelled && !b.unpaid);
   const billed = new Set(bills.map((b) => b.orderId).filter(Boolean));
@@ -279,7 +282,6 @@ export default function Counter({ openOrder, openChat, openWeb }) {
             <Toggle value={working} onValueChange={(v) => { setWorking(v); toast(v ? 'Working: this phone rings for orders' : 'Off duty: this phone stays quiet'); }} />
             <Text style={{ color: working ? '#D9BF86' : '#A89886', fontSize: 11, fontWeight: '700' }}>{working ? 'WORKING' : 'OFF DUTY'}</Text>
           </View>
-          <Avatar uri={photo ? api.imageUrl(photo) : ''} name={session.name} size={46} ring />
         </View>
       )}>
         <View style={s.stats}>
@@ -300,6 +302,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
         </ScrollView>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
+        {admin && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 14 }}><Approvals /><Handovers /></View> : null}
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (
           <>
@@ -314,6 +317,14 @@ export default function Counter({ openOrder, openChat, openWeb }) {
               <Press onPress={() => openWeb(dep.count ? '/bill#cash' : '/bill#deposit', 'Deposit')} style={s.q}><Text style={s.qI}>🏦</Text><Text style={s.qT}>Deposit</Text><Text style={[s.qS, dep.count ? { color: C.ok, fontWeight: '800' } : null]}>{dep.count ? rs(dep.today) : 'enter today\'s'}</Text></Press>
               <Press onPress={() => openWeb('/bill#cash', 'Cash')} style={s.q}><Text style={s.qI}>💵</Text><Text style={s.qT}>Cash</Text><Text style={[s.qS, du.drawerOpen ? { color: C.ok, fontWeight: '800' } : null]}>{du.drawerOpen ? 'drawer open' : 'not opened'}</Text></Press>
             </View>
+            <Press onPress={() => openWeb(admin ? '/bill#cash' : '/bill#handover', 'Cash')} style={s.hand} scale={0.98}>
+              <Text style={{ fontSize: 20 }}>🤝</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: C.ink, fontWeight: '800', fontSize: 14 }}>{admin ? 'Cash handed to you' : 'Hand cash to the owner'}</Text>
+                <Text style={{ color: (hand.waiting || []).length ? C.bad : hand.count ? C.ok : C.muted, fontSize: 12, fontWeight: hand.count ? '700' : '400' }}>{hand.count ? `${rs(hand.today)} today · ${(hand.waiting || []).length ? (admin ? 'tap Received when you have it' : 'waiting for the owner to confirm') : 'received'}` : admin ? 'nothing entered today' : 'at the end of the day: enter what you give'}</Text>
+              </View>
+              <Text style={{ color: C.muted, fontSize: 20 }}>›</Text>
+            </Press>
             {du.staleCash || du.openCash || du.closeCash ? (
               <Card style={{ backgroundColor: C.badSoft }} accent={C.bad} onPress={() => openWeb('/bill#cash', 'Cash')}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -463,7 +474,8 @@ const s = StyleSheet.create({
   takeIcon: { color: '#fff', fontSize: 30, fontWeight: '300', marginTop: -2 },
   takeT: { color: '#fff', fontSize: 19, fontWeight: '800' },
   takeS: { color: 'rgba(255,255,255,0.88)', fontSize: 12.5, marginTop: 1 },
-  quick: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+  quick: { flexDirection: 'row', gap: 6, marginBottom: 8 },
+  hand: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12 },
   q: { flex: 1, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 12, paddingHorizontal: 4, alignItems: 'center' },
   qI: { fontSize: 22 },
   qT: { color: C.ink, fontWeight: '800', fontSize: 13, marginTop: 4, textAlign: 'center' },

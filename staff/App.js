@@ -1,5 +1,6 @@
-// Pick Me Cafe Staff: the cafe team's app. Counter staff and the owner get Counter, Messages and More (billing,
-// stock, totals, admin); the delivery driver gets Deliveries and More. The login decides.
+// Pick Me Cafe Staff: the cafe team's app. The login decides what it shows. Since 1.14 the bottom bar has four
+// things for counter staff and the owner: Counter, Billing, Chats (Customers | Team, two separate conversations) and
+// More (the owner's dashboard is inside More). The delivery driver gets Deliveries, Chats (the team) and More.
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator, Keyboard, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -7,7 +8,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useApp } from './src/store';
 import { C, shadow } from './src/theme';
-import { ToastHost, Press, Bar, Btn } from './src/ui';
+import { ToastHost, Press, Bar, Btn, Seg } from './src/ui';
 import { setupNotifications, onTap, quiet } from './src/notify';
 import './src/driverTask';
 import Login from './src/Login';
@@ -68,6 +69,8 @@ function Shell() {
   const [opened, setOpened] = useState({ home: true });
   const [order, setOrder] = useState('');
   const [thread, setThread] = useState('');
+  const [side, setSide] = useState('cust'); // the Chats tab: 'cust' (customers' messages) | 'team' (the team's own chat)
+  const [ownerOpen, setOwnerOpen] = useState(false); // the owner's dashboard, opened from More
   const [bill, setBill] = useState({ n: 0, hash: '' }); // a link handed to the always-open billing page
   const [web, setWeb] = useState({ open: false, path: '/counter', title: '' });
   const [totals, setTotals] = useState(false);
@@ -79,7 +82,7 @@ function Shell() {
 
   useEffect(() => { setupNotifications(); }, []);
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
-  useEffect(() => { setTabState('home'); setOpened({ home: true }); setOrder(''); setThread(''); }, [session && session.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTabState('home'); setOpened({ home: true }); setOrder(''); setThread(''); setSide('cust'); setOwnerOpen(false); }, [session && session.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // The bottom bar steps aside while the keyboard is up (typing a message, a number in billing).
   useEffect(() => {
     const a = Keyboard.addListener('keyboardDidShow', () => setKb(true));
@@ -96,10 +99,10 @@ function Shell() {
   useEffect(() => onTap((d) => {
     quiet();
     if (!d) return;
-    if (d.kind === 'chat' && d.id) { setThread(String(d.id)); setTab('chat'); }
-    else if (d.kind === 'team') setTab('team');
-    else if (d.kind === 'update') setTab('more');
-    else if (d.kind === 'approval') setTab('owner');
+    if (d.kind === 'chat' && d.id) { setThread(String(d.id)); setSide('cust'); setTab('chat'); }
+    else if (d.kind === 'team') { setSide('team'); setTab('chat'); }
+    else if (d.kind === 'update') { setOwnerOpen(false); setTab('more'); }
+    else if (d.kind === 'approval' || d.kind === 'handover') setTab('home'); // the request is on top of the owner's Counter
     else if (d.id && ['order', 'eta', 'start', 'unreach', 'cancel'].includes(d.kind)) { setTab('home'); setOrder(String(d.id)); } else setTab('home');
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Looks for a newer version when the app opens, and every half hour. What is of no use any more is cleared then too.
@@ -139,22 +142,29 @@ function Shell() {
   if (!session) return <Login />;
   const fresh = data.orders.filter((o) => o.status === 'pending').length + data.calls.length;
   const openTabs = data.tabs.filter((t) => !t.paid).length;
-  const team = { key: 'team', icon: '👥', label: 'Team', badge: (data.team || {}).unread || 0 };
+  const teamNew = (data.team || {}).unread || 0;
+  const custNew = (data.chats || {}).unread || 0;
+  const owner = session.role === 'admin';
   const tabs = driver
-    ? [{ key: 'home', icon: '🛵', label: 'Deliveries', badge: (data.mine.active || []).length }, team, { key: 'more', icon: '☰', label: 'More' }]
-    : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Messages', badge: data.chats.unread }, team, ...(session.role === 'admin' ? [{ key: 'owner', icon: '👑', label: 'Owner', badge: data.approvals.length }] : []), { key: 'more', icon: '☰', label: 'More', badge: upd ? 1 : 0 }];
+    ? [{ key: 'home', icon: '🛵', label: 'Deliveries', badge: (data.mine.active || []).length }, { key: 'chat', icon: '💬', label: 'Chats', badge: teamNew }, { key: 'more', icon: '☰', label: 'More' }]
+    : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh + (owner ? data.approvals.length + ((((data.duties || {}).handover || {}).waiting || []).length) : 0) }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Chats', badge: custNew + teamNew }, { key: 'more', icon: '☰', label: 'More' }];
   const pad = kb ? 0 : 72 + inset.bottom; // the room the bottom bar takes
-  const go = (k) => { if (k === tab && k === 'chat') setThread(''); setTab(k); };
+  const go = (k) => { if (k === tab && k === 'chat') setThread(''); if (k === 'more' && tab === 'more') setOwnerOpen(false); setTab(k); };
+  // The Chats tab: the driver only has the team's chat; everyone else switches between the customers' messages and
+  // the team's chat. They stay two separate conversations; only the tab is shared.
+  const teamSide = driver || side === 'team';
+  const switcher = driver ? null : <Seg style={{ marginTop: 12 }} value={side} onChange={setSide} items={[{ key: 'cust', label: 'Customers', count: custNew }, { key: 'team', label: 'Team', count: teamNew }]} />;
+  const toCust = (t) => { setThread(t || ''); setSide('cust'); setTab('chat'); };
   const openMap = (o) => setWeb({ open: true, path: `/m/track?id=${encodeURIComponent(o.id)}&key=${encodeURIComponent(o.key)}`, title: `Map · ${o.id}` });
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
       <View style={{ flex: 1, overflow: 'hidden' }}>
-        <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={(t) => { setThread(t || ''); setTab('chat'); }} openWeb={openWeb} />}</Screen>
+        <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={toCust} openWeb={openWeb} />}</Screen>
         {!driver ? <Screen on={tab === 'bill'} plain><BillingTab key={session.token} active={tab === 'bill'} pad={pad} cmd={bill} /></Screen> : null}
-        {!driver && opened.chat ? <Screen on={tab === 'chat'}><Chats open={tab === 'chat'} thread={thread} pad={pad} onClose={() => setTab('home')} onThread={setThread} /></Screen> : null}
-        {opened.team ? <Screen on={tab === 'team'}><Team active={tab === 'team'} pad={pad} /></Screen> : null}
-        {opened.owner && session.role === 'admin' ? <Screen on={tab === 'owner'}><Owner openWeb={openWeb} /></Screen> : null}
-        {opened.more ? <Screen on={tab === 'more'}><More openUpdate={() => setUpdOpen(true)} update={upd} auto={auto} openWeb={openWeb} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /></Screen> : null}
+        {!driver && opened.chat ? <Screen on={tab === 'chat' && !teamSide}><Chats open={tab === 'chat' && !teamSide} thread={thread} pad={pad} onClose={() => setTab('home')} onThread={setThread} switcher={switcher} /></Screen> : null}
+        {opened.chat ? <Screen on={tab === 'chat' && teamSide}><Team active={tab === 'chat' && teamSide} pad={pad} switcher={switcher} /></Screen> : null}
+        {opened.more && owner && ownerOpen ? <Screen on={tab === 'more'}><Owner openWeb={openWeb} onBack={() => setOwnerOpen(false)} /></Screen> : null}
+        {opened.more ? <Screen on={tab === 'more' && !(owner && ownerOpen)}><More openUpdate={() => setUpdOpen(true)} update={upd} auto={auto} openOwner={() => setOwnerOpen(true)} openWeb={openWeb} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /></Screen> : null}
       </View>
       {upd && tab === 'home' ? (
         <View style={s.update}>
@@ -166,7 +176,7 @@ function Shell() {
         </View>
       ) : null}
       {kb ? null : <TabBar tabs={tabs} tab={tab} setTab={go} />}
-      {!driver ? <OrderSheet id={order} onClose={() => setOrder('')} openChat={(t) => { setOrder(''); setThread(t || ''); setTab('chat'); }} openBill={(id) => { setOrder(''); openBill(`order=${id}`); }} openMap={(o) => { setOrder(''); openMap(o); }} /> : null}
+      {!driver ? <OrderSheet id={order} onClose={() => setOrder('')} openChat={(t) => { setOrder(''); toCust(t); }} openBill={(id) => { setOrder(''); openBill(`order=${id}`); }} openMap={(o) => { setOrder(''); openMap(o); }} /> : null}
       <WebPage open={web.open} path={web.path} title={web.title} onClose={() => { setWeb((v) => ({ ...v, open: false })); refresh(); }} />
       <Updater update={upd} open={updOpen} onClose={() => setUpdOpen(false)} />
       <Totals open={totals} onClose={() => setTotals(false)} />

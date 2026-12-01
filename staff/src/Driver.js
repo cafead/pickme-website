@@ -190,7 +190,6 @@ export default function Driver({ openRecord }) {
             <Toggle value={!leave} onValueChange={(v) => setLeave(!v)} color={C.ok} />
             <Text style={{ color: leave ? '#E6A79C' : '#A9E0BF', fontSize: 11, fontWeight: '800' }}>{leave ? 'ON LEAVE' : 'ON DUTY'}</Text>
           </View>
-          <Avatar uri={photo ? api.imageUrl(photo) : ''} name={session.name} size={46} ring />
         </View>
       )}>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>

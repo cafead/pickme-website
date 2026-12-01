@@ -1,17 +1,18 @@
 // Messages from customers. Staff answer here; the driver does not chat. Each order has its own thread, and a
 // guest can also write before ordering.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, TextInput, KeyboardAvoidingView, Linking, StyleSheet, ScrollView, Platform } from 'react-native';
+import { View, Text, FlatList, TextInput, Linking, StyleSheet, ScrollView, Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
 import { C, clock, ago, shadow } from './theme';
-import { Press, Rise, Empty, Small, Btn, Pulse } from './ui';
+import { Press, Rise, Empty, Small, Btn, Pulse, KeyboardLift } from './ui';
 
 const QUICK = ['On it!', 'Your order is being made now.', 'It leaves the cafe in a few minutes.', 'Our driver is on the way.', 'Sorry for the wait, it is almost ready.', 'Thank you!'];
 
 // Version 1.13: a tab like the others (the bottom bar stays); `pad` is the room the bottom bar takes.
-export default function Chats({ open, thread, onClose, onThread, pad = 0 }) {
+// `switcher` (1.14): the Customers | Team switch of the Chats tab, shown above the list (not inside a conversation).
+export default function Chats({ open, thread, onClose, onThread, pad = 0, switcher }) {
   const inset = useSafeAreaInsets();
   const { data, refresh } = useApp();
   const [t, setT] = useState(null);
@@ -25,6 +26,8 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0 }) {
     const timer = setInterval(load, 3500);
     return () => { live = false; clearInterval(timer); refresh(); };
   }, [open, thread, refresh]);
+  // The keyboard opens: the newest message stays in view above the typing box.
+  useEffect(() => { const k = Keyboard.addListener('keyboardDidShow', () => setTimeout(() => list.current && list.current.scrollToEnd({ animated: true }), 120)); return () => k.remove(); }, []);
   const send = async (v) => {
     const body = (v || text).trim();
     if (!body) return;
@@ -36,8 +39,9 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0 }) {
   const phone = (t && t.phone) || (row && row.phone) || '';
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
+      <KeyboardLift style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={[s.top, { paddingTop: inset.top + 10 }]}>
+         <View style={s.topRow}>
           {thread ? <Press onPress={() => onThread('')} style={s.back}><Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>‹</Text></Press> : null}
           <View style={{ flex: 1 }}>
             {!thread ? <Text style={{ color: '#D9BF86', fontSize: 13, fontWeight: '600' }}>From customers</Text> : null}
@@ -45,6 +49,8 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0 }) {
             {thread && t && t.name && !/^g-/.test(thread) ? <Text style={{ color: '#D9BF86', fontSize: 13 }}>{t.name}</Text> : null}
           </View>
           {thread && phone ? <Btn small kind="soft" icon="📞" title="Call" onPress={() => Linking.openURL(`tel:${phone}`)} /> : null}
+         </View>
+          {!thread ? switcher || null : null}
         </View>
         {!thread ? (
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad + 30 }}>
@@ -84,12 +90,13 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0 }) {
             </View>
           </>
         )}
-      </KeyboardAvoidingView>
+      </KeyboardLift>
     </View>
   );
 }
 const s = StyleSheet.create({
-  top: { backgroundColor: C.dark, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  top: { backgroundColor: C.dark, paddingHorizontal: 14, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   back: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 20, padding: 14, marginBottom: 10, ...shadow },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },

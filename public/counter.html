@@ -231,6 +231,7 @@
     <a href="/bill#stock">📦 Update inventory<small>count what is left</small></a>
     <a href="/bill#expense">🛒 Expense<small id="q-exp-s">milk, gas, a supplier…</small></a>
     <a href="/bill#deposit" id="q-dep">🏦 Deposit<small id="q-dep-s">enter today's deposit</small></a>
+    <a href="/bill#handover">🤝 Cash to the owner<small id="q-hand-s">at the end of the day</small></a>
     <a href="/bill#cash">💵 Cash drawer<small>morning and evening count</small></a>
   </div>
   <div class="duties" id="duties"></div>
@@ -572,6 +573,7 @@
       $('duties').innerHTML = rows.map((t) => `<a href="/bill#cash">💵 ${esc(t)}</a>`).join('');
       $('q-dep-s').textContent = d.deposit.count ? `today: ${rs(d.deposit.today)} entered` : "enter today's deposit";
       if (d.expense) $('q-exp-s').textContent = d.expense.count ? `today: ${rs(d.expense.cash + d.expense.online)}` : 'milk, gas, a supplier…';
+      if (d.handover) $('q-hand-s').textContent = d.handover.count ? `today: ${rs(d.handover.today)}${d.handover.waiting.length ? ' · waiting for the owner' : ' · received'}` : 'at the end of the day';
       loadTeam();
       $('bell-n').hidden = !d.unread; $('bell-n').textContent = d.unread > 99 ? '99+' : d.unread;
     } catch (e) { /* next time */ }

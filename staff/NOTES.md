@@ -1,5 +1,6 @@
-- The app now updates by itself: it checks, downloads and installs the new version with nothing to tap (Android 12 and later), when nothing is open on the phone
-- It never updates in the middle of work: not while an online order, a table call or a delivery is open, and not while an order in Billing has lines that are not saved
-- After an update the app opens again, or a notice "Pick Me Cafe Staff is updated" waits to be tapped
+- The app now updates by itself: it checks, downloads and installs the new version with nothing to tap (Android 12 and later), only when nothing is open on the phone. This update itself still asks for one tap on Install; the next ones need none
+- Typing in Team chat and Messages: the message box and Send now move up above the keyboard
+- The bottom bar has four things: Counter, Billing, Chats and More. Chats has a switch: Customers | Team (they stay two separate conversations)
+- The owner's dashboard is inside More ("Owner dashboard"); the profile photo is in More
+- New: "Hand cash to the owner" on the home screen. Staff enter the cash given to the owner at the end of the day; the owner taps Received on her phone
 - Old update files and other files of no use are cleared by themselves; More > App has "Clear old files now"
-- This update itself still asks for one tap on Install; the next ones need none

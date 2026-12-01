@@ -61,6 +61,8 @@ export const cancelOrder = (o, reason, note) => post(`/api/desk/orders/${id(o)}/
 export const summaryText = async (day) => { const r = await fetch(`${BASE}/api/desk/summary.txt${day ? `?day=${day}` : ''}`, { headers: { 'X-PM-Auth': token } }); return r.text(); };
 export const approvals = () => get('/api/desk/approvals');
 export const approve = (a, ok) => post(`/api/admin/approvals/${id(a)}`, { ok });
+// Version 1.14: the owner has the cash staff handed over (amount only when it is different from what was entered).
+export const handReceived = (h, amount) => post(`/api/admin/handovers/${id(h)}/received`, amount == null ? {} : { amount });
 export const driverBack = () => post('/api/driver/back');
 // A profile photo from the phone.
 export async function uploadPhoto(uri, mime) {

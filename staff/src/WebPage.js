@@ -8,7 +8,7 @@ import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASE, getToken } from './api';
 import { C } from './theme';
-import { Btn, Small, Note, Sheet, Press } from './ui';
+import { Btn, Small, Note, Sheet, Press, useKeyboardLift } from './ui';
 import * as printer from './printer';
 import { tap } from './press';
 import { DRIVER_ONLY_COD } from './rules';
@@ -108,6 +108,7 @@ export function BillingTab({ active, pad, cmd }) {
   const loaded = useRef(false);
   const queue = useRef([]);
   const [failed, setFailed] = useState(false);
+  const k = useKeyboardLift(); // Android: the page ends above the keyboard, so a box near the bottom stays in view
   const run = (js) => { if (loaded.current && web.current) web.current.injectJavaScript(`${js} true;`); else queue.current.push(js); };
   useEffect(() => { if (cmd && cmd.n) run(`window.PM_GO && window.PM_GO(${JSON.stringify(cmd.hash || '')});`); }, [cmd && cmd.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active) run('window.PM_FOCUS && window.PM_FOCUS();'); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,7 +123,7 @@ export function BillingTab({ active, pad, cmd }) {
   const done = () => { loaded.current = true; const q = queue.current; queue.current = []; q.forEach((js) => web.current && web.current.injectJavaScript(`${js} true;`)); };
   const again = () => { setFailed(false); loaded.current = false; if (web.current) web.current.reload(); };
   return (
-    <View style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top }}>
+    <View style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top, paddingBottom: active ? k.lift : 0 }} onLayout={k.onLayout}>
       <View style={[s.top, { paddingVertical: 8 }]}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>Billing</Text>

@@ -7,7 +7,7 @@ import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import * as api from './api';
 import { useApp } from './store';
 import { C, rs, shadow } from './theme';
-import { Top, Card, Btn, Rise, Small, P, H2, Press, Sheet, Avatar, Pulse, useToast } from './ui';
+import { Top, Card, Btn, Rise, Small, H2, Press, Sheet, Pulse, Field, useToast } from './ui';
 
 const ed = (titles) => `/admin#edit=${encodeURIComponent(titles)}`;
 const vw = (name) => `/admin#view=${name}`;
@@ -36,7 +36,7 @@ const GROUPS = [
     ['📊', 'Sales report', 'Totals, best sellers, busiest hours', vw('sales'), 'Sales'],
     ['🧾', 'Bills', 'Any day\'s bills, cancel a bill, cash drawer', '/bill#bills', 'Bills'],
     ['🛒', 'Expenses', 'What was bought for the cafe; add a purchase you paid online (Fonepay, bank)', '/bill#expense', 'Expenses'],
-    ['💵', 'Cash, deposit and bank', 'Morning and evening cash, the daily deposit, online money seen in the bank', '/bill#cash', 'Cash and deposit'],
+    ['💵', 'Cash, deposit and bank', 'Morning and evening cash, the deposit, cash handed to you, online money seen in the bank', '/bill#cash', 'Cash and deposit'],
     ['🛠', 'Billing set-up', 'Bill text, payment types, tables, discount limit', '/bill#setup', 'Billing set-up'],
     ['📋', 'Daily summary', 'Any day: sales, cancellations, discounts', 'summary', ''],
     ['⭐', 'Customers and points', 'Accounts, add or take points', vw('customers'), 'Customers and points'],
@@ -64,28 +64,64 @@ const GROUPS = [
 ];
 const np = (ms) => new Date(ms + 345 * 60e3).toISOString().slice(0, 10);
 
-export default function Owner({ openWeb }) {
-  const { data, refresh, session, photo } = useApp();
+// Discount requests waiting for the owner's answer. Shown on top of the Counter (owner's login) and of the dashboard.
+export function Approvals() {
+  const { data, refresh } = useApp();
   const toast = useToast();
+  const answer = async (a, ok) => { try { await api.approve(a.id, ok); toast(ok ? 'Discount approved' : 'Discount refused'); } catch (e) { toast(e.message, 'bad'); } refresh(); };
+  return (data.approvals || []).map((a) => (
+    <Rise key={a.id}><Card style={{ backgroundColor: C.badSoft }} accent={C.bad}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Pulse /><H2 style={{ flex: 1 }}>{a.by} asks for {a.percent}% off</H2></View>
+      <Small style={{ marginTop: 4 }}>{a.what ? `${a.what} · ` : ''}{rs(a.amount)} off a bill of {rs(a.total)}</Small>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+        <Btn small kind="ok" title="Approve" style={{ flex: 1 }} onPress={() => answer(a, true)} />
+        <Btn small kind="line" title="Refuse" style={{ flex: 1 }} onPress={() => answer(a, false)} />
+      </View>
+    </Card></Rise>
+  ));
+}
+
+// Cash that staff handed to the owner and that waits for her "Received" (version 1.14). On top of the owner's Counter
+// and of the dashboard. "Other amount" is for when the cash she got is not what was entered.
+export function Handovers() {
+  const { data, refresh } = useApp();
+  const toast = useToast();
+  const [other, setOther] = useState(null);
+  const [amount, setAmount] = useState('');
+  const rows = ((data.duties || {}).handover || {}).waiting || [];
+  const got = async (h, v) => { try { await api.handReceived(h.id, v); toast('Marked as received'); setOther(null); } catch (e) { toast(e.message, 'bad'); } refresh(); };
+  return (
+    <>
+      {rows.map((h) => (
+        <Rise key={h.id}><Card style={{ backgroundColor: C.goldSoft }} accent={C.gold}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Pulse color={C.gold} /><H2 style={{ flex: 1 }}>{h.name} handed you {rs(h.amount)}</H2></View>
+          <Small style={{ marginTop: 4 }}>Cash from the cafe{h.note ? ` · ${h.note}` : ''}. Tap Received when you have it.</Small>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <Btn small kind="ok" title="Received" style={{ flex: 1 }} onPress={() => got(h)} />
+            <Btn small kind="line" title="Other amount" style={{ flex: 1 }} onPress={() => { setAmount(''); setOther(h); }} />
+          </View>
+        </Card></Rise>
+      ))}
+      <Sheet open={Boolean(other)} onClose={() => setOther(null)} title="How much did you receive?" footer={<Btn title="Save" disabled={!(Number(amount) >= 0) || amount === ''} onPress={() => got(other, Number(amount))} />}>
+        <Small style={{ marginBottom: 10 }}>{other ? `${other.name} entered ${rs(other.amount)}. Type the cash you really got; the difference goes in the log.` : ''}</Small>
+        <Field label="Rupees received" value={amount} onChangeText={setAmount} keyboardType="numeric" />
+      </Sheet>
+    </>
+  );
+}
+
+// Since 1.14 the dashboard is opened from More ("Owner dashboard"), not from the bottom bar: `onBack` goes back to More.
+export default function Owner({ openWeb, onBack }) {
   const [sum, setSum] = useState(null);
   const [day, setDay] = useState(0); // days back
   const load = async (back) => { setDay(back); setSum('Loading…'); try { setSum(await api.summaryText(np(Date.now() - back * 86400e3))); } catch (e) { setSum('Could not load the summary. Check the internet.'); } };
-  const answer = async (a, ok) => { try { await api.approve(a.id, ok); toast(ok ? 'Discount approved' : 'Discount refused'); } catch (e) { toast(e.message, 'bad'); } refresh(); };
   let n = 0;
   return (
     <View style={{ flex: 1 }}>
-      <Top sub="Owner" title="Dashboard" right={<Avatar uri={photo ? api.imageUrl(photo) : ''} name={session.name} size={46} ring />} />
+      <Top sub="Owner" title="Dashboard" right={onBack ? <Btn small kind="soft" title="‹ More" onPress={onBack} /> : null} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
-        {data.approvals.map((a) => (
-          <Rise key={a.id}><Card style={{ backgroundColor: C.badSoft }} accent={C.bad}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Pulse /><H2 style={{ flex: 1 }}>{a.by} asks for {a.percent}% off</H2></View>
-            <Small style={{ marginTop: 4 }}>{a.what ? `${a.what} · ` : ''}{rs(a.amount)} off a bill of {rs(a.total)}</Small>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-              <Btn small kind="ok" title="Approve" style={{ flex: 1 }} onPress={() => answer(a, true)} />
-              <Btn small kind="line" title="Refuse" style={{ flex: 1 }} onPress={() => answer(a, false)} />
-            </View>
-          </Card></Rise>
-        ))}
+        <Approvals />
+        <Handovers />
         <Small style={{ marginBottom: 12 }}>In Menu, Events and the other editing tools: swipe right to see the website with your changes before saving, swipe left to come back.</Small>
         {GROUPS.map(([title, tiles]) => (
           <View key={title} style={{ marginBottom: 6 }}>

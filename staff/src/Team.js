@@ -1,12 +1,12 @@
 // The team's own chat (version 1.13): every staff member, the rider and the owner in one room. It has nothing to do
 // with Messages (customers): nothing written here is ever shown to a customer.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, TextInput, KeyboardAvoidingView, StyleSheet, Platform } from 'react-native';
+import { View, Text, FlatList, TextInput, StyleSheet, Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
 import { C, clock, shadow } from './theme';
-import { Press, Empty, Avatar } from './ui';
+import { Press, Empty, Avatar, KeyboardLift } from './ui';
 
 const NP_DAY = (iso) => new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(0, 10);
 const dayName = (iso) => {
@@ -15,7 +15,8 @@ const dayName = (iso) => {
 };
 const ROLE = { owner: 'Owner', rider: 'Rider', staff: '' };
 
-export default function Team({ active, pad = 0 }) {
+// `switcher` (1.14): the Customers | Team switch of the Chats tab, shown in the header.
+export default function Team({ active, pad = 0, switcher }) {
   const inset = useSafeAreaInsets();
   const { data, refresh } = useApp();
   const [text, setText] = useState('');
@@ -26,6 +27,8 @@ export default function Team({ active, pad = 0 }) {
   // Reading it: the number on the tab goes away.
   useEffect(() => { if (active && team.unread) api.teamSeen().then(refresh).catch(() => {}); }, [active, team.unread, refresh]);
   useEffect(() => { if (active) setTimeout(() => list.current && list.current.scrollToEnd({ animated: false }), 60); }, [active]);
+  // The keyboard opens: the newest message stays in view above the typing box.
+  useEffect(() => { const k = Keyboard.addListener('keyboardDidShow', () => setTimeout(() => list.current && list.current.scrollToEnd({ animated: true }), 120)); return () => k.remove(); }, []);
   const send = async () => {
     const body = text.trim();
     if (!body) return;
@@ -34,13 +37,16 @@ export default function Team({ active, pad = 0 }) {
   };
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
+      <KeyboardLift style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={[s.top, { paddingTop: inset.top + 10 }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: '#D9BF86', fontSize: 13, fontWeight: '600' }}>Staff, rider and owner only</Text>
-            <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }}>Team chat</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#D9BF86', fontSize: 13, fontWeight: '600' }}>Staff, rider and owner only</Text>
+              <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }}>Team chat</Text>
+            </View>
+            <Text style={{ fontSize: 26 }}>👥</Text>
           </View>
-          <Text style={{ fontSize: 26 }}>👥</Text>
+          {switcher || null}
         </View>
         <FlatList ref={list} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 8 }}
           onContentSizeChange={() => list.current && list.current.scrollToEnd({ animated: true })}
@@ -67,12 +73,12 @@ export default function Team({ active, pad = 0 }) {
           <TextInput value={text} onChangeText={setText} placeholder="Write to the team" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
           <Press onPress={send} style={s.send}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>➤</Text></Press>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardLift>
     </View>
   );
 }
 const s = StyleSheet.create({
-  top: { backgroundColor: C.dark, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  top: { backgroundColor: C.dark, paddingHorizontal: 18, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   day: { alignSelf: 'center', color: C.muted, fontSize: 12, fontWeight: '700', marginVertical: 8 },
   msg: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   me: { backgroundColor: C.dark, borderBottomRightRadius: 6 },

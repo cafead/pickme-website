@@ -1046,25 +1046,25 @@
   /* ---------- the cash drawer and the day's summary (Bills tab) ---------- */
   const hm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' });
   // Version 18: the day's cash match. Morning cash + cash bills + cash from the rider - cash taken out - deposit = evening cash.
-  const matchLine = (c) => `<p class="soft match">Morning ${rs(c.float)} + cash bills ${rs(c.sales)}${c.drivers ? ` + from the rider ${rs(c.drivers)}` : ''} − taken out ${rs(c.out)} − deposit ${rs(c.deposit || 0)} = <b>${rs(c.expected)}</b></p>`;
+  const matchLine = (c) => `<p class="soft match">Morning ${rs(c.float)} + cash bills ${rs(c.sales)}${c.drivers ? ` + from the rider ${rs(c.drivers)}` : ''} − taken out ${rs(c.out)} − deposit ${rs(c.deposit || 0)}${c.handed ? ` − handed to the owner ${rs(c.handed)}` : ''} = <b>${rs(c.expected)}</b></p>`;
   function cashHtml() {
     const c = S.cash; if (!c) return '';
     const o = c.open; const last = c.last && c.last[0];
     const lastLine = last ? `${matchLine(last)}<p class="soft">Last count (${hm(last.closedAt)}, ${esc(last.closedBy)}): should be ${rs(last.expected)}, counted ${rs(last.counted)}: <b class="${last.diff < 0 ? 'bad' : ''}">${last.diff === 0 ? 'it matches' : last.diff > 0 ? `over by ${rs(last.diff)}` : `short by ${rs(-last.diff)}`}</b></p>${c.carry ? `<p class="soft">Left in the cafe after that count: <b>${rs(c.carry.expected)}</b>. This morning's cash should be the same.</p>` : ''}` : '';
     const carryLine = o && o.carry && Math.abs(o.carry.diff) >= 1 ? `<p class="warn">This morning's cash (${rs(o.float)}) is ${o.carry.diff > 0 ? 'over' : 'short'} by ${rs(Math.abs(o.carry.diff))} against last night's count (${rs(o.carry.expected)}). The owner has been told.</p>` : '';
     return `<div class="totals cashbox"><div class="tot-top"><b>Cash drawer</b>${o ? `<span class="tag ok">Open since ${hm(o.openedAt)} · ${esc(o.openedBy)}</span>` : '<span class="tag wait">Not opened today</span>'}<button type="button" data-do="summary">Today's summary</button></div>
-      ${o ? `<div class="tot-nums"><span>Morning cash <b class="num">${rs(o.float)}</b></span><span>Cash bills <b class="num">${rs(o.sales)}</b></span>${o.drivers ? `<span>From the rider <b class="num">${rs(o.drivers)}</b></span>` : ''}<span>Taken out <b class="num">${rs(o.out)}</b></span><span>Deposit <b class="num">${rs(o.deposit || 0)}</b></span><span>Should hold <b class="num">${rs(o.expected)}</b></span></div>${carryLine}
+      ${o ? `<div class="tot-nums"><span>Morning cash <b class="num">${rs(o.float)}</b></span><span>Cash bills <b class="num">${rs(o.sales)}</b></span>${o.drivers ? `<span>From the rider <b class="num">${rs(o.drivers)}</b></span>` : ''}<span>Taken out <b class="num">${rs(o.out)}</b></span><span>Deposit <b class="num">${rs(o.deposit || 0)}</b></span>${o.handed ? `<span>To the owner <b class="num">${rs(o.handed)}</b></span>` : ''}<span>Should hold <b class="num">${rs(o.expected)}</b></span></div>${carryLine}
         ${(o.payouts || []).length ? `<p class="soft">Taken out: ${o.payouts.map((p) => `${rs(p.amount)} ${esc(p.reason)} (${esc(p.by)})`).join(' · ')}</p>` : ''}
         <p class="soft">"Taken out" is the cash expenses below (and cash taken out the old way).</p>
-        <div class="tot-top"><button type="button" data-do="exp-add">Add an expense (milk, gas…)</button><button type="button" data-do="dep-add">Deposit to the bank collector</button><button type="button" class="main" data-do="cash-close">Count the evening cash and close</button></div>`
+        <div class="tot-top"><button type="button" data-do="exp-add">Add an expense (milk, gas…)</button><button type="button" data-do="dep-add">Deposit to the bank collector</button><button type="button" data-do="hand-add">Hand cash to the owner</button><button type="button" class="main" data-do="cash-close">Count the evening cash and close</button></div>`
     : `<div class="tot-top"><button type="button" class="main" data-do="cash-open">Count the morning cash and open the drawer</button></div>${lastLine}`}</div>`;
   }
   async function loadCash() { try { S.cash = await api('GET', '/api/desk/cash'); } catch (e) { /* later */ } }
   /* ---------- version 18: the Cash tab (drawer, the daily deposit, online money that goes to the bank) ---------- */
   const dayTime = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' });
   async function loadMoney(bankDay) {
-    const [c, dep, bank, exp] = await Promise.all([api('GET', '/api/desk/cash'), api('GET', '/api/desk/deposits'), api('GET', `/api/desk/bank${bankDay || (S.bank && S.bank.day) ? `?day=${bankDay || S.bank.day}` : ''}`), api('GET', '/api/desk/expenses')]);
-    S.cash = c; S.deps = dep; S.bank = bank; S.exps = exp;
+    const [c, dep, bank, exp, hand] = await Promise.all([api('GET', '/api/desk/cash'), api('GET', '/api/desk/deposits'), api('GET', `/api/desk/bank${bankDay || (S.bank && S.bank.day) ? `?day=${bankDay || S.bank.day}` : ''}`), api('GET', '/api/desk/expenses'), api('GET', '/api/desk/handovers').catch(() => null)]);
+    S.cash = c; S.deps = dep; S.bank = bank; S.exps = exp; S.hands = hand;
   }
   function depositHtml() {
     const d = S.deps; if (!d) return '';
@@ -1072,6 +1072,47 @@
     return `<div class="totals cashbox"><div class="tot-top"><b>Deposit (community bank)</b>${d.today ? `<span class="tag ok">Today: ${rs(d.today)}</span>` : '<span class="tag wait">Not entered today</span>'}<button type="button" class="main" data-do="dep-add">Enter today's deposit</button></div>
       <p class="soft">The cash given to the collector who comes every day. Enter it here each day: it is taken off the drawer and shown in the evening summary. Only the owner can change or remove an entry.</p>
       ${d.rows.length ? `<table class="tot-days deps"><tr><th>When</th><th>Amount</th><th>By</th><th>Receipt / note</th>${owner ? '<th></th>' : ''}</tr>${d.rows.slice(0, 60).map((r) => `<tr class="${r.void ? 'void' : ''}"><td>${esc(dayTime(r.at))}</td><td><b>${rs(r.amount)}</b>${r.edits ? `<br><small>was ${rs(r.edits[0].was)}</small>` : ''}</td><td>${esc(r.name)}</td><td>${esc([r.ref, r.note].filter(Boolean).join(' · '))}${r.void ? `<br><small>removed: ${esc(r.void.reason)}</small>` : r.edits ? `<br><small>changed: ${esc(r.edits[r.edits.length - 1].reason)}</small>` : ''}</td>${owner ? `<td>${r.void ? '' : `<button type="button" class="quiet" data-dep-edit="${esc(r.id)}">Change</button><button type="button" class="quiet danger" data-dep-del="${esc(r.id)}">Remove</button>`}</td>` : ''}</tr>`).join('')}</table><p class="soft">Last 30 days: <b>${rs(d.total)}</b> in ${d.count} deposit${d.count === 1 ? '' : 's'}.</p>` : '<p class="soft">No deposits entered yet.</p>'}</div>`;
+  }
+  /* ---------- version 20: cash handed to the owner at the end of the day ---------- */
+  // Staff keep some change in the cafe and give the rest to the owner. Staff type the amount; the owner taps "Received"
+  // on her phone (or here), or says what she really got. Only the owner changes or removes an entry.
+  function handHtml() {
+    const d = S.hands; if (!d) return '';
+    const owner = S.me.role === 'admin';
+    const state = (r) => (r.void ? `removed: ${esc(r.void.reason)}` : r.got ? (Math.abs(r.got.amount - r.amount) >= 1 ? `<b class="bad">the owner received ${rs(r.got.amount)}</b>` : `<span class="okay">received by ${esc(r.got.by)}</span>`) : '<b class="bad">waiting for the owner to confirm</b>');
+    return `<div class="totals cashbox"><div class="tot-top"><b>Handed to the owner</b>${d.today ? `<span class="tag ok">Today: ${rs(d.today)}</span>` : '<span class="tag">Nothing today</span>'}${d.waiting ? `<span class="tag wait">${d.waiting} waiting for "Received"</span>` : ''}<button type="button" class="main" data-do="hand-add">Hand cash to the owner</button></div>
+      <p class="soft">${owner ? 'The cash staff give you at the end of the day. Tap Received when you have it; if the amount is different, say what you got. Only you can change or remove an entry.' : 'At the end of the day, keep the change the cafe needs and enter the cash you give to the owner. It is taken off the drawer, and the owner confirms on her phone that she received it.'}${d.left != null ? ` Change left in the cafe now: <b>${rs(d.left)}</b>.` : ''}</p>
+      ${d.rows.length ? `<table class="tot-days deps"><tr><th>When</th><th>Amount</th><th>By</th><th>Owner</th>${owner ? '<th></th>' : ''}</tr>${d.rows.slice(0, 60).map((r) => `<tr class="${r.void ? 'void' : ''}"><td>${esc(dayTime(r.at))}</td><td><b>${rs(r.amount)}</b>${r.edits ? `<br><small>was ${rs(r.edits[0].was)}</small>` : ''}</td><td>${esc(r.name)}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}</td><td>${state(r)}</td>${owner ? `<td>${r.void ? '' : `${r.got ? '' : `<button type="button" class="main" data-hand-ok="${esc(r.id)}">Received</button><button type="button" class="quiet" data-hand-diff="${esc(r.id)}">Other amount</button>`}<button type="button" class="quiet" data-hand-edit="${esc(r.id)}">Change</button><button type="button" class="quiet danger" data-hand-del="${esc(r.id)}">Remove</button>`}</td>` : ''}</tr>`).join('')}</table><p class="soft">Last 30 days: <b>${rs(d.total)}</b> in ${d.count} time${d.count === 1 ? '' : 's'}.</p>` : '<p class="soft">Nothing entered yet.</p>'}</div>`;
+  }
+  async function handDo(d) {
+    try {
+      const row = S.hands && S.hands.rows.find((r) => r.id === (d.handOk || d.handDiff || d.handEdit || d.handDel));
+      if (d.do === 'hand-add') {
+        const left = S.hands && S.hands.left;
+        const v = await ask({ title: 'Cash handed to the owner', text: `How much cash are you giving to the owner now? Keep the change the cafe needs for tomorrow.${left != null ? ` The cafe should hold ${rs(left)} now.` : ''}`, fields: [{ name: 'amount', label: 'Rupees given to the owner', type: 'number', required: true }, { name: 'note', label: 'Note (if any)' }], ok: 'Save' });
+        if (!v) return;
+        const r = await api('POST', '/api/desk/handovers', { amount: Number(v.amount), note: v.note });
+        toast(r.handover && r.handover.got ? 'Saved.' : `Saved. The owner is asked to confirm.${r.left != null ? ` Change left in the cafe: ${rs(r.left)}.` : ''}`);
+      } else if (!row) return;
+      else if (d.handOk) { await api('POST', `/api/admin/handovers/${row.id}/received`, {}); toast('Marked as received.'); }
+      else if (d.handDiff) {
+        const v = await ask({ title: 'How much did you receive?', text: `${row.name} entered ${rs(row.amount)}. Type the cash you really got; the difference goes in the log.`, fields: [{ name: 'amount', label: 'Rupees received', type: 'number', required: true }], ok: 'Save' });
+        if (!v) return;
+        await api('POST', `/api/admin/handovers/${row.id}/received`, { amount: Number(v.amount) });
+        toast('Saved.');
+      } else if (d.handEdit) {
+        const v = await ask({ title: 'Change this entry', text: `Now ${rs(row.amount)}, entered by ${row.name}. The old amount stays in the log.`, fields: [{ name: 'amount', label: 'Right amount', type: 'number', required: true, value: String(row.amount) }, { name: 'reason', label: 'Why is it changed?', required: true }], ok: 'Change it' });
+        if (!v) return;
+        await api('POST', `/api/admin/handovers/${row.id}`, { amount: Number(v.amount), reason: v.reason });
+        toast('Changed.');
+      } else if (d.handDel) {
+        const v = await ask({ title: 'Remove this entry?', text: `${rs(row.amount)}, entered by ${row.name}. It stays in the list, struck out.`, input: { label: 'Why is it removed?' }, ok: 'Remove it' });
+        if (!v) return;
+        await api('POST', `/api/admin/handovers/${row.id}`, { remove: true, reason: v });
+        toast('Removed.');
+      }
+      await repaintMoney();
+    } catch (e) { toast(e.message, true); }
   }
   function bankHtml() {
     const b = S.bank; if (!b) return '';
@@ -1117,7 +1158,7 @@
       toast('Saved.'); await repaintMoney();
     } catch (e) { toast(e.message, true); }
   }
-  const cashView = () => (S.cash ? `<div class="money">${cashHtml()}${expenseHtml()}${depositHtml()}${bankHtml()}</div>` : '<p class="box soft">Loading…</p>');
+  const cashView = () => (S.cash ? `<div class="money">${cashHtml()}${expenseHtml()}${depositHtml()}${handHtml()}${bankHtml()}</div>` : '<p class="box soft">Loading…</p>');
   async function repaintMoney() { await loadMoney(); if (S.tab === 'cash') $('view').innerHTML = cashView(); else if (S.tab === 'bills') $('view').innerHTML = billsView(); }
   async function depositDo(d) {
     try {
@@ -1228,6 +1269,7 @@
     if (d.do === 'summary') return showSummary();
     if (['cash-open', 'cash-out', 'cash-close'].includes(d.do)) return cashDo(d.do);
     if (d.do === 'dep-add' || d.depEdit || d.depDel) return depositDo(d);
+    if (d.do === 'hand-add' || d.handOk || d.handDiff || d.handEdit || d.handDel) return handDo(d);
     if (d.do === 'exp-add') return openExpense();
     if (d.expEdit || d.expDel) return expenseDo(d);
     if (d.bank) { try { S.bank = await api('POST', '/api/admin/bank-seen', { day: S.bank.day, payment: d.bank, on: d.on === '1' }); if (S.tab === 'cash') $('view').innerHTML = cashView(); } catch (err) { toast(err.message, true); } return; }
@@ -1405,6 +1447,7 @@
       if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
     } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (hash === 'setup' && S.me.role === 'admin')) await show(hash);
     else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
+    else if (hash === 'handover') { await show('cash'); if (S.me.role !== 'admin') handDo({ do: 'hand-add' }); }
     else if (hash === 'expense') { await show('cash'); openExpense(); }
     else if (/^bill=/.test(hash)) { await show('bills'); try { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(hash.slice(5))}`); openPaper(billRows(bl, true), { label: bl.no }); } catch (e) { toast(e.message, true); } }
     else {
