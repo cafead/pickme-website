@@ -66,3 +66,16 @@ appId: np.com.pickmecafe.staff
     id: "tab-more"
 - waitForAnimationToEnd
 - takeScreenshot: e06-staff-more
+# 2.1: Sold out today and Points lookup open their own tool
+- tapOn: "Sold out today"
+- extendedWaitUntil:
+    visible: "Tap an item when it runs out.*"
+    timeout: 30000
+- takeScreenshot: e07-sold-out-today
+- back
+- tapOn: "Points lookup"
+- extendedWaitUntil:
+    visible: "Show points"
+    timeout: 30000
+- takeScreenshot: e08-points-lookup
+- back
