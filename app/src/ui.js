@@ -89,7 +89,7 @@ export function Field({ label, value, onChangeText, placeholder, keyboardType, m
 }
 
 // A sheet that slides up from the bottom.
-export function Sheet({ open, onClose, onBack, title, children, footer }) {
+export function Sheet({ open, onClose, onBack, title, children, footer, keepFooter }) {
   const inset = useSafeAreaInsets();
   const scroll = useRef(null);
   // While typing, the footer (totals, Place order) steps aside so the boxes have room on a small phone; it comes back
@@ -108,7 +108,8 @@ export function Sheet({ open, onClose, onBack, title, children, footer }) {
           (edge to edge), so without this the boxes and the button stayed hidden behind the keyboard: seen in the
           Android Studio emulator, 1 Dec 2026 (sign-in sheet, checkout). */}
       <KeyboardAvoidingView behavior="padding" style={s.shade}>
-        <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
+        {/* the dim area above the sheet: a tap closes it; screen readers use the ✕ button instead (two "Close"s confused TalkBack and the tests) */}
+        <Pressable style={{ flex: 1 }} onPress={onClose} accessible={false} importantForAccessibility="no" />
         <View style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
           <View style={s.grab} />
           <View style={s.sheetHead}>
@@ -116,7 +117,8 @@ export function Sheet({ open, onClose, onBack, title, children, footer }) {
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel="Close"><Text style={{ fontSize: 20, color: C.brown }}>✕</Text></Pressable>
           </View>
           <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}><SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider></ScrollView>
-          {footer && !kb ? <View style={s.sheetFoot}>{footer}</View> : null}
+          {/* keepFooter: the footer holds the box being typed in (the chat), so it must stay while the keyboard is up */}
+          {footer && (!kb || keepFooter) ? <View style={s.sheetFoot}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>

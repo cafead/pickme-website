@@ -59,7 +59,7 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "pickmecafe",
+    "scheme": ["pickmecafe", "np.com.pickmecafe.app"],
     "description": "Order, pre-order cakes and book a table at Pick Me Cafe, Hetauda.",
     "backgroundColor": "#FAF6EF",
     "primaryColor": "#A8843A",

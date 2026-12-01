@@ -27,14 +27,27 @@ appId: np.com.pickmecafe.app
     id: "f-name-or-words-on-the-cake"
 - inputText: "Happy Birthday Sita"
 - takeScreenshot: c04-cake-words-keyboard-up
+# a tap on plain text closes the keyboard (hideKeyboard acts as Back on Android)
+- tapOn:
+    text: "Cakes need at least.*"
+    optional: true
+- waitForAnimationToEnd
 - tapOn: "Close"
 - waitForAnimationToEnd
+# two sheets are stacked here, each with a Close: tap again if the top one is still open
+- runFlow:
+    when:
+      visible: "Order details"
+    commands:
+      - tapOn: "Close"
+      - waitForAnimationToEnd
 - tapOn: "Book"
 - waitForAnimationToEnd
 - tapOn: "Tomorrow"
 - waitForAnimationToEnd
 - takeScreenshot: c05-book-day
-- tapOn: "10:00 AM"
+# the test cafe opens at midnight (open all day), so the first times are just after 12 AM
+- tapOn: "12:30 AM"
 - scrollUntilVisible:
     element:
       id: "f-your-name"

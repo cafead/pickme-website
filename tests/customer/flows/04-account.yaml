@@ -52,10 +52,14 @@ appId: np.com.pickmecafe.app
     id: "f-address"
 - inputText: "Sigreni, Hetauda-12"
 - takeScreenshot: d08-address-keyboard-up
+- tapOn:
+    text: "(?i)address"
+    optional: true
+- waitForAnimationToEnd
 - tapOn: "Close"
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    element: ".*points"
+    element: "Pick Me points"
     direction: UP
 - tapOn: ".*Pick Me points.*"
 - waitForAnimationToEnd

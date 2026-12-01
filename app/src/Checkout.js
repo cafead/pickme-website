@@ -279,6 +279,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       ) : null}
 
       <View style={{ marginTop: 16 }}>
+        <Small style={{ marginBottom: 6 }}>Ordering from abroad? Enter the name and phone of the person collecting.</Small>
         <Field label="Your name" value={name} onChangeText={setName} placeholder="Optional" maxLength={80} />
         <Field label={!['later', 'cod'].includes(method) ? 'Phone (we call to confirm the payment)' : type === 'dinein' ? 'Phone (optional)' : 'Phone'} value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" keyboardType="phone-pad" maxLength={20} />
         {type === 'delivery' && addresses.length ? (
