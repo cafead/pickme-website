@@ -1418,6 +1418,8 @@
   }
   // The staff app calls these on its always-open billing page.
   let going = Promise.resolve();
+  const working = () => { const b = S.bill; const sh = $('sheet'); return Boolean((sh && !sh.hidden) || (b && b.lines.length && (!b.saved || b.dirty))); };
+  window.PM_BUSY = working;
   window.PM_GO = (hash) => { if (!S.ready) { S.pending = String(hash || ''); return; } going = going.then(() => route(String(hash || ''), false)).catch(() => {}); };
   window.PM_FOCUS = () => { if (!S.ready) return; loadOrders(); loadTabs(); if (S.tab === 'bills') show('bills'); else if (S.tab === 'cash') show('cash'); };
   async function start() {
@@ -1440,6 +1442,9 @@
     await route(hash, true);
     S.ready = true;
     if (S.pending) { const h = S.pending; S.pending = ''; window.PM_GO(h); }
+    // The staff app updates itself only when nothing is being worked on: it is told while an order has lines that are
+    // not saved yet or a sheet (payment, the paper, a form) is open.
+    if (IN_APP) { let was = null; setInterval(() => { const on = working(); if (on !== was) { was = on; toApp({ type: 'busy', on }); } }, 2000); }
     clearInterval(S.poll); S.poll = setInterval(() => { loadOrders(); loadTabs(); }, 15000);
     clearInterval(S.poll3); S.poll3 = setInterval(async () => { await loadFreq(); }, 10 * 60000);
     clearInterval(S.poll2); S.poll2 = setInterval(refresh, 60000);

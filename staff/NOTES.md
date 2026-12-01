@@ -1,6 +1,5 @@
-- Billing is now a tab that stays open: tapping Billing is instant, with nothing to load again
-- The bottom bar stays on every screen, also in Billing and Messages; switching between them is immediate
-- New Team tab: a chat for all staff, the rider and the owner (customers never see it; Messages is still for customers)
-- New Expense button on the home screen: enter what was bought with the cafe's cash (milk, gas…); the owner adds purchases paid online
-- Ringtones: in More > This phone, choose your own ring for orders; orders now ring like any other app's notification, with a switch to ring on silent too
-- From 1.11: "Take a new order", Inventory, Deposit and Cash on the home screen; the bell; every bill of the day in Finished today
+- The app now updates by itself: it checks, downloads and installs the new version with nothing to tap (Android 12 and later), when nothing is open on the phone
+- It never updates in the middle of work: not while an online order, a table call or a delivery is open, and not while an order in Billing has lines that are not saved
+- After an update the app opens again, or a notice "Pick Me Cafe Staff is updated" waits to be tapped
+- Old update files and other files of no use are cleared by themselves; More > App has "Clear old files now"
+- This update itself still asks for one tap on Install; the next ones need none

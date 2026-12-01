@@ -12,6 +12,9 @@ import { Btn, Small, Note, Sheet, Press } from './ui';
 import * as printer from './printer';
 import { tap } from './press';
 import { DRIVER_ONLY_COD } from './rules';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BUILD } from './notify';
+import { touched, setBusy } from './update';
 
 // What a website page inside the app needs from the phone: the receipt printer, a buzz on taps, full brightness for
 // a payment QR, WhatsApp links. Shared by the overlay page and the Billing tab.
@@ -48,7 +51,7 @@ function useBridge(active) {
     } catch (e) { if (e.choose) { setMsg(null); setChoose(true); look(); } else setMsg({ kind: 'bad', text: e.message }); }
   };
   const pick = async (d) => { await printer.choosePrinter(d); setSaved(d); setChoose(false); if (waiting.current) send(waiting.current); };
-  const onMessage = (raw) => { try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') send(m.data); else if (m.type === 'tap') tap(); else if (m.type === 'bright') bright(Boolean(m.on)); else if (m.type === 'open' && /^https:\/\/wa\.me\//.test(m.url || '')) Linking.openURL(m.url).catch(() => setMsg({ kind: 'bad', text: 'WhatsApp could not be opened on this phone.' })); } catch (e) { /* not ours */ } };
+  const onMessage = (raw) => { touched(); try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') send(m.data); else if (m.type === 'busy') setBusy(m.on); else if (m.type === 'tap') tap(); else if (m.type === 'bright') bright(Boolean(m.on)); else if (m.type === 'open' && /^https:\/\/wa\.me\//.test(m.url || '')) Linking.openURL(m.url).catch(() => setMsg({ kind: 'bad', text: 'WhatsApp could not be opened on this phone.' })); } catch (e) { /* not ours */ } };
   // The login goes in both ways the website reads it: the token for the billing page, the cookie for the others.
   const inject = `window.PM_TOKEN = ${JSON.stringify(token)}; window.PM_DRIVER_ONLY = ${DRIVER_ONLY_COD ? 'true' : 'false'}; try { document.cookie = 'pm_auth=' + ${JSON.stringify(token)} + '; path=/; max-age=31536000; secure; samesite=lax'; } catch (e) {} true;`;
   return { msg, setMsg, choose, setChoose, found, looking, saved, look, pick, onMessage, bright, inject, token };
@@ -108,6 +111,14 @@ export function BillingTab({ active, pad, cmd }) {
   const run = (js) => { if (loaded.current && web.current) web.current.injectJavaScript(`${js} true;`); else queue.current.push(js); };
   useEffect(() => { if (cmd && cmd.n) run(`window.PM_GO && window.PM_GO(${JSON.stringify(cmd.hash || '')});`); }, [cmd && cmd.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active) run('window.PM_FOCUS && window.PM_FOCUS();'); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  // After an app update, the web view's stored copies of old pages and scripts are cleared, once.
+  useEffect(() => {
+    AsyncStorage.getItem('pms.cacheBuild').then((b) => {
+      if (String(b) === String(BUILD)) return;
+      AsyncStorage.setItem('pms.cacheBuild', String(BUILD)).catch(() => {});
+      if (b && web.current && web.current.clearCache) { web.current.clearCache(true); web.current.reload(); }
+    }).catch(() => {});
+  }, []);
   const done = () => { loaded.current = true; const q = queue.current; queue.current = []; q.forEach((js) => web.current && web.current.injectJavaScript(`${js} true;`)); };
   const again = () => { setFailed(false); loaded.current = false; if (web.current) web.current.reload(); };
   return (

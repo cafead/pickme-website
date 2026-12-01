@@ -693,7 +693,12 @@ module.exports = function team(x) {
       if (first) return;
       // Every phone with the staff app that is on an older build.
       const to = DELIV.tokens.get().filter((t) => t.app === 'team' && t.platform !== 'ios' && (t.build || 0) < build); // iPhones update from TestFlight
-      DELIV.push(to, `Pick Me Cafe Staff ${s.latest.version} is ready`, `${(s.latest.notes || []).slice(0, 2).join('. ') || 'A new version is ready'}. Open the app and tap Update.`.slice(0, 180), { kind: 'update', id: String(build), channel: 'orders' });
+      // From 1.14 the app installs its update by itself (where Android allows it): those phones are only told to open the app once.
+      const what = (s.latest.notes || []).slice(0, 2).join('. ') || 'A new version is ready';
+      const self = to.filter((t) => (t.build || 0) >= 14);
+      const asks = to.filter((t) => (t.build || 0) < 14);
+      if (asks.length) DELIV.push(asks, `Pick Me Cafe Staff ${s.latest.version} is ready`, `${what}. Open the app and tap Update.`.slice(0, 180), { kind: 'update', id: String(build), channel: 'orders' });
+      if (self.length) DELIV.push(self, `Pick Me Cafe Staff ${s.latest.version} is coming`, `${what}. It installs by itself; if the app is closed, open it once.`.slice(0, 180), { kind: 'update', id: String(build), channel: 'orders' });
     } catch (e) { /* GitHub did not answer: next time */ }
   }
   app.get('/api/team/version', (req, res) => res.json(state.get().latest || { build: 0 }));

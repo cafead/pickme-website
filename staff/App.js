@@ -1,7 +1,7 @@
 // Pick Me Cafe Staff: the cafe team's app. Counter staff and the owner get Counter, Messages and More (billing,
 // stock, totals, admin); the delivery driver gets Deliveries and More. The login decides.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator, Keyboard } from 'react-native';
+import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator, Keyboard, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,7 +19,7 @@ import More, { Totals, Record } from './src/More';
 import WebPage, { BillingTab } from './src/WebPage';
 import Team from './src/Team';
 import Owner from './src/Owner';
-import { checkUpdate } from './src/update';
+import { checkUpdate, loadAuto, noteResult, free, prepareSilent, commitSilent, silentReady, idleFor, touched, sweep } from './src/update';
 import Updater from './src/Updater';
 import * as api from './src/api';
 
@@ -102,14 +102,38 @@ function Shell() {
     else if (d.kind === 'approval') setTab('owner');
     else if (d.id && ['order', 'eta', 'start', 'unreach', 'cancel'].includes(d.kind)) { setTab('home'); setOrder(String(d.id)); } else setTab('home');
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Looks for a newer version when the app opens, and every half hour.
+  // Looks for a newer version when the app opens, and every half hour. What is of no use any more is cleared then too.
   useEffect(() => {
     if (!session) return undefined;
-    const look = () => checkUpdate().then(setUpd);
+    const look = () => checkUpdate().then((v) => { setUpd(v); sweep(v ? v.build : 0); });
     look();
     const t = setInterval(look, 30 * 60e3);
     return () => clearInterval(t);
   }, [session]);
+  // Version 1.14: the update installs by itself, with nothing to confirm, where Android allows it. It is downloaded
+  // and made ready in the background, then installed when the phone is put down (the app leaves the screen), or when
+  // nobody has touched it for 10 minutes and nothing is waiting. Never in the middle of work.
+  const [auto, setAuto] = useState(false); // this phone can update itself with nothing to tap
+  useEffect(() => { loadAuto().then(() => setAuto(noteResult())); }, []);
+  const quietRef = useRef(true);
+  quietRef.current = !(data.orders || []).some((o) => !['done', 'cancelled'].includes(o.status)) && !(data.calls || []).length && !((data.mine && data.mine.active) || []).length;
+  const silent = Boolean(upd) && auto;
+  useEffect(() => {
+    if (!upd || !auto) return undefined;
+    let wait = null;
+    const may = () => quietRef.current && free();
+    prepareSilent(upd);
+    const sub = AppState.addEventListener('change', (st) => {
+      clearTimeout(wait);
+      if (st === 'active') { setAuto(noteResult()); return; } // Android wanted a tap after all: back to the Update button
+      if (silentReady(upd) && may()) wait = setTimeout(() => { if (AppState.currentState !== 'active' && may()) commitSilent(); }, 3000);
+    });
+    const t = setInterval(() => {
+      if (!silentReady(upd)) prepareSilent(upd);
+      else if (idleFor() > 10 * 60e3 && may()) commitSilent();
+    }, 60e3);
+    return () => { sub.remove(); clearInterval(t); clearTimeout(wait); };
+  }, [upd && upd.build, auto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: C.dark, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.gold} size="large" /></View>;
   if (!session) return <Login />;
@@ -123,22 +147,22 @@ function Shell() {
   const go = (k) => { if (k === tab && k === 'chat') setThread(''); setTab(k); };
   const openMap = (o) => setWeb({ open: true, path: `/m/track?id=${encodeURIComponent(o.id)}&key=${encodeURIComponent(o.key)}`, title: `Map · ${o.id}` });
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
       <View style={{ flex: 1, overflow: 'hidden' }}>
         <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={(t) => { setThread(t || ''); setTab('chat'); }} openWeb={openWeb} />}</Screen>
         {!driver ? <Screen on={tab === 'bill'} plain><BillingTab key={session.token} active={tab === 'bill'} pad={pad} cmd={bill} /></Screen> : null}
         {!driver && opened.chat ? <Screen on={tab === 'chat'}><Chats open={tab === 'chat'} thread={thread} pad={pad} onClose={() => setTab('home')} onThread={setThread} /></Screen> : null}
         {opened.team ? <Screen on={tab === 'team'}><Team active={tab === 'team'} pad={pad} /></Screen> : null}
         {opened.owner && session.role === 'admin' ? <Screen on={tab === 'owner'}><Owner openWeb={openWeb} /></Screen> : null}
-        {opened.more ? <Screen on={tab === 'more'}><More openUpdate={() => setUpdOpen(true)} update={upd} openWeb={openWeb} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /></Screen> : null}
+        {opened.more ? <Screen on={tab === 'more'}><More openUpdate={() => setUpdOpen(true)} update={upd} auto={auto} openWeb={openWeb} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /></Screen> : null}
       </View>
       {upd && tab === 'home' ? (
         <View style={s.update}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>Version {upd.version || `1.${upd.build}`} is ready</Text>
-            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>Takes a minute. Tap Install when Android asks.</Text>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>Version {upd.version || `1.${upd.build}`} {silent ? 'is coming' : 'is ready'}</Text>
+            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>{silent ? 'It installs by itself when nothing is open. Nothing to tap.' : 'Takes a minute. Tap Install when Android asks.'}</Text>
           </View>
-          <Btn small kind="soft" title="Update" onPress={() => setUpdOpen(true)} />
+          <Btn small kind="soft" title={silent ? 'Now' : 'Update'} onPress={() => setUpdOpen(true)} />
         </View>
       ) : null}
       {kb ? null : <TabBar tabs={tabs} tab={tab} setTab={go} />}

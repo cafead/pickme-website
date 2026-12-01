@@ -12,7 +12,7 @@ import { Top, Card, Btn, Rise, Small, P, H2, Note, Press, Sheet, Chip, Bar, Fiel
 import { VERSION, ring, registerForPush, TONES, getTone, setTone, playTone, getLoud, setLoud } from './notify';
 import { vibeOn, setVibe } from './press';
 import * as printer from './printer';
-import { checkUpdate } from './update';
+import { checkUpdate, sweep, hold } from './update';
 
 const np = (ms) => new Date(ms + 345 * 60e3).toISOString().slice(0, 10);
 
@@ -127,7 +127,7 @@ export function Record({ open, onClose }) {
   );
 }
 
-export default function More({ openWeb, openTotals, openRecord, openUpdate, update }) {
+export default function More({ openWeb, openTotals, openRecord, openUpdate, update, auto }) {
   const { session, logout, working, setWorking, pushProblem, data, refresh, photo, setPhoto } = useApp();
   const [sum, setSum] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -144,10 +144,12 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
   useEffect(() => { printer.savedPrinter().then(setSaved); }, []);
   useEffect(() => { setPush(pushProblem); }, [pushProblem]);
   const look = async () => { const v = await checkUpdate(); if (v) openUpdate(); else toast('This is the newest version'); };
+  const clean = async () => { const n = await sweep(upd ? upd.build : 0); toast(n > 50000 ? `Cleared ${(n / 1048576).toFixed(1)} MB of old files` : 'Nothing old to clear'); };
   const battery = () => IntentLauncher.startActivityAsync('android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', { data: 'package:np.com.pickmecafe.staff' }).catch(() => IntentLauncher.startActivityAsync('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').catch(() => Linking.openSettings()));
   const leaveOf = (d) => api.driverLeave(!d.leave, d.id).then(() => { toast(d.leave ? `${d.name} is back on duty` : `${d.name} set on leave`); refresh(); }).catch((e) => toast(e.message, 'bad'));
   const choosePhoto = async () => {
     try {
+      hold(5 * 60e3); // the app leaves the screen for the photo picker: no update just then
       const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6 });
       if (r.canceled || !r.assets || !r.assets[0]) return;
       setPhotoBusy(true);
@@ -169,8 +171,9 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         {upd ? (
           <Rise><Card style={{ backgroundColor: C.blueSoft }}>
-            <H2>⬆️ Version {upd.version || `1.${upd.build}`} is ready</H2>
+            <H2>⬆️ Version {upd.version || `1.${upd.build}`} {auto ? 'is coming' : 'is ready'}</H2>
             {(upd.notes || []).slice(0, 4).map((x) => <Small key={x}>• {x}</Small>)}
+            {auto ? <Small style={{ marginTop: 6 }}>It installs by itself when nothing is open on this phone. Nothing to tap.</Small> : null}
             <Btn kind="blue" title="Update now" style={{ marginTop: 12 }} onPress={openUpdate} />
           </Card></Rise>
         ) : null}
@@ -225,7 +228,9 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
         <Card>
           <H2>App</H2>
           <P style={{ marginTop: 2, fontWeight: '700' }}>Pick Me Cafe Staff · version {VERSION}</P>
+          {Platform.OS === 'android' ? <Small style={{ marginTop: 4 }}>{auto ? 'Updates install by themselves on this phone.' : 'This phone asks for one tap on Install for each update.'} Old update files are cleared by themselves.</Small> : null}
           <Btn small kind="soft" title="Check for an update" style={{ marginTop: 10 }} onPress={look} />
+          {Platform.OS === 'android' ? <Btn small kind="line" title="Clear old files now" style={{ marginTop: 8 }} onPress={clean} /> : null}
           <Btn small kind="line" title="Log out" style={{ marginTop: 8 }} onPress={logout} />
         </Card>
       </ScrollView>
