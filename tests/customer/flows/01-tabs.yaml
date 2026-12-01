@@ -1,0 +1,35 @@
+appId: np.com.pickmecafe.app
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: a01-home
+- scroll
+- takeScreenshot: a02-home-scrolled
+- scroll
+- takeScreenshot: a03-home-scrolled-more
+- scroll
+- takeScreenshot: a04-home-end
+- tapOn: "Menu"
+- waitForAnimationToEnd
+- takeScreenshot: a05-menu
+- swipe:
+    direction: LEFT
+- waitForAnimationToEnd
+- takeScreenshot: a06-menu-swiped
+- tapOn: "Cakes"
+- waitForAnimationToEnd
+- takeScreenshot: a07-cakes
+- tapOn: "Book"
+- waitForAnimationToEnd
+- takeScreenshot: a08-book
+- tapOn: "Orders"
+- waitForAnimationToEnd
+- takeScreenshot: a09-orders-empty
+- tapOn: "Me"
+- waitForAnimationToEnd
+- takeScreenshot: a10-me

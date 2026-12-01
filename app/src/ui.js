@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { Pressable } from './press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, SERIF, shadow } from './theme';
@@ -15,6 +15,7 @@ export const Label = ({ children }) => <Text style={s.label}>{children}</Text>;
 export function Button({ title, onPress, kind = 'main', disabled, style, icon }) {
   return (
     <Pressable
+      testID={`b-${String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
       onPress={disabled ? undefined : onPress}
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled) }}
@@ -42,11 +43,32 @@ export function Photo({ uri, style, round }) {
   return <Image source={{ uri: src }} style={[style, { backgroundColor: C.goldSoft }, round && { borderRadius: 999 }]} resizeMode="cover" />;
 }
 
+// Each box gets a test name from its label ("Your name" -> f-your-name) for the automatic phone tests.
+const fieldId = (label) => `f-${String(label || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+// A tapped box inside a sheet scrolls into view above the keyboard (1 Dec 2026, Android 12 test phone: on a small
+// phone the sign-in password box stayed under the keyboard). The sheet hands its scroll view down to its boxes.
+const SheetScroll = createContext(null);
 export function Field({ label, value, onChangeText, placeholder, keyboardType, multiline, maxLength, hint, autoCapitalize, secure, autoComplete, textContentType }) {
+  const scroll = useContext(SheetScroll);
+  const box = useRef(null);
+  const intoView = () => {
+    if (!scroll || !scroll.current || !box.current) return;
+    const go = () => {
+      try {
+        const inner = scroll.current.getInnerViewRef ? scroll.current.getInnerViewRef() : scroll.current;
+        box.current.measureLayout(inner, (x, y) => scroll.current && scroll.current.scrollTo({ y: Math.max(0, y - 40), animated: true }), () => {});
+      } catch (e) { /* the box stays where it is */ }
+    };
+    // After the keyboard is up and the sheet has risen above it.
+    const k = Keyboard.addListener('keyboardDidShow', () => { k.remove(); setTimeout(go, 60); });
+    setTimeout(() => { k.remove(); go(); }, 450);
+  };
   return (
-    <View style={{ marginBottom: 14 }}>
+    <View style={{ marginBottom: 14 }} ref={box} collapsable={false}>
       {label ? <Label>{label}</Label> : null}
       <TextInput
+        onFocus={intoView}
+        testID={fieldId(label)}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -69,20 +91,34 @@ export function Field({ label, value, onChangeText, placeholder, keyboardType, m
 // A sheet that slides up from the bottom.
 export function Sheet({ open, onClose, onBack, title, children, footer }) {
   const inset = useSafeAreaInsets();
+  const scroll = useRef(null);
+  // While typing, the footer (totals, Place order) steps aside so the boxes have room on a small phone; it comes back
+  // when the keyboard closes (1 Dec 2026, Android 12 test phone: only one box was left in view).
+  const [kb, setKb] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const ios = Platform.OS === 'ios';
+    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
+    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
+    return () => { a.remove(); b.remove(); setKb(false); };
+  }, [open]);
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onBack || onClose} statusBarTranslucent>
-      <View style={s.shade}>
+      {/* The keyboard: the sheet rises above it on Android too. Android no longer shrinks the window for the keyboard
+          (edge to edge), so without this the boxes and the button stayed hidden behind the keyboard: seen in the
+          Android Studio emulator, 1 Dec 2026 (sign-in sheet, checkout). */}
+      <KeyboardAvoidingView behavior="padding" style={s.shade}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
+        <View style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
           <View style={s.grab} />
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel="Close"><Text style={{ fontSize: 20, color: C.brown }}>✕</Text></Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}>{children}</ScrollView>
-          {footer ? <View style={s.sheetFoot}>{footer}</View> : null}
-        </KeyboardAvoidingView>
-      </View>
+          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}><SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider></ScrollView>
+          {footer && !kb ? <View style={s.sheetFoot}>{footer}</View> : null}
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -131,7 +167,7 @@ export const s = StyleSheet.create({
   btnSoft: { backgroundColor: C.goldSoft, elevation: 0, shadowOpacity: 0 },
   btnLine: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.gold, elevation: 0, shadowOpacity: 0 },
   btnText: { color: '#fff', fontSize: 16, fontWeight: '600', letterSpacing: 0.3 },
-  chip: { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center' },
+  chip: { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: C.gold, borderColor: C.gold },
   chipText: { color: C.brown, fontSize: 14, fontWeight: '500' },
   chipSub: { color: C.muted, fontSize: 12, marginTop: 1 },
@@ -143,7 +179,7 @@ export const s = StyleSheet.create({
   sheetTitle: { flex: 1, fontFamily: SERIF, fontSize: 22, color: C.brown },
   close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.card },
   sheetFoot: { paddingHorizontal: 20, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.line },
-  day: { width: 82, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
+  day: { width: 92, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, alignItems: 'center' },
   dayTop: { color: C.muted, fontSize: 12 },
   dayMid: { color: C.brown, fontSize: 15, fontWeight: '600', marginVertical: 2 },
   daySub: { color: C.muted, fontSize: 12 },

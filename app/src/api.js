@@ -2,7 +2,8 @@
 // website admin, so the app never needs an update when the owner changes them.
 // The web preview (/app-preview) is served by the website itself, so it uses whatever address it was opened from.
 // The cafe's own domain (Cloudflare DNS -> Railway). If hosting moves, point the domain at the new service: no app update needed.
-const SERVER = 'https://pickmecafe.com.np';
+// Test builds only (the GitHub emulator/simulator tests) set EXPO_PUBLIC_PM_SERVER to a test server; real builds never do.
+const SERVER = process.env.EXPO_PUBLIC_PM_SERVER || 'https://pickmecafe.com.np';
 export const BASE = typeof window !== 'undefined' && window.location && /^https?:$/.test(window.location.protocol)
   ? window.location.origin
   : SERVER;
