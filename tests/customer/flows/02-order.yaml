@@ -83,6 +83,9 @@ appId: np.com.pickmecafe.app
 - scroll
 - takeScreenshot: b12-order-scrolled
 - tapOn: ".*Chat with the cafe.*"
+- extendedWaitUntil:
+    visible: "Chat · Order.*"
+    timeout: 10000
 - waitForAnimationToEnd
 - tapOn: "Type a message"
 - inputText: "Can you make it less sweet?"
