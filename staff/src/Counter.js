@@ -96,7 +96,7 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 22 }}>{TYPE_ICON[o.type]}</Text>
           <View style={{ flex: 1 }}>
-            <Text style={s.id}>{o.tableNo ? `Table ${o.tableNo} · ` : ''}{o.id}</Text>
+            <Text style={s.id} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{o.tableNo ? `Table ${o.tableNo} · ` : ''}{o.id}</Text>
             <Small><Text style={{ color: C.blue, fontWeight: '800' }}>{o.source === 'app' ? 'APP' : 'ONLINE'}</Text> · {TYPE[o.type]}{o.hasWhole ? ' · Cake' : ''} · {ago(o.createdAt)}{o.name ? ` · ${o.name}` : ''}</Small>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
@@ -113,7 +113,6 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
         {act ? <MoneyLines o={o} act={act} /> : null}
         {toCheck ? <Text style={[s.plan, { color: C.purple }]}>Online payment to check: call {o.phone}</Text> : null}
         {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Acknowledged by {o.ack.name}</Small> : null}
-        {!['done', 'cancelled'].includes(o.status) && onCancel ? <Press onPress={() => onCancel({ kind: 'online', id: o.id, title: o.id, total: o.total, paid: o.paid })} style={s.xbtn}><Text style={s.xbtnT}>✕ Cancel order</Text></Press> : null}
         {fresh ? (
           <View style={{ marginTop: 12 }}>
             <Small style={{ marginBottom: 6, fontWeight: '700', color: C.ink }}>Acknowledge · ready in</Small>
@@ -123,6 +122,8 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
             </View>
           </View>
         ) : null}
+        {/* Cancel sits last, under the times, so the first thing under a new order is acknowledging it. */}
+        {!['done', 'cancelled'].includes(o.status) && onCancel ? <Press onPress={() => onCancel({ kind: 'online', id: o.id, title: o.id, total: o.total, paid: o.paid })} style={s.xbtn}><Text style={s.xbtnT}>✕ Cancel order</Text></Press> : null}
       </Card>
     </Rise>
   );
@@ -226,7 +227,6 @@ export default function Counter({ openOrder, openChat, openWeb }) {
   const books = data.bookings.filter((b) => b.status === 'pending');
   const fresh = live.filter((o) => o.status === 'pending').length;
   const out = live.filter((o) => o.delivery && ['picked', 'onway'].includes(o.delivery.status)).length;
-  const sales = done.filter((o) => o.status === 'done').reduce((n, o) => n + o.total, 0);
   const accept = async (o, min) => {
     quiet();
     try { const r = await api.accept(o.id, min); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); toast(r.prep && !r.prep.rang ? `Acknowledged. Start making at ${clock(r.prep.startAt)}` : `Acknowledged. Ready about ${clock(r.prep.readyAt)}`); } catch (e) { toast(e.message, 'bad'); }
@@ -270,11 +270,14 @@ export default function Counter({ openOrder, openChat, openWeb }) {
   const goodBills = bills.filter((b) => !b.cancelled && !b.unpaid);
   const billed = new Set(bills.map((b) => b.orderId).filter(Boolean));
   const noBill = done.filter((o) => !billed.has(o.id));
+  // Today's sales: every bill paid today, and the online orders finished without a bill.
+  const sales = goodBills.reduce((n, x) => n + x.total, 0) + noBill.filter((o) => o.status === 'done').reduce((n, o) => n + o.total, 0);
   return (
     <View style={{ flex: 1 }}>
       <Top sub={`${hello()}, ${String(session.name || '').split(' ')[0]}`} title="Counter" right={(
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Press onPress={() => setBell(true)} style={s.bell} scale={0.9}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Press testID="new-order" onPress={() => setPick(true)} style={s.plus} scale={0.9}><Text style={s.plusT}>+</Text></Press>
+          <Press testID="bell" onPress={() => setBell(true)} style={s.bell} scale={0.9}>
             <Text style={{ fontSize: 22 }}>🔔</Text>
             {unread ? <View style={s.bellN}><Text style={s.bellT}>{unread > 99 ? '99+' : unread}</Text></View> : null}
           </Press>
@@ -289,7 +292,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           <Stat n={cafes.filter((t) => !t.paid).length} label="Tables" />
           <Stat n={live.length - fresh} label="Online" />
           <Stat n={out} label="Riding" />
-          <Stat n={rs(sales).replace('Rs. ', '')} label="Rs today" />
+          <Stat n={rs(sales).replace('Rs. ', '')} label="Sales" />
         </View>
       </Top>
       {offline ? <View style={s.offline}><Text style={{ color: '#fff', fontWeight: '700', textAlign: 'center' }}>No internet: showing the last orders</Text></View> : null}
@@ -302,7 +305,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
         </ScrollView>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
-        {admin && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 14 }}><Approvals /><Handovers /></View> : null}
+        {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 2 }}><Approvals /><Handovers /></View> : null}
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (
           <>
@@ -315,7 +318,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
               <Press onPress={() => openWeb('/bill#stock', 'Update inventory')} style={s.q}><Text style={s.qI}>📦</Text><Text style={s.qT}>Inventory</Text><Text style={s.qS}>update stock</Text></Press>
               <Press onPress={() => openWeb('/bill#expense', 'Expense')} style={s.q}><Text style={s.qI}>🛒</Text><Text style={s.qT}>Expense</Text><Text style={[s.qS, exp.count ? { color: C.ink, fontWeight: '800' } : null]}>{exp.count ? rs(exp.cash + exp.online) : 'milk, gas…'}</Text></Press>
               <Press onPress={() => openWeb(dep.count ? '/bill#cash' : '/bill#deposit', 'Deposit')} style={s.q}><Text style={s.qI}>🏦</Text><Text style={s.qT}>Deposit</Text><Text style={[s.qS, dep.count ? { color: C.ok, fontWeight: '800' } : null]}>{dep.count ? rs(dep.today) : 'enter today\'s'}</Text></Press>
-              <Press onPress={() => openWeb('/bill#cash', 'Cash')} style={s.q}><Text style={s.qI}>💵</Text><Text style={s.qT}>Cash</Text><Text style={[s.qS, du.drawerOpen ? { color: C.ok, fontWeight: '800' } : null]}>{du.drawerOpen ? 'drawer open' : 'not opened'}</Text></Press>
+              <Press onPress={() => openWeb('/bill#cash', 'Cash')} style={s.q}><Text style={s.qI}>💵</Text><Text style={s.qT}>Cash</Text><Text style={[s.qS, du.drawerOpen ? { color: C.ok, fontWeight: '800' } : null]}>{du.drawerOpen ? 'open' : 'not opened'}</Text></Press>
             </View>
             <Press onPress={() => openWeb(admin ? '/bill#cash' : '/bill#handover', 'Cash')} style={s.hand} scale={0.98}>
               <Text style={{ fontSize: 20 }}>🤝</Text>
@@ -395,7 +398,6 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           </>
         ) : null}
       </ScrollView>
-      <Press onPress={() => setPick(true)} style={s.fab} scale={0.9}><Text style={s.fabT}>+</Text></Press>
       <Bell open={bell} onClose={() => setBell(false)} onSeen={() => { setReadAt(Date.now()); refresh(); }} />
       <Sheet open={Boolean(gone)} onClose={() => setGone(null)} title={gone && gone.kind === 'online' ? 'Cancel this order?' : 'Delete this order?'}>
         {gone ? <Small style={{ marginBottom: 12 }}>{gone.title} · {rs(gone.total)}. {gone.kind === 'online' ? `The customer sees the reason.${gone.paid ? ' It is paid: only the owner can cancel it.' : ''}` : 'Everything on it is removed.'} Why?</Small> : null}
@@ -467,6 +469,8 @@ const s = StyleSheet.create({
   tableN: { color: '#fff', fontSize: 22, fontWeight: '800' },
   fab: { position: 'absolute', right: 18, bottom: 92, width: 64, height: 64, borderRadius: 32, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', elevation: 10, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
   fabT: { color: '#fff', fontSize: 38, fontWeight: '300', marginTop: -4 },
+  plus: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+  plusT: { color: '#fff', fontSize: 28, fontWeight: '400', marginTop: -3 },
   bell: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   bellN: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   bellT: { color: '#fff', fontSize: 11, fontWeight: '800' },

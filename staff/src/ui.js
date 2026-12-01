@@ -1,7 +1,7 @@
 // The app's building blocks. Everything that moves is here: buttons that press in, cards that rise into place,
 // a pulsing dot for things that wait, sheets that slide up, a toast that drops in.
 import React, { useEffect, useRef, useState, createContext, useContext, useCallback } from 'react';
-import { View, Text, Animated, Easing, Modal, ScrollView, TextInput, StyleSheet, Pressable as RNPressable, KeyboardAvoidingView, ActivityIndicator, Switch, Image, Keyboard, Platform } from 'react-native';
+import { View, Text, Animated, Easing, Modal, ScrollView, TextInput, StyleSheet, Pressable as RNPressable, KeyboardAvoidingView, ActivityIndicator, Switch, Image, Keyboard, Platform, ToastAndroid } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, shadow } from './theme';
@@ -104,12 +104,13 @@ export function Note({ children, kind = 'info', style }) {
   const k = { info: [C.blueSoft, C.blue], ok: [C.okSoft, C.ok], bad: [C.badSoft, C.bad], warn: [C.amberSoft, '#9A5D08'] }[kind];
   return <View style={[{ backgroundColor: k[0], borderRadius: 14, padding: 12 }, style]}><Text style={{ color: k[1], fontSize: 14, lineHeight: 20, fontWeight: '500' }}>{children}</Text></View>;
 }
-export function Field({ label, style, ...rest }) {
+// `inputRef` lets a screen move the typing to this box (the keyboard's Next key on the login).
+export function Field({ label, style, inputRef, ...rest }) {
   const [focus, setFocus] = useState(false);
   return (
     <View style={[{ marginBottom: 12 }, style]}>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput placeholderTextColor="#B3A794" {...rest} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[s.input, focus && { borderColor: C.gold, backgroundColor: '#fff' }, rest.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
+      <TextInput ref={inputRef} placeholderTextColor="#B3A794" {...rest} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[s.input, focus && { borderColor: C.gold, backgroundColor: '#fff' }, rest.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
     </View>
   );
 }
@@ -139,6 +140,9 @@ export function Top({ title, sub, right, children }) {
   );
 }
 // A sheet that slides up from the bottom.
+// How many sheets are open: a sheet is its own window on Android, above the app's toast, so while one is open a
+// message ("Write the reason", "Marked paid") is shown as Android's own toast, which sits above everything.
+let sheetsOpen = 0;
 export function Sheet({ open, onClose, title, children, footer, tall }) {
   const inset = useSafeAreaInsets();
   const v = useRef(new Animated.Value(0)).current;
@@ -146,6 +150,7 @@ export function Sheet({ open, onClose, title, children, footer, tall }) {
   useEffect(() => {
     if (open) { setShown(true); Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 4 }).start(); } else Animated.timing(v, { toValue: 0, duration: 180, useNativeDriver: true }).start(() => setShown(false));
   }, [open, v]);
+  useEffect(() => { if (!shown) return undefined; sheetsOpen += 1; return () => { sheetsOpen = Math.max(0, sheetsOpen - 1); }; }, [shown]);
   if (!shown) return null;
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
@@ -175,6 +180,7 @@ export function ToastHost({ children }) {
   const v = useRef(new Animated.Value(0)).current;
   const timer = useRef(null);
   const show = useCallback((text, kind) => {
+    if (Platform.OS === 'android' && sheetsOpen > 0) { try { ToastAndroid.showWithGravity(String(text), kind === 'bad' ? ToastAndroid.LONG : ToastAndroid.SHORT, ToastAndroid.TOP); return; } catch (e) { /* the app's own toast */ } }
     clearTimeout(timer.current);
     setMsg({ text, kind: kind || 'ok' });
     Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: 8 }).start();
@@ -224,27 +230,12 @@ export function RideBar({ progress = 0, back, label }) {
   );
 }
 // Re-draws every second (for countdowns).
-// The keyboard (version 1.14). Android does not always make room for the keyboard by itself (a window that reaches
-// under the system bars is not resized), so the typing box stayed hidden behind it. The screen now lifts its own
-// bottom by the keyboard's height; on a phone where Android did resize the window, nothing is added on top.
-export function useKeyboardLift() {
-  const [kb, setKb] = useState(0);
-  const [h, setH] = useState(0);
-  const tallest = useRef(0);
-  useEffect(() => {
-    if (Platform.OS !== 'android') return undefined;
-    const a = Keyboard.addListener('keyboardDidShow', (e) => setKb((e && e.endCoordinates && e.endCoordinates.height) || 0));
-    const b = Keyboard.addListener('keyboardDidHide', () => setKb(0));
-    return () => { a.remove(); b.remove(); };
-  }, []);
-  const onLayout = (e) => { const v = e.nativeEvent.layout.height; if (v > tallest.current) tallest.current = v; setH(v); };
-  const resized = kb > 0 && tallest.current > 0 && tallest.current - h > kb * 0.5; // Android made the room itself
-  return { lift: kb > 0 && !resized ? kb : 0, onLayout, up: kb > 0 };
-}
-export function KeyboardLift({ style, children }) {
-  const k = useKeyboardLift();
-  if (Platform.OS === 'ios') return <KeyboardAvoidingView behavior="padding" style={style}>{children}</KeyboardAvoidingView>;
-  return <View style={[style, { paddingBottom: k.lift }]} onLayout={k.onLayout}>{children}</View>;
+// The keyboard. A screen with a typing box at its bottom is wrapped in this: the box and Send rise above the
+// keyboard. (1.14 added the keyboard's own height by hand and came out short by the system bar under it: seen on the
+// Android 12 to 15 test phones, 1 Dec 2026. React Native's KeyboardAvoidingView measures where the keyboard's top
+// really is on the screen, which is right both when Android resizes the window and when it does not.)
+export function KeyboardLift({ style, children, off }) {
+  return <KeyboardAvoidingView behavior="padding" enabled={!off} style={style}>{children}</KeyboardAvoidingView>;
 }
 // A switch between two (or three) sides of one screen, for a dark header: Customers | Team.
 export function Seg({ items, value, onChange, style }) {
@@ -253,7 +244,7 @@ export function Seg({ items, value, onChange, style }) {
       {items.map((it) => {
         const on = it.key === value;
         return (
-          <Press key={it.key} onPress={() => onChange(it.key)} scale={0.97} style={{ flex: 1, height: 38, borderRadius: 12, backgroundColor: on ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
+          <Press key={it.key} testID={`seg-${it.key}`} onPress={() => onChange(it.key)} scale={0.97} style={{ flex: 1, height: 38, borderRadius: 12, backgroundColor: on ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
             <Text style={{ color: on ? C.ink : '#E9DCC3', fontWeight: '800', fontSize: 14 }}>{it.label}</Text>
             {it.count ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{it.count > 99 ? '99+' : it.count}</Text></View> : null}
           </Press>

@@ -2,7 +2,7 @@
 // things for counter staff and the owner: Counter, Billing, Chats (Customers | Team, two separate conversations) and
 // More (the owner's dashboard is inside More). The delivery driver gets Deliveries, Chats (the team) and More.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator, Keyboard, AppState } from 'react-native';
+import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator, Keyboard, AppState, BackHandler } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,7 +38,7 @@ function TabBar({ tabs, tab, setTab }) {
     <View style={[s.bar, { paddingBottom: inset.bottom + 8 }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {w ? <Animated.View style={[s.blob, { width: each - 12, transform: [{ translateX: x.interpolate({ inputRange: [0, Math.max(1, tabs.length - 1)], outputRange: [6, 6 + each * Math.max(1, tabs.length - 1)] }) }] }]} /> : null}
       {tabs.map((t) => (
-        <Press key={t.key} onPress={() => setTab(t.key)} style={s.tab} scale={0.9}>
+        <Press key={t.key} testID={`tab-${t.key}`} onPress={() => setTab(t.key)} style={s.tab} scale={0.9}>
           <View>
             <Text style={{ fontSize: 21, textAlign: 'center' }}>{t.icon}</Text>
             {t.badge ? <View style={s.badge}><Text style={s.badgeText}>{t.badge > 99 ? '99+' : t.badge}</Text></View> : null}
@@ -89,6 +89,21 @@ function Shell() {
     const b = Keyboard.addListener('keyboardDidHide', () => setKb(false));
     return () => { a.remove(); b.remove(); };
   }, []);
+  // The phone's Back button (1.15): one step back inside the app instead of closing it. In a conversation: the list.
+  // In the owner's dashboard: More. In Billing: the page closes its sheet or order first. On any other tab: the Counter.
+  // On the Counter itself Android does what it always does (the app goes to the background).
+  const [backN, setBackN] = useState(0);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!session) return false;
+      if (tab === 'bill') { setBackN((n) => n + 1); return true; }
+      if (tab === 'chat' && thread && !(driver || side === 'team')) { setThread(''); return true; }
+      if (tab === 'more' && ownerOpen) { setOwnerOpen(false); return true; }
+      if (tab !== 'home') { setTabState('home'); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [session, tab, thread, side, driver, ownerOpen]);
   // Billing: the page is already open in its tab; a link only tells it where to go.
   const openBill = (hash) => { setBill((v) => ({ n: v.n + 1, hash: hash || '' })); setTab('bill'); };
   const openWeb = (path, title) => {
@@ -101,6 +116,7 @@ function Shell() {
     if (!d) return;
     if (d.kind === 'chat' && d.id) { setThread(String(d.id)); setSide('cust'); setTab('chat'); }
     else if (d.kind === 'team') { setSide('team'); setTab('chat'); }
+    else if (d.kind === 'update' && d.page === 'phones') openWeb('/bill#phones', 'Phones and versions'); // the owner: a version waits for her test and her "Release to everyone"
     else if (d.kind === 'update') { setOwnerOpen(false); setTab('more'); }
     else if (d.kind === 'approval' || d.kind === 'handover') setTab('home'); // the request is on top of the owner's Counter
     else if (d.id && ['order', 'eta', 'start', 'unreach', 'cancel'].includes(d.kind)) { setTab('home'); setOrder(String(d.id)); } else setTab('home');
@@ -124,17 +140,18 @@ function Shell() {
   useEffect(() => {
     if (!upd || !auto) return undefined;
     let wait = null;
-    const may = () => quietRef.current && free();
-    prepareSilent(upd);
+    // The moment to install: the update is ready, nothing is being worked on, and the app is off the screen (or
+    // nobody has touched the phone for 10 minutes).
+    const tryNow = () => { if (silentReady(upd) && quietRef.current && free() && (AppState.currentState !== 'active' || idleFor() > 10 * 60e3)) commitSilent(); };
+    prepareSilent(upd).then(tryNow); // it may have become ready after the phone was put down
     const sub = AppState.addEventListener('change', (st) => {
       clearTimeout(wait);
       if (st === 'active') { setAuto(noteResult()); return; } // Android wanted a tap after all: back to the Update button
-      if (silentReady(upd) && may()) wait = setTimeout(() => { if (AppState.currentState !== 'active' && may()) commitSilent(); }, 3000);
+      // At once: on Android the app's timers stop while it is off the screen, so a "wait 3 seconds" never came
+      // (found on the test phones, 1 Dec 2026: version 1.14 did not install when the app was left).
+      tryNow();
     });
-    const t = setInterval(() => {
-      if (!silentReady(upd)) prepareSilent(upd);
-      else if (idleFor() > 10 * 60e3 && may()) commitSilent();
-    }, 60e3);
+    const t = setInterval(() => { if (!silentReady(upd)) prepareSilent(upd).then(tryNow); else tryNow(); }, 60e3);
     return () => { sub.remove(); clearInterval(t); clearTimeout(wait); };
   }, [upd && upd.build, auto]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -160,7 +177,7 @@ function Shell() {
     <View style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
       <View style={{ flex: 1, overflow: 'hidden' }}>
         <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={toCust} openWeb={openWeb} />}</Screen>
-        {!driver ? <Screen on={tab === 'bill'} plain><BillingTab key={session.token} active={tab === 'bill'} pad={pad} cmd={bill} /></Screen> : null}
+        {!driver ? <Screen on={tab === 'bill'} plain><BillingTab key={session.token} active={tab === 'bill'} pad={pad} cmd={bill} back={backN} onLeave={() => setTabState('home')} /></Screen> : null}
         {!driver && opened.chat ? <Screen on={tab === 'chat' && !teamSide}><Chats open={tab === 'chat' && !teamSide} thread={thread} pad={pad} onClose={() => setTab('home')} onThread={setThread} switcher={switcher} /></Screen> : null}
         {opened.chat ? <Screen on={tab === 'chat' && teamSide}><Team active={tab === 'chat' && teamSide} pad={pad} switcher={switcher} /></Screen> : null}
         {opened.more && owner && ownerOpen ? <Screen on={tab === 'more'}><Owner openWeb={openWeb} onBack={() => setOwnerOpen(false)} /></Screen> : null}
@@ -169,7 +186,7 @@ function Shell() {
       {upd && tab === 'home' ? (
         <View style={s.update}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>Version {upd.version || `1.${upd.build}`} {silent ? 'is coming' : 'is ready'}</Text>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>{upd.test ? 'Test version' : 'Version'} {upd.version || `1.${upd.build}`} {silent ? 'is coming' : 'is ready'}</Text>
             <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>{silent ? 'It installs by itself when nothing is open. Nothing to tap.' : 'Takes a minute. Tap Install when Android asks.'}</Text>
           </View>
           <Btn small kind="soft" title={silent ? 'Now' : 'Update'} onPress={() => setUpdOpen(true)} />

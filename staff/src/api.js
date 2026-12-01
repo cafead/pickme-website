@@ -1,7 +1,12 @@
 // Talks to the Pick Me Cafe website server. The logins are the website's own (Admin > Security), so nothing is
 // kept twice: a staff member, the driver and the owner sign in here exactly as on the website.
 // (In a browser, for testing on a computer, it uses the address the page came from.)
-export const BASE = typeof window !== 'undefined' && window.location && /^https?:$/.test(window.location.protocol) ? window.location.origin : 'https://pickmecafe.com.np';
+// A test build (the Android emulator tests on GitHub, .github/workflows/staff-test.yml) is pointed at a test server with
+// EXPO_PUBLIC_PM_SERVER at build time; every real build has no such value and uses the cafe's website.
+const TEST_SERVER = process.env.EXPO_PUBLIC_PM_SERVER || '';
+export const BASE = typeof window !== 'undefined' && window.location && /^https?:$/.test(window.location.protocol) ? window.location.origin : (TEST_SERVER || 'https://pickmecafe.com.np');
+// Addresses a web view may open inside the app (plain http only in a test build).
+export const ORIGINS = /^http:\/\//.test(BASE) ? ['http://*', 'https://*'] : ['https://*'];
 let token = '';
 export const setToken = (t) => { token = t || ''; };
 export const getToken = () => token;
@@ -102,4 +107,6 @@ export async function sendDriverLocation(tok, p) {
 export const registerPush = (t, build, off, ios, tone, loud) => post('/api/push/register', { token: t, ...(ios ? {} : { type: 'fcm' }), app: 'team', build, platform: ios ? 'ios' : 'android', off: Boolean(off), ...(tone ? { tone, loud: Boolean(loud) } : {}) });
 export const pushWorking = (t, on) => post('/api/push/working', { token: t, on: Boolean(on) });
 export const pushUnregister = (t) => post('/api/push/unregister', { token: t });
-export const version = () => post('/api/team/version/check');
+// The newest version this login is offered. The phone also says which phone it is (version 1.15), so the owner can
+// see who uses which version on which phone.
+export const version = (phone) => post('/api/team/version/check', phone);

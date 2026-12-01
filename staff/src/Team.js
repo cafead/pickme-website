@@ -70,8 +70,8 @@ export default function Team({ active, pad = 0, switcher }) {
             );
           }} />
         <View style={[s.form, { paddingBottom: pad + 10 }]}>
-          <TextInput value={text} onChangeText={setText} placeholder="Write to the team" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
-          <Press onPress={send} style={s.send}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>➤</Text></Press>
+          <TextInput testID="team-input" value={text} onChangeText={setText} placeholder="Write to the team" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
+          <Press testID="team-send" onPress={send} style={s.send}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>➤</Text></Press>
         </View>
       </KeyboardLift>
     </View>

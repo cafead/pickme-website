@@ -1,6 +1,6 @@
 // The first screen: the same logins as the website (Admin > Security). Staff and the driver type their login ID
 // and password; the owner switches to "Owner" and types the owner password.
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Text, Image, KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,9 @@ export default function Login() {
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
+  const [see, setSee] = useState(false); // show the password while typing it (a phone keyboard makes mistakes easy)
   const [err, setErr] = useState('');
+  const pwBox = useRef(null); // the keyboard's Next key on the login ID goes to the password (on a small phone the keyboard hides it)
   const go = async () => {
     setErr('');
     if (!owner && !id.trim()) return setErr('Please type your login ID.');
@@ -41,11 +43,12 @@ export default function Login() {
           <Rise delay={120} style={s.card}>
             <View style={s.seg}>
               {[[false, 'Staff or driver'], [true, 'Owner']].map(([v, t]) => (
-                <Press key={t} onPress={() => { setOwner(v); setErr(''); }} style={[s.segBtn, owner === v && s.segOn]}><Text style={[s.segText, owner === v && { color: '#fff' }]}>{t}</Text></Press>
+                <Press key={t} testID={v ? 'login-owner' : 'login-staff'} onPress={() => { setOwner(v); setErr(''); }} style={[s.segBtn, owner === v && s.segOn]}><Text style={[s.segText, owner === v && { color: '#fff' }]}>{t}</Text></Press>
               ))}
             </View>
-            {!owner ? <Field label="Login ID" value={id} onChangeText={setId} autoCapitalize="none" autoCorrect={false} placeholder="your login ID" returnKeyType="next" /> : null}
-            <Field label={owner ? 'Owner password' : 'Password'} value={pw} onChangeText={setPw} secureTextEntry placeholder="••••••" onSubmitEditing={go} returnKeyType="go" />
+            {!owner ? <Field testID="login-id" label="Login ID" value={id} onChangeText={setId} autoCapitalize="none" autoCorrect={false} placeholder="your login ID" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => pwBox.current && pwBox.current.focus()} /> : null}
+            <Field testID="login-pw" inputRef={pwBox} label={owner ? 'Owner password' : 'Password'} value={pw} onChangeText={setPw} secureTextEntry={!see} autoCapitalize="none" autoCorrect={false} placeholder="••••••" onSubmitEditing={go} returnKeyType="go" />
+            <Press testID="login-see" onPress={() => setSee((v) => !v)} style={{ alignSelf: 'flex-end', marginTop: -6, marginBottom: 10, paddingVertical: 4, paddingHorizontal: 6 }}><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 13 }}>{see ? 'Hide the password' : 'Show the password'}</Text></Press>
             {err ? <Note kind="bad" style={{ marginBottom: 12 }}>{err}</Note> : null}
             <Btn title="Log in" onPress={go} busy={busy} />
             <Text style={{ color: C.muted, fontSize: 12, textAlign: 'center', marginTop: 14, lineHeight: 17 }}>The same login as the cafe's website. Ask the owner if you do not have one.</Text>

@@ -7,8 +7,17 @@ const fs = require('fs');
 const path = require('path');
 // Push uses the cafe's Firebase project (pick-me-cafe). Its file is not a secret (it is inside every APK).
 const googleServices = fs.existsSync(path.join(__dirname, 'google-services.json')) ? './google-services.json' : undefined;
+// Test builds only (EXPO_PUBLIC_PM_SERVER is set by the emulator test workflow): the test server is plain http on the
+// build machine, which Android refuses unless the app says it may. Real builds never get this.
+const { withAndroidManifest } = require('expo/config-plugins');
+const withCleartext = (cfg) => withAndroidManifest(cfg, (c) => {
+  const app = c.modResults.manifest.application && c.modResults.manifest.application[0];
+  if (app) app.$['android:usesCleartextTraffic'] = 'true';
+  return c;
+});
 module.exports = ({ config }) => {
   const build = Number(process.env.BUILD_NUMBER) || 0;
+  const test = /^http:\/\//.test(process.env.EXPO_PUBLIC_PM_SERVER || '');
   return {
     ...config,
     // Version 1.<build>: the number staff see (More > App) and the owner tracks. Build 3 = version 1.3.
@@ -16,5 +25,6 @@ module.exports = ({ config }) => {
     ios: { ...config.ios },
     android: { ...config.android, ...(build ? { versionCode: build } : {}), ...(googleServices ? { googleServicesFile: googleServices } : {}) },
     extra: { ...(config.extra || {}), build },
+    ...(test ? { plugins: [...(config.plugins || []), withCleartext] } : {}),
   };
 };

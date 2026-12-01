@@ -58,6 +58,7 @@ const GROUPS = [
     ['📄', 'Print menu', 'The paper menu, A4 view', '/admin/print-menu', 'Print menu'],
   ]],
   ['Safety', [
+    ['📱', 'Phones and versions', 'Which app version each staff member uses; release a new version after testing', '/bill#phones', 'Phones and versions'],
     ['👥', 'Staff and passwords', 'Staff logins, drivers, your password, sign out all', vw('security'), 'Staff and security'],
     ['🗂', 'History and backup', 'Backups, deleted items, activity log', vw('history'), 'History and backup'],
   ]],
@@ -89,22 +90,23 @@ export function Handovers() {
   const [other, setOther] = useState(null);
   const [amount, setAmount] = useState('');
   const rows = ((data.duties || {}).handover || {}).waiting || [];
-  const got = async (h, v) => { try { await api.handReceived(h.id, v); toast('Marked as received'); setOther(null); } catch (e) { toast(e.message, 'bad'); } refresh(); };
+  const [busy, setBusy] = useState('');
+  const got = async (h, v) => { if (busy) return; setBusy(h.id); try { await api.handReceived(h.id, v); setOther(null); toast('Marked as received'); } catch (e) { toast(e.message, 'bad'); } await refresh(); setBusy(''); };
   return (
     <>
       {rows.map((h) => (
         <Rise key={h.id}><Card style={{ backgroundColor: C.goldSoft }} accent={C.gold}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Pulse color={C.gold} /><H2 style={{ flex: 1 }}>{h.name} handed you {rs(h.amount)}</H2></View>
-          <Small style={{ marginTop: 4 }}>Cash from the cafe{h.note ? ` · ${h.note}` : ''}. Tap Received when you have it.</Small>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            <Btn small kind="ok" title="Received" style={{ flex: 1 }} onPress={() => got(h)} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Pulse color={C.gold} /><H2 style={{ flex: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{rs(h.amount)} from {String(h.name || 'staff').split(' ')[0]}</H2></View>
+          <Small style={{ marginTop: 2 }}>Cash handed to you{h.note ? ` · ${h.note}` : ''}. Tap Received when you have it.</Small>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <Btn small kind="ok" title="Received" style={{ flex: 1 }} busy={busy === h.id} onPress={() => got(h)} />
             <Btn small kind="line" title="Other amount" style={{ flex: 1 }} onPress={() => { setAmount(''); setOther(h); }} />
           </View>
         </Card></Rise>
       ))}
       <Sheet open={Boolean(other)} onClose={() => setOther(null)} title="How much did you receive?" footer={<Btn title="Save" disabled={!(Number(amount) >= 0) || amount === ''} onPress={() => got(other, Number(amount))} />}>
         <Small style={{ marginBottom: 10 }}>{other ? `${other.name} entered ${rs(other.amount)}. Type the cash you really got; the difference goes in the log.` : ''}</Small>
-        <Field label="Rupees received" value={amount} onChangeText={setAmount} keyboardType="numeric" />
+        <Field testID="hand-amount" label="Rupees received" value={amount} onChangeText={setAmount} keyboardType="numeric" placeholder="e.g. 650" autoFocus />
       </Sheet>
     </>
   );

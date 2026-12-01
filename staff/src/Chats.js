@@ -59,8 +59,9 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
                 <Press onPress={() => onThread(r.id)} scale={0.98} style={s.row}>
                   <View style={[s.avatar, r.unread && { backgroundColor: C.bad }]}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{(r.name || (r.kind === 'guest' ? 'G' : '#')).slice(0, 1).toUpperCase()}</Text></View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: C.ink, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>{r.kind === 'guest' ? r.name || 'A guest' : r.id}{r.kind === 'order' && r.name ? ` · ${r.name}` : ''}</Text>
-                    <Text style={{ color: r.unread ? C.ink : C.muted, fontWeight: r.unread ? '700' : '400', marginTop: 2 }} numberOfLines={1}>{r.last ? `${r.last.from === 'staff' ? 'You: ' : ''}${r.last.text}` : ''}</Text>
+                    <Text style={{ color: C.ink, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>{r.name || (r.kind === 'guest' ? 'A guest' : r.id)}</Text>
+                    <Text style={{ color: r.unread ? C.ink : C.muted, fontWeight: r.unread ? '700' : '400', marginTop: 2 }} numberOfLines={2}>{r.last ? `${r.last.from === 'staff' ? 'You: ' : ''}${r.last.text}` : ''}</Text>
+                    <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{r.kind === 'order' ? `Order ${r.id}` : 'Asked before ordering'}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 6 }}>
                     <Small>{ago(r.lastAt)}</Small>
@@ -85,8 +86,8 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
               {QUICK.map((q) => <Press key={q} onPress={() => send(q)} style={s.quick}><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 13 }}>{q}</Text></Press>)}
             </ScrollView>
             <View style={[s.form, { paddingBottom: pad + 10 }]}>
-              <TextInput value={text} onChangeText={setText} placeholder="Answer the customer" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
-              <Press onPress={() => send()} style={s.send}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>➤</Text></Press>
+              <TextInput testID="chat-input" value={text} onChangeText={setText} placeholder="Answer the customer" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
+              <Press testID="chat-send" onPress={() => send()} style={s.send}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>➤</Text></Press>
             </View>
           </>
         )}

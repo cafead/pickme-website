@@ -139,6 +139,7 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
   const [saved, setSaved] = useState(null);
   const upd = update;
   const [push, setPush] = useState(pushProblem);
+  const [bye, setBye] = useState(false); // "Log out?" is asked first: a wrong tap would silence the cafe phone
   const driver = session.role === 'driver';
   const owner = session.role === 'admin';
   useEffect(() => { printer.savedPrinter().then(setSaved); }, []);
@@ -170,7 +171,7 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
       )} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         {owner && openOwner ? (
-          <Rise><Press onPress={openOwner} scale={0.98} style={{ backgroundColor: C.dark, borderRadius: 22, padding: 16, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 14, ...shadow }}>
+          <Rise><Press testID="owner-dash" onPress={openOwner} scale={0.98} style={{ backgroundColor: C.dark, borderRadius: 22, padding: 16, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 14, ...shadow }}>
             <Text style={{ fontSize: 30 }}>👑</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>Owner dashboard</Text>
@@ -181,7 +182,8 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
         ) : null}
         {upd ? (
           <Rise><Card style={{ backgroundColor: C.blueSoft }}>
-            <H2>⬆️ Version {upd.version || `1.${upd.build}`} {auto ? 'is coming' : 'is ready'}</H2>
+            <H2>⬆️ {upd.test ? 'Test version' : 'Version'} {upd.version || `1.${upd.build}`} {auto ? 'is coming' : 'is ready'}</H2>
+            {upd.test ? <Small style={{ marginBottom: 4 }}>This phone is a test phone: it gets a new version before the others. Tell the owner what is wrong.</Small> : null}
             {(upd.notes || []).slice(0, 4).map((x) => <Small key={x}>• {x}</Small>)}
             {auto ? <Small style={{ marginTop: 6 }}>It installs by itself when nothing is open on this phone. Nothing to tap.</Small> : null}
             <Btn kind="blue" title="Update now" style={{ marginTop: 12 }} onPress={openUpdate} />
@@ -189,9 +191,9 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
         ) : null}
         {!driver ? (
           <View style={s.grid}>
-            <Tile n={n++} icon="🧾" title="Billing" sub="New bill, table tabs, print" onPress={() => openWeb('/bill', 'Billing')} />
             <Tile n={n++} icon="📊" title="Totals" sub="Day, week or any dates · cash and online" color="#2D6CDF" onPress={openTotals} />
-            <Tile n={n++} icon="💵" title="Cash drawer" sub="Open, take cash out, count and close" color="#D98A1B" onPress={() => openWeb('/bill#bills', 'Bills and cash drawer')} />
+            <Tile n={n++} icon="💵" title="Cash" sub="Morning and evening count, deposit, cash to the owner" color="#D98A1B" onPress={() => openWeb('/bill#cash', 'Cash')} />
+            <Tile n={n++} icon="🧾" title="Bills" sub="Today's bills, print one again, the day's report" onPress={() => openWeb('/bill#bills', 'Bills')} />
             <Tile n={n++} icon="📋" title="Today's summary" sub="Sales, cancellations, discounts, stock" color="#4A3220" onPress={showSum} />
             <Tile n={n++} icon="📦" title="Stock" sub="Cakes, pastries, ramen: what is left" color="#2F8F5B" onPress={() => openWeb('/bill#stock', 'Stock')} />
             <Tile n={n++} icon="🚫" title="Sold out · points" sub="Sold out today, points lookup" color="#C2412D" onPress={() => openWeb('/counter', 'Counter tools')} />
@@ -241,9 +243,14 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
           {Platform.OS === 'android' ? <Small style={{ marginTop: 4 }}>{auto ? 'Updates install by themselves on this phone.' : 'This phone asks for one tap on Install for each update.'} Old update files are cleared by themselves.</Small> : null}
           <Btn small kind="soft" title="Check for an update" style={{ marginTop: 10 }} onPress={look} />
           {Platform.OS === 'android' ? <Btn small kind="line" title="Clear old files now" style={{ marginTop: 8 }} onPress={clean} /> : null}
-          <Btn small kind="line" title="Log out" style={{ marginTop: 8 }} onPress={logout} />
+          <Btn small kind="line" title="Log out" style={{ marginTop: 8 }} onPress={() => setBye(true)} />
         </Card>
       </ScrollView>
+      <Sheet open={bye} onClose={() => setBye(false)} title="Log out of this phone?">
+        <Small style={{ marginBottom: 14 }}>{driver ? 'Deliveries will not ring on this phone until you log in again.' : 'Orders will not ring on this phone until someone logs in again with a login ID and password.'}</Small>
+        <Btn kind="danger" title="Log out" onPress={() => { setBye(false); logout(); }} />
+        <Btn kind="ghost" title="Stay logged in" style={{ marginTop: 6 }} onPress={() => setBye(false)} />
+      </Sheet>
       <Sheet open={sum !== null} onClose={() => setSum(null)} title="Today's summary" tall>
         <Text style={{ color: C.ink, fontSize: 14, lineHeight: 21 }} selectable>{sum}</Text>
       </Sheet>

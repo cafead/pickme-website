@@ -2,13 +2,13 @@
 // set-up), the counter's sold-out and points tools, and the owner's admin. Bills are printed by this phone's
 // Bluetooth on the cafe's receipt printer.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Modal, ActivityIndicator, StyleSheet, Linking } from 'react-native';
+import { View, Text, Modal, ActivityIndicator, StyleSheet, Linking, Platform } from 'react-native';
 import * as Brightness from 'expo-brightness';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BASE, getToken } from './api';
+import { BASE, ORIGINS, getToken } from './api';
 import { C } from './theme';
-import { Btn, Small, Note, Sheet, Press, useKeyboardLift } from './ui';
+import { Btn, Small, Note, Sheet, Press, KeyboardLift } from './ui';
 import * as printer from './printer';
 import { tap } from './press';
 import { DRIVER_ONLY_COD } from './rules';
@@ -89,7 +89,7 @@ export default function WebPage({ open, onClose, path, title }) {
         {open ? (
           <WebView key={path} source={{ uri: `${BASE}/api/auth/hand?next=${encodeURIComponent(path)}`, headers: { 'X-PM-Auth': b.token } }} injectedJavaScriptBeforeContentLoaded={b.inject} onMessage={(e) => b.onMessage(e.nativeEvent.data)}
             style={{ flex: 1, backgroundColor: C.bg }} startInLoadingState renderLoading={Loading}
-            setSupportMultipleWindows={false} originWhitelist={['https://*']} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled pullToRefreshEnabled />
+            setSupportMultipleWindows={false} originWhitelist={ORIGINS} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled pullToRefreshEnabled />
         ) : null}
         <View style={{ height: inset.bottom, backgroundColor: C.bg }} />
       </View>
@@ -101,17 +101,20 @@ export default function WebPage({ open, onClose, path, title }) {
 // Billing as a tab of its own (version 1.13). The billing page is loaded once, when the app opens, and then stays
 // open behind the other tabs: going to Billing is instant, with nothing to load again. A link into billing (a table,
 // an order, Stock, Deposit...) is handed to the open page (window.PM_GO), which does not reload either.
-export function BillingTab({ active, pad, cmd }) {
+// `back` (1.15): a number that grows with each press of the phone's Back button while Billing is shown. The page
+// closes what it has open; when it has nothing open, `onLeave` takes the app back to the Counter.
+export function BillingTab({ active, pad, cmd, back, onLeave }) {
   const inset = useSafeAreaInsets();
   const b = useBridge(active);
   const web = useRef(null);
   const loaded = useRef(false);
   const queue = useRef([]);
   const [failed, setFailed] = useState(false);
-  const k = useKeyboardLift(); // Android: the page ends above the keyboard, so a box near the bottom stays in view
   const run = (js) => { if (loaded.current && web.current) web.current.injectJavaScript(`${js} true;`); else queue.current.push(js); };
   useEffect(() => { if (cmd && cmd.n) run(`window.PM_GO && window.PM_GO(${JSON.stringify(cmd.hash || '')});`); }, [cmd && cmd.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active) run('window.PM_FOCUS && window.PM_FOCUS();'); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (back) { if (loaded.current && web.current) web.current.injectJavaScript("if (window.PM_BACK) window.PM_BACK(); else window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'back', handled: false })); true;"); else if (onLeave) onLeave(); } }, [back]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onMsg = (raw) => { try { const m = JSON.parse(raw); if (m && m.type === 'back') { if (!m.handled && onLeave) onLeave(); return; } } catch (e) { /* not ours */ } b.onMessage(raw); };
   // After an app update, the web view's stored copies of old pages and scripts are cleared, once.
   useEffect(() => {
     AsyncStorage.getItem('pms.cacheBuild').then((b) => {
@@ -123,7 +126,7 @@ export function BillingTab({ active, pad, cmd }) {
   const done = () => { loaded.current = true; const q = queue.current; queue.current = []; q.forEach((js) => web.current && web.current.injectJavaScript(`${js} true;`)); };
   const again = () => { setFailed(false); loaded.current = false; if (web.current) web.current.reload(); };
   return (
-    <View style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top, paddingBottom: active ? k.lift : 0 }} onLayout={k.onLayout}>
+    <KeyboardLift off={Platform.OS !== 'android' || !active} style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top }}>{/* Android: the page ends above the keyboard, so a box near the bottom stays in view */}
       <View style={[s.top, { paddingVertical: 8 }]}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>Billing</Text>
@@ -133,10 +136,10 @@ export function BillingTab({ active, pad, cmd }) {
       </View>
       {b.msg ? <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Note kind={b.msg.kind}>{b.msg.text}</Note></View> : null}
       <View style={{ flex: 1, backgroundColor: C.bg, paddingBottom: pad }}>
-        <WebView ref={web} source={{ uri: `${BASE}/api/auth/hand?next=${encodeURIComponent('/bill')}`, headers: { 'X-PM-Auth': b.token } }} injectedJavaScriptBeforeContentLoaded={b.inject} onMessage={(e) => b.onMessage(e.nativeEvent.data)}
+        <WebView ref={web} source={{ uri: `${BASE}/api/auth/hand?next=${encodeURIComponent('/bill')}`, headers: { 'X-PM-Auth': b.token } }} injectedJavaScriptBeforeContentLoaded={b.inject} onMessage={(e) => onMsg(e.nativeEvent.data)}
           onLoadEnd={done} onError={() => setFailed(true)} onHttpError={(e) => { if (e.nativeEvent.statusCode >= 500) setFailed(true); }}
           style={{ flex: 1, backgroundColor: C.bg }} startInLoadingState renderLoading={Loading} cacheEnabled
-          setSupportMultipleWindows={false} originWhitelist={['https://*']} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled />
+          setSupportMultipleWindows={false} originWhitelist={ORIGINS} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled />
         {failed ? (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 30 }]}>
             <Text style={{ fontSize: 34 }}>📶</Text>
@@ -147,7 +150,7 @@ export function BillingTab({ active, pad, cmd }) {
         ) : null}
       </View>
       <PrinterSheet b={b} />
-    </View>
+    </KeyboardLift>
   );
 }
 const s = StyleSheet.create({

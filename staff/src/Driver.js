@@ -38,14 +38,12 @@ function Delivery({ o, n, run, busy, onPay }) {
       <Card accent={moving ? C.ok : eta ? C.blue : C.bad} style={{ padding: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {!eta && !moving ? <Pulse /> : null}
-          <View style={{ flex: 1 }}>
-            <Text style={s.id}>{o.id}</Text>
-            <Small>{o.name || 'Customer'}{o.schedule ? ` · for ${o.schedule.time}` : ''}</Small>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={s.total}>{rs(o.total)}</Text>
-            <Pill text={o.prepaid ? 'PAID ONLINE' : o.paid ? 'PAID' : 'COLLECT: CASH OR QR'} color={o.paid || o.prepaid ? C.ok : C.bad} soft={o.paid || o.prepaid ? C.okSoft : C.badSoft} />
-          </View>
+          <Text style={[s.id, { flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{o.id}</Text>
+          <Text style={s.total}>{rs(o.total)}</Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+          <Small style={{ flex: 1 }} numberOfLines={2}>{o.name || 'Customer'}{o.schedule ? ` · for ${o.schedule.time}` : ''}</Small>
+          <Pill text={o.prepaid ? 'PAID ONLINE' : o.paid ? 'PAID' : 'COLLECT: CASH OR QR'} color={o.paid || o.prepaid ? C.ok : C.bad} soft={o.paid || o.prepaid ? C.okSoft : C.badSoft} />
         </View>
         <P style={{ marginTop: 10 }}>📍 {o.address || 'See the map pin'}</P>
         {o.payment.change ? <Note kind="warn" style={{ marginTop: 8 }}>Bring change for a Rs. {o.payment.change} note</Note> : null}
@@ -67,7 +65,7 @@ function Delivery({ o, n, run, busy, onPay }) {
         ) : null}
         {!moving && eta && !retime ? (
           <View style={{ marginTop: 12 }}>
-            <Note kind={o.status === 'ready' ? 'ok' : 'info'}>{o.status === 'ready' ? 'The order is READY at the cafe.' : o.prep && o.prep.readyAt ? `Ready at the cafe about ${clock(o.prep.readyAt)} (${Math.max(0, minsLeft(o.prep.readyAt))} min)` : o.status === 'pending' ? 'Waiting for the cafe to acknowledge…' : 'The cafe is on it.'} You said {eta.min} min at {clock(eta.at)}.</Note>
+            <Note kind={o.status === 'ready' ? 'ok' : 'info'}>{o.status === 'ready' ? 'The order is READY at the cafe.' : o.prep && o.prep.readyAt ? (minsLeft(o.prep.readyAt) > 0 ? `Ready at the cafe about ${clock(o.prep.readyAt)} (${minsLeft(o.prep.readyAt)} min)` : `Should be ready at the cafe now (${clock(o.prep.readyAt)})`) : o.status === 'pending' ? 'Waiting for the cafe to acknowledge…' : 'The cafe is on it.'}{o.status === 'ready' || !(o.prep && o.prep.readyAt) ? ' ' : '. '}You said {eta.min} min at {clock(eta.at)}.</Note>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               <Btn small kind="line" title="Need more time" style={{ flex: 1 }} onPress={() => setRetime(true)} />
               {o.phone ? <Btn small kind="soft" icon="📞" title="Customer" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${o.phone}`)} /> : null}

@@ -10,9 +10,12 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
+import * as Device from 'expo-device';
 import { version } from './api';
 import { BUILD } from './notify';
 
+// One line in the phone's log for each step of an update (read when something does not work on a phone).
+const say = (text) => { try { console.log(`[update] ${text}`); } catch (e) { /* no log */ } };
 let Self = null;
 try { Self = Platform.OS === 'android' ? require('expo').requireOptionalNativeModule('PmSelfUpdate') : null; } catch (e) { Self = null; } // eslint-disable-line global-require
 export const canSilent = () => { try { return Boolean(Self && Self.canSilent()); } catch (e) { return false; } };
@@ -38,10 +41,21 @@ export const free = () => Date.now() > holdUntil && !(billBusy && idleFor() < 2 
 
 const fileOf = (v) => `${FileSystem.cacheDirectory}PickMeCafeStaff-${v.build}.apk`;
 
-export async function checkUpdate() {
-  if (Platform.OS !== 'android') return null; // iPhone updates come from TestFlight
+// What this phone tells the cafe's server with each check: the app's version, the phone and its Android, and whether
+// updates install by themselves here. The owner sees it under "Phones and versions". No personal data.
+async function thisPhone() {
+  let device = '';
   try {
-    const v = await version();
+    device = (await AsyncStorage.getItem('pms.device')) || '';
+    if (!device) { device = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`; await AsyncStorage.setItem('pms.device', device); }
+  } catch (e) { /* no id: the phone is listed by its login only */ }
+  const why = Platform.OS === 'android' && !canAuto() ? ((await autoWhy()) || (Number(Platform.Version) < 31 ? 'Android before 12' : !Self ? 'not in this build' : 'installing apps is not allowed for the app')) : '';
+  return { build: BUILD, device, platform: Platform.OS, maker: Device.manufacturer || Device.brand || '', model: Device.modelName || '', os: String(Device.osVersion || ''), auto: Platform.OS === 'android' ? canAuto() : undefined, why: String(why || '').slice(0, 200) };
+}
+export async function checkUpdate() {
+  try {
+    const v = await version(await thisPhone());
+    if (Platform.OS !== 'android') return null; // iPhone updates come from TestFlight
     return v && v.build > BUILD && BUILD > 0 && v.url ? v : null;
   } catch (e) { return null; }
 }
@@ -76,20 +90,22 @@ export const silentReady = (v) => Boolean(ready && (!v || ready.build === v.buil
 export async function prepareSilent(v) {
   if (!v || !canAuto() || busy || silentReady(v)) return silentReady(v);
   busy = true;
-  try { const file = await download(v, () => {}); const id = await Self.prepare(file); ready = { build: v.build, id }; } catch (e) { ready = null; }
+  try { const file = await download(v, () => {}); const id = await Self.prepare(file); ready = { build: v.build, id }; say(`ready: build ${v.build}, session ${id}`); } catch (e) { ready = null; say(`could not make the update ready: ${e && e.message}`); }
   busy = false;
   return silentReady(v);
 }
 export async function commitSilent() {
   if (!ready || !Self) return false;
   const r = ready; ready = null;
-  try { await Self.commit(r.id); return true; } catch (e) { return false; }
+  say(`installing build ${r.build} by itself`);
+  try { await Self.commit(r.id); return true; } catch (e) { say(`the install was refused: ${e && e.message}`); return false; }
 }
 // Did Android want a tap after all, or refuse? Then this phone goes back to the notice with the Update button.
 // Gives whether "by itself" is still on.
 export function noteResult() {
   let r = '';
   try { r = Self ? String(Self.takeResult() || '') : ''; } catch (e) { r = ''; }
+  if (r) say(`Android's answer to the last update: ${r}`);
   if (r === 'ask' || r.startsWith('failed')) {
     autoOff = true; ready = null;
     AsyncStorage.setItem('pms.autoOff', String(BUILD)).catch(() => {});

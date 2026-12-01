@@ -1,6 +1,7 @@
-- The app now updates by itself: it checks, downloads and installs the new version with nothing to tap (Android 12 and later), only when nothing is open on the phone. This update itself still asks for one tap on Install; the next ones need none
-- Typing in Team chat and Messages: the message box and Send now move up above the keyboard
-- The bottom bar has four things: Counter, Billing, Chats and More. Chats has a switch: Customers | Team (they stay two separate conversations)
-- The owner's dashboard is inside More ("Owner dashboard"); the profile photo is in More
-- New: "Hand cash to the owner" on the home screen. Staff enter the cash given to the owner at the end of the day; the owner taps Received on her phone
-- Old update files and other files of no use are cleared by themselves; More > App has "Clear old files now"
+- Typing in Team chat and Messages: the message box and Send now sit fully above the keyboard (1.14 left them half covered)
+- The app now really installs its update by itself when it is left or put down (1.14 only did it after 10 quiet minutes)
+- The phone's Back button goes one step back inside the app instead of closing it
+- The + for a new order is now at the top next to the bell; the round + no longer covers Done, Cancel and Delete on the cards
+- Billing inside the app: one title bar instead of two, the tabs on one row
+- Owner: "Phones and versions" shows which app version each staff member uses. A new version goes to the test phone first; everyone else gets it when the owner taps "Release to everyone"
+- Small things: "Show the password" on the login, "Log out?" asks first, messages show above an open sheet, the rider's order number on one line, customer names first in Chats
