@@ -548,14 +548,14 @@ const proofExists = (f) => PROOF_NAME.test(f) && fs.existsSync(path.join(PROOFS,
 
 // An email to the owner for things that must not wait (nobody acknowledged an order, a delivery came back).
 // Goes to OWNER_EMAIL, or else the address already used for alerts or for the nightly backups.
-async function ownerEmail(subject, text) {
+async function ownerEmail(subject, text, html) {
   const to = process.env.OWNER_EMAIL || process.env.NOTIFY_EMAIL || process.env.BACKUP_EMAIL;
   if (!process.env.RESEND_API_KEY || !to) return;
   try {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Pick Me Cafe <onboarding@resend.dev>', to: to.split(',').map((x) => x.trim()), subject, text }),
+      body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Pick Me Cafe <onboarding@resend.dev>', to: to.split(',').map((x) => x.trim()), subject, text, ...(html ? { html } : {}) }),
     });
     if (!r.ok) console.error('Owner email failed:', r.status, await r.text());
   } catch (e) { console.error('Owner email failed:', e.message); }
@@ -738,6 +738,8 @@ function renderPage(req, opts) {
     `<meta property="og:url" content="${attr(o.url)}">`,
     image ? `<meta property="og:image" content="${attr(image)}">` : '',
     `<meta name="twitter:card" content="summary_large_image">`,
+    // Version 23: the App Store's own "Open / Get" bar on iPhones (only when the App Store link is set).
+    (/id(\d{6,})/.exec((c.appCard || {}).appStore || '') ? `<meta name="apple-itunes-app" content="app-id=${/id(\d{6,})/.exec(c.appCard.appStore)[1]}">` : ''),
     o.noindex ? '<meta name="robots" content="noindex, nofollow">' : '',
     o.noindex ? '' : `<script type="application/ld+json">${JSON.stringify(cafeData(c, base)).replace(/</g, '\\u003c')}</script>`,
   ].filter(Boolean).join('\n');
@@ -848,7 +850,7 @@ app.get('/robots.txt', (req, res) => {
 });
 app.get('/sitemap.xml', (req, res) => {
   const base = siteBase(req);
-  const urls = [`${base}/`, ...Object.keys(PAGES).map((k) => `${base}/${k}`), ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
+  const urls = [`${base}/`, ...Object.keys(PAGES).map((k) => `${base}/${k}`), `${base}/app`, ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${attr(u)}</loc></url>`).join('\n')}\n</urlset>\n`);
 });
 // Lets people add the website to their phone's home screen like an app.
@@ -1429,6 +1431,21 @@ app.post('/api/admin/password', admin, json, async (req, res) => {
   setCookie(req, res, issue('admin', true), true);
   res.json({ ok: true });
 });
+// Version 2.0: a staff member or the rider changes their own password from the staff app (Settings). The login on
+// this phone and on their other phones stays signed in.
+app.post('/api/desk/me/password', json, async (req, res) => {
+  const ses = readSession(req);
+  if (!ses || !ses.staff) return res.status(403).json({ error: 'The owner changes her password in Admin › Security.' });
+  const a = auth.get();
+  const st = a.staff.find((v) => v.id === ses.staff.id);
+  if (!st || !checkHash(st, req.body && req.body.current)) return res.status(401).json({ error: 'The current password is not right.' });
+  const next = String((req.body && req.body.next) || '');
+  if (next.length < 6) return bad(res, 'The new password needs at least 6 characters.');
+  Object.assign(st, makeHash(next));
+  await auth.set(a);
+  audit(`${ses.role === 'driver' ? 'driver' : 'staff'}:${st.username}`, 'own-password-changed');
+  res.json({ ok: true });
+});
 app.post('/api/admin/signout-all', admin, async (req, res) => {
   const a = auth.get();
   a.secret = newSecret();
@@ -1607,7 +1624,7 @@ DELIV = require('./delivery')({
   riderOnly, RIDER_ONLY_TEXT,
 });
 TEAM = require('./team')({
-  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET,
+  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET, DATA_DIR, rawImage, sniffImage,
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
   // Version 17: the rider was paid at the door: the waiting bill of that order is paid too.
   onPaid: (o, method, by) => (BILLS ? BILLS.settleForOrder(o, method, by) : null),

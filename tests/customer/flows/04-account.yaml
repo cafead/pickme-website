@@ -2,6 +2,9 @@ appId: np.com.pickmecafe.app
 ---
 # Sign in (the account "sita" was made on the test server by the run script), then the Me menu.
 - launchApp
+- tapOn:
+    text: "Continue as a guest"
+    optional: true
 - extendedWaitUntil:
     visible: "Me"
     timeout: 90000

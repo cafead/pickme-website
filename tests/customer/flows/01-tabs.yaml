@@ -3,6 +3,16 @@ appId: np.com.pickmecafe.app
 - launchApp:
     clearState: true
     permissions: { all: allow }
+# version 2.0: the welcome screen on first open
+- extendedWaitUntil:
+    visible: "Continue as a guest"
+    timeout: 120000
+- takeScreenshot: a00-welcome
+- tapOn: "Create an account"
+- waitForAnimationToEnd
+- takeScreenshot: a00b-welcome-create
+- back
+- tapOn: "Continue as a guest"
 - extendedWaitUntil:
     visible: "Menu"
     timeout: 120000

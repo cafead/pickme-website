@@ -3,6 +3,9 @@ appId: np.com.pickmecafe.app
 # An order from the menu: the item sheet, the cart, checkout with nothing chosen (the message must be in view),
 # delivery with the keyboard up, then a pickup order placed on the TEST server, its page and the chat.
 - launchApp
+- tapOn:
+    text: "Continue as a guest"
+    optional: true
 - extendedWaitUntil:
     visible: "Menu"
     timeout: 90000

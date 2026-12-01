@@ -797,7 +797,28 @@ module.exports = function customers(x) {
     const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua));
     const target = ios ? ok(a.appStore) : /Android/i.test(ua) ? ok(a.googlePlay) || ok(a.apk) : '';
     res.set('Cache-Control', 'no-store');
-    res.redirect(302, target || '/#get-app');
+    if (target) return res.redirect(302, target);
+    // Version 23 (owner, 1 Dec 2026: "make it easy to find in Google"): computers and search engines get a real page
+    // about the app, with its store buttons, a QR code and the app's details for Google (MobileApplication).
+    const c = content.get();
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const base = `${req.protocol}://${req.get('host')}`;
+    const name = (c.brand && c.brand.name) || 'Pick Me Cafe';
+    const store = ok(a.appStore);
+    const droid = ok(a.googlePlay) || ok(a.apk);
+    const ld = { '@context': 'https://schema.org', '@type': 'MobileApplication', name, operatingSystem: 'iOS, Android', applicationCategory: 'FoodAndDrinkApplication', offers: { '@type': 'Offer', price: '0', priceCurrency: 'NPR' }, ...(store ? { installUrl: store } : {}), url: `${base}/app`, publisher: { '@type': 'Organization', name, url: `${base}/` }, description: `Order coffee, cakes and food from ${name} in Hetauda: pickup, delivery or at your table, track your order, earn points.` };
+    res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(name)} app, Hetauda: order coffee, cakes and delivery</title>
+<meta name="description" content="${esc(ld.description)}"><link rel="canonical" href="${esc(base)}/app">
+${store ? `<meta name="apple-itunes-app" content="app-id=${esc((/id(\d+)/.exec(store) || [])[1] || '')}">` : ''}
+<meta property="og:title" content="${esc(name)} app"><meta property="og:description" content="${esc(ld.description)}"><meta property="og:url" content="${esc(base)}/app">
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
+<style>body{margin:0;font:16px/1.6 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#FBF6EE;color:#2B2118}main{max-width:640px;margin:0 auto;padding:40px 20px}h1{font:600 2rem Georgia,serif;margin:0 0 8px}.btns{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}.btns a{padding:12px 18px;border-radius:12px;background:#2B2118;color:#fff;text-decoration:none;font-weight:600}.btns a.alt{background:#B8913E}ul{padding-left:20px}.qr{width:160px;height:160px;background:#fff;border-radius:12px;padding:8px}</style></head>
+<body><main><h1>The ${esc(name)} app</h1><p>${esc(ld.description)}</p>
+<div class="btns">${store ? `<a href="${esc(store)}">Download on the App Store</a>` : ''}${droid ? `<a class="alt" href="${esc(droid)}">Get it for Android</a>` : ''}<a class="alt" href="/">Order on the website</a></div>
+<img class="qr" src="/api/app-qr.svg" alt="QR code to get the app"><p>Scan with your phone's camera to get the app.</p>
+<h2>What you can do</h2><ul><li>Order for pickup, delivery in Hetauda, or at your table</li><li>Pre-order whole cakes, with your own picture</li><li>See your order live and chat with the cafe</li><li>Earn Pick Me points on every order</li><li>Book a table</li></ul>
+<p><a href="/">${esc(name)}</a> · Sigreni, Hetauda-12, Makawanpur</p></main></body></html>`);
   });
   app.get('/api/app-qr.svg', async (req, res) => {
     const QRCode = require('qrcode');

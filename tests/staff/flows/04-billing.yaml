@@ -11,26 +11,39 @@ appId: np.com.pickmecafe.staff
 - tapOn:
     id: "tab-bill"
 - extendedWaitUntil:
-    visible: "Search an item"
+    visible: ".*Take a new order.*"
     timeout: 90000
 - takeScreenshot: d01-billing
+# version 2.0: Billing opens on its Orders list; "Take a new order" opens the choice, Takeaway opens the menu
+- tapOn: ".*Take a new order.*"
+- waitForAnimationToEnd
+- takeScreenshot: d01b-billing-picker
+- tapOn: "Takeaway"
+- extendedWaitUntil:
+    visible: "Search an item"
+    timeout: 30000
+- takeScreenshot: d01c-billing-order-screen
 # typing in the search box of the billing page (a web page inside the app): the box must stay in view
 - tapOn: "Search an item"
 - inputText: "latte"
 - takeScreenshot: d02-billing-search-keyboard-up
 - hideKeyboard
 - takeScreenshot: d03-billing-search-result
-- tapOn:
-    id: "tab-home"
+- tapOn: ".*Orders"
+- waitForAnimationToEnd
+- tapOn: "Bills"
+- waitForAnimationToEnd
+- takeScreenshot: d03b-billing-bills
 - tapOn: "Cash"
 - extendedWaitUntil:
-    visible: "Cash drawer"
+    visible: "Cash in the drawer now"
     timeout: 30000
 - takeScreenshot: d04-billing-cash
 - scroll
 - takeScreenshot: d05-billing-cash-scrolled
-- tapOn:
-    id: "tab-home"
+- scrollUntilVisible:
+    element: "Expense"
+    direction: UP
 - tapOn: "Expense"
 - extendedWaitUntil:
     visible: "Save the expense"

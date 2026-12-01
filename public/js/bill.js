@@ -23,7 +23,7 @@
   const staffLocked = (o) => Boolean(S.me && S.me.role === 'staff' && riderCollects(o));
   const bankNote = (m) => (!m ? '' : /cash/i.test(m) ? '<p class="moneynote cash">Cash: it goes in the drawer.</p>' : `<p class="moneynote bank">${esc(m)}: paid online, it goes straight to the bank (never in the drawer).</p>`);
   const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-  const S = { me: null, content: null, setup: null, tab: 'new', sec: 0, q: '', bill: fresh(), orders: [], tabs: [], bills: null, busy: false, pts: null, cartOpen: false, logo: null, freq: null, last: null, cash: null };
+  const S = { me: null, content: null, setup: null, tab: 'orders', sec: 0, q: '', bill: fresh(), orders: [], tabs: [], bills: null, busy: false, pts: null, cartOpen: false, logo: null, freq: null, last: null, cash: null };
   try { S.last = JSON.parse(localStorage.getItem('pm_last_bill') || 'null'); } catch (e) { S.last = null; }
 
   function fresh() {
@@ -65,7 +65,7 @@
       if (prices.length) out.push({ id: it.id, name: it.name, group: g.name, groupId: g.id, image: it.image || '', prices: prices.map((p) => ({ label: p.label || '', price: Number(p.price), key: `${it.id}|${p.label || ''}` })) });
     }));
     // Counter-only items (from the set-up, or added by staff): never on the website or in the customers' app.
-    (S.setup.items || []).forEach((it) => out.push({ id: it.id, name: it.name, group: it.group || 'Other', counter: true, by: it.by || '', image: '', prices: [{ label: '', price: Number(it.price), key: `${it.id}|` }] }));
+    (S.setup.items || []).forEach((it) => out.push({ id: it.id, name: it.name, group: it.group || 'Other', counter: true, by: it.by || '', image: it.image || '', prices: [{ label: '', price: Number(it.price), key: `${it.id}|` }] }));
     S.cat0 = { menu: S.content.menu, items: S.setup.items, out };
     return out;
   }
@@ -89,7 +89,7 @@
   function changed(touch) {
     if (touch !== false && S.bill.tabId) S.bill.dirty = true;
     if (S.tab !== 'new') return;
-    paintCounts(); paintCart(); paintDock();
+    paintCounts(); paintCart(); paintDock(); paintPicker();
   }
 
   /* ---------- New order / new bill (version 1.3) ----------
@@ -205,7 +205,25 @@
   // Who the order is for.
   const tabSum = (t) => rs(t.lines.reduce((a, l) => a + l.price * l.qty, 0));
   const tableTab = (n) => S.tabs.find((v) => v.kind === 'table' && v.table === n);
+  // Version 2.0: the order screen opens for one order (from "Take a new order" or an order in the list). Its top bar
+  // goes back to the list and names the order; "Switch" opens the same table / takeaway choice as "Take a new order".
   function paintPicker() {
+    const el = $('picker'); if (!el) return;
+    const t = totals(S.bill);
+    el.innerHTML = `<div class="obar"><button type="button" class="back" data-tab="orders" aria-label="Back to the orders">‹ Orders</button><b>${esc(billTitle())}</b><span class="soft num">${t.count ? rs(t.total) : ''}</span><button type="button" class="quiet small" data-do="pick-order">Switch</button></div>`;
+  }
+  // The choice of table, takeaway or later (a sheet), from the Orders list and from the order screen.
+  function openPicker() {
+    const n = Number(S.setup.tables) || 5;
+    const b = S.bill;
+    let html = '';
+    for (let t = 1; t <= n; t += 1) { const tab = tableTab(t); html += `<button type="button" data-go="new=table:${t}" class="tb${tab ? ' busy' : ''}${S.tab === 'new' && b.kind === 'table' && b.tableNo === t ? ' on' : ''}"><b>${t}</b><small>${tab ? tabSum(tab) : 'free'}</small></button>`; }
+    html += `<button type="button" data-go="new=takeaway" class="tb wide"><b>Takeaway</b><small>pay now</small></button><button type="button" data-go="new=later" class="tb wide"><b>Later</b><small>pick-up time</small></button>`;
+    html += S.tabs.filter((v) => !(v.kind === 'table' && v.table >= 1 && v.table <= n)).map((t) => `<button type="button" data-go="tab=${esc(t.id)}" class="tb wide busy"><b>${esc(t.kind === 'later' && t.schedule ? `${t12(t.schedule.time)} ${t.name || ''}` : t.title)}</b><small>${t.paid ? 'PAID · ' : ''}${tabSum(t)}</small></button>`).join('');
+    $('sheet').innerHTML = `<div><h2>New order</h2><p class="soft">Choose a table, a takeaway, or a takeaway for later.</p><div class="picker sheetpick">${html}</div><div class="btns"><button type="button" data-do="close-sheet">Close</button></div></div>`;
+    $('sheet').hidden = false;
+  }
+  function oldPicker() {
     const el = $('picker'); if (!el) return;
     const n = Number(S.setup.tables) || 5;
     const b = S.bill;
@@ -336,7 +354,7 @@
     const f = S.freq || { top: [], added: [] };
     const added = f.added.includes(id); const top = f.top.includes(id);
     const img = safeImg(it.image);
-    $('sheet').innerHTML = `<div class="info">${img ? `<img src="${esc(img)}" alt="">` : ''}<h2 style="font-size:1.15rem">${esc(it.name)}</h2><p class="soft">${esc(it.group)}${it.by ? ` · added by ${esc(it.by)} (counter only, not on the website)` : it.counter ? ' · counter only, not on the website' : ''}</p><p>${it.prices.map((p) => `${p.label ? esc(p.label) + ' ' : ''}<b>${rs(p.price)}</b>`).join(' · ')}</p><div class="btns">${top && !added ? '<p class="pts">One of the ten most sold: it is in Frequent by itself.</p>' : `<button type="button" class="main" data-freq="${esc(id)}" data-on="${added ? '0' : '1'}">${added ? 'Take it off Frequent' : 'Add to Frequent (for all staff)'}</button>`}<button type="button" data-do="close-sheet">Close</button></div></div>`;
+    $('sheet').innerHTML = `<div class="info">${img ? `<img src="${esc(img)}" alt="">` : ''}<h2 style="font-size:1.15rem">${esc(it.name)}</h2><p class="soft">${esc(it.group)}${it.by ? ` · added by ${esc(it.by)} (counter only, not on the website)` : it.counter ? ' · counter only, not on the website' : ''}</p><p>${it.prices.map((p) => `${p.label ? esc(p.label) + ' ' : ''}<b>${rs(p.price)}</b>`).join(' · ')}</p><div class="btns">${top && !added ? '<p class="pts">One of the ten most sold: it is in Frequent by itself.</p>' : `<button type="button" class="main" data-freq="${esc(id)}" data-on="${added ? '0' : '1'}">${added ? 'Take it off Frequent' : 'Add to Frequent (for all staff)'}</button>`}${it.counter ? `<input type="file" id="item-pic" accept="image/*" hidden data-item="${esc(it.id)}"><button type="button" data-do="item-pic">${img ? 'Change picture' : 'Add a picture'}</button>${img ? `<button type="button" class="quiet danger" data-item-nopic="${esc(it.id)}">Remove picture</button>` : ''}` : ''}<button type="button" data-do="close-sheet">Close</button></div></div>`;
     $('sheet').hidden = false;
   }
   async function loadFreq() { try { S.freq = await api('GET', '/api/desk/frequent'); } catch (e) { S.freq = S.freq || { ids: [], top: [], added: [] }; } }
@@ -502,18 +520,26 @@
   const shownOrders = () => S.orders.filter((o) => o.status !== 'cancelled' && (toBill(o) || nepalDay(o.createdAt) === nepalDay(new Date().toISOString())));
   const activeOnline = () => S.orders.filter((o) => o.status !== 'cancelled' && (o.status !== 'done' || toBill(o) || (o.billNo && !o.paid)));
   function countOrders() { const n = S.tabs.filter((t) => !t.paid).length + S.orders.filter(toBill).length; const el = $('n-orders'); if (el) { el.textContent = n; el.hidden = !n; } }
+  // Version 2.0: the list of open orders is where Billing opens. "+ Take a new order" on top (as on the Counter), then
+  // the cafe's own orders (gold edge; red when open over 3 hours) and the website / app orders to finish or pay (blue).
+  const agoOf = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min ` : ''}ago`; };
+  const staleTab = (t) => Boolean(t.stale) || (t.lines.length && !(t.kind === 'later' && t.paid) && Date.now() - Date.parse(t.kind === 'later' && t.schedule ? `${t.schedule.date}T${t.schedule.time}:00+05:45` : (t.openedAt || t.at)) > 3 * 3600e3);
   function ordersView() {
     const cafes = S.tabs.slice().sort((a, b) => String(a.openedAt).localeCompare(String(b.openedAt)));
     const online = activeOnline();
-    const items = (ls) => ls.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.note ? ` [${esc(l.note)}]` : ''}`).join(', ');
-    const cafeRow = (t) => `<article class="row cafe"><header><span class="badge">${t.kind === 'table' ? esc(t.table) : 'TA'}</span><strong>${esc(t.kind === 'table' ? `Table ${t.table}` : t.kind === 'later' && t.schedule ? `Takeaway at ${t12(t.schedule.time)}${t.schedule.date !== nepalDay(new Date().toISOString()) ? ` on ${t.schedule.date}` : ''}` : t.title)}</strong><span>${esc(t.name || '')}</span><span class="tag">Cafe order</span>${t.paid ? '<span class="tag ok">Paid</span>' : '<span class="tag wait">Not paid</span>'}<b class="num">${tabSum(t)}</b></header>
-      <p class="soft">${items(t.lines)}${t.byName ? ` · by ${esc(t.byName)}` : ''}</p>
-      <footer><button type="button" class="main" data-open-tab="${esc(t.id)}">${t.paid ? 'Open' : 'Open: add items or take payment'}</button>${t.paid ? '' : `<button type="button" class="danger" data-drop="${esc(t.id)}">✕ Delete order</button>`}</footer></article>`;
-    const onRow = (o) => `<article class="row online" id="o-${esc(o.id)}"><header><span class="badge">${o.type === 'dinein' ? esc(o.tableNo || '–') : o.type === 'pickup' ? 'PU' : 'DL'}</span><strong>${esc(o.type === 'dinein' ? (o.tableNo ? `Table ${o.tableNo}` : 'At the cafe') : TYPE[o.type] || o.type)}</strong><span>${esc(o.id)} · ${esc(o.name || 'Guest')}</span><span class="tag">${o.source === 'app' ? 'App order' : 'Website order'}</span><span class="tag">${esc(NAMES[o.status] || o.status)}</span><span class="tag ${o.paid ? 'ok' : 'wait'}">${o.paid ? 'Paid' : 'Not paid'}</span><b class="num">${rs(o.total)}</b></header>
-      <p class="soft">${items(o.lines)}</p>
-      ${o.billNo && !o.paid ? `<p class="wait-note">Bill <b>${esc(o.billNo)}</b> printed · waiting for payment ${o.type === 'delivery' ? '(the rider closes it at the door)' : ''}</p>` : ''}
-      <footer>${toBill(o) ? `<button type="button" class="main" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? (staffLocked(o) ? 'Print the bill (the rider takes the payment)' : 'Make the bill (pay now or later)') : 'Take payment and print the bill'}</button>` : ''}${o.billNo && !o.paid && o.type === 'pickup' ? `<button type="button" class="main" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${o.status !== 'done' ? `<button type="button" class="danger" data-cancel-online="${esc(o.id)}">✕ Cancel order</button>` : ''}</footer></article>`;
-    return `<p class="legend"><span class="dot cafe"></span> Cafe orders (tables and takeaway) <span class="dot online"></span> Website and app orders</p><div class="list">${cafes.length || online.length ? cafes.map(cafeRow).join('') + online.map(onRow).join('') : '<p class="box soft">No open orders.</p>'}</div>`;
+    const items = (ls) => ls.map((l) => `${l.qty}× ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.note ? ` [${esc(l.note)}]` : ''}`).join(', ');
+    const count = (ls) => ls.reduce((n, l) => n + l.qty, 0);
+    const cafeRow = (t) => { const old = staleTab(t); return `<article class="orow cafe${old ? ' stale' : ''}" data-open-tab="${esc(t.id)}" role="button" tabindex="0"><div class="ow"><b>${esc(t.kind === 'table' ? `Table ${t.table}` : t.kind === 'later' && t.schedule ? `Takeaway at ${t12(t.schedule.time)}${t.schedule.date !== nepalDay(new Date().toISOString()) ? ` on ${t.schedule.date}` : ''}` : t.title)}</b><small>${old ? 'Open over 3 hours · please close' : esc([t.byName, agoOf(t.openedAt || t.at), `${count(t.lines)} item${count(t.lines) === 1 ? '' : 's'}`, t.name].filter(Boolean).join(' · '))}</small>${S.showItems ? `<small class="its">${items(t.lines)}</small>` : ''}</div>${t.paid ? '<span class="tag ok">Paid</span>' : ''}<b class="num">${tabSum(t)}</b></article>`; };
+    const onRow = (o) => `<article class="orow online" id="o-${esc(o.id)}"><div class="ow"><b>${esc(o.type === 'dinein' ? (o.tableNo ? `Table ${o.tableNo}` : 'At the cafe') : TYPE[o.type] || o.type)} · ${esc(o.id)}</b><small>${esc([o.name || 'Guest', NAMES[o.status] || o.status, o.paid ? 'paid' : o.billNo ? `bill ${o.billNo}, waiting for payment` : 'not paid'].join(' · '))}</small>${S.showItems ? `<small class="its">${items(o.lines)}</small>` : ''}
+      <div class="obtns">${toBill(o) ? `<button type="button" class="main small" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? (staffLocked(o) ? 'Print the bill' : 'Make the bill') : 'Take payment'}</button>` : ''}${o.billNo && !o.paid && o.type === 'pickup' ? `<button type="button" class="main small" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${o.status !== 'done' ? `<button type="button" class="quiet small danger" data-cancel-online="${esc(o.id)}">Cancel</button>` : ''}</div></div><b class="num">${rs(o.total)}</b></article>`;
+    // A takeaway started but not finished stays here so it is not lost when staff go back to the list.
+    const b = S.bill; const t = totals(b);
+    const going = !b.tabId && !b.orderId && t.count ? `<button type="button" class="orow resume" data-do="resume"><span class="ow"><b>${esc(billTitle())} · not finished</b><small>${t.count} item${t.count === 1 ? '' : 's'} · tap to go on</small></span><b class="num">${rs(t.total)}</b></button>` : '';
+    return `${going}<button type="button" class="takebar" data-do="pick-order"><span class="plus">+</span><span><b>Take a new order</b><small>A table, a takeaway, or a takeaway for later</small></span><span>›</span></button>
+      <div class="listhead"><span>Cafe orders</span><button type="button" class="quiet small" data-do="show-items">${S.showItems ? 'Hide items' : 'Show items'}</button></div>
+      <div class="olist">${cafes.length ? cafes.map(cafeRow).join('') : '<p class="empty">No open cafe orders.</p>'}</div>
+      <div class="listhead"><span>Online orders to finish or pay</span></div>
+      <div class="olist">${online.length ? online.map(onRow).join('') : '<p class="empty">None right now.</p>'}</div>`;
   }
   function billOrder(id) {
     const o = S.orders.find((v) => v.id === id);
@@ -532,23 +558,64 @@
 
   /* ---------- Bills of a day ---------- */
   const timeOf = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' });
+  // Version 2.0 (owner, 1 Dec 2026): one summary card for the day (each payment type on its own), a short line for the
+  // bills waiting for payment, search (bill number, name, phone or an item), filters, and one short row per bill grouped
+  // by morning / afternoon / evening. A tap opens the whole bill (items, customer, who made it) with Print and WhatsApp.
+  const PAYC = (p) => (/cash/i.test(p || '') ? 'cash' : /fonepay|esewa|khalti|card|bank|online/i.test(p || '') ? 'online' : 'other');
+  const dayName = (iso) => { const t = new Date(`${iso}T12:00:00+05:45`); const today = nepalDay(new Date().toISOString()); const y = nepalDay(new Date(Date.now() - 86400e3).toISOString()); const w = t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kathmandu' }); return iso === today ? `Today · ${w}` : iso === y ? `Yesterday · ${w}` : w; };
+  const shiftDay = (iso, n) => new Date(Date.parse(`${iso}T12:00:00+05:45`) + n * 86400e3).toISOString().slice(0, 10);
   function billsView() {
     const d = S.bills;
     if (!d) return '<p class="box soft">Loading…</p>';
     const s = d.summary;
-    const owner = S.me.role === 'admin';
-    return `<div class="today"><label>Day <input type="date" id="day" value="${esc(d.date)}"></label><span><b class="num">${s.count}</b> bills</span><span>Total <b class="num">${rs(s.total)}</b></span>${Object.entries(s.byPayment).map(([k, v]) => `<span>${esc(k)} <b class="num">${rs(v)}</b></span>`).join('')}${s.discount ? `<span>Discounts <b class="num">${rs(s.discount)}</b></span>` : ''}${s.cancelled ? `<span>${s.cancelled} cancelled</span>` : ''}<button type="button" data-do="day-report">Print the day's report</button></div>
-      ${(s.waiting || []).length ? `<div class="box waiting"><h2>Waiting for payment (${s.waiting.length})</h2>${s.waiting.map((w) => `<p class="wrow"><b>${esc(w.no)}</b> <span class="num">${rs(w.total)}</span> <span class="tag">${w.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}</span> ${esc(w.name || '')}${w.orderId ? ` · ${esc(w.orderId)}` : ''} ${w.payWhen === 'delivery' && S.me.role === 'staff' && staffLocked(S.orders.find((v) => v.id === w.orderId)) ? '' : `<button type="button" class="main" data-settle="${esc(w.id)}">Take payment</button>`}</p>`).join('')}<p class="soft">These are not in the totals until they are paid. A delivery is closed by the rider at the door.</p></div>` : ''}
-      ${cashHtml()}${totalsHtml()}
-      <div class="list">${d.bills.length ? d.bills.map((b) => `<article class="row${b.cancelled ? ' off' : ''}"><header><strong>${esc(b.no)}</strong><span>${timeOf(b.at)}</span><span>${esc(b.customer.name || '')}${b.customer.pan ? ` · PAN ${esc(b.customer.pan)}` : ''}</span><span class="tag">${b.type === 'dinein' ? `Dine-in${b.table ? ` · table ${esc(b.table)}` : ''}` : b.type === 'delivery' ? 'Delivery' : 'Pickup'}</span><span class="tag${b.unpaid ? ' wait' : ''}">${b.unpaid ? 'WAITING FOR PAYMENT' : esc(b.payment)}</span>${b.byName ? `<span class="soft">${esc(b.byName)}</span>` : ''}${b.cancelled ? '<span class="tag bad">Cancelled</span>' : ''}<b class="num">${rs(b.total)}</b></header>
-        <p class="soft">${b.lines.map((l) => `${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}`).join(', ')}${b.cancelled ? ` · cancelled: ${esc(b.cancelled.reason)}` : ''}</p>
-        <footer><button type="button" data-open="${esc(b.id)}">See and print</button>${owner && !b.cancelled ? `<button type="button" class="danger" data-cancel="${esc(b.id)}">Cancel this bill</button>` : ''}</footer></article>`).join('') : '<p class="box soft">No bills on this day.</p>'}</div>`;
+    const today = nepalDay(new Date().toISOString());
+    const q = String(S.bq || '').trim().toLowerCase();
+    const f = S.bf || 'all';
+    const typeOf = (b) => b.type || (b.table ? 'dinein' : 'pickup');
+    const match = (b) => {
+      if (f === 'cancelled' ? !b.cancelled : (['dinein', 'pickup', 'delivery'].includes(f) && typeOf(b) !== f) || (f.startsWith('p:') && b.payment !== f.slice(2))) return false;
+      if (!q) return true;
+      return [b.no, b.customer.name, b.customer.phone, b.customer.pan, b.byName, b.table ? `table ${b.table}` : '', ...b.lines.map((l) => l.name)].some((v) => String(v || '').toLowerCase().includes(q));
+    };
+    const list = d.bills.filter(match);
+    const hourOf = (iso) => Number(new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(11, 13));
+    const part = (b) => (hourOf(b.at) < 12 ? 'Morning' : hourOf(b.at) < 17 ? 'Afternoon' : 'Evening');
+    const groupsOf = ['Evening', 'Afternoon', 'Morning'].map((g) => ({ g, rows: list.filter((b) => part(b) === g) })).filter((x) => x.rows.length);
+    const tag = (b) => (b.cancelled ? '<span class="tag bad">Cancelled</span>' : b.unpaid ? '<span class="tag wait">Waiting</span>' : `<span class="tag pay ${PAYC(b.payment)}">${esc(b.payment)}</span>`);
+    const what = (b) => (typeOf(b) === 'dinein' ? (b.table ? `Table ${esc(b.table)}` : 'Dine-in') : typeOf(b) === 'delivery' ? 'Delivery' : 'Pickup');
+    const items = (b) => b.lines.map((l) => `${l.qty}× ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}`).join(', ');
+    const row = (b) => `<button type="button" class="brow${b.cancelled ? ' off' : ''}" data-open="${esc(b.id)}"><span class="bt soft num">${timeOf(b.at)}</span><span class="bw"><b>${esc(b.no)}</b> · ${what(b)}${b.customer.name ? ` · ${esc(b.customer.name)}` : ''}${S.showItems ? `<small>${items(b)}</small>` : ''}</span>${tag(b)}<b class="num">${money(b.total).toLocaleString('en-IN')}</b></button>`;
+    const grp = (x, n) => { const good = x.rows.filter((b) => !b.cancelled && !b.unpaid); return `<details class="bgroup"${n === 0 || q || f !== 'all' ? ' open' : ''}><summary><span>${x.g}</span><span class="soft">${x.rows.length} bill${x.rows.length === 1 ? '' : 's'} · ${rs(good.reduce((m, b) => m + b.total, 0))}</span></summary>${x.rows.map(row).join('')}</details>`; };
+    const pays = Object.entries(s.byPayment || {});
+    const chip = (k, label) => `<button type="button" class="chip${f === k ? ' on' : ''}" data-bf="${esc(k)}">${esc(label)}</button>`;
+    const noBill = d.date === today ? S.orders.filter((o) => !o.billNo && ['done', 'cancelled'].includes(o.status) && nepalDay(o.createdAt) === today) : [];
+    return `<div class="card daycard">
+        <div class="dayhead"><button type="button" class="quiet" data-day="${esc(shiftDay(d.date, -1))}" aria-label="The day before">‹</button><label class="dayname"><b>${esc(dayName(d.date))}</b><input type="date" id="day" value="${esc(d.date)}" max="${esc(today)}" aria-label="Choose a day"></label><button type="button" class="quiet" data-day="${esc(shiftDay(d.date, 1))}" aria-label="The next day"${d.date >= today ? ' disabled' : ''}>›</button></div>
+        <div class="bignum num">${rs(s.total)}</div>
+        <p class="soft small">${s.count} bill${s.count === 1 ? '' : 's'}${s.discount ? ` · discounts ${rs(s.discount)}` : ''}${s.cancelled ? ` · ${s.cancelled} cancelled` : ''}</p>
+        ${pays.length ? `<div class="pays">${pays.map(([k, v]) => `<div class="${PAYC(k)}"><b class="num">${money(v).toLocaleString('en-IN')}</b><small>${esc(k)}</small></div>`).join('')}</div>` : ''}
+        <div class="btnrow"><button type="button" class="small" data-do="summary">Summary</button><button type="button" class="small" data-do="day-report">Print report</button><button type="button" class="small" data-do="totals">7 days / month</button></div>
+      </div>
+      ${(s.waiting || []).length ? `<button type="button" class="waitline" data-do="waiting">${s.waiting.length} bill${s.waiting.length === 1 ? '' : 's'} waiting for payment · ${rs(s.waiting.reduce((m, w) => m + w.total, 0))}<span>See ›</span></button>` : ''}
+      <input type="search" id="bq" class="bq" placeholder="Bill no., name, phone or item" value="${esc(S.bq || '')}" autocomplete="off">
+      <div class="chips bchips">${chip('all', 'All')}${chip('dinein', 'Dine-in')}${chip('pickup', 'Pickup')}${chip('delivery', 'Delivery')}${pays.map(([k]) => chip(`p:${k}`, k)).join('')}${chip('cancelled', 'Cancelled')}<button type="button" class="chip quiet" data-do="show-items">${S.showItems ? 'Hide items' : 'Show items'}</button></div>
+      <div class="bgroups">${groupsOf.length ? groupsOf.map(grp).join('') : `<p class="empty">${d.bills.length ? 'No bill matches.' : 'No bills on this day.'}</p>`}</div>
+      ${noBill.length ? `<details class="bgroup"><summary><span>Online orders without a bill</span><span class="soft">${noBill.length}</span></summary>${noBill.map((o) => `<div class="brow plain"><span class="bt soft num">${timeOf(o.createdAt)}</span><span class="bw"><b>${esc(o.id)}</b> · ${esc(TYPE[o.type] || o.type)}${o.name ? ` · ${esc(o.name)}` : ''}</span><span class="tag${o.status === 'cancelled' ? ' bad' : ''}">${o.status === 'cancelled' ? 'Cancelled' : 'Done'}</span><b class="num">${money(o.total).toLocaleString('en-IN')}</b></div>`).join('')}</details>` : ''}`;
+  }
+  function waitingSheet() {
+    const w = (S.bills && S.bills.summary.waiting) || [];
+    $('sheet').innerHTML = `<div><h2>Waiting for payment</h2><div class="olist">${w.map((x) => `<div class="orow"><div class="ow"><b>${esc(x.no)} · ${rs(x.total)}</b><small>${x.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}${x.name ? ` · ${esc(x.name)}` : ''}${x.orderId ? ` · ${esc(x.orderId)}` : ''}</small></div>${x.payWhen === 'delivery' && S.me.role === 'staff' && staffLocked(S.orders.find((v) => v.id === x.orderId)) ? '<span class="tag">rider</span>' : `<button type="button" class="main small" data-settle="${esc(x.id)}">Take payment</button>`}</div>`).join('')}</div><p class="soft small">These count in the totals on the day they are paid.</p><div class="btns"><button type="button" data-do="close-sheet">Close</button></div></div>`;
+    $('sheet').hidden = false;
+  }
+  function totalsSheet() {
+    $('sheet').innerHTML = `<div>${totalsHtml()}<div class="btns"><button type="button" data-do="close-sheet">Close</button></div></div>`;
+    $('sheet').hidden = false;
   }
   // Totals for today, 7 days, this month or any dates, with cash apart from online (version 14).
   function totalsHtml() {
     const t = S.totals;
     const chip = (k, label) => `<button type="button" data-range="${k}" class="${S.range === k ? 'on' : ''}">${label}</button>`;
-    const body = !t ? '' : `<div class="tot-nums"><span>Bills <b class="num">${t.sum.count}</b></span><span>Total <b class="num">${rs(t.sum.total)}</b></span><span>Cash <b class="num">${rs(t.sum.cash)}</b></span><span>Online <b class="num">${rs(t.sum.online)}</b></span>${Object.entries(t.sum.byPayment).filter(([k]) => !/^cash$/i.test(k)).map(([k, v]) => `<span class="soft">${esc(k)} ${rs(v)}</span>`).join('')}${t.sum.discount ? `<span class="soft">Discounts ${rs(t.sum.discount)}</span>` : ''}${t.sum.cancelled ? `<span class="soft">${t.sum.cancelled} cancelled</span>` : ''}</div>
+    const body = !t ? '' : `<div class="tot-nums"><span>Bills <b class="num">${t.sum.count}</b></span><span>Total <b class="num">${rs(t.sum.total)}</b></span>${Object.entries(t.sum.byPayment).map(([k, v]) => `<span>${esc(k)} <b class="num">${rs(v)}</b></span>`).join('')}${t.sum.discount ? `<span class="soft">Discounts ${rs(t.sum.discount)}</span>` : ''}${t.sum.cancelled ? `<span class="soft">${t.sum.cancelled} cancelled</span>` : ''}</div>
       ${t.days.length > 1 ? `<table class="tot-days"><tr><th>Day</th><th>Bills</th><th>Cash</th><th>Online</th><th>Total</th></tr>${t.days.map((x) => `<tr><td>${esc(x.day)}</td><td>${x.count}</td><td>${rs(x.cash)}</td><td>${rs(x.online)}</td><td><b>${rs(x.total)}</b></td></tr>`).join('')}</table>` : ''}`;
     return `<div class="totals"><div class="tot-top"><b>Totals</b>${chip('today', 'Today')}${chip('week', '7 days')}${chip('month', 'This month')}${chip('custom', 'Dates')}${S.range === 'custom' ? `<label>From <input type="date" id="tot-from" value="${esc((t || {}).from || '')}"></label><label>to <input type="date" id="tot-to" value="${esc((t || {}).to || '')}"></label>` : ''}</div>${body}</div>`;
   }
@@ -569,11 +636,13 @@
     const all = [];
     // Only things that come in pieces are counted (cakes, pastries, ramen...), never drinks made to order.
     const groupsOn = Array.isArray(S.setup.stockGroups) ? S.setup.stockGroups : null;
-    const pieces = (i) => (groupsOn ? groupsOn.includes(i.group) : /cake|pastr|ramen|brownie|muffin|croissant|donut|doughnut|cookie/i.test(`${i.group} ${i.name}`));
+    // Version 2.0 (owner, 1 Dec 2026: "count cigarettes"): cigarettes and every counter-only item can be counted too.
+    const CIG = /cigar|surya|shikhar|sikhar|khukuri|marlboro|tobacco/i;
+    const pieces = (i) => i.counter || CIG.test(`${i.group} ${i.name}`) || (groupsOn ? groupsOn.includes(i.group) : /cake|pastr|ramen|brownie|muffin|croissant|donut|doughnut|cookie/i.test(`${i.group} ${i.name}`));
     catalogue().forEach((i) => i.prices.forEach((p) => { if (pieces(i) || st[p.key] !== undefined) all.push({ key: p.key, name: i.name + (p.label ? ` (${p.label})` : '') }); }));
     const counted = all.filter((x) => st[x.key] !== undefined);
     return `<div class="setup"><div class="box"><h2>Counted items</h2>
-      <p class="help">Type how many are left of things you count, like cake slices. Every bill and every website or app order takes them off. At 0 the website and the app show it as sold out by themselves. Only things that come in pieces can be counted (cakes, pastries, ramen); coffee and other drinks are never counted. When one runs low, the staff phones get a notice.</p>
+      <details class="hint"><summary aria-label="What is this?">i</summary><p>Type how many are left of things you count, like cake slices. Every bill and every website or app order takes them off. At 0 the website and the app show it as sold out by themselves. Only things that come in pieces can be counted (cakes, pastries, ramen); coffee and other drinks are never counted. When one runs low, the staff phones get a notice.</p></details>
       ${counted.length ? `<table class="stock"><tbody>${counted.map((x) => `<tr><td>${esc(x.name)}</td><td style="width:110px"><input type="number" min="0" step="1" inputmode="numeric" data-stock="${esc(x.key)}" value="${st[x.key]}" aria-label="Left"></td><td><button type="button" class="quiet danger" data-unstock="${esc(x.key)}" aria-label="Stop counting">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="soft">Nothing is counted yet.</p>'}
       <form id="stock-form" class="typed" style="grid-template-columns:1fr 110px auto"><select name="key" required><option value="">Count another item…</option>${all.filter((x) => st[x.key] === undefined).map((x) => `<option value="${esc(x.key)}">${esc(x.name)}</option>`).join('')}</select><input name="left" type="number" min="0" step="1" inputmode="numeric" placeholder="How many" required><button type="submit">Add</button></form>
     </div></div>`;
@@ -585,12 +654,13 @@
     const today = BS.todayAD();
     const show = s.show || {};
     return `<div class="setup">
-      <form class="box" id="setup-form"><h2>What is printed on every bill</h2>
-        <p class="help">Everything on the paper is set here. The logo is always printed. After a change, press "Save the set-up", then "Print a test bill".</p>
+      <form class="box" id="setup-form">
+        <details class="fold" open><summary>Bill paper</summary>
+        <details class="hint"><summary aria-label="What is this?">i</summary><p>Everything on the paper is set here. The logo is always printed. After a change, press "Save the set-up", then "Print a test bill".</p></details>
         <div class="logo-set"><div class="slip logo-now">${S.logo ? `<img src="${S.logo.url}" alt="The logo as it prints">` : 'No logo'}</div>
           <div><label class="btn">Upload a logo<input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" hidden></label>
           ${s.logo ? '<button type="button" data-do="logo-own">Use the cafe\'s round mark again</button>' : ''}
-          <p class="help">A black picture on white works best. It is printed in black and white.</p></div></div>
+          <details class="hint"><summary aria-label="What is this?">i</summary><p>A black picture on white works best. It is printed in black and white.</p></details></div></div>
         <input type="hidden" name="logo" value="${esc(s.logo || '')}">
         <div class="fields">
           <label>Words under the logo (part of the logo; empty = none)<input name="logoText" maxlength="30" value="${esc(s.logoText || '')}"></label>
@@ -607,14 +677,17 @@
           <label>Paper width<select name="paper"><option value="80"${s.paper === 80 ? ' selected' : ''}>80 mm (your ATPOS AT 402)</option><option value="58"${s.paper === 58 ? ' selected' : ''}>58 mm</option></select></label>
           <label>Letters per line (fewer = wider right edge)<input name="cols" type="number" min="24" max="48" step="1" value="${esc(s.cols)}"></label>
           <label>Empty space on the left (letters)<input name="margin" type="number" min="0" max="8" step="1" value="${esc(s.margin)}"></label>
+        </div></details>
+        <details class="fold"><summary>Payments and discounts</summary><div class="fields">
           <label>Ways to pay (separate with commas)<input name="payments" maxlength="200" value="${esc(s.payments.join(', '))}"></label>
           <label class="wide">Biggest discount staff may give, in % (more needs your password or your login)<input name="maxDiscount" type="number" min="0" max="100" step="any" value="${esc(s.maxDiscount)}"></label>
-        </div>
-        <h2 style="margin-top:16px">Things sold only at the counter</h2>
-        <p class="help">Website menu items are already in billing with their website prices, and a price changed on the website changes here within a minute. Add here what is not on the website: candles, party items and so on.</p>
+        </div></details>
+        <details class="fold"><summary>Counter-only items</summary>
+        <details class="hint"><summary aria-label="What is this?">i</summary><p>Website menu items are already in billing with their website prices, and a price changed on the website changes here within a minute. Add here what is not on the website: candles, party items and so on.</p></details>
         <table id="extra"><tbody>${(s.items || []).map(rowHtml).join('')}</tbody></table>
-        <p style="margin:8px 0 14px"><button type="button" data-do="add-row">Add a line</button></p>
-        <div class="fields"><label>How many tables the cafe has<input name="tables" type="number" min="1" max="60" step="1" value="${esc(s.tables || 5)}"></label><label>Low-stock notice at this many left<input name="lowStock" type="number" min="0" max="999" step="1" value="${esc(s.lowStock ?? 3)}"></label><label class="wide">Menu sections that are counted in Stock, with commas (empty = cakes, pastries and ramen by themselves)<input name="stockGroups" maxlength="400" value="${esc((s.stockGroups || []).join(', '))}" placeholder="${esc(groups().slice(0, 3).join(', '))}"></label></div>
+        <p style="margin:8px 0 14px"><button type="button" data-do="add-row">Add a line</button></p></details>
+        <details class="fold"><summary>Tables and stock</summary><div class="fields"><label>How many tables the cafe has<input name="tables" type="number" min="1" max="60" step="1" value="${esc(s.tables || 5)}"></label><label>Low-stock notice at this many left<input name="lowStock" type="number" min="0" max="999" step="1" value="${esc(s.lowStock ?? 3)}"></label><label class="wide">Menu sections that are counted in Stock, with commas (empty = cakes, pastries and ramen by themselves)<input name="stockGroups" maxlength="400" value="${esc((s.stockGroups || []).join(', '))}" placeholder="${esc(groups().slice(0, 3).join(', '))}"></label></div>
+        </details>
         <div class="actions"><button class="main" type="submit">Save the set-up</button><button type="button" data-do="test-print">Print a test bill</button></div>
       </form>
       ${ringHtml()}
@@ -622,7 +695,7 @@
         <div class="fields"><label>From<input type="date" name="from" value="${today}"></label><label>To<input type="date" name="to" value="${today}"></label></div>
         <p style="margin-top:10px"><button type="submit">Download (opens in Excel)</button></p>
       </form>
-      <div class="box"><h2>Connecting the printer</h2>
+      <details class="box fold"><summary>Connecting the printer</summary>
         <ul class="help">
           <li><b>Phone app (Android, iPhone):</b> staff log in, open Billing, and the app prints by Bluetooth. On Android, pair the printer in the phone's Bluetooth settings first.</li>
           <li><b>Android phone or tablet in Chrome:</b> install the free "RawBT print service" app, choose the printer in it once, then use "Print (with the RawBT printer app)" here. It prints the logo reliably. "Print by Bluetooth" also works but can break on the logo.</li>
@@ -630,7 +703,7 @@
           <li><b>Computer with the USB cable:</b> choose "Print with this device's print window" and pick the receipt printer.</li>
           <li><b>iPhone in Safari:</b> Safari cannot use Bluetooth printers. Use the phone app instead.</li>
         </ul>
-      </div>
+      </details>
     </div>`;
   }
   // Version 18: the login that rings first for a new website or app order (the cafe's own phone).
@@ -646,28 +719,27 @@
     const onTest = t ? d.phones.filter((p) => p.tester && p.platform !== 'ios') : [];
     const head = t
       ? `<div class="box verbox test"><h2>Version ${esc(t.version)} is being tested</h2>
-          <p class="help">Only the test phones are offered it. Every other phone stays on version ${esc(d.released.version)} until you release it.</p>
+          <details class="hint"><summary aria-label="What is this?">i</summary><p>Only the test phones are offered it. Every other phone stays on version ${esc(d.released.version)} until you release it.</p></details>
           ${(t.notes || []).length ? `<ul class="help">${t.notes.slice(0, 6).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
           <p><b>Test phones:</b> ${onTest.length ? onTest.map((p) => `${esc(p.login)}${p.phone ? ` (${esc(p.phone)})` : ''}: ${p.build >= t.build ? '<span class="okay">has it</span>' : `still on ${esc(p.version)}`}`).join(' · ') : 'no Android phone is signed in with a test login yet'}</p>
-          <p class="help">Try it on the test phone first: orders, billing, printing, typing in the chats. When it works:</p>
+          <details class="hint"><summary aria-label="What is this?">i</summary><p>Try it on the test phone first: orders, billing, printing, typing in the chats. When it works:</p></details>
           <p><button type="button" class="main" data-do="ver-release">Release version ${esc(t.version)} to everyone</button></p>
-          ${/^https:\/\//.test(t.url || '') ? `<p class="help">To put the test version on another Android phone by hand, open this page in that phone's browser: <a href="${esc(t.url)}">download version ${esc(t.version)}</a>.</p>` : ''}</div>`
-      : `<div class="box verbox"><h2>Everyone is offered version ${esc(d.released.version)}</h2><p class="help">Nothing is being tested now. The next version goes to the test phones first and waits here for your "Release to everyone".</p></div>`;
+          ${/^https:\/\//.test(t.url || '') ? `<details class="hint"><summary aria-label="What is this?">i</summary><p>To put the test version on another Android phone by hand, open this page in that phone's browser: <a href="${esc(t.url)}">download version ${esc(t.version)}</a>.</p></details>` : ''}</div>`
+      : `<div class="box verbox"><h2>Everyone is offered version ${esc(d.released.version)}</h2><details class="hint"><summary aria-label="What is this?">i</summary><p>Nothing is being tested now. The next version goes to the test phones first and waits here for your "Release to everyone".</p></details></div>`;
     const why = (p) => (p.why === 'ask' ? 'Android asked for a tap on this phone' : /^failed/.test(p.why || '') ? `Android refused: ${p.why.slice(7).trim()}` : p.why || '');
     const rows = d.phones.map((p) => {
       const role = p.role === 'owner' ? 'Owner' : p.role === 'driver' ? 'Rider' : 'Staff';
       const phone = p.platform === 'ios' ? `iPhone${p.os ? `, iOS ${p.os}` : ''}` : p.phone ? `${p.phone}${p.os ? `, Android ${p.os}` : ''}` : 'Android phone (the model shows once it has version 1.15)';
       const upd = p.platform === 'ios' ? 'updates through TestFlight' : p.auto === 'yes' ? 'updates by itself' : p.auto === 'no' ? `asks for one tap to update${why(p) ? ` (${why(p)})` : ''}` : '';
       return `<div class="ph"><div class="ph-top"><b>${esc(p.login)}</b><span class="ver${p.behind ? ' old' : ''}">${esc(p.version)}</span></div>
-        <div class="ph-sub">${role}${p.tester ? ' · test phone' : ''} · ${esc(phone)}</div>
-        <div class="ph-sub">${p.behind ? `<b class="bad">Older than version ${esc(d.released.version)}.</b> ` : t && p.build >= t.build ? 'Has the test version. ' : ''}${upd ? `${esc(upd.charAt(0).toUpperCase() + upd.slice(1))} · ` : ''}${p.openNow ? '<b class="okay">open now</b>' : `opened ${esc(whenSeen(p.at))}`}</div></div>`;
+        <div class="ph-sub">${role}${p.tester ? ' · test' : ''} · ${esc(phone)} · ${p.openNow ? '<b class="okay">open now</b>' : esc(whenSeen(p.at))}</div>${p.behind || upd ? `<details class="hint"><summary aria-label="More">i</summary><p>${p.behind ? `Older than version ${esc(d.released.version)}. ` : ''}${esc(upd)}</p></details>` : ''}</div>`;
     }).join('');
     return `<div class="money">${head}
       <div class="box"><h2>Phones and versions</h2>
-        <p class="help">Who uses which version of the staff app. Every phone that is signed in, the last one opened first.</p>
+        <details class="hint"><summary aria-label="What is this?">i</summary><p>Who uses which version of the staff app. Every phone that is signed in, the last one opened first.</p></details>
         ${d.phones.length ? `<div class="phs">${rows}</div>` : '<p class="soft">No phone has signed in yet.</p>'}</div>
       <form class="box" id="tester-form" onsubmit="return false"><h2>Test phones</h2>
-        <p class="help">The logins that get a new version first. Choose the login of the phone you test on (the cafe phone). Now: <b>${esc(names.join(', ') || 'nobody')}</b>.</p>
+        <details class="hint"><summary aria-label="What is this?">i</summary><p>The logins that get a new version first. Choose the login of the phone you test on (the cafe phone). Now: <b>${esc(names.join(', ') || 'nobody')}</b>.</p></details>
         <div class="fields">${d.logins.map((l) => `<label class="check"><input type="checkbox" name="t" value="${esc(l.id)}"${d.testers.includes(l.id) ? ' checked' : ''}> ${esc(l.name)}${l.role === 'driver' ? ' (rider)' : ''}</label>`).join('')}</div>
         <p style="margin-top:10px"><button type="button" class="main" data-do="ver-testers">Save the test phones</button> <button type="button" data-do="ver-reload">Look again</button></p></form></div>`;
   }
@@ -934,7 +1006,7 @@
   }
   async function print(rows, how, label) {
     try {
-      if (how === 'app') { toApp({ type: 'print', data: b64(rowsBytes(rows)), no: label || '' }); }
+      if (how === 'app') { toApp({ type: 'print', data: b64(rowsBytes(rows)), no: label || '', copies: Math.max(1, Math.min(3, Number(PREF.copies) || 1)) }); }
       else if (how === 'bt') { await printBluetooth(rowsBytes(rows)); toast('Sent to the printer.'); }
       else if (how === 'rawbt') { window.location.href = 'rawbt:base64,' + b64(rowsBytes(rows)); }
       else printWindow(rows);
@@ -949,12 +1021,12 @@
   const guestOffer = (o) => Boolean(!NO_PRINT && o && o.guestOk && o.bill && o.bill.table && S.setup.guestPhoto !== false);
   // The rows to print: the bill, and under it the guest photo and the thank-you line when a photo was chosen.
   const paperRows = () => { const o = S.open; return o.guestOk && S.guest ? [...o.rows, ['text', ''], ['photo'], ['c', S.setup.thanks || THANKS]] : o.rows; };
-  function openPaper(rows, { label, done, printNow, bill, guestOk, keepGuest } = {}) {
+  function openPaper(rows, { label, done, printNow, bill, guestOk, keepGuest, cancelId } = {}) {
     if (!keepGuest) S.guest = null;
-    S.open = { rows, label, done, bill, guestOk: Boolean(guestOk), printNow };
+    S.open = { rows, label, done, bill, guestOk: Boolean(guestOk), printNow, cancelId: cancelId || '' };
     paintPaper();
     const o = S.open;
-    if (printNow && !NO_PRINT && !guestOffer(o) && (IN_APP || (navigator.bluetooth && BT.device))) print(rows, IN_APP ? 'app' : 'bt', label);
+    if (printNow && PREF.autoPrint !== false && !NO_PRINT && !guestOffer(o) && (IN_APP || (navigator.bluetooth && BT.device))) print(rows, IN_APP ? 'app' : 'bt', label);
   }
   function paintPaper() {
     const { label, done, bill } = S.open;
@@ -972,6 +1044,7 @@
       ${!IN_APP && hasBt ? `<button type="button"${android ? '' : ' class="main"'} data-print="bt">Print by Bluetooth${android ? ' (the logo can fail)' : ''}</button>` : ''}
       ${!IN_APP ? `<button type="button"${hasBt || android ? '' : ' class="main"'} data-print="win">Print with this device's print window</button>` : ''}
       ${bill ? `<button type="button"${NO_PRINT ? ' class="main"' : ''} data-do="wa">${NO_PRINT ? 'Send by WhatsApp' : 'Send by WhatsApp instead'}</button>` : ''}
+      ${S.open.cancelId ? `<button type="button" class="quiet danger" data-cancel="${esc(S.open.cancelId)}">Cancel this bill</button>` : ''}
       <button type="button" data-do="close-sheet">${done || 'Close'}</button></div></div>`;
     $('sheet').hidden = false;
     if (offer && S.guest) { // show the photo at the bottom of the slip (again once the picture has loaded)
@@ -1034,6 +1107,7 @@
   /* ---------- drawing and events ---------- */
   async function show(tab) {
     S.tab = tab;
+    document.body.classList.toggle('ordering', tab === 'new');
     if (tab !== 'new') { S.cartOpen = false; document.body.classList.remove('cart-open'); }
     document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
     // On a phone the tabs are one row that slides sideways: the chosen one is brought into view.
@@ -1153,7 +1227,7 @@
       const row = S.hands && S.hands.rows.find((r) => r.id === (d.handOk || d.handDiff || d.handEdit || d.handDel));
       if (d.do === 'hand-add') {
         const left = S.hands && S.hands.left;
-        const v = await ask({ title: 'Cash handed to the owner', text: `How much cash are you giving to the owner now? Keep the change the cafe needs for tomorrow.${left != null ? ` The cafe should hold ${rs(left)} now.` : ''}`, fields: [{ name: 'amount', label: 'Rupees given to the owner', type: 'number', required: true }, { name: 'note', label: 'Note (if any)' }], ok: 'Save' });
+        const v = await ask({ title: `Cash handed to ${OWNER()}`, text: `How much cash are you giving to ${OWNER()} now? Keep the change the cafe needs for tomorrow.${left != null ? ` The cafe should hold ${rs(left)} now.` : ''}`, fields: [{ name: 'amount', label: 'Rupees given to the owner', type: 'number', required: true }, { name: 'note', label: 'Note (if any)' }], ok: 'Save' });
         if (!v) return;
         const r = await api('POST', '/api/desk/handovers', { amount: Number(v.amount), note: v.note });
         toast(r.handover && r.handover.got ? 'Saved.' : `Saved. The owner is asked to confirm.${r.left != null ? ` Change left in the cafe: ${rs(r.left)}.` : ''}`);
@@ -1222,7 +1296,75 @@
       toast('Saved.'); await repaintMoney();
     } catch (e) { toast(e.message, true); }
   }
-  const cashView = () => (S.cash ? `<div class="money">${cashHtml()}${expenseHtml()}${depositHtml()}${handHtml()}${bankHtml()}</div>` : '<p class="box soft">Loading…</p>');
+  // Version 2.0 (owner, 1 Dec 2026): the Cash tab made short. One big number (the cash that should be in the drawer now)
+  // with its sum, four buttons, one list of today's cash movements in time order, the online money by payment type, and
+  // the explanations behind small "i" buttons instead of paragraphs. Arpana's own phone says "Arpana", staff phones
+  // say "the owner".
+  const OWNER = () => (S.me && S.me.role === 'admin' ? 'Arpana' : 'the owner');
+  const INFO = {
+    drawer: () => `Morning cash + cash bills + cash from the rider − cash expenses − deposit − cash given to ${OWNER()} = what should be in the drawer now. Count it at closing time and it is matched; any difference goes to ${S.me.role === 'admin' ? 'you' : 'the owner'}.`,
+    today: () => `Every cash movement of today in time order. ${S.me.role === 'admin' ? 'Tap one to change or remove it (with a reason; the old value stays in the log).' : 'Only the owner can change or remove an entry.'} Online expenses do not touch the drawer.`,
+    online: () => `Money paid by Fonepay, eSewa or card goes straight to the bank. It is never in the drawer.${S.me.role === 'admin' ? ' Tick it when you have seen it in the bank statement.' : ''}`,
+  };
+  const iBtn = (k) => `<button type="button" class="ibtn" data-i="${k}" aria-label="What is this?">i</button>`;
+  function infoPop(k) {
+    const f = INFO[k]; if (!f) return;
+    $('sheet').innerHTML = `<div class="infopop"><p>${esc(f())}</p><div class="btns"><button type="button" data-do="close-sheet">OK</button></div></div>`;
+    $('sheet').hidden = false;
+  }
+  function moneyRows(today) {
+    const rows = [];
+    const o = S.cash && S.cash.open;
+    ((S.exps && S.exps.rows) || []).filter((r) => r.day === today).forEach((r) => rows.push({ at: r.at, icon: '🛒', text: `${r.what} · ${r.name}`, amount: -r.amount, off: Boolean(r.void), tag: r.method === 'cash' ? '' : 'online', open: { k: 'exp', id: r.id } }));
+    ((S.deps && S.deps.rows) || []).filter((r) => r.day === today).forEach((r) => rows.push({ at: r.at, icon: '🏦', text: `Deposit · ${r.name}`, amount: -r.amount, off: Boolean(r.void), open: { k: 'dep', id: r.id } }));
+    ((S.hands && S.hands.rows) || []).filter((r) => r.day === today).forEach((r) => rows.push({ at: r.at, icon: '🤝', text: `To ${OWNER()} · ${r.name}`, amount: -r.amount, off: Boolean(r.void), tag: r.got ? (Math.abs(r.got.amount - r.amount) >= 1 ? `got ${money(r.got.amount)}` : '✓') : 'waiting', open: { k: 'hand', id: r.id } }));
+    ((o && o.payouts) || []).forEach((p) => rows.push({ at: p.at, icon: '↗', text: `${p.reason} · ${p.by}`, amount: -p.amount }));
+    if (o) rows.push({ at: o.openedAt, icon: '☀', text: `Morning cash · ${o.openedBy}`, amount: o.float });
+    return rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  }
+  function entrySheet(k, id) {
+    const owner = S.me.role === 'admin';
+    const r = k === 'exp' ? S.exps.rows.find((v) => v.id === id) : k === 'dep' ? S.deps.rows.find((v) => v.id === id) : S.hands.rows.find((v) => v.id === id);
+    if (!r) return;
+    const title = k === 'exp' ? r.what : k === 'dep' ? 'Deposit' : `Cash to ${OWNER()}`;
+    const btns = !owner || r.void ? '' : k === 'exp' ? `<button type="button" data-exp-edit="${esc(r.id)}">Change</button><button type="button" class="quiet danger" data-exp-del="${esc(r.id)}">Remove</button>` : k === 'dep' ? `<button type="button" data-dep-edit="${esc(r.id)}">Change</button><button type="button" class="quiet danger" data-dep-del="${esc(r.id)}">Remove</button>` : `${r.got ? '' : `<button type="button" class="main" data-hand-ok="${esc(r.id)}">Received</button><button type="button" data-hand-diff="${esc(r.id)}">Other amount</button>`}<button type="button" data-hand-edit="${esc(r.id)}">Change</button><button type="button" class="quiet danger" data-hand-del="${esc(r.id)}">Remove</button>`;
+    $('sheet').innerHTML = `<div><h2>${esc(title)} · ${rs(r.amount)}</h2><p class="soft">${esc(dayTime(r.at))} · ${esc(r.name)}${r.method ? ` · ${r.method === 'cash' ? 'cash from the cafe' : 'paid online'}` : ''}${r.ref ? ` · receipt ${esc(r.ref)}` : ''}</p>${r.note ? `<p>${esc(r.note)}</p>` : ''}${r.got ? `<p class="okay">Received by ${esc(r.got.by)}${Math.abs(r.got.amount - r.amount) >= 1 ? `: ${rs(r.got.amount)}` : ''}</p>` : k === 'hand' ? '<p class="bad">Waiting for "Received"</p>' : ''}${r.edits ? `<p class="soft small">Was ${rs(r.edits[0].was)} (${esc(r.edits[0].reason || '')})</p>` : ''}${r.void ? `<p class="bad">Removed: ${esc(r.void.reason)}</p>` : ''}<div class="btns">${btns}<button type="button" data-do="close-sheet">Close</button></div></div>`;
+    $('sheet').hidden = false;
+  }
+  function cashView() {
+    if (!S.cash) return '<p class="box soft">Loading…</p>';
+    const today = nepalDay(new Date().toISOString());
+    const c = S.cash; const o = c.open; const last = c.last && c.last[0];
+    const owner = S.me.role === 'admin';
+    const ln = (a, b, cls) => `<div class="ln${cls ? ` ${cls}` : ''}"><span>${a}</span><span class="num">${b}</span></div>`;
+    const top = o ? `<div class="card drawer">${iBtn('drawer')}<p class="soft small okay">Open since ${hm(o.openedAt)} · ${esc(o.openedBy)}</p><p class="cap">Cash in the drawer now</p><div class="bignum num">${rs(o.expected)}</div>
+        ${ln('Morning cash', money(o.float).toLocaleString('en-IN'))}${ln('+ Cash bills', money(o.sales).toLocaleString('en-IN'))}${o.drivers ? ln('+ From the rider', money(o.drivers).toLocaleString('en-IN')) : ''}${ln('− Expenses', money(o.out).toLocaleString('en-IN'))}${ln('− Deposit', money(o.deposit || 0).toLocaleString('en-IN'))}${o.handed ? ln(`− To ${OWNER()}`, money(o.handed).toLocaleString('en-IN')) : ''}
+        ${o.carry && Math.abs(o.carry.diff) >= 1 ? `<p class="warn small">This morning's cash is ${o.carry.diff > 0 ? 'over' : 'short'} by ${rs(Math.abs(o.carry.diff))} against last night.</p>` : ''}
+        ${o.expected < 0 ? '<p class="warn small">Below zero: an expense, the deposit or cash to the owner was entered twice, or a cash bill is missing.</p>' : ''}</div>`
+      : `<div class="card drawer">${iBtn('drawer')}<p class="soft small">${last ? `Closed · ${esc(last.closedBy)} · ${hm(last.closedAt)}` : 'Not opened today'}</p><p class="cap">${last ? 'Last count' : 'Cash in the drawer'}</p><div class="bignum num">${last ? rs(last.counted) : '—'}</div>${last ? ln(last.diff === 0 ? '✓ Matched' : last.diff > 0 ? `Over by ${rs(last.diff)}` : `Short by ${rs(-last.diff)}`, `should be ${money(last.expected).toLocaleString('en-IN')}`, Math.abs(last.diff) >= 1 ? 'bad' : 'ok') : ''}${c.carry ? ln('Change left in the cafe', rs(c.carry.expected)) : ''}</div>`;
+    const grid = `<div class="qgrid"><button type="button" data-do="exp-add"><span class="qi">🛒</span>Expense</button><button type="button" data-do="dep-add"><span class="qi">🏦</span>Deposit</button><button type="button" data-do="hand-add"><span class="qi">🤝</span>${owner ? 'Cash to me' : 'Give to the owner'}</button>${o ? '<button type="button" class="main" data-do="cash-close"><span class="qi">🔒</span>Count and close</button>' : '<button type="button" class="main" data-do="cash-open"><span class="qi">☀</span>Count the morning cash</button>'}</div>`;
+    const rows = moneyRows(today);
+    const list = `<div class="card">${iBtn('today')}<p class="cap">Today</p>${rows.length ? rows.map((r) => `<${r.open ? 'button type="button"' : 'div'} class="mrow${r.off ? ' off' : ''}"${r.open ? ` data-entry="${r.open.k}:${esc(r.open.id)}"` : ''}><span class="soft num">${hm(r.at)}</span><span class="mi">${r.icon}</span><span class="mt">${esc(r.text)}${r.tag ? ` <small class="${r.tag === 'waiting' ? 'bad' : 'soft'}">${esc(r.tag)}</small>` : ''}</span><b class="num">${r.amount > 0 ? '+' : '−'}${money(Math.abs(r.amount)).toLocaleString('en-IN')}</b></${r.open ? 'button' : 'div'}>`).join('') : '<p class="empty">Nothing yet today.</p>'}</div>`;
+    const b = S.bank;
+    const bank = b ? `<div class="card">${iBtn('online')}<p class="cap">Paid online${b.day !== today ? ` · ${esc(b.day)}` : ' today'}</p>${b.rows.length ? b.rows.map((r) => `<div class="ln"><span><b>${esc(r.payment)}</b> <small class="soft">${r.count}×</small> ${r.seen ? '<small class="okay">✓ seen in bank</small>' : ''}</span><span class="num">${rs(r.total)}${owner ? ` <button type="button" class="quiet small" data-bank="${esc(r.payment)}" data-on="${r.seen ? '0' : '1'}">${r.seen ? 'Undo' : 'Seen'}</button>` : ''}</span></div>`).join('') : '<p class="empty">No online payments.</p>'}<label class="small soft">Another day <input type="date" id="bank-day" value="${esc(b.day)}" max="${esc(today)}"></label></div>` : '';
+    return `<div class="money v2">${top}${grid}${list}${bank}<button type="button" class="quiet linkish" data-do="last30">Last 30 days ›</button></div>`;
+  }
+  function last30Sheet() {
+    const since = Date.now() - 30 * 86400e3;
+    const inRange = (r) => !r.void && Date.parse(r.at) >= since;
+    const ex = ((S.exps && S.exps.rows) || []).filter(inRange);
+    const dep = ((S.deps && S.deps.rows) || []).filter(inRange);
+    const hand = ((S.hands && S.hands.rows) || []).filter(inRange);
+    const sum = (l) => l.reduce((n, r) => n + r.amount, 0);
+    $('sheet').innerHTML = `<div><h2>Last 30 days</h2><div class="card">
+      <div class="ln"><span>Expenses, cash</span><span class="num">${rs(sum(ex.filter((r) => r.method === 'cash')))}</span></div>
+      <div class="ln"><span>Expenses, online</span><span class="num">${rs(sum(ex.filter((r) => r.method !== 'cash')))}</span></div>
+      <div class="ln"><span>Deposits (${dep.length})</span><span class="num">${rs(sum(dep))}</span></div>
+      <div class="ln"><span>Cash to ${OWNER()} (${hand.length})</span><span class="num">${rs(sum(hand))}</span></div></div>
+      <div class="btns"><button type="button" data-do="close-sheet">Close</button></div></div>`;
+    $('sheet').hidden = false;
+  }
+
   async function repaintMoney() { await loadMoney(); if (S.tab === 'cash') $('view').innerHTML = cashView(); else if (S.tab === 'bills') $('view').innerHTML = billsView(); }
   async function depositDo(d) {
     try {
@@ -1255,22 +1397,49 @@
       if (S.tab === 'cash') await repaintMoney(); else { await loadCash(); if (S.tab === 'bills') $('view').innerHTML = billsView(); }
     } catch (e) { toast(e.message, true); }
   }
-  async function showSummary() {
+  // Version 2.0: the day's summary as cards (it was the plain text of the 8 PM email).
+  async function showSummary(dayIso) {
     try {
-      const headers = window.PM_TOKEN ? { 'X-PM-Auth': window.PM_TOKEN } : {};
-      const text = await (await fetch('/api/desk/summary.txt', { headers })).text();
-      $('sheet').innerHTML = `<div><pre class="sumtext">${esc(text)}</pre><div class="btns"><button type="button" data-do="close-sheet">Close</button></div></div>`;
+      const d = dayIso || (S.bills && S.bills.date) || nepalDay(new Date().toISOString());
+      const s = await api('GET', `/api/desk/summary?day=${d}`);
+      S.sumDay = s.day;
+      const today = nepalDay(new Date().toISOString());
+      const line = (a, b, cls) => `<div class="ln${cls ? ` ${cls}` : ''}"><span>${a}</span><span class="num">${b}</span></div>`;
+      const c = (s.cash || [])[s.cash.length - 1];
+      const ex = (s.expenses || []).reduce((n, r) => n + r.amount, 0);
+      const dep = (s.deposits || []).reduce((n, r) => n + r.amount, 0);
+      const hand = s.handovers || [];
+      const max = Math.max(1, ...(s.best || []).map((b) => b.qty));
+      const look = [...s.log.filter((r) => r.kind === 'cancel').map((r) => line(esc(r.text), esc(r.name || ''), 'bad')), ...(s.stock || []).map((v) => line(esc(v.name), `${v.left} left`)), ...((s.waiting || []).length ? [line(`${s.waiting.length} waiting for payment`, rs(s.waiting.reduce((n, b) => n + b.total, 0)))] : []), ...(s.sum.discount ? [line('Discounts', rs(s.sum.discount))] : [])];
+      $('sheet').innerHTML = `<div class="daysum">
+        <div class="dayhead"><button type="button" class="quiet" data-sum-day="${esc(shiftDay(s.day, -1))}" aria-label="The day before">‹</button><b>${esc(dayName(s.day))}</b><button type="button" class="quiet" data-sum-day="${esc(shiftDay(s.day, 1))}" aria-label="The next day"${s.day >= today ? ' disabled' : ''}>›</button></div>
+        <div class="card"><p class="cap">Sales</p><div class="bignum num">${rs(s.sum.total)}</div><p class="soft small">${s.sum.bills} bills${s.sum.cancelled ? ` · ${s.sum.cancelled} cancelled` : ''}</p>
+          <div class="pays">${Object.entries(s.sum.byPayment || {}).map(([k, v]) => `<div class="${PAYC(k)}"><b class="num">${money(v).toLocaleString('en-IN')}</b><small>${esc(k)}</small></div>`).join('')}</div>
+          <div class="pays">${[['Dine-in', s.sum.byType.dinein], ['Pickup', s.sum.byType.pickup], ['Delivery', s.sum.byType.delivery]].map(([k, v]) => `<div><b class="num">${v}</b><small>${k}</small></div>`).join('')}</div></div>
+        <div class="card"><p class="cap">Cash match</p>${!c ? '<p class="bad">The drawer was not opened.</p>' : line('Should be in the drawer', rs(c.expected)) + line('Counted', c.closedAt ? rs(c.counted) : 'not yet', c.closedAt ? '' : 'wait') + (c.closedAt ? line(c.diff === 0 ? '✓ Matches' : c.diff > 0 ? `Over by ${rs(c.diff)}` : `Short by ${rs(-c.diff)}`, `${esc(c.closedBy || '')} · ${hm(c.closedAt)}`, Math.abs(c.diff) >= 1 ? 'bad' : 'ok') : '')}</div>
+        <div class="card"><p class="cap">Money out</p>${line('Expenses', rs(ex))}${line('Deposit', dep ? rs(dep) : 'not entered', dep ? '' : 'wait')}${line(`Given to ${OWNER()}${hand.length && hand.every((r) => r.got) ? ' ✓' : ''}`, rs(hand.reduce((n, r) => n + r.amount, 0)))}${s.left != null ? line('Change left in the cafe', rs(s.left)) : ''}</div>
+        ${(s.online || []).length ? `<div class="card"><p class="cap">Paid online</p>${s.online.map((r) => line(`${esc(r.payment)}${r.seen ? ' ✓' : ''}`, rs(r.total))).join('')}</div>` : ''}
+        ${(s.best || []).length ? `<div class="card"><p class="cap">Best sellers</p>${s.best.map((b) => `<div class="barln"><span>${esc(b.name)}</span><i style="width:${Math.round((b.qty / max) * 100)}%"></i><b class="num">${b.qty}</b></div>`).join('')}</div>` : ''}
+        ${look.length ? `<div class="card"><p class="cap">To look at</p>${look.join('')}</div>` : ''}
+        <div class="btnrow"><button type="button" data-do="sum-share">Share</button>${NO_PRINT ? '' : '<button type="button" data-do="sum-print">Print</button>'}<button type="button" data-do="close-sheet">Close</button></div></div>`;
       $('sheet').hidden = false;
     } catch (e) { toast('Could not load the summary.', true); }
   }
 
+
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('button, a');
+    const t = e.target.closest('button, a, [data-open-tab]');
     if (!t) return;
     buzz();
     const d = t.dataset;
     if (d.ask !== undefined) { if (S.askDone) S.askDone(d.ask); return; }
-    if (d.tab) { if (S.tab === 'new' && d.tab !== 'new') await leaveBill(); return show(d.tab); }
+    if (d.tab) { if (S.tab === 'new' && d.tab !== 'new' && !(await leaveBill())) return; return show(d.tab); }
+    if (d.go) { $('sheet').hidden = true; return route(d.go, false); }
+    if (d.do === 'pick-order') return openPicker();
+    if (d.do === 'resume') { await show('new'); S.cartOpen = true; paintDock(); return; }
+    if (d.do === 'item-pic') { const f = $('item-pic'); if (f) f.click(); return; }
+    if (d.itemNopic) { try { const r = await api('DELETE', `/api/desk/items/${d.itemNopic}/photo`); S.setup.items = r.items; S.cat0 = null; $('sheet').hidden = true; paintItems(); toast('Picture removed.'); } catch (err) { toast(err.message, true); } return; }
+    if (d.do === 'show-items') { S.showItems = !S.showItems; return show(S.tab); }
     if (d.sec) return goSec(Number(d.sec));
     if (d.table) return pickTable(Number(d.table));
     if (d.info) return openInfo(d.info);
@@ -1283,7 +1452,7 @@
       return changed();
     }
     if (d.edit) return openLine(Number(d.edit));
-    if (d.openTab) { await show('new'); openTab(d.openTab); S.cartOpen = true; paintDock(); return; }
+    if (d.openTab) { if (S.tab === 'new' && S.bill.tabId !== d.openTab && !(await leaveBill())) return; await show('new'); openTab(d.openTab); S.cartOpen = true; paintDock(); paintPicker(); return; }
     if (d.paym) { S.pay.method = d.paym; const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return paintPay(); }
     if (d.rec) { S.bill.received = d.rec; return paintPay(); }
     if (d.add) {
@@ -1306,7 +1475,7 @@
     if (d.billOrder) return billOrder(d.billOrder);
     if (d.printOrder) { const o = S.orders.find((v) => v.id === d.printOrder); if (o) openPaper(orderRows(o), { label: o.id, printNow: true }); return; }
     if (d.print) return print(paperRows(), d.print, S.open.label);
-    if (d.open) { try { const b = await api('GET', `/api/desk/bills/${d.open}`); openPaper(billRows(b, true), { label: b.no }); } catch (err) { toast(err.message, true); } return; }
+    if (d.open) { try { const b = await api('GET', `/api/desk/bills/${d.open}`); openPaper(billRows(b, true), { label: b.no, bill: b, cancelId: S.me.role === 'admin' && !b.cancelled ? b.id : '' }); } catch (err) { toast(err.message, true); } return; }
     if (d.cancel) {
       const reason = window.prompt('Why is this bill cancelled? It stays in the list, marked cancelled.');
       if (!reason) return;
@@ -1331,7 +1500,21 @@
     if (d.do === 'repeat') { S.bill.lines = (S.last || []).map((l) => ({ ...l })); return changed(); }
     if (d.do === 'wa') return sendWhatsApp();
     if (d.do === 'summary') return showSummary();
+    if (d.sumDay) return showSummary(d.sumDay);
+    if (d.do === 'sum-share' || d.do === 'sum-print') {
+      try {
+        const headers = window.PM_TOKEN ? { 'X-PM-Auth': window.PM_TOKEN } : {};
+        const text = await (await fetch(`/api/desk/summary.txt?day=${S.sumDay || ''}`, { headers, credentials: 'same-origin' })).text();
+        if (d.do === 'sum-print') return print(text.split('\n').map((l) => ['text', l]), IN_APP ? 'app' : 'win', 'summary');
+        const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        if (IN_APP) toApp({ type: 'open', url }); else window.open(url, '_blank');
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
     if (['cash-open', 'cash-out', 'cash-close'].includes(d.do)) return cashDo(d.do);
+    if (d.i) return infoPop(d.i);
+    if (d.entry) { const [k, id] = d.entry.split(':'); return entrySheet(k, id); }
+    if (d.do === 'last30') return last30Sheet();
     if (d.do === 'dep-add' || d.depEdit || d.depDel) return depositDo(d);
     if (['ver-release', 'ver-testers', 'ver-reload'].includes(d.do)) return versDo(d.do);
     if (d.do === 'open-phones') return show('phones');
@@ -1402,8 +1585,12 @@
       } catch (err) { toast(err.message, true); }
       return;
     }
-    if (d.range) { try { await loadTotals(d.range, (S.totals || {}).from, (S.totals || {}).to); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } return; }
+    if (d.range) { try { await loadTotals(d.range, (S.totals || {}).from, (S.totals || {}).to); if (!$('sheet').hidden) totalsSheet(); else $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } return; }
     if (d.do === 'day-report') { if (S.bills) openPaper(reportRows(S.bills), { label: 'report' }); return; }
+    if (d.day) { try { await loadBills(d.day); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } return; }
+    if (d.bf) { S.bf = d.bf; $('view').innerHTML = billsView(); return; }
+    if (d.do === 'waiting') return waitingSheet();
+    if (d.do === 'totals') { try { await loadTotals(S.range || 'week'); } catch (err) { return toast(err.message, true); } return totalsSheet(); }
     if (d.do === 'test-print') {
       const now = new Date().toISOString();
       return openPaper(billRows({ no: 'TEST', at: now, table: '4', customer: { name: 'Test customer', pan: '123456789', phone: '' }, lines: [{ name: 'Coconut Snow White Cheese Cake', label: 'Slice', price: 290, qty: 1 }, { name: 'Cappuccino', label: 'Large', price: 220, qty: 2 }], subtotal: 730, discount: { kind: 'percent', value: 10, amount: 73 }, total: 657, payment: 'Cash', received: 1000, change: 343, note: 'This is a test. Save the set-up first to try new settings.' }, false), { label: 'TEST' });
@@ -1419,6 +1606,7 @@
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t.id === 'q') { S.q = t.value; S.sec = 0; return paintItems(); }
+    if (t.id === 'bq') { S.bq = t.value; const pos = t.selectionStart; $('view').innerHTML = billsView(); const n = $('bq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { /* old web view */ } } return; }
     if (t.id === 'pay-rec') { const tot = totals(S.bill).total; const c = $('pay-change'); if (c) c.value = Number(t.value) > tot ? rs(money(Number(t.value) - tot)) : ''; return; }
     if (t.dataset.f) {
       const f = t.dataset.f;
@@ -1432,12 +1620,30 @@
   document.addEventListener('change', async (e) => {
     const t = e.target;
     if (t.dataset.f === 'dKind') { S.bill.dKind = t.value; paintCart(); paintDock(); }
-    if ((t.id === 'tot-from' || t.id === 'tot-to') && $('tot-from').value && $('tot-to').value) { try { await loadTotals('custom', $('tot-from').value, $('tot-to').value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
+    if ((t.id === 'tot-from' || t.id === 'tot-to') && $('tot-from').value && $('tot-to').value) { try { await loadTotals('custom', $('tot-from').value, $('tot-to').value); if (!$('sheet').hidden) totalsSheet(); else $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'day' && t.value) { try { await loadBills(t.value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'bank-day' && t.value) { try { await loadMoney(t.value); if (S.tab === 'cash') $('view').innerHTML = cashView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'guest-file' && t.files && t.files[0]) {
       const file = t.files[0]; t.value = '';
       try { toast('Making the photo ready…'); S.guest = await guestDots(file); if (S.open) paintPaper(); } catch (err) { toast(err.message, true); }
+      return;
+    }
+    // Version 2.0: a picture for a counter-only item (cigarettes, candles…), made small on the phone, then uploaded.
+    if (t.id === 'item-pic' && t.files && t.files[0]) {
+      const file = t.files[0]; t.value = '';
+      try {
+        toast('Uploading the picture…');
+        const bmp = await createImageBitmap(file);
+        const k = Math.min(1, 600 / Math.max(bmp.width, bmp.height));
+        const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+        cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+        const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85));
+        const headers = { 'Content-Type': 'image/jpeg' }; if (window.PM_TOKEN) headers['X-PM-Auth'] = window.PM_TOKEN;
+        const up = await fetch(`/api/desk/items/${encodeURIComponent(t.dataset.item)}/photo`, { method: 'POST', headers, body: blob });
+        const data = await up.json().catch(() => ({}));
+        if (!up.ok) throw new Error(data.error || 'Could not upload the picture.');
+        S.setup.items = data.items; S.cat0 = null; $('sheet').hidden = true; paintItems(); toast('Picture saved for all staff.');
+      } catch (err) { toast(err.message, true); }
       return;
     }
     if (t.id === 'logo-file' && t.files && t.files[0]) {
@@ -1515,7 +1721,9 @@
     else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
     else if (hash === 'handover') { await show('cash'); if (S.me.role !== 'admin') handDo({ do: 'hand-add' }); }
     else if (hash === 'expense') { await show('cash'); openExpense(); }
+    else if (hash === 'summary') { await show('bills'); showSummary(); }
     else if (/^bill=/.test(hash)) { await show('bills'); try { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(hash.slice(5))}`); openPaper(billRows(bl, true), { label: bl.no }); } catch (e) { toast(e.message, true); } }
+    else if (!nw && !tb) await show('orders');
     else {
       if (first || S.tab !== 'new') await show('new');
       // #tab=<id>&add (staff app "+ Add items"): the menu, with the table's order already open in the bar.
@@ -1541,6 +1749,10 @@
     if (IN_APP) toApp({ type: 'back', handled });
     return handled;
   };
+  // Version 2.0: the staff app's Settings reach this page: night look, print the bill by itself, and copies.
+  const PREF = { night: false, autoPrint: true, copies: 1 };
+  window.PM_PREFS = (p) => { Object.assign(PREF, p || {}); document.documentElement.classList.toggle('night', Boolean(PREF.night)); };
+  if (window.PM_SETTINGS) window.PM_PREFS(window.PM_SETTINGS);
   window.PM_GO = (hash) => { if (!S.ready) { S.pending = String(hash || ''); return; } going = going.then(() => route(String(hash || ''), false)).catch(() => {}); };
   window.PM_FOCUS = () => { if (!S.ready) return; loadOrders(); loadTabs(); if (S.tab === 'bills') show('bills'); else if (S.tab === 'cash') show('cash'); };
   async function start() {

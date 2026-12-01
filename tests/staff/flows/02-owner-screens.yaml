@@ -20,8 +20,11 @@ appId: np.com.pickmecafe.staff
     visible:
       id: "tab-more"
     timeout: 60000
+- tapOn:
+    text: "Tap to start the day"
+    optional: true
 - extendedWaitUntil:
-    visible: "Take a new order"
+    visible: ".*Take a new order.*"
     timeout: 30000
 - takeScreenshot: b01-home
 # the owner's card for cash handed over: Other amount (a sheet with a number box), then Received
@@ -50,15 +53,29 @@ appId: np.com.pickmecafe.staff
     id: "tab-more"
 - waitForAnimationToEnd
 - takeScreenshot: b08-more
+# version 2.0: Settings (ring, alerts, screen, printing, account)
+- tapOn:
+    text: "Settings"
+- waitForAnimationToEnd
+- takeScreenshot: b09-settings
+- tapOn: "Ringtone"
+- waitForAnimationToEnd
+- takeScreenshot: b09b-settings-ringtones
 - scroll
-- takeScreenshot: b09-more-scrolled
+- takeScreenshot: b10-settings-scrolled
 - scroll
-- takeScreenshot: b10-more-scrolled-more
-- scrollUntilVisible:
-    element: "Log out"
-    direction: DOWN
+- takeScreenshot: b10b-settings-end
+- tapOn: "Report a problem"
+- waitForAnimationToEnd
+- inputText: "test from the emulator"
+- takeScreenshot: b10c-report-keyboard-up
+- hideKeyboard
+- back
+- back
+- waitForAnimationToEnd
 - takeScreenshot: b11-more-end
-- tapOn: "Log out"
+- tapOn:
+    id: "logout"
 - waitForAnimationToEnd
 - takeScreenshot: b12-log-out-asks
 - tapOn: "Stay logged in"
@@ -81,7 +98,7 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: b16-bell
 - back
 - tapOn:
-    id: "new-order"
+    id: "take-order"
 - waitForAnimationToEnd
 - takeScreenshot: b17-new-order-sheet
 - back

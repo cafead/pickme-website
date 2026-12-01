@@ -1,6 +1,9 @@
 appId: np.com.pickmecafe.app
 ---
 - launchApp
+- tapOn:
+    text: "Continue as a guest"
+    optional: true
 - extendedWaitUntil:
     visible: "Cakes"
     timeout: 90000

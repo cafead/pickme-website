@@ -321,3 +321,115 @@ button.ok { background: #1E5631; border-color: #1E5631; }
 .ph-sub { font-size: .88rem; color: var(--soft); margin-top: 3px; }
 .ph-sub .bad { color: #9A2A1C; }
 #tester-form .fields label.check { width: 100%; }
+
+/* ---------- Version 2.0 (1 Dec 2026): one look for the billing page ----------
+   Round pill tabs, three kinds of buttons (main dark gold, plain outlined, red text), colours with one meaning each
+   (red = needs action now, gold = cafe orders, blue = online orders, green = paid / done), short rows, and the long
+   explanations behind a small "i". */
+.tabs button { min-height: 36px; border-radius: 999px; padding: 0 14px; font-size: .92rem; }
+body.ordering #tabs { display: none; }
+button.small { min-height: 34px; padding: 0 11px; font-size: .88rem; border-radius: 9px; }
+.danger.quiet, .quiet.danger { color: var(--new); }
+.empty { padding: 14px 4px; color: var(--soft); font-size: .9rem; text-align: center; }
+.card { position: relative; padding: 12px 14px; margin-bottom: 10px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.cap { margin: 0 0 6px; font-size: .78rem; color: var(--soft); letter-spacing: .02em; }
+.bignum { font-size: 1.9rem; font-weight: 700; line-height: 1.15; }
+.small { font-size: .85rem; }
+.ln { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: .92rem; }
+.ln.bad, .bad { color: var(--new); }
+.ln.ok { color: var(--ok); }
+.ln.wait { color: #8A5A00; }
+.ibtn { position: absolute; top: 8px; right: 10px; min-height: 0; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid #B8A68C; background: none; color: #8A7458; font: italic 600 .78rem Georgia, serif; }
+.infopop p { line-height: 1.55; }
+details.hint { display: inline-block; vertical-align: middle; margin: 0 0 6px; }
+details.hint > summary { list-style: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #B8A68C; color: #8A7458; font: italic 600 .78rem Georgia, serif; cursor: pointer; }
+details.hint > summary::-webkit-details-marker { display: none; }
+details.hint[open] { display: block; }
+details.hint[open] > p, details.hint[open] > ul { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #F6F0E4; color: var(--soft); font-size: .88rem; }
+details.fold { border-top: 1px solid var(--line); padding: 4px 0; }
+details.fold > summary { cursor: pointer; padding: 10px 0; font-weight: 700; list-style: none; display: flex; justify-content: space-between; }
+details.fold > summary::after { content: '›'; transform: rotate(90deg); color: var(--soft); }
+details.fold:not([open]) > summary::after { transform: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.box.fold { border-top: 1px solid var(--line); }
+
+/* The Orders list: "Take a new order", then short rows. */
+.takebar { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; margin-bottom: 12px; border: 0; border-radius: 16px; background: #B8963E; color: #fff; text-align: left; }
+.takebar:hover { background: #A8843A; }
+.takebar .plus { font-size: 1.8rem; line-height: 1; font-weight: 300; }
+.takebar > span:nth-child(2) { flex: 1; display: grid; }
+.takebar b { font-size: 1.05rem; }
+.takebar small { font-size: .78rem; opacity: .92; }
+.listhead { display: flex; justify-content: space-between; align-items: center; margin: 6px 4px 6px; color: var(--soft); font-size: .82rem; }
+.olist { display: grid; gap: 6px; margin-bottom: 12px; }
+.orow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid #B8963E; cursor: pointer; }
+.orow.online { border-left-color: #378ADD; cursor: default; }
+.orow.stale { border-left-color: var(--new); background: #FDF1EF; }
+.orow.stale small { color: var(--new); }
+.orow .ow { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.orow .ow small { color: var(--soft); font-size: .8rem; }
+.orow .ow small.its { color: var(--ink); }
+.orow > b.num { white-space: nowrap; }
+.obtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.obar { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 6px 4px; }
+.obar .back { min-height: 36px; border-radius: 999px; }
+.obar b { flex: 1; font-size: 1.02rem; }
+.sheetpick { flex-wrap: wrap; overflow: visible; }
+
+/* Bills: the day card, filters and short rows by time of day. */
+.daycard .dayhead, .daysum .dayhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.dayhead button { min-height: 34px; width: 38px; padding: 0; font-size: 1.3rem; }
+.dayname { position: relative; display: grid; justify-items: center; cursor: pointer; }
+.dayname input { position: absolute; inset: 0; opacity: 0; min-height: 0; }
+.pays { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; margin-top: 8px; }
+.pays div { display: grid; padding: 6px 8px; border-radius: 10px; background: #F6F0E4; }
+.pays div small { color: var(--soft); font-size: .75rem; }
+.pays div.cash { background: #EAF3DE; }
+.pays div.online { background: #E6F1FB; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.waitline { width: 100%; display: flex; justify-content: space-between; min-height: 42px; margin-bottom: 10px; border-color: #E8CF86; background: #FDF6E3; color: #854F0B; }
+input.bq { margin-bottom: 4px; }
+.chip { min-height: 32px; padding: 0 12px; border-radius: 999px; font-size: .85rem; }
+.chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.bchips { flex-wrap: nowrap; }
+.bgroup { margin-bottom: 8px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
+.bgroup > summary { display: flex; justify-content: space-between; padding: 10px 12px; cursor: pointer; font-weight: 700; list-style: none; }
+.bgroup > summary::-webkit-details-marker { display: none; }
+.brow { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 0; border-top: 1px solid #EEE4D4; border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.brow.off { opacity: .55; }
+.brow .bt { width: 44px; flex: none; font-size: .85rem; }
+.brow .bw { flex: 1; min-width: 0; display: grid; }
+.brow .bw small { color: var(--soft); font-size: .8rem; }
+.tag.pay.cash { background: #EAF3DE; color: #27500A; }
+.tag.pay.online { background: #E6F1FB; color: #0C447C; }
+
+/* Summary as cards. */
+.daysum .card { margin-bottom: 8px; }
+.daysum .pays div { display: grid; }
+.barln { display: grid; grid-template-columns: 1fr 90px 28px; align-items: center; gap: 8px; font-size: .9rem; padding: 2px 0; }
+.barln i { display: block; height: 7px; border-radius: 4px; background: #B8963E; }
+.barln b { text-align: right; }
+
+/* Cash: the big number, four buttons, today's list. */
+.money.v2 { display: block; }
+.qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.qgrid button { min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 2px; border-radius: 14px; font-size: .92rem; }
+.qgrid .qi { font-size: 1.25rem; }
+.mrow { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 0; border: 0; border-top: 1px solid #EEE4D4; border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.mrow:first-of-type { border-top: 0; }
+.mrow.off { opacity: .5; text-decoration: line-through; }
+.mrow > .soft { width: 64px; flex: none; font-size: .82rem; }
+.mrow .mi { width: 22px; text-align: center; }
+.mrow .mt { flex: 1; min-width: 0; }
+.linkish { display: block; margin: 0 auto 20px; color: #8A6D2A; }
+
+/* Night look (staff app setting): darker colours, same meanings. */
+html.night { --ink: #F1E8DA; --soft: #B9AC9A; --line: #3B3128; --bg: #17120E; --card: #221B15; }
+html.night body { color: var(--ink); }
+html.night input, html.night select, html.night textarea, html.night button, html.night .btn, html.night .row, html.night .sheet > div, html.night .sheet .slip, html.night .tb { background: #2A221B; color: var(--ink); border-color: var(--line); }
+html.night .main, html.night .tabs button.on, html.night .chip.on { background: #B8963E; border-color: #B8963E; color: #17120E; }
+html.night .pays div, html.night details.hint[open] > p { background: #2E261E; }
+html.night .pays div.cash { background: #1F2E18; } html.night .pays div.online { background: #172636; }
+html.night .orow.stale { background: #3A1E19; }
+html.night .slip { color: #111; background: #fff; }
+.orow.resume { width: 100%; margin-bottom: 10px; border-left-color: var(--new); text-align: left; font-weight: 400; cursor: pointer; }
