@@ -48,6 +48,7 @@ appId: np.com.pickmecafe.staff
 - scrollUntilVisible:
     element: ".*Cancel order"
     direction: DOWN
+    centerElement: true
 - tapOn: ".*Cancel order"
 - waitForAnimationToEnd
 - takeScreenshot: e03-cancel-sheet

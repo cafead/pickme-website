@@ -51,7 +51,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
     setBusy(false);
   };
   return (
-    <Sheet open={Boolean(chat)} onClose={onClose} title={chat && chat.title ? `Chat · ${chat.title}` : 'Chat with the cafe'}
+    <Sheet keepFooter open={Boolean(chat)} onClose={onClose} title={chat && chat.title ? `Chat · ${chat.title}` : 'Chat with the cafe'}
       footer={(
         <View>
           {err ? <View style={{ marginBottom: 8 }}><Note kind="bad">{err}</Note></View> : null}

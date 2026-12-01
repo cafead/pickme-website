@@ -34,6 +34,10 @@ appId: np.com.pickmecafe.staff
 - tapOn: "Bills"
 - waitForAnimationToEnd
 - takeScreenshot: d03b-billing-bills
+# a "New order" notification can cover the tabs for a few seconds
+- extendedWaitUntil:
+    visible: "Cash"
+    timeout: 15000
 - tapOn: "Cash"
 - extendedWaitUntil:
     visible: "Cash in the drawer now"

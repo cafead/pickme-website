@@ -103,6 +103,10 @@ appId: np.com.pickmecafe.staff
 - waitForAnimationToEnd
 - takeScreenshot: b16-bell
 - back
+- scrollUntilVisible:
+    element:
+      id: "take-order"
+    direction: UP
 - tapOn:
     id: "take-order"
 - waitForAnimationToEnd
