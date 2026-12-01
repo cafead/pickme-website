@@ -52,6 +52,7 @@ appId: np.com.pickmecafe.app
     id: "f-delivery-address"
 - inputText: "Near the pipal tree, Sigreni"
 - takeScreenshot: b08-address-keyboard-up
+- hideKeyboard
 - scrollUntilVisible:
     element:
       id: "f-note-for-the-cafe"

@@ -27,8 +27,10 @@ appId: np.com.pickmecafe.app
     id: "f-name-or-words-on-the-cake"
 - inputText: "Happy Birthday Sita"
 - takeScreenshot: c04-cake-words-keyboard-up
+- hideKeyboard
 - tapOn: "Close"
 - waitForAnimationToEnd
+- hideKeyboard
 - tapOn: "Book"
 - waitForAnimationToEnd
 - tapOn: "Tomorrow"
