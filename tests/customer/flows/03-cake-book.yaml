@@ -27,7 +27,10 @@ appId: np.com.pickmecafe.app
     id: "f-name-or-words-on-the-cake"
 - inputText: "Happy Birthday Sita"
 - takeScreenshot: c04-cake-words-keyboard-up
-- hideKeyboard
+# a tap on plain text closes the keyboard (hideKeyboard acts as Back on Android)
+- tapOn:
+    text: "Cakes need at least.*"
+    optional: true
 - tapOn: "Close"
 - waitForAnimationToEnd
 - tapOn: "Book"

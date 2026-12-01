@@ -55,7 +55,7 @@ appId: np.com.pickmecafe.app
 - tapOn: "Close"
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    element: ".*points"
+    element: "Pick Me points"
     direction: UP
 - tapOn: ".*Pick Me points.*"
 - waitForAnimationToEnd

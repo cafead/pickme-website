@@ -61,6 +61,9 @@ appId: np.com.pickmecafe.app
     id: "f-note-for-the-cafe"
 - inputText: "Testing"
 - takeScreenshot: b09-note-keyboard-up
+- tapOn:
+    text: "(?i)payment"
+    optional: true
 - scrollUntilVisible:
     element: "Pickup"
     direction: UP
