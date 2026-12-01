@@ -1,5 +1,5 @@
 {
-  "runtime": "n1",
-  "hash": "b97aff93e3802957",
+  "runtime": "n2",
+  "hash": "afd9d2672a1c1dba",
   "note": "Bump the runtime only when native parts change; then build new apps (GitHub APK + EAS for iPhone)."
 }
