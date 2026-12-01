@@ -15,8 +15,8 @@ const withCleartext = (cfg) => withAndroidManifest(cfg, (c) => {
   if (app) app.$['android:usesCleartextTraffic'] = 'true';
   return c;
 });
-const { v2From } = require('./version.json');
-const label = (b) => (b >= v2From ? `2.${b - v2From}` : `1.${b}`);
+const { v2From, names = {} } = require('./version.json');
+const label = (b) => names[String(b)] || (b >= v2From ? `2.${b - v2From}` : `1.${b}`);
 module.exports = ({ config }) => {
   const build = Number(process.env.BUILD_NUMBER) || 0;
   const test = /^http:\/\//.test(process.env.EXPO_PUBLIC_PM_SERVER || '');

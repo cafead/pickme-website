@@ -13,8 +13,8 @@
  */
 const crypto = require('crypto');
 // Staff app version names (2.0 from GitHub build 17); a default when the staff folder is not deployed.
-const { v2From } = (() => { try { return require('../staff/version.json'); } catch (e) { return { v2From: 17 }; } })();
-const vlabel = (b) => (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
+const { v2From, names = {} } = (() => { try { return require('../staff/version.json'); } catch (e) { return { v2From: 17, names: { 18: '2.0' } }; } })();
+const vlabel = (b) => names[String(Number(b))] || (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
 
 module.exports = function alerts(x) {
   const { app, Store, json, orders, auth, allow, DELIV, BILLS } = x;

@@ -11,8 +11,8 @@ import { registerPush, pushWorking, pushUnregister, pushState } from './api';
 import * as prefs from './prefs';
 
 export const BUILD = Number((Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.build) || 0);
-const { v2From } = require('../version.json'); // eslint-disable-line global-require
-export const label = (b) => (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
+const { v2From, names = {} } = require('../version.json'); // eslint-disable-line global-require
+export const label = (b) => names[String(Number(b))] || (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
 export const VERSION = BUILD ? label(BUILD) : 'test';
 let pushToken = '';
 let ready = false;

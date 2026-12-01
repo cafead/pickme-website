@@ -159,7 +159,7 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
     </Press>
   );
   const tools = [
-    ...(!driver ? [['🚫', 'Sold out today', () => openWeb('/counter', 'Counter tools')], ['⭐', 'Points lookup', () => openWeb('/counter', 'Counter tools')]] : []),
+    ...(!driver ? [['🚫', 'Sold out today', () => openWeb('/counter#soldout', 'Sold out today')], ['⭐', 'Points lookup', () => openWeb('/counter#points', 'Points lookup')]] : []),
     ['🛵', driver ? 'My deliveries record' : 'Driver record', openRecord],
     ...(!driver && !owner ? [['🌐', 'The website', () => Linking.openURL(api.BASE)]] : []),
   ];
