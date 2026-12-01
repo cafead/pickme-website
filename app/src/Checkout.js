@@ -116,7 +116,8 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         if (!(Number(seo.lat) && Number(seo.lng))) return;
         const perm = await Location.requestForegroundPermissionsAsync();
         if (perm.status !== 'granted') return;
-        const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        // No Google "Location Accuracy" window just for opening the order (seen in the emulator, 1 Dec 2026): a rough place is enough here.
+        const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false });
         const r = Math.PI / 180, a = Number(seo.lat), b = Number(seo.lng), x = (p.coords.latitude - a) * r, y = (p.coords.longitude - b) * r;
         const h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(p.coords.latitude * r) * Math.sin(y / 2) ** 2;
         nearRef.current = 12742000 * Math.asin(Math.sqrt(h)) <= 400;

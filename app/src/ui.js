@@ -134,7 +134,7 @@ export const s = StyleSheet.create({
   btnSoft: { backgroundColor: C.goldSoft, elevation: 0, shadowOpacity: 0 },
   btnLine: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.gold, elevation: 0, shadowOpacity: 0 },
   btnText: { color: '#fff', fontSize: 16, fontWeight: '600', letterSpacing: 0.3 },
-  chip: { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center' },
+  chip: { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: C.gold, borderColor: C.gold },
   chipText: { color: C.brown, fontSize: 14, fontWeight: '500' },
   chipSub: { color: C.muted, fontSize: 12, marginTop: 1 },
