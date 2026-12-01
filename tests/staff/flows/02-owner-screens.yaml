@@ -24,7 +24,7 @@ appId: np.com.pickmecafe.staff
     text: "Tap to start the day"
     optional: true
 - extendedWaitUntil:
-    visible: "Take a new order"
+    visible: ".*Take a new order.*"
     timeout: 30000
 - takeScreenshot: b01-home
 # the owner's card for cash handed over: Other amount (a sheet with a number box), then Received
@@ -55,7 +55,7 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: b08-more
 # version 2.0: Settings (ring, alerts, screen, printing, account)
 - tapOn:
-    id: "settings"
+    text: "Settings"
 - waitForAnimationToEnd
 - takeScreenshot: b09-settings
 - tapOn: "Ringtone"

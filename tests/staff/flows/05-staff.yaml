@@ -20,13 +20,13 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: e00-login-password-shown
 - tapOn: "Log in"
 - extendedWaitUntil:
-    visible: "Take a new order"
+    visible: ".*Take a new order.*"
     timeout: 60000
 - takeScreenshot: e01-staff-home
 - tapOn:
     id: "tab-bill"
 - extendedWaitUntil:
-    visible: "Take a new order"
+    visible: ".*Take a new order.*"
     timeout: 90000
 - tapOn: "Cash"
 - extendedWaitUntil:

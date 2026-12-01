@@ -11,11 +11,11 @@ appId: np.com.pickmecafe.staff
 - tapOn:
     id: "tab-bill"
 - extendedWaitUntil:
-    visible: "Take a new order"
+    visible: ".*Take a new order.*"
     timeout: 90000
 - takeScreenshot: d01-billing
 # version 2.0: Billing opens on its Orders list; "Take a new order" opens the choice, Takeaway opens the menu
-- tapOn: "Take a new order"
+- tapOn: ".*Take a new order.*"
 - waitForAnimationToEnd
 - takeScreenshot: d01b-billing-picker
 - tapOn: "Takeaway"
