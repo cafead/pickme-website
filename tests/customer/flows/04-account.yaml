@@ -1,0 +1,53 @@
+appId: np.com.pickmecafe.app
+---
+# Sign in (the account "sita" was made on the test server by the run script), then the Me menu.
+- launchApp
+- extendedWaitUntil:
+    visible: "Me"
+    timeout: 90000
+- tapOn: "Me"
+- waitForAnimationToEnd
+- tapOn: "Sign in or create an account"
+- waitForAnimationToEnd
+- takeScreenshot: d01-signin-sheet
+- tapOn:
+    id: "f-login-id-email-or-phone"
+- inputText: "sita"
+- takeScreenshot: d02-signin-id-keyboard-up
+- tapOn:
+    id: "f-password"
+- inputText: "pass1234"
+- takeScreenshot: d03-signin-password-keyboard-up
+- tapOn:
+    id: "b-sign-in"
+- extendedWaitUntil:
+    visible: ".*Sita.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: d04-signed-in
+- scroll
+- takeScreenshot: d05-signed-in-scrolled
+- scroll
+- takeScreenshot: d06-signed-in-end
+- scrollUntilVisible:
+    element: "Delivery addresses"
+    direction: UP
+- tapOn: "Delivery addresses"
+- waitForAnimationToEnd
+- takeScreenshot: d07-addresses
+- tapOn: ".*Add an address.*"
+- waitForAnimationToEnd
+- tapOn:
+    id: "f-address"
+- inputText: "Sigreni, Hetauda-12"
+- takeScreenshot: d08-address-keyboard-up
+- tapOn: "Close"
+- waitForAnimationToEnd
+- tapOn: "My points"
+- waitForAnimationToEnd
+- takeScreenshot: d09-points
+- tapOn: "Close"
+- waitForAnimationToEnd
+- tapOn: "Orders"
+- waitForAnimationToEnd
+- takeScreenshot: d10-orders

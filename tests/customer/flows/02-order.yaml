@@ -1,0 +1,59 @@
+appId: np.com.pickmecafe.app
+---
+# An order from the menu: the item sheet, the cart, checkout with nothing chosen (the message must be in view),
+# delivery with the keyboard up, then a pickup order placed on the TEST server, its page and the chat.
+- launchApp
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 90000
+- tapOn: "Menu"
+- waitForAnimationToEnd
+- tapOn: "Single Rs. 140.*"
+- waitForAnimationToEnd
+- takeScreenshot: b01-item-sheet
+- tapOn: "Less sugar"
+- tapOn: "Add to order.*"
+- waitForAnimationToEnd
+- takeScreenshot: b02-added
+- tapOn: "View your order"
+- waitForAnimationToEnd
+- takeScreenshot: b03-cart
+- tapOn: "Continue.*"
+- waitForAnimationToEnd
+- takeScreenshot: b04-details
+- tapOn: "Place order"
+- takeScreenshot: b05-nothing-chosen-message
+- tapOn: "Delivery"
+- waitForAnimationToEnd
+- takeScreenshot: b06-delivery
+- tapOn:
+    id: "f-your-name"
+- inputText: "Test Guest"
+- takeScreenshot: b07-name-keyboard-up
+- tapOn:
+    id: "f-phone"
+- inputText: "9800000011"
+- tapOn:
+    id: "f-delivery-address"
+- inputText: "Near the pipal tree, Sigreni"
+- takeScreenshot: b08-address-keyboard-up
+- tapOn:
+    id: "f-note-for-the-cafe"
+- inputText: "Testing"
+- takeScreenshot: b09-note-keyboard-up
+- tapOn: "Pickup"
+- waitForAnimationToEnd
+- takeScreenshot: b10-pickup
+- tapOn: "Place order"
+- extendedWaitUntil:
+    visible: ".*Chat with the cafe.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: b11-placed
+- scroll
+- takeScreenshot: b12-order-scrolled
+- tapOn: ".*Chat with the cafe.*"
+- waitForAnimationToEnd
+- tapOn: "Type a message"
+- inputText: "Can you make it less sweet?"
+- takeScreenshot: b13-chat-keyboard-up

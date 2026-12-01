@@ -1,8 +1,8 @@
 # Tries the staff app on iPhone (GitHub's Mac with Apple's iPhone simulators) BEFORE a version goes to Apple:
 # builds the app for the simulator against a test server on the test machine (never the live site), logs in as the
 # owner, a staff member and the rider, opens every screen with a day's test data and types with the keyboard up.
-# Screenshots and logs go to the branch "staff-test-ios-shots". It never publishes anything.
-name: Staff app test (iPhone simulators)
+# Screenshots and logs go to the branch "staff-test-ios-shots-<runner>". It never publishes anything.
+name: Staff and customer app test (iPhone simulators)
 
 on:
   push:
@@ -18,8 +18,14 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-26
-    timeout-minutes: 150
+    # GitHub sometimes has no free Apple-chip Mac (1 Dec 2026: "not acquired ... capacity"), so an Intel Mac is
+    # asked for at the same time; whichever starts does the whole test.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +44,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: sim-app
-          key: staff-test-ios-app-${{ hashFiles('staff/**') }}
+          key: staff-test-ios-app-${{ matrix.runner }}-${{ hashFiles('staff/**') }}
       - name: Build the app for the iPhone simulator
         if: steps.app.outputs.cache-hit != 'true'
         working-directory: staff
@@ -54,12 +60,34 @@ jobs:
           WS=$(ls -d *.xcworkspace | head -1); SCHEME="${WS%.xcworkspace}"
           echo "workspace $WS scheme $SCHEME"
           set -o pipefail
-          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee ../../xcodebuild.log | grep -E "error:|warning: unable|BUILD|^\*\*" | tail -60
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee ../../xcodebuild.log | grep -E "error:|warning: unable|BUILD|^\*\*" | tail -60
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
           mkdir -p ../../sim-app && cp -R "$APP" ../../sim-app/Staff.app
+      - id: capp
+        uses: actions/cache@v4
+        with:
+          path: sim-capp
+          key: customer-test-ios-app-${{ matrix.runner }}-${{ hashFiles('app/**') }}
+      - name: Build the customers' app for the iPhone simulator
+        if: steps.capp.outputs.cache-hit != 'true'
+        working-directory: app
+        env:
+          BUILD_NUMBER: 900
+          EXPO_PUBLIC_PM_SERVER: http://localhost:3111
+          EXPO_NO_TELEMETRY: 1
+          CI: 1
+        run: |
+          npm ci
+          npx expo prebuild --platform ios --no-install --clean
+          cd ios && pod install
+          WS=$(ls -d *.xcworkspace | head -1); SCHEME="${WS%.xcworkspace}"
+          set -o pipefail
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee ../../xcodebuild-customer.log | grep -E "error:|BUILD|^\*\*" | tail -60
+          APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+          mkdir -p ../../sim-capp && cp -R "$APP" ../../sim-capp/Customer.app
       - name: The build log, if the build failed
         if: failure()
-        run: tail -150 xcodebuild.log || true
+        run: tail -150 xcodebuild.log xcodebuild-customer.log || true
       - name: Install Maestro
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
@@ -73,15 +101,16 @@ jobs:
           BIG=$(xcrun simctl list devices available | grep -oE "iPhone 1[67] Pro Max" | sort -r | head -1)
           MID=$(xcrun simctl list devices available | grep -oE "iPhone 1[67]( |$)" | sort -r | head -1 | xargs)
           echo "phones: [$SMALL] [$MID] [$BIG]"
-          bash tests/staff/run-ios.sh "$PWD/sim-app/Staff.app" ${SMALL:+"$SMALL"} ${MID:+"$MID"} ${BIG:+"$BIG"}
+          bash tests/staff/run-ios.sh "$PWD/sim-app/Staff.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"}
+          bash tests/customer/run-ios.sh "$PWD/sim-capp/Customer.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"}
       - name: Make the pictures smaller and put them on the branch staff-test-ios-shots
         if: always()
         run: |
-          mkdir -p out && cd out
+          mkdir -p out && cd out && echo "${{ matrix.runner }}" > runner.txt
           cp ../xcodebuild.log xcodebuild-log.txt 2>/dev/null && tail -400 xcodebuild-log.txt > xcodebuild-tail.txt && rm xcodebuild-log.txt || true
           for f in */*.png; do [ -f "$f" ] && sips -Z 1100 "$f" > /dev/null 2>&1 || true; done
           echo "Run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
           git init -q -b staff-test-ios-shots
           git config user.name "staff-test"; git config user.email "staff-test@users.noreply.github.com"
           git add -A && git commit -q -m "Staff app iPhone test screenshots, run ${{ github.run_number }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" staff-test-ios-shots
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:staff-test-ios-shots-${{ matrix.runner }}

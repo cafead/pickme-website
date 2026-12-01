@@ -15,6 +15,7 @@ export const Label = ({ children }) => <Text style={s.label}>{children}</Text>;
 export function Button({ title, onPress, kind = 'main', disabled, style, icon }) {
   return (
     <Pressable
+      testID={`b-${String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
       onPress={disabled ? undefined : onPress}
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled) }}
@@ -42,11 +43,14 @@ export function Photo({ uri, style, round }) {
   return <Image source={{ uri: src }} style={[style, { backgroundColor: C.goldSoft }, round && { borderRadius: 999 }]} resizeMode="cover" />;
 }
 
+// Each box gets a test name from its label ("Your name" -> f-your-name) for the automatic phone tests.
+const fieldId = (label) => `f-${String(label || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 export function Field({ label, value, onChangeText, placeholder, keyboardType, multiline, maxLength, hint, autoCapitalize, secure, autoComplete, textContentType }) {
   return (
     <View style={{ marginBottom: 14 }}>
       {label ? <Label>{label}</Label> : null}
       <TextInput
+        testID={fieldId(label)}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
