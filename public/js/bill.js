@@ -1313,11 +1313,14 @@
     $('sheet').hidden = false;
   }
   function moneyRows(today) {
+    // `today` is one day (YYYY-MM-DD) or a list of days (a drawer left open overnight shows both days).
+    const days = Array.isArray(today) ? today : [today];
+    const inDays = (d) => days.includes(d);
     const rows = [];
     const o = S.cash && S.cash.open;
-    ((S.exps && S.exps.rows) || []).filter((r) => r.day === today).forEach((r) => rows.push({ at: r.at, icon: '🛒', text: `${r.what} · ${r.name}`, amount: -r.amount, off: Boolean(r.void), tag: r.method === 'cash' ? '' : 'online', open: { k: 'exp', id: r.id } }));
-    ((S.deps && S.deps.rows) || []).filter((r) => r.day === today).forEach((r) => rows.push({ at: r.at, icon: '🏦', text: `Deposit · ${r.name}`, amount: -r.amount, off: Boolean(r.void), open: { k: 'dep', id: r.id } }));
-    ((S.hands && S.hands.rows) || []).filter((r) => r.day === today).forEach((r) => rows.push({ at: r.at, icon: '🤝', text: `To ${OWNER()} · ${r.name}`, amount: -r.amount, off: Boolean(r.void), tag: r.got ? (Math.abs(r.got.amount - r.amount) >= 1 ? `got ${money(r.got.amount)}` : '✓') : 'waiting', open: { k: 'hand', id: r.id } }));
+    ((S.exps && S.exps.rows) || []).filter((r) => inDays(r.day)).forEach((r) => rows.push({ at: r.at, icon: '🛒', text: `${r.what} · ${r.name}`, amount: -r.amount, off: Boolean(r.void), tag: r.method === 'cash' ? '' : 'online', open: { k: 'exp', id: r.id } }));
+    ((S.deps && S.deps.rows) || []).filter((r) => inDays(r.day)).forEach((r) => rows.push({ at: r.at, icon: '🏦', text: `Deposit · ${r.name}`, amount: -r.amount, off: Boolean(r.void), open: { k: 'dep', id: r.id } }));
+    ((S.hands && S.hands.rows) || []).filter((r) => inDays(r.day)).forEach((r) => rows.push({ at: r.at, icon: '🤝', text: `To ${OWNER()} · ${r.name}`, amount: -r.amount, off: Boolean(r.void), tag: r.got ? (Math.abs(r.got.amount - r.amount) >= 1 ? `got ${money(r.got.amount)}` : '✓') : 'waiting', open: { k: 'hand', id: r.id } }));
     ((o && o.payouts) || []).forEach((p) => rows.push({ at: p.at, icon: '↗', text: `${p.reason} · ${p.by}`, amount: -p.amount }));
     if (o) rows.push({ at: o.openedAt, icon: '☀', text: `Morning cash · ${o.openedBy}`, amount: o.float });
     return rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -1336,15 +1339,21 @@
     const today = nepalDay(new Date().toISOString());
     const c = S.cash; const o = c.open; const last = c.last && c.last[0];
     const owner = S.me.role === 'admin';
+    // 2 Dec 2026 (owner's screenshot at 1:46 AM): a drawer opened on an earlier day and never closed looked like today's.
+    const od = o ? nepalDay(o.openedAt) : today;
+    const stale = Boolean(o) && od < today;
+    const dlab = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const yest = nepalDay(new Date(Date.now() - 86400e3).toISOString());
+    const whenOpen = od === yest ? 'yesterday' : dlab(od);
     const ln = (a, b, cls) => `<div class="ln${cls ? ` ${cls}` : ''}"><span>${a}</span><span class="num">${b}</span></div>`;
-    const top = o ? `<div class="card drawer">${iBtn('drawer')}<p class="soft small okay">Open since ${hm(o.openedAt)} · ${esc(o.openedBy)}</p><p class="cap">Cash in the drawer now</p><div class="bignum num">${rs(o.expected)}</div>
+    const top = o ? `<div class="card drawer">${iBtn('drawer')}${stale ? `<p class="small bad"><b>Not closed</b> · opened ${esc(whenOpen)} (${esc(dlab(od))}), ${hm(o.openedAt)} · ${esc(o.openedBy)}</p><p class="warn small">This is ${esc(whenOpen === 'yesterday' ? "yesterday's" : `the ${dlab(od)}`)} drawer: nobody counted and closed it. Count the cash now and tap <b>Count and close</b>, then count this morning's cash to open today's drawer.</p>` : `<p class="soft small okay">Open since ${hm(o.openedAt)} · ${esc(o.openedBy)}</p>`}<p class="cap">Cash in the drawer now</p><div class="bignum num">${rs(o.expected)}</div>
         ${ln('Morning cash', money(o.float).toLocaleString('en-IN'))}${ln('+ Cash bills', money(o.sales).toLocaleString('en-IN'))}${o.drivers ? ln('+ From the rider', money(o.drivers).toLocaleString('en-IN')) : ''}${ln('− Expenses', money(o.out).toLocaleString('en-IN'))}${ln('− Deposit', money(o.deposit || 0).toLocaleString('en-IN'))}${o.handed ? ln(`− To ${OWNER()}`, money(o.handed).toLocaleString('en-IN')) : ''}
         ${o.carry && Math.abs(o.carry.diff) >= 1 ? `<p class="warn small">This morning's cash is ${o.carry.diff > 0 ? 'over' : 'short'} by ${rs(Math.abs(o.carry.diff))} against last night.</p>` : ''}
         ${o.expected < 0 ? '<p class="warn small">Below zero: an expense, the deposit or cash to the owner was entered twice, or a cash bill is missing.</p>' : ''}</div>`
       : `<div class="card drawer">${iBtn('drawer')}<p class="soft small">${last ? `Closed · ${esc(last.closedBy)} · ${hm(last.closedAt)}` : 'Not opened today'}</p><p class="cap">${last ? 'Last count' : 'Cash in the drawer'}</p><div class="bignum num">${last ? rs(last.counted) : '—'}</div>${last ? ln(last.diff === 0 ? '✓ Matched' : last.diff > 0 ? `Over by ${rs(last.diff)}` : `Short by ${rs(-last.diff)}`, `should be ${money(last.expected).toLocaleString('en-IN')}`, Math.abs(last.diff) >= 1 ? 'bad' : 'ok') : ''}${c.carry ? ln('Change left in the cafe', rs(c.carry.expected)) : ''}</div>`;
     const grid = `<div class="qgrid"><button type="button" data-do="exp-add"><span class="qi">🛒</span>Expense</button><button type="button" data-do="dep-add"><span class="qi">🏦</span>Deposit</button><button type="button" data-do="hand-add"><span class="qi">🤝</span>${owner ? 'Cash to me' : 'Give to the owner'}</button>${o ? '<button type="button" class="main" data-do="cash-close"><span class="qi">🔒</span>Count and close</button>' : '<button type="button" class="main" data-do="cash-open"><span class="qi">☀</span>Count the morning cash</button>'}</div>`;
-    const rows = moneyRows(today);
-    const list = `<div class="card">${iBtn('today')}<p class="cap">Today</p>${rows.length ? rows.map((r) => `<${r.open ? 'button type="button"' : 'div'} class="mrow${r.off ? ' off' : ''}"${r.open ? ` data-entry="${r.open.k}:${esc(r.open.id)}"` : ''}><span class="soft num">${hm(r.at)}</span><span class="mi">${r.icon}</span><span class="mt">${esc(r.text)}${r.tag ? ` <small class="${r.tag === 'waiting' ? 'bad' : 'soft'}">${esc(r.tag)}</small>` : ''}</span><b class="num">${r.amount > 0 ? '+' : '−'}${money(Math.abs(r.amount)).toLocaleString('en-IN')}</b></${r.open ? 'button' : 'div'}>`).join('') : '<p class="empty">Nothing yet today.</p>'}</div>`;
+    const rows = moneyRows(stale ? [od, today] : today);
+    const list = `<div class="card">${iBtn('today')}<p class="cap">${stale ? `Since ${esc(dlab(od))} (drawer still open)` : 'Today'}</p>${rows.length ? rows.map((r) => `<${r.open ? 'button type="button"' : 'div'} class="mrow${r.off ? ' off' : ''}"${r.open ? ` data-entry="${r.open.k}:${esc(r.open.id)}"` : ''}><span class="soft num">${stale && nepalDay(r.at) !== today ? `${esc(dlab(nepalDay(r.at)).replace(/^\w+,? /, ''))} ` : ''}${hm(r.at)}</span><span class="mi">${r.icon}</span><span class="mt">${esc(r.text)}${r.tag ? ` <small class="${r.tag === 'waiting' ? 'bad' : 'soft'}">${esc(r.tag)}</small>` : ''}</span><b class="num">${r.amount > 0 ? '+' : '−'}${money(Math.abs(r.amount)).toLocaleString('en-IN')}</b></${r.open ? 'button' : 'div'}>`).join('') : '<p class="empty">Nothing yet today.</p>'}</div>`;
     const b = S.bank;
     const bank = b ? `<div class="card">${iBtn('online')}<p class="cap">Paid online${b.day !== today ? ` · ${esc(b.day)}` : ' today'}</p>${b.rows.length ? b.rows.map((r) => `<div class="ln"><span><b>${esc(r.payment)}</b> <small class="soft">${r.count}×</small> ${r.seen ? '<small class="okay">✓ seen in bank</small>' : ''}</span><span class="num">${rs(r.total)}${owner ? ` <button type="button" class="quiet small" data-bank="${esc(r.payment)}" data-on="${r.seen ? '0' : '1'}">${r.seen ? 'Undo' : 'Seen'}</button>` : ''}</span></div>`).join('') : '<p class="empty">No online payments.</p>'}<label class="small soft">Another day <input type="date" id="bank-day" value="${esc(b.day)}" max="${esc(today)}"></label></div>` : '';
     return `<div class="money v2">${top}${grid}${list}${bank}<button type="button" class="quiet linkish" data-do="last30">Last 30 days ›</button></div>`;
