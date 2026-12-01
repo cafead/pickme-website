@@ -106,3 +106,14 @@ export async function uploadProfilePhoto(uri) {
   return data.photo;
 }
 export const removeProfilePhoto = () => request('/api/account/photo', { method: 'DELETE' });
+// Version 2.0: a photo in the chat (a cake style the customer wants). The cafe deletes chat photos after 5 days.
+export async function chatPhoto(id, key, uri, name, phone) {
+  let blob;
+  try { blob = await (await fetch(uri)).blob(); } catch (e) { throw new Error('That photo could not be read. Please choose another.'); }
+  const q = `key=${encodeURIComponent(key)}&name=${encodeURIComponent(name || '')}&phone=${encodeURIComponent(phone || '')}`;
+  let res;
+  try { res = await fetch(`${BASE}/api/chat/${encodeURIComponent(id)}/photo?${q}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob }); } catch (e) { throw new Error('No internet connection. Please check it and try again.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'The photo could not be sent. Please try again.');
+  return data;
+}

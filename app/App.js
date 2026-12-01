@@ -16,7 +16,8 @@ import Cake from './src/Cake';
 import Book from './src/Book';
 import Orders, { OrderSheet } from './src/Orders';
 import Checkout from './src/Checkout';
-import Account from './src/Account';
+import Account, { SignedOut } from './src/Account';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatSheet } from './src/Chat';
 
 const TABS = [
@@ -37,6 +38,35 @@ export default function App() {
         <Shell />
       </AppProvider>
     </SafeAreaProvider>
+  );
+}
+
+// Version 2.0 (owner, 1 Dec 2026): the first time the app opens it asks: sign in, create an account, or go on as a
+// guest. Shown once per install; never to someone already signed in. Sign in stays under Me for guests.
+function Welcome() {
+  const { ready, account, content } = useApp();
+  const inset = useSafeAreaInsets();
+  const [show, setShow] = useState(false);
+  const [form, setForm] = useState(''); // '' | 'in' | 'new'
+  useEffect(() => { AsyncStorage.getItem('pm.welcomed').then((v) => { if (!v) setShow(true); }).catch(() => {}); }, []);
+  useEffect(() => { if (account) { setShow(false); AsyncStorage.setItem('pm.welcomed', '1').catch(() => {}); } }, [account]);
+  if (!ready || !show || account) return null;
+  const done = () => { AsyncStorage.setItem('pm.welcomed', '1').catch(() => {}); setForm(''); setShow(false); };
+  const name = (content && content.brand && content.brand.name) || 'Pick Me Cafe';
+  return (
+    <View style={[st.welcome, { paddingTop: inset.top + 40, paddingBottom: inset.bottom + 24 }]}>
+      <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
+        <Image source={require('./assets/logo.png')} style={{ width: 120, height: 120, borderRadius: 60 }} />
+        <Text style={st.wTitle}>Welcome to {name}</Text>
+        <Text style={st.wSub}>Order coffee and cakes, see your order live, and earn points on every order.</Text>
+      </View>
+      <View style={{ gap: 10 }}>
+        <Button testID="b-welcome-signin" title="Sign in" onPress={() => setForm('in')} />
+        <Button testID="b-welcome-create" kind="line" title="Create an account" onPress={() => setForm('new')} />
+        <Pressable testID="b-welcome-guest" onPress={done} style={{ padding: 14, alignItems: 'center' }} accessibilityRole="button"><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 16 }}>Continue as a guest</Text></Pressable>
+      </View>
+      <Sheet open={Boolean(form)} onClose={() => setForm('')} title="Your account">{form ? <SignedOut key={form} start={form} onDone={done} /> : null}</Sheet>
+    </View>
   );
 }
 
@@ -202,11 +232,15 @@ function Shell() {
       <Animated.View pointerEvents="none" style={[st.toast, { opacity: fade, bottom: 140 + inset.bottom }]}>
         <Text style={{ color: '#fff', fontWeight: '600' }}>{toast}</Text>
       </Animated.View>
+      <Welcome />
     </KeyboardAvoidingView>
   );
 }
 
 const st = StyleSheet.create({
+  welcome: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.bg, paddingHorizontal: 24, zIndex: 50, elevation: 50 },
+  wTitle: { fontFamily: SERIF, fontSize: 28, color: C.ink, textAlign: 'center', marginTop: 20 },
+  wSub: { fontSize: 15, color: C.muted, textAlign: 'center', marginTop: 10, lineHeight: 22, maxWidth: 320 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
   splash: { fontFamily: SERIF, fontSize: 26, letterSpacing: 4, color: C.brown, marginTop: 12 },
   tabs: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 },

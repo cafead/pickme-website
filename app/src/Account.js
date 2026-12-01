@@ -96,9 +96,12 @@ function Row({ icon, title, sub, onPress, right, danger, last }) {
 }
 
 /* ---------- not signed in ---------- */
-function SignedOut({ onDone }) {
+// Version 2.0 (owner, 1 Dec 2026): sign in, create an account and forgot password on one page: a switch on top,
+// "Forgot password?" under the password, and Google / Apple on both sides of the switch. Also used by the welcome
+// screen when the app opens for the first time (`start` = 'in' | 'new').
+export function SignedOut({ onDone, start = 'in' }) {
   const { cfg, signedIn, content } = useApp();
-  const [mode, setMode] = useState('in'); // in | new | reset
+  const [mode, setMode] = useState(start); // in | new | reset
   const [step, setStep] = useState(1);
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
@@ -143,17 +146,21 @@ function SignedOut({ onDone }) {
 
   return (
     <View>
-      <View style={[s.wrap, { marginBottom: 14 }]}>
-        <Chip text="Sign in" on={mode === 'in'} onPress={() => reset('in')} />
-        <Chip text="Create account" on={mode === 'new'} onPress={() => reset('new')} />
-        <Chip text="Forgot password" on={mode === 'reset'} onPress={() => reset('reset')} />
+      <View style={s.switch}>
+        {[['in', 'Sign in'], ['new', 'Create account']].map(([k, t]) => (
+          <Pressable key={k} onPress={() => reset(k)} style={[s.swBtn, (mode === k || (k === 'in' && mode === 'reset')) && s.swOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === k }}>
+            <Text style={[s.swT, (mode === k || (k === 'in' && mode === 'reset')) && { color: C.ink }]}>{t}</Text>
+          </Pressable>
+        ))}
       </View>
+      {mode === 'reset' ? <Text style={[s.swT, { color: C.ink, marginBottom: 10 }]}>Forgot password</Text> : null}
 
       {mode === 'in' ? (
         <>
           <Field label="Login ID, email or phone" value={id} onChangeText={setId} autoCapitalize="none" autoComplete="username" textContentType="username" maxLength={120} />
           <Field label="Password" value={pw} onChangeText={setPw} secure autoComplete="password" textContentType="password" maxLength={200} />
           <Button title={busy ? 'Signing in…' : 'Sign in'} onPress={signIn} disabled={busy} />
+          <Pressable onPress={() => reset('reset')}><Text style={s.link}>Forgot password?</Text></Pressable>
         </>
       ) : null}
 
@@ -189,7 +196,7 @@ function SignedOut({ onDone }) {
 
       {msg ? <View style={{ marginTop: 10 }}><Note kind="ok">{msg}</Note></View> : null}
       {err ? <View style={{ marginTop: 10 }}><Note kind="bad">{err}</Note></View> : null}
-      {mode === 'in' ? <OtherSignIn onDone={done} setErr={setErr} /> : null}
+      {mode === 'in' || (mode === 'new' && step === 1) ? <OtherSignIn onDone={done} setErr={setErr} /> : null}
     </View>
   );
 }
@@ -525,6 +532,10 @@ const s = StyleSheet.create({
   miniText: { color: C.goldDark, fontWeight: '700' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   link: { color: C.goldDark, fontWeight: '600', marginTop: 10 },
+  switch: { flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.06)', borderRadius: 999, padding: 4, marginBottom: 16 },
+  swBtn: { flex: 1, minHeight: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  swOn: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  swT: { color: C.muted, fontWeight: '700', fontSize: 15 },
   h: { color: C.muted, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 8 },
   big: { fontFamily: SERIF, fontSize: 34, color: C.brown },
 });
