@@ -22,7 +22,8 @@ module.exports = ({ config }) => {
     ...config,
     // Version 1.<build>: the number staff see (More > App) and the owner tracks. Build 3 = version 1.3.
     version: build ? `1.${build}.0` : '1.0.0',
-    ios: { ...config.ios },
+    // Test builds for the iPhone simulator talk to a plain-http test server on the test machine; real builds never get this.
+    ios: { ...config.ios, ...(test ? { infoPlist: { ...((config.ios || {}).infoPlist || {}), NSAppTransportSecurity: { NSAllowsArbitraryLoads: true, NSAllowsLocalNetworking: true } } } : {}) },
     android: { ...config.android, ...(build ? { versionCode: build } : {}), ...(googleServices ? { googleServicesFile: googleServices } : {}) },
     extra: { ...(config.extra || {}), build },
     ...(test ? { plugins: [...(config.plugins || []), withCleartext] } : {}),

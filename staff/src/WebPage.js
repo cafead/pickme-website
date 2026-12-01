@@ -53,7 +53,7 @@ function useBridge(active) {
   const pick = async (d) => { await printer.choosePrinter(d); setSaved(d); setChoose(false); if (waiting.current) send(waiting.current); };
   const onMessage = (raw) => { touched(); try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') send(m.data); else if (m.type === 'busy') setBusy(m.on); else if (m.type === 'tap') tap(); else if (m.type === 'bright') bright(Boolean(m.on)); else if (m.type === 'open' && /^https:\/\/wa\.me\//.test(m.url || '')) Linking.openURL(m.url).catch(() => setMsg({ kind: 'bad', text: 'WhatsApp could not be opened on this phone.' })); } catch (e) { /* not ours */ } };
   // The login goes in both ways the website reads it: the token for the billing page, the cookie for the others.
-  const inject = `window.PM_TOKEN = ${JSON.stringify(token)}; window.PM_DRIVER_ONLY = ${DRIVER_ONLY_COD ? 'true' : 'false'}; try { document.cookie = 'pm_auth=' + ${JSON.stringify(token)} + '; path=/; max-age=31536000; secure; samesite=lax'; } catch (e) {} true;`;
+  const inject = `window.PM_TOKEN = ${JSON.stringify(token)}; window.PM_DRIVER_ONLY = ${DRIVER_ONLY_COD ? 'true' : 'false'}; window.PM_NO_PRINT = ${Platform.OS === 'ios' ? 'true' : 'false'}; try { document.cookie = 'pm_auth=' + ${JSON.stringify(token)} + '; path=/; max-age=31536000; secure; samesite=lax'; } catch (e) {} true;`;
   return { msg, setMsg, choose, setChoose, found, looking, saved, look, pick, onMessage, bright, inject, token };
 }
 function PrinterSheet({ b }) {
@@ -68,6 +68,11 @@ function PrinterSheet({ b }) {
     </Sheet>
   );
 }
+// Under the title: which printer this phone uses. An iPhone cannot print (no classic Bluetooth for apps), so it says so.
+function PrinterLine({ b }) {
+  if (Platform.OS === 'ios') return <Text style={{ color: '#D9BF86', fontSize: 13 }}>🖨  Bills print from an Android phone</Text>;
+  return <Press onPress={() => { b.setChoose(true); b.look(); }}><Text style={{ color: '#D9BF86', fontSize: 13 }}>{b.saved ? `🖨  ${b.saved.name} · change` : '🖨  Choose the printer'}</Text></Press>;
+}
 const Loading = () => <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.gold} size="large" /></View>;
 
 export default function WebPage({ open, onClose, path, title }) {
@@ -81,7 +86,7 @@ export default function WebPage({ open, onClose, path, title }) {
         <View style={s.top}>
           <View style={{ flex: 1 }}>
             <Text style={s.title}>{title}</Text>
-            {isBill ? <Press onPress={() => { b.setChoose(true); b.look(); }}><Text style={{ color: '#D9BF86', fontSize: 13 }}>{b.saved ? `🖨  ${b.saved.name} · change` : '🖨  Choose the printer'}</Text></Press> : null}
+            {isBill ? <PrinterLine b={b} /> : null}
           </View>
           <Btn small kind="soft" title="Close" onPress={quit} />
         </View>
@@ -130,7 +135,7 @@ export function BillingTab({ active, pad, cmd, back, onLeave }) {
       <View style={[s.top, { paddingVertical: 8 }]}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>Billing</Text>
-          <Press onPress={() => { b.setChoose(true); b.look(); }}><Text style={{ color: '#D9BF86', fontSize: 13 }}>{b.saved ? `🖨  ${b.saved.name} · change` : '🖨  Choose the printer'}</Text></Press>
+          <PrinterLine b={b} />
         </View>
         <Btn small kind="soft" title="↻" onPress={again} />
       </View>

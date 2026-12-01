@@ -42,7 +42,7 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
       <KeyboardLift style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={[s.top, { paddingTop: inset.top + 10 }]}>
          <View style={s.topRow}>
-          {thread ? <Press onPress={() => onThread('')} style={s.back}><Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>‹</Text></Press> : null}
+          {thread ? <Press testID="chat-back" onPress={() => onThread('')} style={s.back}><Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>‹</Text></Press> : null}
           <View style={{ flex: 1 }}>
             {!thread ? <Text style={{ color: '#D9BF86', fontSize: 13, fontWeight: '600' }}>From customers</Text> : null}
             <Text style={{ color: '#fff', fontSize: thread ? 20 : 26, fontWeight: '800' }}>{thread ? name : 'Messages'}</Text>

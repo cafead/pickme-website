@@ -85,8 +85,10 @@ function Shell() {
   useEffect(() => { setTabState('home'); setOpened({ home: true }); setOrder(''); setThread(''); setSide('cust'); setOwnerOpen(false); }, [session && session.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // The bottom bar steps aside while the keyboard is up (typing a message, a number in billing).
   useEffect(() => {
-    const a = Keyboard.addListener('keyboardDidShow', () => setKb(true));
-    const b = Keyboard.addListener('keyboardDidHide', () => setKb(false));
+    // iPhone tells the app before the keyboard moves ("will"), so the bar goes and comes back together with it.
+    const ios = Platform.OS === 'ios';
+    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
+    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
     return () => { a.remove(); b.remove(); };
   }, []);
   // The phone's Back button (1.15): one step back inside the app instead of closing it. In a conversation: the list.

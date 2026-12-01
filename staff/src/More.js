@@ -144,7 +144,7 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
   const owner = session.role === 'admin';
   useEffect(() => { printer.savedPrinter().then(setSaved); }, []);
   useEffect(() => { setPush(pushProblem); }, [pushProblem]);
-  const look = async () => { const v = await checkUpdate(); if (v) openUpdate(); else toast('This is the newest version'); };
+  const look = async () => { const v = await checkUpdate(); if (v) openUpdate(); else toast(Platform.OS === 'ios' ? 'On an iPhone the app updates from the App Store or TestFlight' : 'This is the newest version'); };
   const clean = async () => { const n = await sweep(upd ? upd.build : 0); toast(n > 50000 ? `Cleared ${(n / 1048576).toFixed(1)} MB of old files` : 'Nothing old to clear'); };
   const battery = () => IntentLauncher.startActivityAsync('android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', { data: 'package:np.com.pickmecafe.staff' }).catch(() => IntentLauncher.startActivityAsync('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').catch(() => Linking.openSettings()));
   const leaveOf = (d) => api.driverLeave(!d.leave, d.id).then(() => { toast(d.leave ? `${d.name} is back on duty` : `${d.name} set on leave`); refresh(); }).catch((e) => toast(e.message, 'bad'));
@@ -228,12 +228,13 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
             <Btn small kind="soft" title="Set up again" style={{ flex: 1 }} onPress={async () => { const p = await registerForPush(); setPush(p); toast(p ? 'Still not working' : 'Alerts are set up', p ? 'bad' : 'ok'); }} />
           </View>
           {Platform.OS === 'android' ? <Btn small kind="line" title="Let the app run in the background (battery)" style={{ marginTop: 8 }} onPress={battery} /> : null}
-          <Small style={{ marginTop: 6 }}>Choose "Allow" so Android does not put the app to sleep and miss an order.</Small>
+          {Platform.OS === 'android' ? <Small style={{ marginTop: 6 }}>Choose "Allow" so Android does not put the app to sleep and miss an order.</Small> : null}
+          {Platform.OS === 'ios' ? <Small style={{ marginTop: 6 }}>On an iPhone, orders ring on the ringer volume: keep the switch on the side of the phone off silent, and allow notifications with sound for this app.</Small> : null}
         </Card>
         {!driver ? (
           <Card>
             <H2>Receipt printer</H2>
-            <Small style={{ marginTop: 2 }}>{saved ? `Chosen: ${saved.name}` : 'Not chosen yet. Open Billing and print a bill: the app asks which printer.'}</Small>
+            <Small style={{ marginTop: 2 }}>{Platform.OS === 'ios' ? 'An iPhone cannot print on the receipt printer (Apple gives apps no classic Bluetooth). Make the bill here, then print it from an Android phone (Bills, the bill, Print) or send it by WhatsApp.' : saved ? `Chosen: ${saved.name}` : 'Not chosen yet. Open Billing and print a bill: the app asks which printer.'}</Small>
             {saved ? <Btn small kind="line" title="Forget this printer" style={{ marginTop: 10 }} onPress={async () => { await printer.forgetPrinter(); setSaved(null); toast('Printer forgotten'); }} /> : null}
           </Card>
         ) : null}
@@ -241,7 +242,7 @@ export default function More({ openWeb, openTotals, openRecord, openUpdate, upda
           <H2>App</H2>
           <P style={{ marginTop: 2, fontWeight: '700' }}>Pick Me Cafe Staff · version {VERSION}</P>
           {Platform.OS === 'android' ? <Small style={{ marginTop: 4 }}>{auto ? 'Updates install by themselves on this phone.' : 'This phone asks for one tap on Install for each update.'} Old update files are cleared by themselves.</Small> : null}
-          <Btn small kind="soft" title="Check for an update" style={{ marginTop: 10 }} onPress={look} />
+          {Platform.OS === 'ios' ? <Small style={{ marginTop: 4 }}>On an iPhone, new versions come from the App Store (or TestFlight). Switch on automatic app updates in the iPhone's Settings › App Store.</Small> : <Btn small kind="soft" title="Check for an update" style={{ marginTop: 10 }} onPress={look} />}
           {Platform.OS === 'android' ? <Btn small kind="line" title="Clear old files now" style={{ marginTop: 8 }} onPress={clean} /> : null}
           <Btn small kind="line" title="Log out" style={{ marginTop: 8 }} onPress={() => setBye(true)} />
         </Card>

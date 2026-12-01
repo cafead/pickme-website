@@ -1,7 +1,5 @@
-- Typing in Team chat and Messages: the message box and Send now sit fully above the keyboard (1.14 left them half covered)
-- The app now really installs its update by itself when it is left or put down (1.14 only did it after 10 quiet minutes)
-- The phone's Back button goes one step back inside the app instead of closing it
-- The + for a new order is now at the top next to the bell; the round + no longer covers Done, Cancel and Delete on the cards
-- Billing inside the app: one title bar instead of two, the tabs on one row
-- Owner: "Phones and versions" shows which app version each staff member uses. A new version goes to the test phone first; everyone else gets it when the owner taps "Release to everyone"
-- Small things: "Show the password" on the login, "Log out?" asks first, messages show above an open sheet, the rider's order number on one line, customer names first in Chats
+- iPhone: every button buzzes on tap, like on Android
+- iPhone: a message shown while a sheet is open now appears above the sheet
+- iPhone: Billing no longer shows a Print button that cannot work (iPhones cannot reach the receipt printer); "Send by WhatsApp" is the main button, and bills are printed from an Android phone
+- iPhone: ringing, printer and update texts in More are written for iPhone
+- The bottom bar moves out of the way together with the keyboard

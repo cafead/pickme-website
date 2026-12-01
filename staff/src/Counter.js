@@ -309,18 +309,18 @@ export default function Counter({ openOrder, openChat, openWeb }) {
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (
           <>
-            <Press onPress={() => setPick(true)} style={s.take} scale={0.97}>
+            <Press testID="take-order" onPress={() => setPick(true)} style={s.take} scale={0.97}>
               <Text style={s.takeIcon}>＋</Text>
               <View style={{ flex: 1 }}><Text style={s.takeT}>Take a new order</Text><Text style={s.takeS}>A table, a takeaway, or a takeaway for later</Text></View>
               <Text style={{ color: '#fff', fontSize: 22 }}>›</Text>
             </Press>
             <View style={s.quick}>
-              <Press onPress={() => openWeb('/bill#stock', 'Update inventory')} style={s.q}><Text style={s.qI}>📦</Text><Text style={s.qT}>Inventory</Text><Text style={s.qS}>update stock</Text></Press>
-              <Press onPress={() => openWeb('/bill#expense', 'Expense')} style={s.q}><Text style={s.qI}>🛒</Text><Text style={s.qT}>Expense</Text><Text style={[s.qS, exp.count ? { color: C.ink, fontWeight: '800' } : null]}>{exp.count ? rs(exp.cash + exp.online) : 'milk, gas…'}</Text></Press>
-              <Press onPress={() => openWeb(dep.count ? '/bill#cash' : '/bill#deposit', 'Deposit')} style={s.q}><Text style={s.qI}>🏦</Text><Text style={s.qT}>Deposit</Text><Text style={[s.qS, dep.count ? { color: C.ok, fontWeight: '800' } : null]}>{dep.count ? rs(dep.today) : 'enter today\'s'}</Text></Press>
-              <Press onPress={() => openWeb('/bill#cash', 'Cash')} style={s.q}><Text style={s.qI}>💵</Text><Text style={s.qT}>Cash</Text><Text style={[s.qS, du.drawerOpen ? { color: C.ok, fontWeight: '800' } : null]}>{du.drawerOpen ? 'open' : 'not opened'}</Text></Press>
+              <Press testID="q-stock" onPress={() => openWeb('/bill#stock', 'Update inventory')} style={s.q}><Text style={s.qI}>📦</Text><Text style={s.qT}>Inventory</Text><Text style={s.qS}>update stock</Text></Press>
+              <Press testID="q-expense" onPress={() => openWeb('/bill#expense', 'Expense')} style={s.q}><Text style={s.qI}>🛒</Text><Text style={s.qT}>Expense</Text><Text style={[s.qS, exp.count ? { color: C.ink, fontWeight: '800' } : null]}>{exp.count ? rs(exp.cash + exp.online) : 'milk, gas…'}</Text></Press>
+              <Press testID="q-deposit" onPress={() => openWeb(dep.count ? '/bill#cash' : '/bill#deposit', 'Deposit')} style={s.q}><Text style={s.qI}>🏦</Text><Text style={s.qT}>Deposit</Text><Text style={[s.qS, dep.count ? { color: C.ok, fontWeight: '800' } : null]}>{dep.count ? rs(dep.today) : 'enter today\'s'}</Text></Press>
+              <Press testID="q-cash" onPress={() => openWeb('/bill#cash', 'Cash')} style={s.q}><Text style={s.qI}>💵</Text><Text style={s.qT}>Cash</Text><Text style={[s.qS, du.drawerOpen ? { color: C.ok, fontWeight: '800' } : null]}>{du.drawerOpen ? 'open' : 'not opened'}</Text></Press>
             </View>
-            <Press onPress={() => openWeb(admin ? '/bill#cash' : '/bill#handover', 'Cash')} style={s.hand} scale={0.98}>
+            <Press testID="q-hand" onPress={() => openWeb(admin ? '/bill#cash' : '/bill#handover', 'Cash')} style={s.hand} scale={0.98}>
               <Text style={{ fontSize: 20 }}>🤝</Text>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: C.ink, fontWeight: '800', fontSize: 14 }}>{admin ? 'Cash handed to you' : 'Hand cash to the owner'}</Text>

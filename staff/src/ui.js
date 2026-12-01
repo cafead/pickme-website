@@ -107,10 +107,15 @@ export function Note({ children, kind = 'info', style }) {
 // `inputRef` lets a screen move the typing to this box (the keyboard's Next key on the login).
 export function Field({ label, style, inputRef, ...rest }) {
   const [focus, setFocus] = useState(false);
+  // autoFocus inside a sheet: an iPhone ignores it while the sheet is still sliding up (seen on the iPhone simulator,
+  // 1 Dec 2026: "Other amount" opened without its keyboard). The box is focused again once the sheet is up.
+  const own = useRef(null);
+  const ref = inputRef || own;
+  useEffect(() => { if (!rest.autoFocus) return undefined; const t = setTimeout(() => { try { if (ref.current && !ref.current.isFocused()) ref.current.focus(); } catch (e) { /* no keyboard */ } }, 400); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={[{ marginBottom: 12 }, style]}>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput ref={inputRef} placeholderTextColor="#B3A794" {...rest} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[s.input, focus && { borderColor: C.gold, backgroundColor: '#fff' }, rest.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
+      <TextInput ref={ref} placeholderTextColor="#B3A794" {...rest} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[s.input, focus && { borderColor: C.gold, backgroundColor: '#fff' }, rest.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
     </View>
   );
 }
@@ -143,6 +148,30 @@ export function Top({ title, sub, right, children }) {
 // How many sheets are open: a sheet is its own window on Android, above the app's toast, so while one is open a
 // message ("Write the reason", "Marked paid") is shown as Android's own toast, which sits above everything.
 let sheetsOpen = 0;
+// iPhone: a sheet covers the app's toast too, and there is no system toast. So an open sheet shows the message itself.
+const sheetToasts = new Set();
+function SheetToast() {
+  const inset = useSafeAreaInsets();
+  const [msg, setMsg] = useState(null);
+  const v = useRef(new Animated.Value(0)).current;
+  const timer = useRef(null);
+  useEffect(() => {
+    const show = (text, kind) => {
+      clearTimeout(timer.current);
+      setMsg({ text, kind: kind || 'ok' });
+      Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: 8 }).start();
+      timer.current = setTimeout(() => Animated.timing(v, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setMsg(null)), kind === 'bad' ? 4500 : 2600);
+    };
+    sheetToasts.add(show);
+    return () => { sheetToasts.delete(show); clearTimeout(timer.current); };
+  }, [v]);
+  if (!msg) return null;
+  return (
+    <Animated.View pointerEvents="none" style={[s.toast, { top: inset.top + 10, backgroundColor: msg.kind === 'bad' ? C.bad : C.dark, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }] }]}>
+      <Text style={{ color: '#fff', fontWeight: '600', fontSize: 15, textAlign: 'center' }}>{msg.kind === 'bad' ? '⚠︎  ' : '✓  '}{msg.text}</Text>
+    </Animated.View>
+  );
+}
 export function Sheet({ open, onClose, title, children, footer, tall }) {
   const inset = useSafeAreaInsets();
   const v = useRef(new Animated.Value(0)).current;
@@ -161,12 +190,13 @@ export function Sheet({ open, onClose, title, children, footer, tall }) {
           {title ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 8 }}>
               <Text style={[s.h1, { flex: 1, fontSize: 22 }]}>{title}</Text>
-              <Press onPress={onClose} style={s.x}><Text style={{ fontSize: 16, color: C.muted, fontWeight: '700' }}>✕</Text></Press>
+              <Press testID="sheet-x" onPress={onClose} style={s.x}><Text style={{ fontSize: 16, color: C.muted, fontWeight: '700' }}>✕</Text></Press>
             </View>
           ) : null}
           <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
           {footer ? <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>{footer}</View> : null}
         </Animated.View>
+        {Platform.OS === 'ios' ? <SheetToast /> : null}
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -181,6 +211,7 @@ export function ToastHost({ children }) {
   const timer = useRef(null);
   const show = useCallback((text, kind) => {
     if (Platform.OS === 'android' && sheetsOpen > 0) { try { ToastAndroid.showWithGravity(String(text), kind === 'bad' ? ToastAndroid.LONG : ToastAndroid.SHORT, ToastAndroid.TOP); return; } catch (e) { /* the app's own toast */ } }
+    if (Platform.OS === 'ios' && sheetToasts.size) { Array.from(sheetToasts).pop()(String(text), kind); return; } // the sheet on top shows it
     clearTimeout(timer.current);
     setMsg({ text, kind: kind || 'ok' });
     Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: 8 }).start();
