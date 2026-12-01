@@ -1,3 +1,3 @@
-- Version 2.1: More > Sold out today and Points lookup each open their own tool (both opened the whole counter page before)
+- More > Sold out today and Points lookup each open their own tool (both opened the whole counter page before)
 - The Owner dashboard has separate Sold out today and Points lookup tiles
 - Everything new in 2.0: cleaner screens, Billing (Orders, Bills, Cash, summary cards), Settings, customer chats with Close and photos, Arpana's daily greeting

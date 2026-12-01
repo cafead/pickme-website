@@ -59,7 +59,7 @@ jobs:
 
       - name: Version name
         id: ver
-        run: echo "label=$(node -e "const v=require('./version.json');const b=Number(process.env.BUILD_NUMBER);console.log(b>=v.v2From?'2.'+(b-v.v2From):'1.'+b)")" >> "$GITHUB_OUTPUT"
+        run: echo "label=$(node -e "const v=require('./version.json');const b=Number(process.env.BUILD_NUMBER);console.log((v.names||{})[String(b)]||(b>=v.v2From?'2.'+(b-v.v2From):'1.'+b))")" >> "$GITHUB_OUTPUT"
 
       - name: What changed
         id: notes
