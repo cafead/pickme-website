@@ -61,12 +61,14 @@ appId: np.com.pickmecafe.app
     id: "f-note-for-the-cafe"
 - inputText: "Testing"
 - takeScreenshot: b09-note-keyboard-up
+- hideKeyboard
 - scrollUntilVisible:
     element: "Pickup"
     direction: UP
 - tapOn: "Pickup"
 - waitForAnimationToEnd
 - takeScreenshot: b10-pickup
+- hideKeyboard
 - tapOn: "Place order"
 - extendedWaitUntil:
     visible: ".*Chat with the cafe.*"
