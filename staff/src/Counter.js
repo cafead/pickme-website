@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, StyleSheet, LayoutAnimation, Linking } from 'react-native';
 import * as api from './api';
 import { useApp } from './store';
-import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago, minsLeft } from './theme';
+import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago, minsLeft, themed } from './theme';
 import { Top, Card, Pill, Chip, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Press, Bar, Toggle, Avatar, RideBar, Sheet, Field, useToast, useTick } from './ui';
 import { Approvals, Handovers } from './Owner';
 import { quiet } from './notify';
@@ -254,14 +254,18 @@ export default function Counter({ openOrder, openChat, openWeb }) {
     act(() => api.riderPhone(o.id, a, b), 'Saved. The rider and the other phones are told.');
   };
   const tables = data.calls.length + books.length;
-  const cafes = data.tabs.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  // Version 2.0: a cafe order still open 3 hours after it was taken leaves this list (it stays in Billing > Orders,
+  // and the person who opened it is told to close it).
+  const staleTab = (t) => Boolean(t.stale) || (t.lines.length && !(t.kind === 'later' && t.paid) && Date.now() - Date.parse(t.kind === 'later' && t.schedule ? `${t.schedule.date}T${t.schedule.time}:00+05:45` : (t.openedAt || t.at)) > 3 * 3600e3);
+  const cafes = data.tabs.filter((t) => !staleTab(t)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const openCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}`, t.kind === 'table' ? `Table ${t.table}` : 'Takeaway');
   // "+ Add items": the billing menu with this order already open, ready to tap more items.
   const addCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}&add`, t.kind === 'table' ? `Table ${t.table}: add items` : 'Add items');
   const start = (what) => { setPick(false); openWeb(`/bill#new=${what}`, what === 'takeaway' ? 'Takeaway' : what === 'later' ? 'Takeaway for later' : `Table ${what.slice(6)}`); };
   const backs = Object.values(data.rides).filter((r) => r.back);
   const du = data.duties || {};
-  const unread = readAt && Date.now() - readAt < 6000 ? 0 : du.unread || 0;
+  // Version 2.0: one tap on the bell and its number is gone (the list is marked seen at once).
+  const unread = readAt && Date.now() - readAt < 20000 ? 0 : du.unread || 0;
   const dep = du.deposit || { today: 0, count: 0 };
   const exp = du.expense || { cash: 0, online: 0, count: 0 };
   const hand = du.handover || { today: 0, count: 0, waiting: [] }; // 1.14: cash handed to the owner
@@ -274,10 +278,9 @@ export default function Counter({ openOrder, openChat, openWeb }) {
   const sales = goodBills.reduce((n, x) => n + x.total, 0) + noBill.filter((o) => o.status === 'done').reduce((n, o) => n + o.total, 0);
   return (
     <View style={{ flex: 1 }}>
-      <Top sub={`${hello()}, ${String(session.name || '').split(' ')[0]}`} title="Counter" right={(
+      <Top sub={`${hello()}, ${session.role === 'admin' ? 'Arpana' : String(session.name || '').split(' ')[0]}`} title="Counter" right={(
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Press testID="new-order" onPress={() => setPick(true)} style={s.plus} scale={0.9}><Text style={s.plusT}>+</Text></Press>
-          <Press testID="bell" onPress={() => setBell(true)} style={s.bell} scale={0.9}>
+          <Press testID="bell" onPress={() => { setBell(true); setReadAt(Date.now()); api.noticesSeen().then(() => refresh()).catch(() => {}); }} style={s.bell} scale={0.9}>
             <Text style={{ fontSize: 22 }}>🔔</Text>
             {unread ? <View style={s.bellN}><Text style={s.bellT}>{unread > 99 ? '99+' : unread}</Text></View> : null}
           </Press>
@@ -292,7 +295,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           <Stat n={cafes.filter((t) => !t.paid).length} label="Tables" />
           <Stat n={live.length - fresh} label="Online" />
           <Stat n={out} label="Riding" />
-          <Stat n={rs(sales).replace('Rs. ', '')} label="Sales" />
+          <Stat n={rs(sales).replace('Rs. ', '')} label="Sales" onPress={() => openWeb('/bill#bills', 'Bills')} />
         </View>
       </Top>
       {offline ? <View style={s.offline}><Text style={{ color: '#fff', fontWeight: '700', textAlign: 'center' }}>No internet: showing the last orders</Text></View> : null}
@@ -301,7 +304,6 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           <Chip text="Live" on={view === 'live'} onPress={() => setView('live')} count={fresh} />
           <Chip text="Tables" on={view === 'tables'} onPress={() => setView('tables')} count={tables} />
           <Chip text="Messages" on={false} onPress={() => openChat('')} count={data.chats.unread} />
-          <Chip text="Finished today" on={view === 'done'} onPress={() => setView('done')} />
         </ScrollView>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
@@ -313,20 +315,6 @@ export default function Counter({ openOrder, openChat, openWeb }) {
               <Text style={s.takeIcon}>＋</Text>
               <View style={{ flex: 1 }}><Text style={s.takeT}>Take a new order</Text><Text style={s.takeS}>A table, a takeaway, or a takeaway for later</Text></View>
               <Text style={{ color: '#fff', fontSize: 22 }}>›</Text>
-            </Press>
-            <View style={s.quick}>
-              <Press testID="q-stock" onPress={() => openWeb('/bill#stock', 'Update inventory')} style={s.q}><Text style={s.qI}>📦</Text><Text style={s.qT}>Inventory</Text><Text style={s.qS}>update stock</Text></Press>
-              <Press testID="q-expense" onPress={() => openWeb('/bill#expense', 'Expense')} style={s.q}><Text style={s.qI}>🛒</Text><Text style={s.qT}>Expense</Text><Text style={[s.qS, exp.count ? { color: C.ink, fontWeight: '800' } : null]}>{exp.count ? rs(exp.cash + exp.online) : 'milk, gas…'}</Text></Press>
-              <Press testID="q-deposit" onPress={() => openWeb(dep.count ? '/bill#cash' : '/bill#deposit', 'Deposit')} style={s.q}><Text style={s.qI}>🏦</Text><Text style={s.qT}>Deposit</Text><Text style={[s.qS, dep.count ? { color: C.ok, fontWeight: '800' } : null]}>{dep.count ? rs(dep.today) : 'enter today\'s'}</Text></Press>
-              <Press testID="q-cash" onPress={() => openWeb('/bill#cash', 'Cash')} style={s.q}><Text style={s.qI}>💵</Text><Text style={s.qT}>Cash</Text><Text style={[s.qS, du.drawerOpen ? { color: C.ok, fontWeight: '800' } : null]}>{du.drawerOpen ? 'open' : 'not opened'}</Text></Press>
-            </View>
-            <Press testID="q-hand" onPress={() => openWeb(admin ? '/bill#cash' : '/bill#handover', 'Cash')} style={s.hand} scale={0.98}>
-              <Text style={{ fontSize: 20 }}>🤝</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: C.ink, fontWeight: '800', fontSize: 14 }}>{admin ? 'Cash handed to you' : 'Hand cash to the owner'}</Text>
-                <Text style={{ color: (hand.waiting || []).length ? C.bad : hand.count ? C.ok : C.muted, fontSize: 12, fontWeight: hand.count ? '700' : '400' }}>{hand.count ? `${rs(hand.today)} today · ${(hand.waiting || []).length ? (admin ? 'tap Received when you have it' : 'waiting for the owner to confirm') : 'received'}` : admin ? 'nothing entered today' : 'at the end of the day: enter what you give'}</Text>
-              </View>
-              <Text style={{ color: C.muted, fontSize: 20 }}>›</Text>
             </Press>
             {du.staleCash || du.openCash || du.closeCash ? (
               <Card style={{ backgroundColor: C.badSoft }} accent={C.bad} onPress={() => openWeb('/bill#cash', 'Cash')}>
@@ -356,7 +344,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
         {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
         {loaded && view === 'live' ? cafes.map((t, n) => <CafeCard key={t.id} t={t} n={n} onOpen={openCafe} onAdd={addCafe} onCancel={askCancel} />) : null}
         {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
-        {loaded && view === 'live' && !live.length && !cafes.length ? <Empty icon="☕" title="All quiet" text="Tap + to take an order. Online orders show here and this phone rings." /> : null}
+        {loaded && view === 'live' && !live.length && !cafes.length ? <Empty icon="☕" title="All quiet" text="Online orders show here and this phone rings." /> : null}
         {loaded && view === 'done' ? (
           <>
             {bills.length ? (
@@ -434,15 +422,17 @@ export default function Counter({ openOrder, openChat, openWeb }) {
     </View>
   );
 }
-function Stat({ n, label, hot, wide }) {
-  return (
-    <View style={[s.stat, wide && { flex: 1.5 }, hot && { backgroundColor: C.bad }]}>
+function Stat({ n, label, hot, wide, onPress }) {
+  const inner = (
+    <>
       <Text style={s.statN} numberOfLines={1} adjustsFontSizeToFit>{n}</Text>
       <Text style={[s.statL, hot && { color: '#fff' }]} numberOfLines={1}>{label}</Text>
-    </View>
+    </>
   );
+  if (onPress) return <Press onPress={onPress} scale={0.95} style={[s.stat, wide && { flex: 1.5 }]}>{inner}</Press>;
+  return <View style={[s.stat, wide && { flex: 1.5 }, hot && { backgroundColor: C.bad }]}>{inner}</View>;
 }
-const s = StyleSheet.create({
+const s = themed(() => ({
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
   statN: { color: '#fff', fontSize: 22, fontWeight: '800' },
@@ -451,9 +441,10 @@ const s = StyleSheet.create({
   total: { color: C.ink, fontWeight: '800', fontSize: 15 },
   lines: { color: C.ink, fontSize: 14, marginTop: 10, lineHeight: 20 },
   plan: { marginTop: 8, fontWeight: '700', fontSize: 14 },
-  min: { flex: 1, backgroundColor: C.dark, borderRadius: 14, paddingVertical: 8, alignItems: 'center' },
-  minText: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  minSub: { color: '#D9BF86', fontSize: 10, fontWeight: '700' },
+  // Version 2.0: a slim row of times instead of big dark squares.
+  min: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 2, backgroundColor: C.goldSoft, borderWidth: 1, borderColor: '#E2CD9C', borderRadius: 999, paddingVertical: 7 },
+  minText: { color: C.goldDark, fontSize: 15, fontWeight: '800' },
+  minSub: { color: C.goldDark, fontSize: 10, fontWeight: '700' },
   offline: { backgroundColor: C.bad, paddingVertical: 6 },
   rider: { marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: '#FBF7EE', borderWidth: 1, borderColor: '#E8DCC2' },
   riderRed: { backgroundColor: C.badSoft, borderColor: C.bad },
@@ -479,15 +470,15 @@ const s = StyleSheet.create({
   takeT: { color: '#fff', fontSize: 19, fontWeight: '800' },
   takeS: { color: 'rgba(255,255,255,0.88)', fontSize: 12.5, marginTop: 1 },
   quick: { flexDirection: 'row', gap: 6, marginBottom: 8 },
-  hand: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12 },
-  q: { flex: 1, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 12, paddingHorizontal: 4, alignItems: 'center' },
+  hand: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12 },
+  q: { flex: 1, backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 12, paddingHorizontal: 4, alignItems: 'center' },
   qI: { fontSize: 22 },
   qT: { color: C.ink, fontWeight: '800', fontSize: 13, marginTop: 4, textAlign: 'center' },
   qS: { color: C.muted, fontSize: 11, marginTop: 1, textAlign: 'center' },
   doneHead: { marginTop: 4, marginBottom: 10 },
   note: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 12, paddingHorizontal: 10, borderRadius: 14, borderBottomWidth: 1, borderBottomColor: C.line },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.bad, marginTop: 6 },
-  tbl: { width: 74, height: 74, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  tbl: { width: 74, height: 74, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
   tblN: { fontSize: 26, fontWeight: '800', color: C.ink },
   tblS: { fontSize: 11, color: C.muted, fontWeight: '600' },
-});
+}));

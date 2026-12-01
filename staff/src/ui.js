@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState, createContext, useContext, useCallb
 import { View, Text, Animated, Easing, Modal, ScrollView, TextInput, StyleSheet, Pressable as RNPressable, KeyboardAvoidingView, ActivityIndicator, Switch, Image, Keyboard, Platform, ToastAndroid } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, shadow } from './theme';
+import { C, shadow, themed } from './theme';
 import { tap } from './press';
 
 // A touchable that springs in a little when pressed and buzzes.
@@ -92,7 +92,7 @@ export function Chip({ text, on, onPress, color = C.dark, count }) {
   return (
     <Press onPress={onPress} style={[s.chip, on && { backgroundColor: color, borderColor: color }]}>
       <Text style={[s.chipText, on && { color: '#fff' }]}>{text}</Text>
-      {count ? <View style={[s.count, on && { backgroundColor: '#fff' }]}><Text style={[s.countText, on && { color }]}>{count}</Text></View> : null}
+      {count ? <View style={[s.count, on && { backgroundColor: C.card }]}><Text style={[s.countText, on && { color }]}>{count}</Text></View> : null}
     </Press>
   );
 }
@@ -115,7 +115,7 @@ export function Field({ label, style, inputRef, ...rest }) {
   return (
     <View style={[{ marginBottom: 12 }, style]}>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput ref={ref} placeholderTextColor="#B3A794" {...rest} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[s.input, focus && { borderColor: C.gold, backgroundColor: '#fff' }, rest.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
+      <TextInput ref={ref} placeholderTextColor="#B3A794" {...rest} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[s.input, focus && { borderColor: C.gold, backgroundColor: C.card }, rest.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
     </View>
   );
 }
@@ -286,14 +286,14 @@ export function Seg({ items, value, onChange, style }) {
 }
 export function useTick(ms = 1000) { const [, set] = useState(0); useEffect(() => { const t = setInterval(() => set((n) => n + 1), ms); return () => clearInterval(t); }, [ms]); }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   card: { backgroundColor: C.card, borderRadius: 22, padding: 16, marginBottom: 12, ...shadow },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
   pillText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.3 },
   btn: { minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
   btnSmall: { minHeight: 40, borderRadius: 12, paddingHorizontal: 14 },
   btnText: { fontSize: 16, fontWeight: '700' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 9, marginRight: 8 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 14, paddingVertical: 9, marginRight: 8 },
   chipText: { color: C.ink, fontWeight: '700', fontSize: 14 },
   count: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   countText: { color: '#fff', fontSize: 11, fontWeight: '800' },
@@ -308,4 +308,4 @@ const s = StyleSheet.create({
   grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#D8CDBA', marginBottom: 10 },
   x: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#EDE5D6', alignItems: 'center', justifyContent: 'center' },
   toast: { position: 'absolute', left: 16, right: 16, borderRadius: 16, paddingVertical: 13, paddingHorizontal: 16, ...shadow, elevation: 12, zIndex: 99 },
-});
+}));

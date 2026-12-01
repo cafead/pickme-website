@@ -23,7 +23,16 @@ appId: np.com.pickmecafe.staff
     visible: "Take a new order"
     timeout: 60000
 - takeScreenshot: e01-staff-home
-- tapOn: ".*Hand cash to the owner.*"
+- tapOn:
+    id: "tab-bill"
+- extendedWaitUntil:
+    visible: "Take a new order"
+    timeout: 90000
+- tapOn: "Cash"
+- extendedWaitUntil:
+    visible: "Give to the owner"
+    timeout: 30000
+- tapOn: "Give to the owner"
 - extendedWaitUntil:
     visible: "Cash handed to the owner"
     timeout: 30000
@@ -33,6 +42,8 @@ appId: np.com.pickmecafe.staff
 - hideKeyboard
 - back
 - back
+- tapOn:
+    id: "tab-home"
 # cancelling an online order: the sheet, the message when no reason is written, typing with the keyboard up
 - scrollUntilVisible:
     element: ".*Cancel order"

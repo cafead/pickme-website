@@ -2853,7 +2853,7 @@
       if (!list || (r.msgs.length === CHAT.count && !scroll)) return;
       CHAT.count = r.msgs.length;
       list.innerHTML = r.msgs.length
-        ? r.msgs.map((m) => `<div class="cm cm--${m.from === 'staff' ? 'them' : 'me'}"><p>${esc(m.text)}</p><small>${m.from === 'staff' ? `${esc(m.by)} · ` : ''}${esc(clockText(m.at))}</small></div>`).join('')
+        ? r.msgs.map((m) => `<div class="cm cm--${m.from === 'staff' ? 'them' : 'me'}">${m.photo ? `<a href="${esc(m.photo)}" target="_blank" rel="noopener"><img class="cm-photo" src="${esc(m.photo)}" alt="Photo you sent"></a>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}<small>${m.from === 'staff' ? `${esc(m.by)} · ` : ''}${esc(clockText(m.at))}</small></div>`).join('')
         : '<p class="hint chat-empty">Write to our staff here. We answer as soon as we can during opening hours. For anything urgent, please call us.</p>';
       list.scrollTop = list.scrollHeight;
       if (A.live[CHAT.id] && A.live[CHAT.id].chat) A.live[CHAT.id].chat.unread = 0;
@@ -2873,7 +2873,7 @@
     box.innerHTML = `<div class="chat-in">
         <header><div><strong>Chat with the cafe</strong><small>${o ? `Order ${esc(o.id)}` : 'Our staff answer here'}</small></div><a class="btn btn--ghost btn--small" href="tel:${esc(S.c.brand.phone || '')}">Call</a><button type="button" class="icon-btn" data-act="chatclose" aria-label="Close">${ICON.x}</button></header>
         <div id="chat-list" class="cchat-list" aria-live="polite"></div>
-        <form id="chat-form" class="chat-form"><input id="chat-text" maxlength="600" placeholder="Type a message" autocomplete="off" aria-label="Your message"><button class="btn btn--gold" type="submit">Send</button></form>
+        <form id="chat-form" class="chat-form"><label class="icon-btn chat-photo" aria-label="Send a photo" title="Send a photo (for example the cake style you want). Photos are deleted after 5 days.">📷<input type="file" id="chat-photo" accept="image/*" hidden></label><input id="chat-text" maxlength="600" placeholder="Type a message" autocomplete="off" aria-label="Your message"><button class="btn btn--gold" type="submit">Send</button></form>
       </div>`;
     document.body.appendChild(box);
     navPush('chat', closeChatRaw);
@@ -2884,6 +2884,24 @@
       if (!text) return;
       input.value = '';
       try { await call('POST', `/api/chat/${encodeURIComponent(CHAT.id)}`, { key: CHAT.key, text, name: store.get('pm_name', '') || '', phone: store.get('pm_phone', '') || '' }); loadChat(true); } catch (err) { input.value = text; toast(err.message); }
+    });
+    // Version 2.0: a photo (a cake style, a picture of what they want). Made smaller here, then sent; the cafe deletes
+    // chat photos after 5 days.
+    $('#chat-photo').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      try {
+        toast('Sending the photo…');
+        const bmp = await createImageBitmap(f);
+        const k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+        const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+        cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+        const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85));
+        const q = new URLSearchParams({ key: CHAT.key, name: store.get('pm_name', '') || '', phone: store.get('pm_phone', '') || '' });
+        const r = await fetch(`/api/chat/${encodeURIComponent(CHAT.id)}/photo?${q}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Could not send the photo.');
+        loadChat(true);
+      } catch (err) { toast(err.message); }
     });
     loadChat(true);
     CHAT.timer = setInterval(() => { if (!document.hidden) loadChat(false); }, 4000);

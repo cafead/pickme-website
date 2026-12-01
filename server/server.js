@@ -548,14 +548,14 @@ const proofExists = (f) => PROOF_NAME.test(f) && fs.existsSync(path.join(PROOFS,
 
 // An email to the owner for things that must not wait (nobody acknowledged an order, a delivery came back).
 // Goes to OWNER_EMAIL, or else the address already used for alerts or for the nightly backups.
-async function ownerEmail(subject, text) {
+async function ownerEmail(subject, text, html) {
   const to = process.env.OWNER_EMAIL || process.env.NOTIFY_EMAIL || process.env.BACKUP_EMAIL;
   if (!process.env.RESEND_API_KEY || !to) return;
   try {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Pick Me Cafe <onboarding@resend.dev>', to: to.split(',').map((x) => x.trim()), subject, text }),
+      body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Pick Me Cafe <onboarding@resend.dev>', to: to.split(',').map((x) => x.trim()), subject, text, ...(html ? { html } : {}) }),
     });
     if (!r.ok) console.error('Owner email failed:', r.status, await r.text());
   } catch (e) { console.error('Owner email failed:', e.message); }
@@ -1429,6 +1429,21 @@ app.post('/api/admin/password', admin, json, async (req, res) => {
   setCookie(req, res, issue('admin', true), true);
   res.json({ ok: true });
 });
+// Version 2.0: a staff member or the rider changes their own password from the staff app (Settings). The login on
+// this phone and on their other phones stays signed in.
+app.post('/api/desk/me/password', json, async (req, res) => {
+  const ses = readSession(req);
+  if (!ses || !ses.staff) return res.status(403).json({ error: 'The owner changes her password in Admin › Security.' });
+  const a = auth.get();
+  const st = a.staff.find((v) => v.id === ses.staff.id);
+  if (!st || !checkHash(st, req.body && req.body.current)) return res.status(401).json({ error: 'The current password is not right.' });
+  const next = String((req.body && req.body.next) || '');
+  if (next.length < 6) return bad(res, 'The new password needs at least 6 characters.');
+  Object.assign(st, makeHash(next));
+  await auth.set(a);
+  audit(`${ses.role === 'driver' ? 'driver' : 'staff'}:${st.username}`, 'own-password-changed');
+  res.json({ ok: true });
+});
 app.post('/api/admin/signout-all', admin, async (req, res) => {
   const a = auth.get();
   a.secret = newSecret();
@@ -1607,7 +1622,7 @@ DELIV = require('./delivery')({
   riderOnly, RIDER_ONLY_TEXT,
 });
 TEAM = require('./team')({
-  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET,
+  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET, DATA_DIR, rawImage, sniffImage,
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
   // Version 17: the rider was paid at the door: the waiting bill of that order is paid too.
   onPaid: (o, method, by) => (BILLS ? BILLS.settleForOrder(o, method, by) : null),

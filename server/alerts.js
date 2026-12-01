@@ -12,6 +12,8 @@
  *   is switched off duty / not signed in anywhere, everyone rings at once as before.
  */
 const crypto = require('crypto');
+const { v2From } = require('../staff/version.json');
+const vlabel = (b) => (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
 
 module.exports = function alerts(x) {
   const { app, Store, json, orders, auth, allow, DELIV, BILLS } = x;
@@ -30,7 +32,7 @@ module.exports = function alerts(x) {
     const ref = String(row.ref || '');
     // The same thing ringing again (an order still waiting) is listed once in half an hour.
     if (d.rows.some((r) => r.title === row.title && (r.ref || '') === ref && t - ms(r.at) < 30 * 60e3)) return;
-    d.rows = [...d.rows, { id: crypto.randomBytes(6).toString('hex'), at: now(), kind: String(row.kind || 'info'), title: String(row.title).slice(0, 140), body: String(row.body || '').slice(0, 300), ref, ...(row.to === 'owner' ? { to: 'owner' } : {}) }].slice(-500);
+    d.rows = [...d.rows, { id: crypto.randomBytes(6).toString('hex'), at: now(), kind: String(row.kind || 'info'), title: String(row.title).slice(0, 140), body: String(row.body || '').slice(0, 300), ref, ...(row.to ? { to: String(row.to) } : {}) }].slice(-500);
     book.set(d);
   }
   // Called by delivery.js for every push that goes to the staff phones.
@@ -48,7 +50,8 @@ module.exports = function alerts(x) {
   // Something for every working staff phone (it is listed by onStaffPush).
   const staff = (title, body, data) => DELIV.push(DELIV.staffTokens(), title, body, Object.assign({ kind: 'info', channel: 'orders' }, data || {}));
 
-  const visible = (req) => book.get().rows.filter((r) => r.to !== 'owner' || req.session.role === 'admin');
+  // A notice is for everyone, for the owner only (to: 'owner'), or (version 2.0) for one staff login (to: <staff id>).
+  const visible = (req) => book.get().rows.filter((r) => !r.to || req.session.role === 'admin' || r.to === idOf(req));
   const unreadOf = (req) => { const seen = (book.get().seen || {})[idOf(req)] || ''; return visible(req).filter((r) => r.at > seen).length; };
   app.get('/api/desk/notices', desk, (req, res) => {
     const seen = (book.get().seen || {})[idOf(req)] || '';
@@ -127,7 +130,7 @@ module.exports = function alerts(x) {
     names.set('owner', 'Owner login');
     return DELIV.tokens.get().filter((t) => t.kind === 'staff' || t.kind === 'driver').map((t) => ({
       staffId: t.staffId, login: names.get(t.staffId) || 'A removed login', kind: t.kind, platform: t.platform || (t.type === 'fcm' ? 'android' : 'ios'),
-      app: t.app === 'team' ? `Staff app 1.${t.build || '?'}` : "Customers' app (old staff mode)", onDuty: !t.off, tone: t.tone || '', at: t.at,
+      app: t.app === 'team' ? `Staff app ${t.build ? vlabel(t.build) : '?'}` : "Customers' app (old staff mode)", onDuty: !t.off, tone: t.tone || '', at: t.at,
       openNow: Date.now() - (lastSeen.get(t.staffId) || 0) < 25e3,
     })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }

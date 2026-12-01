@@ -997,6 +997,8 @@ html.anim .os-dots i.on:last-of-type { animation: pulse 1.6s ease-in-out infinit
 .cm--them p { background: #fff; border: 1px solid rgba(0, 0, 0, .08); border-bottom-left-radius: 5px; }
 .chat-form { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(0, 0, 0, .08); background: #fff; }
 .chat-form input { flex: 1; min-width: 0; border: 1px solid rgba(0, 0, 0, .15); border-radius: 999px; padding: 10px 14px; font: inherit; font-size: 16px; background: #fff; }
+.chat-form .chat-photo { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .15); cursor: pointer; font-size: 18px; }
+.cm-photo { display: block; max-width: 220px; max-height: 260px; border-radius: 12px; margin-bottom: 4px; }
 @keyframes chatup { from { transform: translateY(30px); opacity: .6; } }
 @keyframes chatfade { from { opacity: 0; } }
 @media (min-width: 700px) { #chatbox { align-items: center; } .chat-in { border-radius: 22px; } }

@@ -472,17 +472,27 @@ module.exports = function cafe(x) {
     const bills = BILLS.book.get().bills.filter((b) => BILLS.payDay(b) === d || day(b.at) === d);
     const good = bills.filter((b) => BILLS.counts(b) && BILLS.payDay(b) === d);
     const waitingBills = BILLS.book.get().bills.filter((b) => b.unpaid && !b.cancelled);
-    const sum = { bills: good.length, total: 0, cash: 0, online: 0, discount: 0 };
+    const sum = { bills: good.length, total: 0, cash: 0, online: 0, discount: 0, byPayment: {}, byType: { dinein: 0, pickup: 0, delivery: 0 }, cancelled: bills.filter((b) => b.cancelled && day(b.at) === d).length };
     const by = {};
+    const sold = new Map(); // version 2.0: best sellers of the day (bills, and online orders that have no bill)
+    const typeOf = (bl) => { const o = bl.orderId && orders.get().find((v) => v.id === bl.orderId); return o ? o.type : bl.table ? 'dinein' : 'pickup'; };
+    const addSold = (name, qty) => { const k = String(name || '').trim(); if (k) sold.set(k, (sold.get(k) || 0) + (Number(qty) || 0)); };
     for (const b of good) {
       sum.total = money(sum.total + b.total);
       if (isCash(b.payment)) sum.cash = money(sum.cash + b.total); else sum.online = money(sum.online + b.total);
+      const pay = String(b.payment || 'Other');
+      sum.byPayment[pay] = money((sum.byPayment[pay] || 0) + b.total);
+      const ty = typeOf(b) === 'delivery' ? 'delivery' : typeOf(b) === 'pickup' ? 'pickup' : 'dinein';
+      sum.byType[ty] += 1;
+      (b.lines || []).forEach((l) => addSold(l.name, l.qty));
       sum.discount = money(sum.discount + ((b.discount && b.discount.amount) || 0));
       const n = b.byName || String(b.by || '').replace(/^staff:/, '') || 'Owner';
       by[n] = by[n] || { name: n, bills: 0, total: 0 };
       by[n].bills += 1; by[n].total = money(by[n].total + b.total);
     }
     const online = orders.get().filter((o) => day(o.createdAt) === d);
+    online.filter((o) => o.status === 'done' && !o.billNo).forEach((o) => (o.lines || []).forEach((l) => addSold(l.name, l.qty)));
+    const best = [...sold.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, qty]) => ({ name, qty }));
     const st = BILLS.SETUP().stock || {};
     const names = new Map();
     (content.get().menu.categories || []).forEach((g) => (g.items || []).forEach((it) => (it.prices || []).forEach((p) => names.set(`${it.id}|${p.label || ''}`, it.name + (p.label ? ` (${p.label})` : '')))));
@@ -490,7 +500,7 @@ module.exports = function cafe(x) {
     const low = Number(BILLS.SETUP().lowStock);
     const stock = Object.entries(st).filter(([k, v]) => v <= low && names.has(k)).map(([k, v]) => ({ name: names.get(k), left: v })).sort((a, b) => a.left - b.left);
     return {
-      day: d, sum, byStaff: Object.values(by).sort((a, b) => b.total - a.total),
+      day: d, sum, best, byStaff: Object.values(by).sort((a, b) => b.total - a.total),
       waiting: waitingBills.map((b) => ({ no: b.no, total: b.total, payWhen: b.payWhen, orderId: b.orderId, name: b.customer.name })),
       orders: { count: online.length, done: online.filter((o) => o.status === 'done').length, cancelled: online.filter((o) => o.status === 'cancelled').length, total: money(online.filter((o) => o.status !== 'cancelled').reduce((n, o) => n + o.total, 0)) },
       log: log.get().rows.filter((r) => day(r.at) === d).reverse(),
@@ -533,6 +543,28 @@ module.exports = function cafe(x) {
     if (s.stock.length) lines.push('', 'Stock that ran out or is low:', ...s.stock.map((v) => `  ${v.name}: ${v.left} left`));
     return lines.join('\n');
   }
+  // Version 2.0: the same day as cards (the 8 PM email). Plain HTML with inline styles (mail apps ignore style sheets).
+  function summaryHtml(s) {
+    const e = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const card = (title, inner) => `<div style="background:#fff;border-radius:14px;padding:14px 16px;margin:0 0 10px"><div style="font-size:12px;color:#7a6650;margin-bottom:6px">${e(title)}</div>${inner}</div>`;
+    const row = (a, b, c) => `<tr><td style="padding:3px 0;font-size:14px;color:${c || '#2b2119'}">${a}</td><td style="padding:3px 0;font-size:14px;text-align:right;color:${c || '#2b2119'}">${b}</td></tr>`;
+    const tbl = (rows) => `<table style="width:100%;border-collapse:collapse">${rows.join('')}</table>`;
+    const pills = (pairs) => `<table style="width:100%;border-collapse:separate;border-spacing:4px 0"><tr>${pairs.map(([k, v]) => `<td style="background:#f6f0e4;border-radius:8px;padding:6px 8px;font-size:11px;color:#7a6650"><b style="display:block;font-size:15px;color:#2b2119">${e(v)}</b>${e(k)}</td>`).join('')}</tr></table>`;
+    const out = [];
+    out.push(card('Sales', `<div style="font-size:28px;font-weight:bold;color:#2b2119">${e(rs(s.sum.total))}</div><div style="font-size:12px;color:#7a6650;margin:2px 0 8px">${s.sum.bills} bills${s.sum.discount ? ` · discounts ${e(rs(s.sum.discount))}` : ''}${s.sum.cancelled ? ` · ${s.sum.cancelled} cancelled` : ''}</div>${pills(Object.entries(s.sum.byPayment || {}).map(([k, v]) => [k, money(v).toLocaleString('en-IN')]))}<div style="height:6px"></div>${pills([['Dine-in', s.sum.byType.dinein], ['Pickup', s.sum.byType.pickup], ['Delivery', s.sum.byType.delivery]])}`));
+    const c = (s.cash || [])[s.cash.length - 1];
+    out.push(card('Cash match', !c ? '<div style="color:#a32d2d;font-size:14px">The drawer was not opened: the cash cannot be matched.</div>' : tbl([row('Should be in the drawer', e(rs(c.expected))), row('Counted', c.closedAt ? e(rs(c.counted)) : 'not counted yet', c.closedAt ? '' : '#a32d2d'), ...(c.closedAt ? [row(c.diff === 0 ? '&#10003; Matches' : c.diff > 0 ? `Over by ${e(rs(c.diff))}` : `SHORT by ${e(rs(-c.diff))}`, e(`${c.closedBy || ''}`), Math.abs(c.diff) >= 1 ? '#a32d2d' : '#3b6d11')] : [])])));
+    const ex = expSum(s.expenses || []);
+    const dep = (s.deposits || []).reduce((n, r) => n + r.amount, 0);
+    const hand = (s.handovers || []);
+    out.push(card('Money out', tbl([row('Expenses', e(rs(ex.cash + ex.online))), row('Deposit', dep ? e(rs(dep)) : 'not entered', dep ? '' : '#a32d2d'), row(`Given to the owner${hand.length && hand.every((r) => r.got) ? ' &#10003;' : ''}`, e(rs(hand.reduce((n, r) => n + r.amount, 0)))), ...(s.left != null ? [row('Change left in the cafe', e(rs(s.left)))] : [])])));
+    if ((s.online || []).length) out.push(card('Paid online (straight to the bank)', tbl(s.online.map((r) => row(`${e(r.payment)}${r.seen ? ' &#10003;' : ''}`, e(rs(r.total)))))));
+    if ((s.best || []).length) out.push(card('Best sellers', tbl(s.best.map((b) => row(e(b.name), b.qty)))));
+    const look = [...s.log.filter((r) => r.kind === 'cancel').map((r) => row(e(r.text), e(r.name || ''), '#a32d2d')), ...(s.stock || []).map((v) => row(e(v.name), `${v.left} left`)), ...((s.waiting || []).length ? [row(`${s.waiting.length} bills waiting for payment`, e(rs(s.waiting.reduce((n, b) => n + b.total, 0))))] : [])];
+    if (look.length) out.push(card('To look at', tbl(look)));
+    return `<div style="background:#f6f0e4;padding:16px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:460px;margin:0 auto"><div style="font-size:20px;font-weight:bold;color:#2b2119;margin:0 0 12px">Pick Me Cafe · ${e(s.day)}</div>${out.join('')}<div style="font-size:11px;color:#7a6650">Every detail is in the staff app: Billing &gt; Bills and Cash.</div></div></div>`;
+  }
+  app.get('/api/desk/summary.html', desk, (req, res) => res.type('html').send(summaryHtml(summary(/^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : day(now())))));
   app.get('/api/desk/summary.txt', desk, (req, res) => res.type('text/plain').send(summaryText(summary(/^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : day(now())))));
 
   /* ---------- profile photos ---------- */
@@ -577,10 +609,125 @@ module.exports = function cafe(x) {
       d.summaryDay = today;
       await log.set(d);
       const s = summary(today);
-      ownerEmail(`Pick Me Cafe ${today}: ${rs(s.sum.total)} in ${s.sum.bills} bills`, summaryText(s));
+      ownerEmail(`Pick Me Cafe ${today}: ${rs(s.sum.total)} in ${s.sum.bills} bills`, summaryText(s), summaryHtml(s));
     }
     await remind(t, today);
+    await workingClock(t, today);
+    await staleTabs(t);
   }
+  // Version 2.0 (owner, 1 Dec 2026): when the cafe closes (closing time, or the evening cash count if that comes first)
+  // "Working at the cafe" goes off on every staff phone; anyone can switch it on again by hand. At opening time the
+  // cafe phone (the "rings first" login) is switched on by itself; the other staff phones stay off until their owner
+  // switches them on.
+  async function workingClock(t, today) {
+    const d = log.get();
+    const w = d.working && d.working.day === today ? d.working : { day: today };
+    const was = JSON.stringify(w);
+    const closedToday = cash.get().sessions.some((s) => s.closedAt && day(s.closedAt) === today && ms(s.closedAt) >= openAt(today));
+    if (!w.off && (t >= closeAt(today) || (closedToday && t >= closeAt(today) - 3 * 3600e3))) {
+      w.off = now();
+      const list = DELIV.tokens.get();
+      let n = 0;
+      list.forEach((r) => { if (r.kind === 'staff' && !r.off) { r.off = true; r.autoOff = w.off; n += 1; } });
+      if (n) await DELIV.tokens.set(list);
+    }
+    const cafeId = String((BILLS.SETUP().firstRing || {}).staffId || '');
+    if (!w.on && cafeId && t >= openAt(today) && t < closeAt(today)) {
+      w.on = now();
+      const list = DELIV.tokens.get();
+      let n = 0;
+      list.forEach((r) => { if (r.kind === 'staff' && r.staffId === cafeId && r.app === 'team' && r.off) { r.off = false; delete r.autoOff; n += 1; } });
+      if (n) await DELIV.tokens.set(list);
+    }
+    if (JSON.stringify(w) !== was) { d.working = w; await log.set(d); }
+  }
+  // Version 2.0: a cafe order (table, takeaway, takeaway for later) still open 3 hours after it was taken leaves the
+  // counter's open list (it stays in Billing > Orders, marked) and the person who opened it is asked to close it.
+  const STALE_MS = 3 * 3600e3;
+  const staleStart = (tab) => (tab.kind === 'later' && tab.schedule ? Date.parse(`${tab.schedule.date}T${tab.schedule.time}:00+05:45`) : ms(tab.openedAt || tab.at));
+  const isStale = (tab) => Boolean(tab && (tab.lines || []).length && Date.now() - staleStart(tab) > STALE_MS);
+  function staffIdOf(by) {
+    const m = /^(?:staff|driver):(.+)$/.exec(String(by || ''));
+    if (!m) return 'owner';
+    const s = (auth.get().staff || []).find((v) => v.username === m[1]);
+    return s ? s.id : '';
+  }
+  async function staleTabs(t) {
+    const list = BILLS.tabs.get();
+    let changed = false;
+    for (const tab of list) {
+      if (tab.stale || !isStale(tab) || (tab.kind === 'later' && tab.paid)) continue;
+      tab.stale = now(); changed = true;
+      const id = staffIdOf(tab.by);
+      const hm = new Date(staleStart(tab) + NP_OFFSET).toISOString().slice(11, 16).split(':').map(Number);
+      const when = `${((hm[0] + 11) % 12) + 1}:${String(hm[1]).padStart(2, '0')} ${hm[0] < 12 ? 'AM' : 'PM'}`;
+      const what = tab.kind === 'table' && tab.table ? `Table ${tab.table}'s order` : `${tab.title || 'An order'}`;
+      const title = `${what} from ${when} is still open`;
+      const body = 'Please close it or sort it out in Billing > Orders.';
+      if (ALERTS()) ALERTS().note({ kind: 'tab', title, body, ref: tab.id, to: id || 'owner' });
+      const to = DELIV.tokens.get().filter((r) => r.kind === 'staff' && r.staffId === (id || 'owner'));
+      if (to.length) DELIV.push(to, title, body, { kind: 'tab', id: tab.id, channel: 'orders' });
+    }
+    if (changed) await BILLS.tabs.set(list);
+  }
+  // The phone asks whether its "Working at the cafe" switch is on (the server may have changed it at closing / opening).
+  app.get('/api/push/state', (req, res) => {
+    const token = str(req.query.token, 400);
+    const row = DELIV.tokens.get().find((r) => r.token === token && r.kind !== 'customer');
+    res.json(row ? { known: true, on: !row.off, auto: Boolean(row.autoOff) } : { known: false });
+  });
+
+  /* ---------- version 2.0: pictures for counter items ---------- */
+  app.post('/api/desk/items/:id/photo', desk, rawImage, async (req, res) => {
+    const ext = sniffImage(req.body, false);
+    if (!ext) return bad(res, 'Please choose a JPG or PNG photo.');
+    const cur = BILLS.setup.get();
+    const items = (BILLS.SETUP().items || []).slice();
+    const it = items.find((v) => v.id === req.params.id);
+    if (!it) return res.status(404).json({ error: 'That item is not on the counter list.' });
+    const file = `${crypto.randomBytes(10).toString('hex')}.${ext}`;
+    await fs.promises.writeFile(path.join(UPLOADS, file), req.body);
+    it.image = `/uploads/${file}`;
+    await BILLS.setup.set(Object.assign({}, cur, { items }));
+    audit(who(req), 'counter-item-photo', it.name);
+    res.json({ item: it, items });
+  });
+  app.delete('/api/desk/items/:id/photo', desk, async (req, res) => {
+    const cur = BILLS.setup.get();
+    const items = (BILLS.SETUP().items || []).slice();
+    const it = items.find((v) => v.id === req.params.id);
+    if (!it) return res.status(404).json({ error: 'That item is not on the counter list.' });
+    delete it.image;
+    await BILLS.setup.set(Object.assign({}, cur, { items }));
+    res.json({ item: it, items });
+  });
+
+  /* ---------- version 2.0: "Report a problem" from the staff app ---------- */
+  const PROB_DIR = path.join(path.dirname(UPLOADS), 'problems');
+  app.post('/api/desk/problem', team, json, async (req, res) => {
+    const b = req.body || {};
+    const id = `${day(now())}-${crypto.randomBytes(4).toString('hex')}`;
+    const row = { id, at: now(), by: who(req), name: nameOf(req), note: str(b.note, 1000), phone: str(b.phone, 200), app: str(b.app, 40), log: String(b.log || '').slice(-60000) };
+    await fs.promises.mkdir(PROB_DIR, { recursive: true });
+    const shot = /^data:image\/jpeg;base64,/.test(b.shot || '') ? Buffer.from(String(b.shot).split(',')[1], 'base64') : null;
+    if (shot && shot.length < 2.5e6 && sniffImage(shot, false)) { await fs.promises.writeFile(path.join(PROB_DIR, `${id}.jpg`), shot); row.shot = true; }
+    await fs.promises.writeFile(path.join(PROB_DIR, `${id}.json`), JSON.stringify(row, null, 1));
+    console.log(`Problem report ${id} from ${row.name} (${row.app}, ${row.phone}): ${row.note.slice(0, 300)}`);
+    if (ALERTS()) ALERTS().owner(`${row.name} reported a problem`, row.note.slice(0, 140) || 'No note', { kind: 'owner', id });
+    res.json({ ok: true, id });
+  });
+  app.get('/api/admin/problems', allow('admin'), async (req, res) => {
+    const files = (await fs.promises.readdir(PROB_DIR).catch(() => [])).filter((f) => f.endsWith('.json')).sort().reverse().slice(0, 50);
+    const rows = [];
+    for (const f of files) { try { const r = JSON.parse(await fs.promises.readFile(path.join(PROB_DIR, f), 'utf8')); delete r.log; rows.push(r); } catch (e) { /* skip */ } }
+    res.json(rows);
+  });
+  app.get('/api/admin/problems/:id', allow('admin'), async (req, res) => {
+    if (!/^[\w-]{6,40}$/.test(req.params.id)) return res.sendStatus(404);
+    const p = path.join(PROB_DIR, `${req.params.id}${req.query.shot ? '.jpg' : '.json'}`);
+    if (!fs.existsSync(p)) return res.sendStatus(404);
+    res.sendFile(p);
+  });
   // Reminders (owner, 30 Nov 2026): count the morning cash, count the evening cash, enter the deposit.
   // Each one rings the working staff phones and stays in the bell; the owner is told when a count is skipped.
   async function remind(t, today) {

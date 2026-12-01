@@ -14,6 +14,10 @@
  * - Road times from the free OSRM service (straight line x 1.4 at 22 km/h when it does not answer).
  * - Driver record (deliveries, km, cash) and the staff app's "new version" notice (GitHub releases "staff-N").
  */
+// Version names (owner, 1 Dec 2026: the new version is 2.0): builds before v2From are 1.<build>, then 2.<build - v2From>.
+const { v2From } = require('../staff/version.json');
+const vlabel = (b) => (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
+
 module.exports = function team(x) {
   const { app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify, DELIV, NP_OFFSET } = x;
   const state = new Store('team.json', { leave: {}, latest: null });
@@ -501,7 +505,39 @@ module.exports = function team(x) {
     const o = orders.get().find((y) => y.id === id);
     return o && typeof key === 'string' && key.length > 0 && key === o.key ? { id, kind: 'order', o } : null;
   }
-  const view = (t) => ({ msgs: (t ? t.msgs : []).map((m) => ({ id: m.id, at: m.at, from: m.from, by: m.from === 'staff' ? m.name || 'Pick Me Cafe' : '', text: m.text })) });
+  const view = (t) => ({ msgs: (t ? t.msgs : []).map((m) => ({ id: m.id, at: m.at, from: m.from, by: m.from === 'staff' ? m.name || 'Pick Me Cafe' : '', text: m.text, ...(m.photo ? { photo: m.photo } : {}) })) });
+  // Version 2.0 (owner, 1 Dec 2026): a customer can send a photo in the chat (a cake style they want). Photos are
+  // deleted from everywhere 5 days after they were sent; the message stays, saying the photo was removed.
+  const fs = require('fs');
+  const path = require('path');
+  const crypto = require('crypto');
+  const PHOTO_DIR = path.join(x.DATA_DIR || '.', 'chat-photos');
+  const PHOTO_DAYS = 5;
+  async function sweepPhotos() {
+    const cut = Date.now() - PHOTO_DAYS * 86400e3;
+    const files = await fs.promises.readdir(PHOTO_DIR).catch(() => []);
+    for (const f of files) { try { const st = await fs.promises.stat(path.join(PHOTO_DIR, f)); if (st.mtimeMs < cut) await fs.promises.unlink(path.join(PHOTO_DIR, f)); } catch (e) { /* next time */ } }
+    const all = chats.get();
+    let changed = false;
+    for (const t of Object.values(all)) for (const m of t.msgs) if (m.photo && ms(m.at) < cut) { delete m.photo; m.text = m.text || ''; m.photoGone = true; changed = true; }
+    if (changed) await chats.set(all);
+  }
+  if (process.env.TEAM_CLOCK !== 'off') setInterval(() => sweepPhotos().catch((e) => console.error('Chat photos:', e.message)), 3600e3).unref();
+  app.get('/api/chat-photo/:file', (req, res) => {
+    if (!/^[a-f0-9]{24}\.(jpg|png)$/.test(req.params.file)) return res.sendStatus(404);
+    const p = path.join(PHOTO_DIR, req.params.file);
+    if (!fs.existsSync(p)) return res.sendStatus(404);
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.sendFile(p);
+  });
+  async function savePhoto(buf) {
+    const ext = x.sniffImage(buf, false);
+    if (!ext || !['jpg', 'png'].includes(ext)) return null;
+    await fs.promises.mkdir(PHOTO_DIR, { recursive: true });
+    const file = `${crypto.randomBytes(12).toString('hex')}.${ext}`;
+    await fs.promises.writeFile(path.join(PHOTO_DIR, file), buf);
+    return `/api/chat-photo/${file}`;
+  }
   async function addMsg(id, base, msg) {
     const all = chats.get();
     const week = Date.now() - 14 * 86400e3;
@@ -512,6 +548,8 @@ module.exports = function team(x) {
     t.msgs = [...t.msgs, m].slice(-300);
     t.lastAt = m.at;
     if (m.from === 'staff') t.seenStaff = m.at; else t.seenCust = m.at;
+    // Version 2.0: a closed chat comes back to the open list when the customer writes again.
+    if (m.from === 'customer' && t.closed) delete t.closed;
     all[id] = t;
     await chats.set(all);
     return t;
@@ -534,19 +572,45 @@ module.exports = function team(x) {
     DELIV.push(DELIV.staffTokens(), `Message${t.o ? ` · ${t.id}` : ''}${name ? ` · ${name}` : ''}`, text.slice(0, 140), { kind: 'chat', id: t.id, channel: 'chat' });
     res.json(view(row));
   });
+  // A photo from the customer: ?key= like the messages; the photo goes in as a message of its own.
+  app.post('/api/chat/:id/photo', limit('chatphoto', 20, 15 * 60e3), x.rawImage, async (req, res) => {
+    const t = thread(req.params.id, str(req.query.key, 64));
+    if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
+    if (!req.body || req.body.length > 6e6) return bad(res, 'That photo is too big.');
+    const photo = await savePhoto(req.body);
+    if (!photo) return bad(res, 'Please choose a JPG or PNG photo.');
+    const name = t.o ? t.o.name : str(req.query.name, 60);
+    const row = await addMsg(t.id, { kind: t.kind, name: name || '', phone: t.o ? t.o.phone : str(req.query.phone, 20), device: t.kind === 'guest' ? t.id.slice(2) : (t.o.device || '') }, { from: 'customer', text: str(req.query.text, 300), photo });
+    DELIV.push(DELIV.staffTokens(), `Photo${t.o ? ` · ${t.id}` : ''}${name ? ` · ${name}` : ''}`, 'The customer sent a photo.', { kind: 'chat', id: t.id, channel: 'chat' });
+    res.json(view(row));
+  });
+  // Staff close a chat once it is sorted out: it leaves the open list (it waits under "Past chats") and comes back
+  // by itself when the customer writes again.
+  app.post('/api/desk/chats/:id/close', deskGuard, json, async (req, res) => {
+    const all = chats.get();
+    const t = all[req.params.id];
+    if (!t) return res.sendStatus(404);
+    if (req.body && req.body.open) delete t.closed; else t.closed = { at: now(), by: firstName(req) };
+    t.seenStaff = t.lastAt;
+    await chats.set(all);
+    res.json({ ok: true, closed: t.closed || null });
+  });
   const unreadOf = (t) => t.msgs.filter((m) => m.from === 'customer' && m.at > (t.seenStaff || '')).length;
   app.get('/api/desk/chats', deskGuard, (req, res) => {
-    const since = Date.now() - 3 * 86400e3;
-    const rows = Object.values(chats.get()).filter((t) => ms(t.lastAt) > since).sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).slice(0, 80)
-      .map((t) => ({ id: t.id, kind: t.kind, name: t.name || '', phone: t.phone || '', lastAt: t.lastAt, last: t.msgs.length ? { from: t.msgs[t.msgs.length - 1].from, text: t.msgs[t.msgs.length - 1].text.slice(0, 90) } : null, unread: unreadOf(t) }));
-    res.json({ unread: rows.reduce((s, r) => s + r.unread, 0), rows });
+    const past = req.query.past === '1';
+    const since = Date.now() - (past ? 14 : 3) * 86400e3;
+    const lastText = (m) => (m.photo ? `📷 Photo${m.text ? ` · ${m.text}` : ''}` : m.photoGone && !m.text ? '📷 Photo (removed after 5 days)' : m.text).slice(0, 90);
+    const rows = Object.values(chats.get()).filter((t) => ms(t.lastAt) > since && Boolean(t.closed) === past).sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).slice(0, 80)
+      .map((t) => ({ id: t.id, kind: t.kind, name: t.name || '', phone: t.phone || '', lastAt: t.lastAt, last: t.msgs.length ? { from: t.msgs[t.msgs.length - 1].from, text: lastText(t.msgs[t.msgs.length - 1]) } : null, unread: unreadOf(t), ...(t.closed ? { closed: t.closed } : {}) }));
+    const pastCount = past ? rows.length : Object.values(chats.get()).filter((t) => t.closed && ms(t.lastAt) > Date.now() - 14 * 86400e3).length;
+    res.json({ unread: past ? 0 : rows.reduce((s, r) => s + r.unread, 0), rows, pastCount });
   });
   app.get('/api/desk/chats/:id', deskGuard, async (req, res) => {
     const all = chats.get();
     const t = all[req.params.id];
     if (!t) return res.json({ id: req.params.id, msgs: [] });
     if (t.seenStaff !== t.lastAt) { t.seenStaff = t.lastAt; await chats.set(all); }
-    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: t.msgs });
+    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: t.msgs, closed: t.closed || null });
   });
   app.post('/api/desk/chats/:id', deskGuard, json, async (req, res) => {
     const text = str(req.body.text, 600);
@@ -690,7 +754,7 @@ module.exports = function team(x) {
       const before = s.latest ? s.latest.build : 0;
       s.builds = s.builds || {};
       let changed = false;
-      for (const r of rels) if (!s.builds[r.build] && (changed = true)) s.builds[r.build] = { build: r.build, version: `1.${r.build}`, url: r.apk.browser_download_url, size: r.apk.size, at: r.y.published_at, notes: String(r.y.body || '').split('\n').filter((l) => /^- /.test(l)).slice(0, 8).map((l) => l.slice(2)) };
+      for (const r of rels) if (!s.builds[r.build] && (changed = true)) s.builds[r.build] = { build: r.build, version: vlabel(r.build), url: r.apk.browser_download_url, size: r.apk.size, at: r.y.published_at, notes: String(r.y.body || '').split('\n').filter((l) => /^- /.test(l)).slice(0, 8).map((l) => l.slice(2)) };
       const newest = Math.max(...rels.map((r) => r.build));
       // Only the last builds are kept.
       Object.keys(s.builds).map(Number).sort((x1, x2) => x2 - x1).slice(8).forEach((k) => { if (k !== s.released) delete s.builds[k]; });
@@ -761,14 +825,14 @@ module.exports = function team(x) {
       seen.add(key);
       rows.push({ login: name(k.staffId), id: k.staffId, role: k.kind === 'driver' ? 'driver' : k.staffId === 'owner' ? 'owner' : 'staff', platform: k.platform === 'ios' ? 'ios' : 'android', phone: '', os: '', build: k.build || 0, auto: '', why: '', at: k.at, old: true });
     }
-    return rows.map((r) => Object.assign(r, { version: r.build ? `1.${r.build}` : '?', behind: r.platform !== 'ios' && r.build < rel, tester: t.includes(r.id), openNow: x.seenAt ? Date.now() - x.seenAt(r.id) < 25e3 : false })).sort((r1, r2) => String(r2.at).localeCompare(String(r1.at)));
+    return rows.map((r) => Object.assign(r, { version: r.build ? vlabel(r.build) : '?', behind: r.platform !== 'ios' && r.build < rel, tester: t.includes(r.id), openNow: x.seenAt ? Date.now() - x.seenAt(r.id) < 25e3 : false })).sort((r1, r2) => String(r2.at).localeCompare(String(r1.at)));
   }
   app.get('/api/admin/team/versions', adminGuard, async (req, res) => {
     if (Date.now() - lastLook > 60e3) { lastLook = Date.now(); await checkRelease(); }
     const s = state.get();
     const logins = [{ id: 'owner', name: 'Owner', role: 'owner' }, ...(auth.get().staff || []).filter((v) => v.active !== false).map((v) => ({ id: v.id, name: `${v.name} (${v.username})`, role: v.role === 'driver' ? 'driver' : 'staff' }))];
     res.set('Cache-Control', 'no-store');
-    res.json({ released: (s.builds && s.builds[releasedOf(s)]) || { build: releasedOf(s), version: `1.${releasedOf(s)}` }, testing: isTest(s) ? s.latest : null, testers: testers(), logins, phones: phoneRows() });
+    res.json({ released: (s.builds && s.builds[releasedOf(s)]) || { build: releasedOf(s), version: vlabel(releasedOf(s)) }, testing: isTest(s) ? s.latest : null, testers: testers(), logins, phones: phoneRows() });
   });
   app.put('/api/admin/team/testers', adminGuard, json, async (req, res) => {
     const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String) : null;
@@ -791,7 +855,7 @@ module.exports = function team(x) {
     const t = testers();
     s.released = build;
     await state.set(s);
-    audit(who(req), 'staff-app-release', `1.${build}`);
+    audit(who(req), 'staff-app-release', vlabel(build));
     pushUpdate(DELIV.tokens.get().filter((k) => !t.includes(k.staffId)), s.latest, false);
     res.json({ released: build });
   });
@@ -808,7 +872,7 @@ module.exports = function team(x) {
   if (process.env.TEST_HOOKS === '1') {
     app.post('/api/test/staff-latest', json, async (req, res) => {
       const s = state.get();
-      const v = req.body && req.body.build ? { build: Number(req.body.build), version: `1.${Number(req.body.build)}`, url: String(req.body.url || ''), size: Number(req.body.size) || 0, at: new Date().toISOString(), notes: ['A test build'] } : null;
+      const v = req.body && req.body.build ? { build: Number(req.body.build), version: vlabel(Number(req.body.build)), url: String(req.body.url || ''), size: Number(req.body.size) || 0, at: new Date().toISOString(), notes: ['A test build'] } : null;
       s.builds = s.builds || {};
       if (v) { s.builds[v.build] = v; if (s.released == null) s.released = req.body.released != null ? Number(req.body.released) : (s.latest ? s.latest.build : 0); if (req.body.released != null) s.released = Number(req.body.released); }
       s.latest = v;

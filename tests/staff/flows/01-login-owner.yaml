@@ -23,4 +23,10 @@ appId: np.com.pickmecafe.staff
       id: "tab-more"
     timeout: 60000
 - waitForAnimationToEnd
-- takeScreenshot: a03-home-empty
+# version 2.0: Arpana's kind word of the day, once a day
+- takeScreenshot: a03-greeting
+- tapOn:
+    text: "Tap to start the day"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: a04-home-empty

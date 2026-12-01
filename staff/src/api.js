@@ -104,9 +104,15 @@ export async function sendDriverLocation(tok, p) {
 }
 
 // push and the app's own version
-export const registerPush = (t, build, off, ios, tone, loud) => post('/api/push/register', { token: t, ...(ios ? {} : { type: 'fcm' }), app: 'team', build, platform: ios ? 'ios' : 'android', off: Boolean(off), ...(tone ? { tone, loud: Boolean(loud) } : {}) });
+export const registerPush = (t, build, off, ios, tone, loud, extra) => post('/api/push/register', { token: t, ...(ios ? {} : { type: 'fcm' }), app: 'team', build, platform: ios ? 'ios' : 'android', off: Boolean(off), ...(tone ? { tone, loud: Boolean(loud) } : {}), ...(extra || {}) });
+// Version 2.0: is this phone's "Working at the cafe" on? (the server switches it off at closing time, the cafe phone on at opening)
+export const pushState = (t) => get(`/api/push/state?token=${encodeURIComponent(t)}`);
+export const closeChat = (id, open) => post(`/api/desk/chats/${encodeURIComponent(id)}/close`, open ? { open: true } : {});
+export const pastChats = () => get('/api/desk/chats?past=1');
+export const reportProblem = (body) => post('/api/desk/problem', body);
 export const pushWorking = (t, on) => post('/api/push/working', { token: t, on: Boolean(on) });
 export const pushUnregister = (t) => post('/api/push/unregister', { token: t });
 // The newest version this login is offered. The phone also says which phone it is (version 1.15), so the owner can
 // see who uses which version on which phone.
 export const version = (phone) => post('/api/team/version/check', phone);
+export const changePassword = (current, next) => post('/api/desk/me/password', { current, next });

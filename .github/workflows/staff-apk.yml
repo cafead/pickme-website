@@ -57,12 +57,16 @@ jobs:
       - name: Name the file
         run: cp android/app/build/outputs/apk/release/app-release.apk ../PickMeCafeStaff.apk
 
+      - name: Version name
+        id: ver
+        run: echo "label=$(node -e "const v=require('./version.json');const b=Number(process.env.BUILD_NUMBER);console.log(b>=v.v2From?'2.'+(b-v.v2From):'1.'+b)")" >> "$GITHUB_OUTPUT"
+
       - name: What changed
         id: notes
         run: |
           {
             echo 'body<<EOF_NOTES'
-            echo "Pick Me Cafe Staff, version 1.${{ github.run_number }}. For the cafe team only."
+            echo "Pick Me Cafe Staff, version ${{ steps.ver.outputs.label }}. For the cafe team only."
             echo
             cat NOTES.md
             echo
@@ -74,7 +78,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: staff-${{ github.run_number }}
-          name: Pick Me Cafe Staff 1.${{ github.run_number }}
+          name: Pick Me Cafe Staff ${{ steps.ver.outputs.label }}
           make_latest: false
           files: PickMeCafeStaff.apk
           body: ${{ steps.notes.outputs.body }}

@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import * as api from './api';
 import { useApp } from './store';
-import { C, rs, shadow } from './theme';
+import { C, rs, shadow, themed } from './theme';
 import { Top, Card, Btn, Rise, Small, H2, Press, Sheet, Pulse, Field, useToast } from './ui';
 
 const ed = (titles) => `/admin#edit=${encodeURIComponent(titles)}`;
@@ -120,7 +120,7 @@ export default function Owner({ openWeb, onBack }) {
   let n = 0;
   return (
     <View style={{ flex: 1 }}>
-      <Top sub="Owner" title="Dashboard" right={onBack ? <Btn small kind="soft" title="‹ More" onPress={onBack} /> : null} />
+      <Top sub="Pick Me Cafe" title="Arpana's dashboard" right={onBack ? <Btn small kind="soft" title="‹ More" onPress={onBack} /> : null} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         <Approvals />
         <Handovers />
@@ -131,7 +131,7 @@ export default function Owner({ openWeb, onBack }) {
             <View style={s.grid}>
               {tiles.map(([icon, name, sub, path, head]) => (
                 <Rise key={name} delay={Math.min(n++, 10) * 30} style={{ width: '48%' }}>
-                  <Press scale={0.95} style={s.tile} onPress={() => (path === 'summary' ? load(0) : openWeb(path, head))}>
+                  <Press scale={0.95} style={s.tile} onPress={() => openWeb(path === 'summary' ? '/bill#summary' : path, path === 'summary' ? 'Summary' : head)}>
                     <Text style={{ fontSize: 24 }}>{icon}</Text>
                     <Text style={s.tileT}>{name}</Text>
                     <Text style={s.tileS} numberOfLines={2}>{sub}</Text>
@@ -153,10 +153,10 @@ export default function Owner({ openWeb, onBack }) {
     </View>
   );
 }
-const s = StyleSheet.create({
+const s = themed(() => ({
   group: { color: C.muted, fontSize: 13, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 8, marginTop: 6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginBottom: 10 },
-  tile: { backgroundColor: '#fff', borderRadius: 20, padding: 14, minHeight: 112, ...shadow },
+  tile: { backgroundColor: C.card, borderRadius: 20, padding: 14, minHeight: 112, ...shadow },
   tileT: { color: C.ink, fontWeight: '800', fontSize: 15, marginTop: 6 },
   tileS: { color: C.muted, fontSize: 12, marginTop: 2, lineHeight: 16 },
-});
+}));

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { View, Text, Image, Linking, Alert, StyleSheet, LayoutAnimation } from 'react-native';
 import * as api from './api';
 import { useApp } from './store';
-import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago } from './theme';
+import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago, themed } from './theme';
 import { Sheet, Btn, Pill, Card, Small, P, H2, Note, Field, Press, Bar, RideBar, useToast, useTick } from './ui';
 import { QUICK, planLine } from './Counter';
 import { quiet } from './notify';
@@ -171,11 +171,11 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
     </Sheet>
   );
 }
-const s = StyleSheet.create({
+const s = themed(() => ({
   min: { flex: 1, backgroundColor: C.gold, borderRadius: 14, paddingVertical: 10, alignItems: 'center' },
   minText: { color: '#fff', fontSize: 20, fontWeight: '800' },
   minSub: { color: '#fff', opacity: 0.85, fontSize: 10, fontWeight: '700' },
   line: { flexDirection: 'row', gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line, alignItems: 'flex-start' },
   qty: { width: 30, color: C.goldDark, fontWeight: '800', fontSize: 15 },
   proof: { width: '100%', height: 220, marginTop: 10, borderRadius: 12, backgroundColor: '#EEE7DA' },
-});
+}));

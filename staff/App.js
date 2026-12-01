@@ -1,15 +1,20 @@
 // Pick Me Cafe Staff: the cafe team's app. The login decides what it shows. Since 1.14 the bottom bar has four
 // things for counter staff and the owner: Counter, Billing, Chats (Customers | Team, two separate conversations) and
 // More (the owner's dashboard is inside More). The delivery driver gets Deliveries, Chats (the team) and More.
+import './src/log'; // version 2.0: keeps the last log lines for "Report a problem" (first, so it sees everything)
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator, Keyboard, AppState, BackHandler } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useApp } from './src/store';
-import { C, shadow } from './src/theme';
+import { C, shadow, themed, setNight, setLarge } from './src/theme';
+import * as prefs from './src/prefs';
+import { quoteFor } from './src/quotes';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ToastHost, Press, Bar, Btn, Seg } from './src/ui';
-import { setupNotifications, onTap, quiet } from './src/notify';
+import { setupNotifications, onTap, quiet, clearShade } from './src/notify';
 import './src/driverTask';
 import Login from './src/Login';
 import Counter from './src/Counter';
@@ -61,6 +66,36 @@ function Screen({ on, plain, children }) {
   return <Animated.View pointerEvents={on ? 'auto' : 'none'} style={[s.screen, where, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
 }
 
+// Version 2.0 (owner, 1 Dec 2026): Arpana's kind word of the day, the first time she opens the app that day. A moment,
+// not a page: tap anywhere and it is gone until tomorrow.
+const npDay = () => new Date(Date.now() + 345 * 60e3).toISOString().slice(0, 10);
+function Greeting({ on }) {
+  const [show, setShow] = useState(false);
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!on) return;
+    AsyncStorage.getItem('pms.greetDay').then((d) => { if (d !== npDay()) { setShow(true); Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 10, bounciness: 6 }).start(); } }).catch(() => {});
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!show) return null;
+  const q = quoteFor(npDay());
+  const bye = () => { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); Animated.timing(v, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShow(false)); };
+  const h = new Date(Date.now() + 345 * 60e3).getUTCHours();
+  return (
+    <Animated.View style={[s.greetWrap, { opacity: v }]}>
+      <Press onPress={bye} scale={1} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      <Press onPress={bye} scale={0.98} style={{ width: '84%' }}>
+        <Animated.View style={[s.greet, { transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }]}>
+          <Text style={{ fontSize: 34, textAlign: 'center' }}>🌸</Text>
+          <Text style={s.greetHi}>Good {h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, Arpana</Text>
+          <Text style={s.greetQ}>{q.text}</Text>
+          {q.by ? <Text style={s.greetBy}>{q.by}</Text> : null}
+          <Text style={s.greetTap}>Tap to start the day</Text>
+        </Animated.View>
+      </Press>
+    </Animated.View>
+  );
+}
+
 function Shell() {
   const { ready, session, data, refresh } = useApp();
   const inset = useSafeAreaInsets();
@@ -81,6 +116,25 @@ function Shell() {
   const setTab = (k) => { setOpened((o) => (o[k] ? o : { ...o, [k]: true })); setTabState(k); };
 
   useEffect(() => { setupNotifications(); }, []);
+  // Version 2.0: this phone's settings: night look, large text, keep the screen on. A change of look draws the
+  // screens again (the key below).
+  const pf = prefs.useP();
+  const [look, setLook] = useState(0);
+  useEffect(() => { prefs.load(); }, []);
+  useEffect(() => {
+    const apply = () => { const a = setNight(prefs.nightNow(pf)); const b = setLarge(Boolean(pf.large)); if (a || b) setLook((n) => n + 1); };
+    apply();
+    const t = setInterval(apply, 5 * 60e3); // "After 6 PM" turns on (and off at 6 AM) by itself
+    return () => clearInterval(t);
+  }, [pf.night, pf.large]);
+  useEffect(() => { if (pf.awake) activateKeepAwakeAsync('pm').catch(() => {}); else { try { Promise.resolve(deactivateKeepAwake('pm')).catch(() => {}); } catch (e) { /* it was not on */ } } }, [pf.awake]);
+  // Opening the app clears its notifications from the phone (the scooter line stays while a delivery is out).
+  useEffect(() => {
+    if (!session) return undefined;
+    clearShade();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') clearShade(); });
+    return () => sub.remove();
+  }, [session]);
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
   useEffect(() => { setTabState('home'); setOpened({ home: true }); setOrder(''); setThread(''); setSide('cust'); setOwnerOpen(false); }, [session && session.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // The bottom bar steps aside while the keyboard is up (typing a message, a number in billing).
@@ -176,7 +230,7 @@ function Shell() {
   const toCust = (t) => { setThread(t || ''); setSide('cust'); setTab('chat'); };
   const openMap = (o) => setWeb({ open: true, path: `/m/track?id=${encodeURIComponent(o.id)}&key=${encodeURIComponent(o.key)}`, title: `Map · ${o.id}` });
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
+    <View key={look} style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
       <View style={{ flex: 1, overflow: 'hidden' }}>
         <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={toCust} openWeb={openWeb} />}</Screen>
         {!driver ? <Screen on={tab === 'bill'} plain><BillingTab key={session.token} active={tab === 'bill'} pad={pad} cmd={bill} back={backN} onLeave={() => setTabState('home')} /></Screen> : null}
@@ -200,6 +254,7 @@ function Shell() {
       <Updater update={upd} open={updOpen} onClose={() => setUpdOpen(false)} />
       <Totals open={totals} onClose={() => setTotals(false)} />
       <Record open={record} onClose={() => setRecord(false)} />
+      <Greeting on={owner} />
     </View>
   );
 }
@@ -214,7 +269,7 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
-const s = StyleSheet.create({
+const s = themed(() => ({
   screen: { position: 'absolute', top: 0, bottom: 0, width: '100%' },
   bar: { position: 'absolute', left: 12, right: 12, bottom: 0, flexDirection: 'row', backgroundColor: C.dark, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 8, paddingHorizontal: 0, ...shadow, elevation: 16 },
   blob: { position: 'absolute', top: 6, height: 56, borderRadius: 20, backgroundColor: 'rgba(184,145,62,0.38)' },
@@ -222,5 +277,11 @@ const s = StyleSheet.create({
   tabText: { color: '#A89886', fontSize: 11, fontWeight: '700', marginTop: 2 },
   badge: { position: 'absolute', top: -5, right: -14, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  greetWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20,14,8,0.62)', alignItems: 'center', justifyContent: 'center', elevation: 30 },
+  greet: { backgroundColor: C.card, borderRadius: 28, paddingVertical: 28, paddingHorizontal: 24, ...shadow },
+  greetHi: { color: C.goldDark, fontSize: 15, fontWeight: '800', textAlign: 'center', marginTop: 8 },
+  greetQ: { color: C.ink, fontSize: 22, fontWeight: '700', textAlign: 'center', marginTop: 12, lineHeight: 30 },
+  greetBy: { color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 8, fontStyle: 'italic' },
+  greetTap: { color: C.muted, fontSize: 12, textAlign: 'center', marginTop: 18 },
   update: { position: 'absolute', left: 12, right: 12, bottom: 92, backgroundColor: C.blue, borderRadius: 18, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, ...shadow, elevation: 14 },
-});
+}));

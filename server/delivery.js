@@ -51,6 +51,7 @@ module.exports = function delivery(x) {
     const a = await fcmToken();
     if (!a) return;
     const tones = new Map(rows.map((r) => [r.token, r.tone ? `${r.loud ? 'ringa' : 'ring'}-${r.tone}` : '']));
+    const soft = new Set(rows.filter((r) => r.softChat).map((r) => r.token));
     const list = [...tones.keys()];
     const baseChannel = (data && data.channel) || 'orders';
     const flat = {};
@@ -58,16 +59,21 @@ module.exports = function delivery(x) {
     const dead = new Set();
     await Promise.all(list.map(async (t) => {
       const own = baseChannel === 'alarm' ? tones.get(t) : ''; // "ring-bell", "ringa-chime", or '' for an app before 1.12
-      const channel = baseChannel;
-      const message = { token: t, notification: { title, body }, data: flat, android: { priority: 'HIGH', ttl: '600s', notification: { channel_id: own || channel, sound: channel === 'alarm' ? toneFile(own ? own.split('-')[1] : 'classic') : 'default', tag: flat.id ? `${flat.kind || 'pm'}-${flat.id}` : undefined, default_vibrate_timings: channel !== 'alarm', ...(channel === 'alarm' ? { vibrate_timings: ['0s', '0.6s', '0.3s', '0.6s', '0.3s', '0.9s'], notification_priority: 'PRIORITY_MAX', visibility: 'PUBLIC' } : {}) } } };
+      const channel = baseChannel === 'chat' && soft.has(t) ? 'chat-soft' : baseChannel; // version 2.0: softer sound for chats
+      const message = { token: t, notification: { title, body }, data: flat, android: { priority: 'HIGH', ttl: '600s', notification: { channel_id: own || channel, sound: channel === 'alarm' ? toneFile(own ? own.split('-')[1] : 'classic') : channel === 'chat-soft' ? 'soft' : 'default', tag: flat.id ? `${flat.kind || 'pm'}-${flat.id}` : undefined, default_vibrate_timings: channel !== 'alarm', ...(channel === 'alarm' ? { vibrate_timings: ['0s', '0.6s', '0.3s', '0.6s', '0.3s', '0.9s'], notification_priority: 'PRIORITY_MAX', visibility: 'PUBLIC' } : {}) } } };
       const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
       if (r.status === 404 || r.status === 400) { const e = await r.json().catch(() => ({})); if (/UNREGISTERED|not a valid FCM|registration token/i.test(JSON.stringify(e))) dead.add(t); else console.error('Push (Firebase) refused:', JSON.stringify(e).slice(0, 300)); }
     }));
     if (dead.size) await tokens.set(tokens.get().filter((t) => !dead.has(t.token)));
   }
+  // Version 2.0: a staff phone can switch off kinds of alerts in Settings (it sends them as `mute`). Approvals, cash
+  // handed to the owner, the owner's own notices and app updates are never muted.
+  const NEVER_MUTE = new Set(['approval', 'handover', 'owner', 'update', 'info']);
   async function push(list, title, body, data) {
     // Version 18: what goes to the staff phones is also kept for the bell (server/alerts.js).
     if (list && list.forStaff && x.onStaffPush) { try { x.onStaffPush(title, body, data); } catch (e) { /* the push still goes out */ } }
+    const kind = (data && data.kind) || '';
+    if (kind && !NEVER_MUTE.has(kind)) list = list.filter((t) => !(Array.isArray(t.mute) && t.mute.includes(kind)));
     pushFcm(list.filter((t) => t.type === 'fcm'), title, body, data).catch((e) => console.error('Push (Firebase) failed:', e.message));
     const to = [...new Set(list.map((t) => t.token))].filter((t) => EXPO.test(t));
     if (!to.length) return;
@@ -101,7 +107,7 @@ module.exports = function delivery(x) {
     const s = readSession(req);
     const c = x.readCust(req);
     const kind = s && s.role === 'driver' ? 'driver' : s ? 'staff' : 'customer';
-    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), ...(req.body.app === 'team' && TONE.test(req.body.tone || '') ? { tone: req.body.tone, loud: req.body.loud === true } : {}), off: req.body.off === true, at: new Date().toISOString() };
+    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), ...(req.body.app === 'team' && TONE.test(req.body.tone || '') ? { tone: req.body.tone, loud: req.body.loud === true } : {}), ...(req.body.app === 'team' && Array.isArray(req.body.mute) ? { mute: req.body.mute.filter((k) => /^[a-z-]{2,12}$/.test(k)).slice(0, 20) } : {}), ...(req.body.app === 'team' && req.body.softChat ? { softChat: true } : {}), off: req.body.off === true, at: new Date().toISOString() };
     // Version 16: the customer's "Offers and news" switch stays with the phone when it registers again.
     const prev = tokens.get().find((t) => t.token === token && t.kind === kind);
     if (kind === 'customer') row.offers = req.body.offers !== undefined ? Boolean(req.body.offers) : Boolean(prev && prev.offers);

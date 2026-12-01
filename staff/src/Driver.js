@@ -10,7 +10,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
-import { C, rs, clock, minsLeft, shadow } from './theme';
+import { C, rs, clock, minsLeft, shadow, themed } from './theme';
 import { Top, Card, Pill, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Note, Press, Bar, Sheet, Field, Toggle, Avatar, useToast, useTick } from './ui';
 import { startSharing, stopSharing, isSharing } from './driverTask';
 import { quiet } from './notify';
@@ -136,7 +136,7 @@ function PaySheet({ o, onClose, onDone }) {
         {pay && !pay.fonepay && !pay.esewa ? <Note kind="warn" style={{ marginTop: 10 }}>The cafe has no QR picture on the website yet (Admin › Payment). Cash only for now.</Note> : null}
       </Sheet>
       <Modal visible={Boolean(q)} animationType="fade" onRequestClose={() => setQr(null)} statusBarTranslucent>
-        <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: inset.top + 10, paddingBottom: inset.bottom + 14, paddingHorizontal: 18 }}>
+        <View style={{ flex: 1, backgroundColor: C.card, paddingTop: inset.top + 10, paddingBottom: inset.bottom + 14, paddingHorizontal: 18 }}>
           <Text style={{ textAlign: 'center', fontSize: 20, fontWeight: '800', color: C.ink }}>{q ? q.name : ''}{q && q.account ? ` · ${q.account}` : ''}</Text>
           <Text style={{ textAlign: 'center', fontSize: 15, color: C.muted, marginTop: 2 }}>Amount to pay</Text>
           <Text style={{ textAlign: 'center', fontSize: 40, fontWeight: '800', color: C.ink }}>{rs(o.total)}</Text>
@@ -221,7 +221,7 @@ export default function Driver({ openRecord }) {
     </View>
   );
 }
-const s = StyleSheet.create({
+const s = themed(() => ({
   id: { color: C.ink, fontWeight: '800', fontSize: 18 },
   total: { color: C.ink, fontWeight: '800', fontSize: 18, marginBottom: 4 },
   ask: { backgroundColor: C.dark, borderRadius: 18, padding: 16, marginTop: 14 },
@@ -235,4 +235,4 @@ const s = StyleSheet.create({
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
   statN: { color: '#fff', fontSize: 20, fontWeight: '800' },
   statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700' },
-});
+}));

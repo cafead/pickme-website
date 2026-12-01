@@ -4,9 +4,10 @@ import React, { createContext, useContext, useEffect, useRef, useState, useCallb
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as api from './api';
-import { ring, isWorking, setWorking as saveWorking, registerForPush, forgetPush } from './notify';
+import { ring, isWorking, setWorking as saveWorking, registerForPush, forgetPush, syncWorking } from './notify';
 import { SESSION_KEY, stopSharing } from './driverTask';
 import { TYPE, rs } from './theme';
+import * as prefs from './prefs';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -22,6 +23,7 @@ export function Provider({ children }) {
   const [pushProblem, setPushProblem] = useState('');
   const [photo, setPhoto] = useState('');
   const seen = useRef(null);
+  const lastRing = useRef(0); // version 2.0: when a waiting order last rang again on this phone
   const workRef = useRef(true);
   const sessionRef = useRef(null);
 
@@ -72,7 +74,7 @@ export function Provider({ children }) {
         const ids = new Set([...orders.filter((o) => o.status === 'pending' && !o.hush).map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`), ...asks.filter((a) => a.status === 'waiting').map((a) => `ask-${a.id}`)]);
         if (team.unread && lastT && !lastT.mine) ids.add(`team-${lastT.id}`);
         // A message in the team chat pings also when this phone is off duty (it is a chat, not an order).
-        if (seen.current && !workRef.current && lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`)) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
+        if (seen.current && !workRef.current && lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`) && !(prefs.get('mute') || []).includes('team')) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
         if (seen.current && workRef.current) {
           const fresh = [...ids].filter((k) => !seen.current.has(k));
           const ord = orders.find((o) => fresh.includes(o.id));
@@ -80,15 +82,22 @@ export function Provider({ children }) {
           const gone = orders.find((o) => fresh.includes(`gone-${o.id}`));
           const msg = chats.rows.find((t) => fresh.includes(`chat-${t.id}-${t.lastAt}`));
           const ask = asks.find((a) => fresh.includes(`ask-${a.id}`));
+          const off = (k) => (prefs.get('mute') || []).includes(k); // version 2.0: alerts this phone switched off in Settings
           if (ask) ring(`${ask.by} asks for ${ask.percent}% off`, `Rs. ${ask.amount} off a bill of Rs. ${ask.total}. Approve or refuse in the Owner tab.`);
-          else if (gone) ring(`Order ${gone.id} CANCELLED`, 'The guest cancelled it. Do not make it.');
-          else if (ord) ring(`New order ${ord.id}`, `${ord.ring && ord.ring.all ? 'The cafe phone has not answered. ' : ''}${TYPE[ord.type] || ''}${ord.tableNo ? `, table ${ord.tableNo}` : ''} · ${rs(ord.total)}`);
-          else if (call) ring(`Table ${call.table}: ${call.label}`, 'Tap Done when it is sorted.');
+          else if (gone && !off('cancel')) ring(`Order ${gone.id} CANCELLED`, 'The guest cancelled it. Do not make it.');
+          else if (ord && !off('order')) ring(`New order ${ord.id}`, `${ord.ring && ord.ring.all ? 'The cafe phone has not answered. ' : ''}${TYPE[ord.type] || ''}${ord.tableNo ? `, table ${ord.tableNo}` : ''} · ${rs(ord.total)}`);
+          else if (call && !off('call')) ring(`Table ${call.table}: ${call.label}`, 'Tap Done when it is sorted.');
           else if (fresh.some((k) => bookings.some((b) => b.id === k))) ring('New table booking', 'Open the app to confirm it.');
-          else if (msg) ring(`Message${msg.name ? ` from ${msg.name}` : ''}`, msg.last ? msg.last.text : '', 'chat');
-          else if (lastT && fresh.includes(`team-${lastT.id}`)) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
+          else if (msg && !off('chat')) ring(`Message${msg.name ? ` from ${msg.name}` : ''}`, msg.last ? msg.last.text : '', 'chat');
+          else if (lastT && fresh.includes(`team-${lastT.id}`) && !off('team')) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
         }
         seen.current = ids;
+        // Version 2.0 "Ring until answered" (Settings): a new order nobody has opened rings again every 25 seconds.
+        const waitingOrder = orders.find((o) => o.status === 'pending' && !o.hush);
+        if (waitingOrder && workRef.current && prefs.get('ringUntil') !== false && !(prefs.get('mute') || []).includes('order') && Date.now() - lastRing.current > 25000) {
+          if (lastRing.current) ring(`New order ${waitingOrder.id} is waiting`, `${TYPE[waitingOrder.type] || ''} · ${rs(waitingOrder.total)}. Tap it to acknowledge.`);
+          lastRing.current = Date.now();
+        } else if (!waitingOrder) lastRing.current = 0;
       }
       setData(next); setLoaded(true); setOffline(false);
     } catch (e) {
@@ -100,9 +109,14 @@ export function Provider({ children }) {
   useEffect(() => {
     if (!session) return undefined;
     refresh();
+    // Version 2.0: the server switches "Working at the cafe" off at closing time (and the cafe phone on at opening):
+    // the switch on this phone follows it.
+    const follow = () => syncWorking().then((on) => { if (on !== null && on !== workRef.current) { workRef.current = on; setWorkingState(on); } });
+    follow();
     const t = setInterval(() => { if (AppState.currentState === 'active') refresh(); }, 5000);
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refresh(); });
-    return () => { clearInterval(t); sub.remove(); };
+    const t2 = setInterval(() => { if (AppState.currentState === 'active') follow(); }, 60000);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') { refresh(); follow(); } });
+    return () => { clearInterval(t); clearInterval(t2); sub.remove(); };
   }, [session, refresh]);
 
   const value = useMemo(() => ({ photo, setPhoto, ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem }), [photo, ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem]);
