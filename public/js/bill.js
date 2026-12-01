@@ -11,6 +11,9 @@
   const money = (n) => Math.round(Number(n) * 100) / 100;
   const rs = (n) => 'Rs ' + money(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const IN_APP = Boolean(window.ReactNativeWebView);
+  // The staff app on an iPhone cannot reach the receipt printer (Apple gives apps no classic Bluetooth): the app sets
+  // PM_NO_PRINT, and the page offers WhatsApp instead of a Print button that could only fail.
+  const NO_PRINT = IN_APP && Boolean(window.PM_NO_PRINT);
   // Inside the staff app the app shows its own "Billing" title: the page's own top bar would only take room.
   if (IN_APP) document.documentElement.classList.add('inapp');
   const toApp = (m) => window.ReactNativeWebView.postMessage(JSON.stringify(m));
@@ -943,7 +946,7 @@
   // Shows a paper on the screen with the ways to print it. printNow sends it straight to the printer when one is known.
   // guestOk (a fresh dine-in table bill): the sheet offers "Guest photo" and waits for the staff to press Print.
   const THANKS = 'Thank you for giving us an opportunity to serve you!';
-  const guestOffer = (o) => Boolean(o && o.guestOk && o.bill && o.bill.table && S.setup.guestPhoto !== false);
+  const guestOffer = (o) => Boolean(!NO_PRINT && o && o.guestOk && o.bill && o.bill.table && S.setup.guestPhoto !== false);
   // The rows to print: the bill, and under it the guest photo and the thank-you line when a photo was chosen.
   const paperRows = () => { const o = S.open; return o.guestOk && S.guest ? [...o.rows, ['text', ''], ['photo'], ['c', S.setup.thanks || THANKS]] : o.rows; };
   function openPaper(rows, { label, done, printNow, bill, guestOk, keepGuest } = {}) {
@@ -951,7 +954,7 @@
     S.open = { rows, label, done, bill, guestOk: Boolean(guestOk), printNow };
     paintPaper();
     const o = S.open;
-    if (printNow && !guestOffer(o) && (IN_APP || (navigator.bluetooth && BT.device))) print(rows, IN_APP ? 'app' : 'bt', label);
+    if (printNow && !NO_PRINT && !guestOffer(o) && (IN_APP || (navigator.bluetooth && BT.device))) print(rows, IN_APP ? 'app' : 'bt', label);
   }
   function paintPaper() {
     const { label, done, bill } = S.open;
@@ -963,11 +966,12 @@
         <input type="file" id="guest-file" accept="image/*" hidden>
         <button type="button" data-do="guest-pick">${S.guest ? 'Choose another photo' : 'Choose a photo from the gallery'}</button>${S.guest ? '<button type="button" data-do="guest-clear">No photo</button>' : ''}</div>` : ''}
       <div class="btns">
-      ${IN_APP ? '<button type="button" class="main" data-print="app">Print</button>' : ''}
+      ${NO_PRINT ? '<p class="soft">An iPhone cannot print on the receipt printer. Print this bill from an Android phone (Bills, then the bill, then Print), or send it by WhatsApp.</p>' : ''}
+      ${IN_APP && !NO_PRINT ? '<button type="button" class="main" data-print="app">Print</button>' : ''}
       ${!IN_APP && android ? '<button type="button" class="main" data-print="rawbt">Print (with the RawBT printer app)</button>' : ''}
       ${!IN_APP && hasBt ? `<button type="button"${android ? '' : ' class="main"'} data-print="bt">Print by Bluetooth${android ? ' (the logo can fail)' : ''}</button>` : ''}
       ${!IN_APP ? `<button type="button"${hasBt || android ? '' : ' class="main"'} data-print="win">Print with this device's print window</button>` : ''}
-      ${bill ? '<button type="button" data-do="wa">Send by WhatsApp instead</button>' : ''}
+      ${bill ? `<button type="button"${NO_PRINT ? ' class="main"' : ''} data-do="wa">${NO_PRINT ? 'Send by WhatsApp' : 'Send by WhatsApp instead'}</button>` : ''}
       <button type="button" data-do="close-sheet">${done || 'Close'}</button></div></div>`;
     $('sheet').hidden = false;
     if (offer && S.guest) { // show the photo at the bottom of the slip (again once the picture has loaded)

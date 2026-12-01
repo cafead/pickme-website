@@ -1,0 +1,64 @@
+appId: np.com.pickmecafe.staff
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 120000
+- tapOn:
+    id: "login-id"
+- inputText: "niruta"
+- pressKey: Enter
+- inputText: "pass1234"
+- tapOn:
+    id: "login-see"
+- takeScreenshot: e00-login-password-shown
+- tapOn: "Log in"
+- tapOn:
+    text: "Allow"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "take-order"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: e01-staff-home
+- tapOn:
+    id: "q-hand"
+- extendedWaitUntil:
+    visible: "Cash handed to the owner"
+    timeout: 30000
+- takeScreenshot: e02a-staff-handover-form
+- tapOn: "Rupees given to the owner"
+- inputText: "300"
+- takeScreenshot: e02-staff-handover-form-keyboard-up
+- tapOn:
+    text: "Cancel"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: e02b-after-cancel
+- tapOn:
+    id: "tab-home"
+# cancelling an online order: the sheet, the message when no reason is written, typing with the keyboard up
+- scrollUntilVisible:
+    element: ".*Cancel order"
+    direction: DOWN
+- tapOn: ".*Cancel order"
+- waitForAnimationToEnd
+- takeScreenshot: e03-cancel-sheet
+- scrollUntilVisible:
+    element: "Cancel with this reason"
+    direction: DOWN
+- tapOn: "Cancel with this reason"
+- takeScreenshot: e04-cancel-no-reason-message
+- tapOn: "Write it here"
+- inputText: "testing"
+- takeScreenshot: e05-cancel-sheet-keyboard-up
+- tapOn:
+    id: "sheet-x"
+- waitForAnimationToEnd
+- tapOn:
+    id: "tab-more"
+- waitForAnimationToEnd
+- takeScreenshot: e06-staff-more

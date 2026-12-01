@@ -1,0 +1,99 @@
+appId: np.com.pickmecafe.staff
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 120000
+- tapOn:
+    id: "login-owner"
+- tapOn:
+    id: "login-pw"
+- inputText: "test-pass-123"
+- pressKey: Enter
+- tapOn:
+    text: "Allow"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "take-order"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: b01-home
+# the owner's card for cash handed over: Other amount (a sheet with a number box), then Received
+- tapOn: "Other amount"
+- waitForAnimationToEnd
+- inputText: "650"
+- takeScreenshot: b02-other-amount-keyboard-up
+- tapOn:
+    id: "sheet-x"
+- waitForAnimationToEnd
+- tapOn: "Received"
+- waitForAnimationToEnd
+- takeScreenshot: b03-after-received
+- scroll
+- takeScreenshot: b04-home-scrolled
+- scroll
+- takeScreenshot: b05-home-scrolled-more
+- scroll
+- takeScreenshot: b05b-home-scrolled-end
+- tapOn:
+    id: "tab-chat"
+- waitForAnimationToEnd
+- takeScreenshot: b06-chats-customers
+- tapOn:
+    id: "seg-team"
+- waitForAnimationToEnd
+- takeScreenshot: b07-chats-team
+- tapOn:
+    id: "tab-more"
+- waitForAnimationToEnd
+- takeScreenshot: b08-more
+- scroll
+- takeScreenshot: b09-more-scrolled
+- scroll
+- takeScreenshot: b10-more-scrolled-more
+- scroll
+- takeScreenshot: b10b-more-scrolled-3
+- scrollUntilVisible:
+    element: "Log out"
+    direction: DOWN
+- takeScreenshot: b11-more-end
+- tapOn: "Log out"
+- waitForAnimationToEnd
+- takeScreenshot: b12-log-out-asks
+- tapOn: "Stay logged in"
+- scrollUntilVisible:
+    element:
+      id: "owner-dash"
+    direction: UP
+- tapOn:
+    id: "owner-dash"
+- waitForAnimationToEnd
+- takeScreenshot: b13-owner-dashboard
+- scroll
+- takeScreenshot: b13b-owner-dashboard-scrolled
+# an iPhone has no Back button: every screen needs its own way back
+- scrollUntilVisible:
+    element: ".*More"
+    direction: UP
+- tapOn: "‹ More"
+- waitForAnimationToEnd
+- takeScreenshot: b14-back-to-more
+- tapOn:
+    id: "tab-home"
+- waitForAnimationToEnd
+- takeScreenshot: b15-back-to-counter
+- tapOn:
+    id: "bell"
+- waitForAnimationToEnd
+- takeScreenshot: b16-bell
+- tapOn:
+    id: "sheet-x"
+- tapOn:
+    id: "new-order"
+- waitForAnimationToEnd
+- takeScreenshot: b17-new-order-sheet
+- tapOn:
+    id: "sheet-x"

@@ -1,0 +1,25 @@
+appId: np.com.pickmecafe.staff
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 120000
+- takeScreenshot: a01-login
+- tapOn:
+    id: "login-owner"
+- tapOn:
+    id: "login-pw"
+- inputText: "test-pass-123"
+- takeScreenshot: a02-login-keyboard
+- pressKey: Enter
+- tapOn:
+    text: "Allow"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-more"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: a03-home-empty
