@@ -11,6 +11,8 @@
   const money = (n) => Math.round(Number(n) * 100) / 100;
   const rs = (n) => 'Rs ' + money(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const IN_APP = Boolean(window.ReactNativeWebView);
+  // Inside the staff app the app shows its own "Billing" title: the page's own top bar would only take room.
+  if (IN_APP) document.documentElement.classList.add('inapp');
   const toApp = (m) => window.ReactNativeWebView.postMessage(JSON.stringify(m));
   // A delivery paid at the door, with a rider on it, is paid and closed by the rider only (29 Nov 2026; since version 18
   // the server enforces it for every phone and for this website). Staff may print its bill ("pay later"); the owner can do everything.
@@ -629,6 +631,60 @@
     </div>`;
   }
   // Version 18: the login that rings first for a new website or app order (the cafe's own phone).
+  /* ---------- version 21: phones and versions; a new app version goes to the test phones first ---------- */
+  // Owner only (#phones). Every phone with the staff app: who is signed in, which phone and Android, which version,
+  // and whether it updates by itself. A new version is offered only to the test phones until "Release to everyone".
+  const whenSeen = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} day${Math.round(m / 1440) === 1 ? '' : 's'} ago`; };
+  function phonesView() {
+    const d = S.vers;
+    if (!d) return '<p class="box soft">Loading…</p>';
+    const t = d.testing;
+    const names = d.testers.map((id) => (d.logins.find((l) => l.id === id) || { name: id }).name);
+    const onTest = t ? d.phones.filter((p) => p.tester && p.platform !== 'ios') : [];
+    const head = t
+      ? `<div class="box verbox test"><h2>Version ${esc(t.version)} is being tested</h2>
+          <p class="help">Only the test phones are offered it. Every other phone stays on version ${esc(d.released.version)} until you release it.</p>
+          ${(t.notes || []).length ? `<ul class="help">${t.notes.slice(0, 6).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+          <p><b>Test phones:</b> ${onTest.length ? onTest.map((p) => `${esc(p.login)}${p.phone ? ` (${esc(p.phone)})` : ''}: ${p.build >= t.build ? '<span class="okay">has it</span>' : `still on ${esc(p.version)}`}`).join(' · ') : 'no Android phone is signed in with a test login yet'}</p>
+          <p class="help">Try it on the test phone first: orders, billing, printing, typing in the chats. When it works:</p>
+          <p><button type="button" class="main" data-do="ver-release">Release version ${esc(t.version)} to everyone</button></p>
+          ${/^https:\/\//.test(t.url || '') ? `<p class="help">To put the test version on another Android phone by hand, open this page in that phone's browser: <a href="${esc(t.url)}">download version ${esc(t.version)}</a>.</p>` : ''}</div>`
+      : `<div class="box verbox"><h2>Everyone is offered version ${esc(d.released.version)}</h2><p class="help">Nothing is being tested now. The next version goes to the test phones first and waits here for your "Release to everyone".</p></div>`;
+    const why = (p) => (p.why === 'ask' ? 'Android asked for a tap on this phone' : /^failed/.test(p.why || '') ? `Android refused: ${p.why.slice(7).trim()}` : p.why || '');
+    const rows = d.phones.map((p) => {
+      const role = p.role === 'owner' ? 'Owner' : p.role === 'driver' ? 'Rider' : 'Staff';
+      const phone = p.platform === 'ios' ? `iPhone${p.os ? `, iOS ${p.os}` : ''}` : p.phone ? `${p.phone}${p.os ? `, Android ${p.os}` : ''}` : 'Android phone (the model shows once it has version 1.15)';
+      const upd = p.platform === 'ios' ? 'updates through TestFlight' : p.auto === 'yes' ? 'updates by itself' : p.auto === 'no' ? `asks for one tap to update${why(p) ? ` (${why(p)})` : ''}` : '';
+      return `<div class="ph"><div class="ph-top"><b>${esc(p.login)}</b><span class="ver${p.behind ? ' old' : ''}">${esc(p.version)}</span></div>
+        <div class="ph-sub">${role}${p.tester ? ' · test phone' : ''} · ${esc(phone)}</div>
+        <div class="ph-sub">${p.behind ? `<b class="bad">Older than version ${esc(d.released.version)}.</b> ` : t && p.build >= t.build ? 'Has the test version. ' : ''}${upd ? `${esc(upd.charAt(0).toUpperCase() + upd.slice(1))} · ` : ''}${p.openNow ? '<b class="okay">open now</b>' : `opened ${esc(whenSeen(p.at))}`}</div></div>`;
+    }).join('');
+    return `<div class="money">${head}
+      <div class="box"><h2>Phones and versions</h2>
+        <p class="help">Who uses which version of the staff app. Every phone that is signed in, the last one opened first.</p>
+        ${d.phones.length ? `<div class="phs">${rows}</div>` : '<p class="soft">No phone has signed in yet.</p>'}</div>
+      <form class="box" id="tester-form" onsubmit="return false"><h2>Test phones</h2>
+        <p class="help">The logins that get a new version first. Choose the login of the phone you test on (the cafe phone). Now: <b>${esc(names.join(', ') || 'nobody')}</b>.</p>
+        <div class="fields">${d.logins.map((l) => `<label class="check"><input type="checkbox" name="t" value="${esc(l.id)}"${d.testers.includes(l.id) ? ' checked' : ''}> ${esc(l.name)}${l.role === 'driver' ? ' (rider)' : ''}</label>`).join('')}</div>
+        <p style="margin-top:10px"><button type="button" class="main" data-do="ver-testers">Save the test phones</button> <button type="button" data-do="ver-reload">Look again</button></p></form></div>`;
+  }
+  async function versDo(what) {
+    try {
+      if (what === 'ver-release') {
+        const t = S.vers && S.vers.testing; if (!t) return;
+        const v = await ask({ title: `Release version ${t.version} to everyone?`, text: 'Every staff and rider phone is offered it now. This cannot be taken back: a phone cannot go to an older version.', options: ['Yes, release it'] });
+        if (v !== 'Yes, release it') return;
+        await api('POST', '/api/admin/team/release', { build: t.build });
+        toast(`Version ${t.version} is released to everyone.`);
+      } else if (what === 'ver-testers') {
+        const ids = [...document.querySelectorAll('#tester-form input[name=t]:checked')].map((i) => i.value);
+        await api('PUT', '/api/admin/team/testers', { ids });
+        toast('Test phones saved.');
+      }
+      S.vers = await api('GET', '/api/admin/team/versions');
+      if (S.tab === 'phones') $('view').innerHTML = phonesView();
+    } catch (e) { toast(e.message, true); }
+  }
   function ringHtml() {
     const r = S.ring; if (!r) return '';
     return `<form class="box" id="ring-form" onsubmit="return false"><h2>Which phone rings first for online orders</h2>
@@ -638,6 +694,7 @@
         <label class="check"><input type="checkbox" name="driver"${r.driver ? ' checked' : ''}> The rider's phone waits too (he is rung once the order is acknowledged, or after the wait)</label></div>
       ${r.staffId ? `<p class="help">${r.ringing ? 'That login is signed in on a phone and on duty: it rings first now.' : '<b>That login is not signed in on any phone, or is off duty: every phone rings at once until it is.</b>'}</p>` : ''}
       <p style="margin-top:10px"><button type="button" class="main" data-do="ring-save">Save</button></p>
+      <p style="margin-top:14px"><button type="button" data-do="open-phones">Phones and versions: who uses which version ›</button></p>
       <h2 style="margin-top:16px">Phones that can ring</h2>
       <p class="help">Every phone that is signed in to the staff app and allowed to show notifications. A phone that is missing here cannot ring while the app is closed: open the app on it, allow notifications, and look again.</p>
       ${(r.phones || []).length ? `<table class="tot-days deps"><tr><th>Login</th><th>Phone</th><th>On duty</th><th>Signed in</th></tr>${r.phones.map((p) => `<tr><td><b>${esc(p.login)}</b>${p.staffId === r.staffId ? '<br><small>rings first</small>' : ''}${p.kind === 'driver' ? '<br><small>rider</small>' : ''}</td><td>${p.platform === 'ios' ? 'iPhone' : 'Android'}<br><small>${esc(p.app)}${p.tone ? ` · ringtone: ${esc(p.tone)}` : ''}</small></td><td>${p.onDuty ? 'Yes' : '<b class="bad">Off duty: silent</b>'}${p.openNow ? '<br><small>app open now</small>' : ''}</td><td>${esc(dayTime(p.at))}</td></tr>`).join('')}</table>` : '<p class="soft">No phone has registered for notifications yet.</p>'}</form>`;
@@ -975,12 +1032,15 @@
     S.tab = tab;
     if (tab !== 'new') { S.cartOpen = false; document.body.classList.remove('cart-open'); }
     document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
+    // On a phone the tabs are one row that slides sideways: the chosen one is brought into view.
+    const onTab = document.querySelector('#tabs button.on'); if (onTab && onTab.scrollIntoView) { try { onTab.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* older web view */ } }
     const v = $('view');
     if (tab === 'new') { v.innerHTML = newView(); paintItems(); paintCart(); paintDock(); paintPicker(); }
     else if (tab === 'orders') { v.innerHTML = ordersView(); }
     else if (tab === 'bills') { v.innerHTML = billsView(); try { await Promise.all([loadCash(), loadBills(S.bills && S.bills.date), loadTotals(S.range || 'today', (S.totals || {}).from, (S.totals || {}).to)]); if (S.tab === 'bills') v.innerHTML = billsView(); } catch (e) { toast(e.message, true); } }
     else if (tab === 'cash') { v.innerHTML = cashView(); try { await loadMoney(); if (S.tab === 'cash') v.innerHTML = cashView(); } catch (e) { toast(e.message, true); } }
     else if (tab === 'stock') { v.innerHTML = stockView(); }
+    else if (tab === 'phones') { v.innerHTML = phonesView(); try { S.vers = await api('GET', '/api/admin/team/versions'); if (S.tab === 'phones') v.innerHTML = phonesView(); } catch (e) { toast(e.message, true); } }
     else if (tab === 'setup') { v.innerHTML = setupView(); if (S.me.role === 'admin') { try { S.ring = await api('GET', '/api/admin/first-ring'); if (S.tab === 'setup') v.innerHTML = setupView(); } catch (e) { /* the rest of the set-up still works */ } } }
   }
   async function loadOrders() {
@@ -1053,7 +1113,7 @@
     const lastLine = last ? `${matchLine(last)}<p class="soft">Last count (${hm(last.closedAt)}, ${esc(last.closedBy)}): should be ${rs(last.expected)}, counted ${rs(last.counted)}: <b class="${last.diff < 0 ? 'bad' : ''}">${last.diff === 0 ? 'it matches' : last.diff > 0 ? `over by ${rs(last.diff)}` : `short by ${rs(-last.diff)}`}</b></p>${c.carry ? `<p class="soft">Left in the cafe after that count: <b>${rs(c.carry.expected)}</b>. This morning's cash should be the same.</p>` : ''}` : '';
     const carryLine = o && o.carry && Math.abs(o.carry.diff) >= 1 ? `<p class="warn">This morning's cash (${rs(o.float)}) is ${o.carry.diff > 0 ? 'over' : 'short'} by ${rs(Math.abs(o.carry.diff))} against last night's count (${rs(o.carry.expected)}). The owner has been told.</p>` : '';
     return `<div class="totals cashbox"><div class="tot-top"><b>Cash drawer</b>${o ? `<span class="tag ok">Open since ${hm(o.openedAt)} · ${esc(o.openedBy)}</span>` : '<span class="tag wait">Not opened today</span>'}<button type="button" data-do="summary">Today's summary</button></div>
-      ${o ? `<div class="tot-nums"><span>Morning cash <b class="num">${rs(o.float)}</b></span><span>Cash bills <b class="num">${rs(o.sales)}</b></span>${o.drivers ? `<span>From the rider <b class="num">${rs(o.drivers)}</b></span>` : ''}<span>Taken out <b class="num">${rs(o.out)}</b></span><span>Deposit <b class="num">${rs(o.deposit || 0)}</b></span>${o.handed ? `<span>To the owner <b class="num">${rs(o.handed)}</b></span>` : ''}<span>Should hold <b class="num">${rs(o.expected)}</b></span></div>${carryLine}
+      ${o ? `<div class="tot-nums"><span>Morning cash <b class="num">${rs(o.float)}</b></span><span>Cash bills <b class="num">${rs(o.sales)}</b></span>${o.drivers ? `<span>From the rider <b class="num">${rs(o.drivers)}</b></span>` : ''}<span>Taken out <b class="num">${rs(o.out)}</b></span><span>Deposit <b class="num">${rs(o.deposit || 0)}</b></span>${o.handed ? `<span>To the owner <b class="num">${rs(o.handed)}</b></span>` : ''}<span>Should hold <b class="num${o.expected < 0 ? ' bad' : ''}">${rs(o.expected)}</b></span></div>${o.expected < 0 ? '<p class="warn">More cash has been taken out, deposited or handed over than the drawer had. Check the entries below: one of them is probably typed wrong or entered twice.</p>' : ''}${carryLine}
         ${(o.payouts || []).length ? `<p class="soft">Taken out: ${o.payouts.map((p) => `${rs(p.amount)} ${esc(p.reason)} (${esc(p.by)})`).join(' · ')}</p>` : ''}
         <p class="soft">"Taken out" is the cash expenses below (and cash taken out the old way).</p>
         <div class="tot-top"><button type="button" data-do="exp-add">Add an expense (milk, gas…)</button><button type="button" data-do="dep-add">Deposit to the bank collector</button><button type="button" data-do="hand-add">Hand cash to the owner</button><button type="button" class="main" data-do="cash-close">Count the evening cash and close</button></div>`
@@ -1269,6 +1329,8 @@
     if (d.do === 'summary') return showSummary();
     if (['cash-open', 'cash-out', 'cash-close'].includes(d.do)) return cashDo(d.do);
     if (d.do === 'dep-add' || d.depEdit || d.depDel) return depositDo(d);
+    if (['ver-release', 'ver-testers', 'ver-reload'].includes(d.do)) return versDo(d.do);
+    if (d.do === 'open-phones') return show('phones');
     if (d.do === 'hand-add' || d.handOk || d.handDiff || d.handEdit || d.handDel) return handDo(d);
     if (d.do === 'exp-add') return openExpense();
     if (d.expEdit || d.expDel) return expenseDo(d);
@@ -1445,7 +1507,7 @@
     if (m) {
       const o = S.orders.find((v) => v.id === m[1]);
       if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
-    } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (hash === 'setup' && S.me.role === 'admin')) await show(hash);
+    } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (['setup', 'phones'].includes(hash) && S.me.role === 'admin')) await show(hash);
     else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
     else if (hash === 'handover') { await show('cash'); if (S.me.role !== 'admin') handDo({ do: 'hand-add' }); }
     else if (hash === 'expense') { await show('cash'); openExpense(); }
@@ -1463,6 +1525,18 @@
   let going = Promise.resolve();
   const working = () => { const b = S.bill; const sh = $('sheet'); return Boolean((sh && !sh.hidden) || (b && b.lines.length && (!b.saved || b.dirty))); };
   window.PM_BUSY = working;
+  // The phone's Back button inside the staff app (1.15): it closes what is open on this page (the payment QR, a sheet,
+  // the open order); when nothing is open the app itself goes back to the Counter.
+  window.PM_BACK = () => {
+    const sh = $('sheet');
+    let handled = true;
+    if ($('qrbox')) closeQr();
+    else if (sh && !sh.hidden) { if (S.askDone) S.askDone(null); else if (S.ownerDone) S.ownerDone(null); else sh.hidden = true; }
+    else if (S.tab === 'new' && S.cartOpen) { S.cartOpen = false; paintDock(); }
+    else handled = false;
+    if (IN_APP) toApp({ type: 'back', handled });
+    return handled;
+  };
   window.PM_GO = (hash) => { if (!S.ready) { S.pending = String(hash || ''); return; } going = going.then(() => route(String(hash || ''), false)).catch(() => {}); };
   window.PM_FOCUS = () => { if (!S.ready) return; loadOrders(); loadTabs(); if (S.tab === 'bills') show('bills'); else if (S.tab === 'cash') show('cash'); };
   async function start() {

@@ -1,0 +1,87 @@
+appId: np.com.pickmecafe.staff
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 90000
+- tapOn:
+    id: "login-owner"
+- tapOn:
+    id: "login-pw"
+- inputText: "test-pass-123"
+- hideKeyboard
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible:
+      id: "tab-more"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Take a new order"
+    timeout: 30000
+- takeScreenshot: b01-home
+# the owner's card for cash handed over: Other amount (a sheet with a number box), then Received
+- tapOn: "Other amount"
+- waitForAnimationToEnd
+- inputText: "650"
+- takeScreenshot: b02-other-amount-keyboard-up
+- tapOn: "✕"
+- waitForAnimationToEnd
+- tapOn: "Received"
+- waitForAnimationToEnd
+- takeScreenshot: b03-after-received
+- scroll
+- takeScreenshot: b04-home-scrolled
+- scroll
+- takeScreenshot: b05-home-scrolled-more
+- tapOn:
+    id: "tab-chat"
+- waitForAnimationToEnd
+- takeScreenshot: b06-chats-customers
+- tapOn:
+    id: "seg-team"
+- waitForAnimationToEnd
+- takeScreenshot: b07-chats-team
+- tapOn:
+    id: "tab-more"
+- waitForAnimationToEnd
+- takeScreenshot: b08-more
+- scroll
+- takeScreenshot: b09-more-scrolled
+- scroll
+- takeScreenshot: b10-more-scrolled-more
+- scrollUntilVisible:
+    element: "Log out"
+    direction: DOWN
+- takeScreenshot: b11-more-end
+- tapOn: "Log out"
+- waitForAnimationToEnd
+- takeScreenshot: b12-log-out-asks
+- tapOn: "Stay logged in"
+- scrollUntilVisible:
+    element:
+      id: "owner-dash"
+    direction: UP
+- tapOn:
+    id: "owner-dash"
+- waitForAnimationToEnd
+- takeScreenshot: b13-owner-dashboard
+# the phone's Back button: from the dashboard to More, from More to the Counter
+- back
+- takeScreenshot: b14-back-to-more
+- back
+- takeScreenshot: b15-back-to-counter
+- tapOn:
+    id: "bell"
+- waitForAnimationToEnd
+- takeScreenshot: b16-bell
+- back
+- tapOn:
+    id: "new-order"
+- waitForAnimationToEnd
+- takeScreenshot: b17-new-order-sheet
+- back

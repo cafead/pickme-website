@@ -1616,6 +1616,10 @@ TEAM = require('./team')({
   ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
   riderOnly, RIDER_ONLY_TEXT,
   photoOf: (s) => (CAFE ? CAFE.photoOf(s) : ''),
+  // Version 21: test phones first. The cafe phone ("rings first") is a test phone by default; the owner is told about a new build.
+  firstRingId: () => (BILLS ? ((BILLS.SETUP().firstRing || {}).staffId || '') : ''),
+  ownerNote: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, data) : null),
+  seenAt: (id) => (ALERTS ? ALERTS.seenAt(id) : 0),
 });
 // Version 13: bills made at the counter (server/billing.js).
 BILLS = require('./billing')({

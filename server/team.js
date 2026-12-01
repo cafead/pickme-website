@@ -680,28 +680,122 @@ module.exports = function team(x) {
         const b = Number(cr.tag_name.slice(8));
         if (!s0.customer || s0.customer.build < b) { s0.customer = { build: b, version: `1.0.${b}`, runtime: m ? m[1] : '', url: capk.browser_download_url, size: capk.size, at: cr.published_at }; await state.set(s0); }
       }
-      const rel = all.filter((y) => /^staff-\d+$/.test(y.tag_name) && !y.draft).sort((a, b) => Number(b.tag_name.slice(6)) - Number(a.tag_name.slice(6)))[0];
-      if (!rel) return;
-      const build = Number(rel.tag_name.slice(6));
-      const apk = (rel.assets || []).find((a) => /\.apk$/.test(a.name));
-      if (!apk) return;
+      // The staff app. Version 21 (1 Dec 2026, owner: "why do you release before testing?"): a new build is first
+      // offered only to the TEST phones (the logins the owner chose; by default the owner's and the cafe phone's).
+      // Everyone else stays on the released build until the owner taps "Release to everyone".
+      const rels = all.filter((y) => /^staff-\d+$/.test(y.tag_name) && !y.draft).map((y) => ({ y, build: Number(y.tag_name.slice(6)), apk: (y.assets || []).find((a) => /\.apk$/.test(a.name)) })).filter((r) => r.apk);
+      if (!rels.length) return;
       const s = state.get();
-      if (s.latest && s.latest.build >= build) return;
       const first = !s.latest;
-      s.latest = { build, version: `1.${build}`, url: apk.browser_download_url, size: apk.size, at: rel.published_at, notes: String(rel.body || '').split('\n').filter((l) => /^- /.test(l)).slice(0, 8).map((l) => l.slice(2)) };
+      const before = s.latest ? s.latest.build : 0;
+      s.builds = s.builds || {};
+      let changed = false;
+      for (const r of rels) if (!s.builds[r.build] && (changed = true)) s.builds[r.build] = { build: r.build, version: `1.${r.build}`, url: r.apk.browser_download_url, size: r.apk.size, at: r.y.published_at, notes: String(r.y.body || '').split('\n').filter((l) => /^- /.test(l)).slice(0, 8).map((l) => l.slice(2)) };
+      const newest = Math.max(...rels.map((r) => r.build));
+      // Only the last builds are kept.
+      Object.keys(s.builds).map(Number).sort((x1, x2) => x2 - x1).slice(8).forEach((k) => { if (k !== s.released) delete s.builds[k]; });
+      if (s.released == null) { s.released = first ? newest : before; changed = true; } // everything that was out before this rule counts as released
+      if (newest <= before) { if (changed) await state.set(s); return; }
+      s.latest = s.builds[newest];
       await state.set(s);
       if (first) return;
-      // Every phone with the staff app that is on an older build.
-      const to = DELIV.tokens.get().filter((t) => t.app === 'team' && t.platform !== 'ios' && (t.build || 0) < build); // iPhones update from TestFlight
-      // From 1.14 the app installs its update by itself (where Android allows it): those phones are only told to open the app once.
-      const what = (s.latest.notes || []).slice(0, 2).join('. ') || 'A new version is ready';
-      const self = to.filter((t) => (t.build || 0) >= 14);
-      const asks = to.filter((t) => (t.build || 0) < 14);
-      if (asks.length) DELIV.push(asks, `Pick Me Cafe Staff ${s.latest.version} is ready`, `${what}. Open the app and tap Update.`.slice(0, 180), { kind: 'update', id: String(build), channel: 'orders' });
-      if (self.length) DELIV.push(self, `Pick Me Cafe Staff ${s.latest.version} is coming`, `${what}. It installs by itself; if the app is closed, open it once.`.slice(0, 180), { kind: 'update', id: String(build), channel: 'orders' });
+      announceTest(s.latest);
     } catch (e) { /* GitHub did not answer: next time */ }
   }
-  app.get('/api/team/version', (req, res) => res.json(state.get().latest || { build: 0 }));
+  let lastLook = 0;
+  /* ---------- version 21: test phones first, then "Release to everyone"; who uses which version ---------- */
+  const loginId = (req) => (req.session && req.session.staff ? req.session.staff.id : 'owner');
+  const testers = () => { const s = state.get(); if (Array.isArray(s.testers)) return s.testers; const f = x.firstRingId ? x.firstRingId() : ''; return ['owner', ...(f && f !== 'owner' ? [f] : [])]; };
+  const releasedOf = (s) => (s.released != null ? s.released : s.latest ? s.latest.build : 0);
+  const isTest = (s) => Boolean(s.latest && s.latest.build > releasedOf(s));
+  // What a login is offered: the newest build on a test phone, the released one on every other phone.
+  const offered = (id) => { const s = state.get(); if (!s.latest) return { build: 0 }; if (!isTest(s) || testers().includes(id)) return s.latest; return (s.builds && s.builds[releasedOf(s)]) || { build: releasedOf(s) }; };
+  const names = () => { const m = new Map((auth.get().staff || []).map((v) => [v.id, v])); return (id) => (id === 'owner' ? 'Owner' : m.get(id) ? m.get(id).name : 'A removed login'); };
+  const updateText = (v) => (v.notes || []).slice(0, 2).join('. ') || 'A new version is ready';
+  // The "new version" notice to phones on an older build (iPhones update from TestFlight).
+  function pushUpdate(tokens, v, test) {
+    const to = tokens.filter((t) => t.app === 'team' && t.platform !== 'ios' && (t.build || 0) < v.build);
+    // From 1.14 the app installs its update by itself (where Android allows it): those phones are only told to open the app once.
+    const self = to.filter((t) => (t.build || 0) >= 14);
+    const asks = to.filter((t) => (t.build || 0) < 14);
+    const head = test ? `Test version ${v.version} for this phone` : `Pick Me Cafe Staff ${v.version} is ready`;
+    const tail = test ? ' Please try it and tell the owner what is wrong.' : '';
+    if (asks.length) DELIV.push(asks, head, `${updateText(v)}. Open the app and tap Update.${tail}`.slice(0, 200), { kind: 'update', id: String(v.build), channel: 'orders' });
+    if (self.length) DELIV.push(self, test ? head : `Pick Me Cafe Staff ${v.version} is coming`, `${updateText(v)}. It installs by itself; if the app is closed, open it once.${tail}`.slice(0, 200), { kind: 'update', id: String(v.build), channel: 'orders' });
+  }
+  function announceTest(v) {
+    const t = testers();
+    const name = names();
+    pushUpdate(DELIV.tokens.get().filter((k) => t.includes(k.staffId)), v, true);
+    if (x.ownerNote) x.ownerNote(`Version ${v.version} is ready to test`, `It goes only to the test phones (${t.map(name).join(', ') || 'none chosen'}). The other staff phones keep their version until you open Phones and versions and tap "Release to everyone".`, { kind: 'update', id: String(v.build), page: 'phones' });
+  }
+  // The phones: each app tells its version, phone and Android when it opens (the version check), so the owner can see
+  // who uses what. Phones on an app before 1.15 are listed from their alert registration (no phone model).
+  async function hello(req) {
+    const b = req.body || {};
+    const device = str(b.device, 40).replace(/[^\w-]/g, '');
+    if (!device || !(Number(b.build) > 0)) return;
+    const s = state.get();
+    s.phones = s.phones || {};
+    const was = s.phones[device] || {};
+    const row = { id: loginId(req), role: req.session.role, build: Number(b.build), platform: str(b.platform, 10) || 'android', maker: str(b.maker, 40), model: str(b.model, 60), os: str(b.os, 20), auto: b.auto === true ? 'yes' : b.auto === false ? 'no' : '', why: str(b.why, 200), at: now() };
+    // Written at most every 10 minutes for one phone, or at once when something changed.
+    if (was.id === row.id && was.build === row.build && was.auto === row.auto && was.os === row.os && ms(row.at) - ms(was.at) < 10 * 60e3) return;
+    s.phones[device] = row;
+    const keep = Object.entries(s.phones).filter(([, v]) => ms(now()) - ms(v.at) < 90 * 86400e3).sort((p1, p2) => ms(p2[1].at) - ms(p1[1].at)).slice(0, 80);
+    s.phones = Object.fromEntries(keep);
+    await state.set(s);
+  }
+  function phoneRows() {
+    const s = state.get();
+    const name = names();
+    const rel = releasedOf(s);
+    const t = testers();
+    const rows = Object.values(s.phones || {}).map((v) => ({ login: name(v.id), id: v.id, role: v.role === 'admin' ? 'owner' : v.role, platform: v.platform, phone: [v.maker, v.model].filter(Boolean).join(' ').replace(/^(\w+) \1\b/i, '$1'), os: v.os, build: v.build, auto: v.auto, why: v.why, at: v.at }));
+    const told = new Set(rows.map((r) => r.id));
+    // Older apps, known only from their alert registration: one line per login and platform, the newest.
+    const seen = new Set();
+    for (const k of DELIV.tokens.get().filter((v) => v.app === 'team' && (v.kind === 'staff' || v.kind === 'driver')).sort((a1, a2) => String(a2.at).localeCompare(String(a1.at)))) {
+      const key = `${k.staffId}|${k.platform || ''}|${k.build || 0}`;
+      if (told.has(k.staffId) || seen.has(key)) continue;
+      seen.add(key);
+      rows.push({ login: name(k.staffId), id: k.staffId, role: k.kind === 'driver' ? 'driver' : k.staffId === 'owner' ? 'owner' : 'staff', platform: k.platform === 'ios' ? 'ios' : 'android', phone: '', os: '', build: k.build || 0, auto: '', why: '', at: k.at, old: true });
+    }
+    return rows.map((r) => Object.assign(r, { version: r.build ? `1.${r.build}` : '?', behind: r.platform !== 'ios' && r.build < rel, tester: t.includes(r.id), openNow: x.seenAt ? Date.now() - x.seenAt(r.id) < 25e3 : false })).sort((r1, r2) => String(r2.at).localeCompare(String(r1.at)));
+  }
+  app.get('/api/admin/team/versions', adminGuard, async (req, res) => {
+    if (Date.now() - lastLook > 60e3) { lastLook = Date.now(); await checkRelease(); }
+    const s = state.get();
+    const logins = [{ id: 'owner', name: 'Owner', role: 'owner' }, ...(auth.get().staff || []).filter((v) => v.active !== false).map((v) => ({ id: v.id, name: `${v.name} (${v.username})`, role: v.role === 'driver' ? 'driver' : 'staff' }))];
+    res.set('Cache-Control', 'no-store');
+    res.json({ released: (s.builds && s.builds[releasedOf(s)]) || { build: releasedOf(s), version: `1.${releasedOf(s)}` }, testing: isTest(s) ? s.latest : null, testers: testers(), logins, phones: phoneRows() });
+  });
+  app.put('/api/admin/team/testers', adminGuard, json, async (req, res) => {
+    const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String) : null;
+    if (!ids) return bad(res, 'Choose the test phones.');
+    const ok = new Set(['owner', ...(auth.get().staff || []).map((v) => v.id)]);
+    const s = state.get();
+    const was = testers();
+    s.testers = [...new Set(ids.filter((v) => ok.has(v)))].slice(0, 20);
+    await state.set(s);
+    audit(who(req), 'test-phones', s.testers.join(',') || 'none');
+    // A login that has just become a test phone gets the test build offered now.
+    if (isTest(s)) pushUpdate(DELIV.tokens.get().filter((k) => s.testers.includes(k.staffId) && !was.includes(k.staffId)), s.latest, true);
+    res.json({ testers: s.testers });
+  });
+  app.post('/api/admin/team/release', adminGuard, json, async (req, res) => {
+    const s = state.get();
+    const build = Number(req.body && req.body.build);
+    if (!s.latest || build !== s.latest.build) return bad(res, 'That version is not the newest one any more. Open the page again.');
+    if (build <= releasedOf(s)) return res.json({ released: releasedOf(s) });
+    const t = testers();
+    s.released = build;
+    await state.set(s);
+    audit(who(req), 'staff-app-release', `1.${build}`);
+    pushUpdate(DELIV.tokens.get().filter((k) => !t.includes(k.staffId)), s.latest, false);
+    res.json({ released: build });
+  });
+  app.get('/api/team/version', (req, res) => { const st = state.get(); res.json((st.builds && st.builds[releasedOf(st)]) || st.latest || { build: 0 }); });
   // Version 16: the customers' app asks which full APK is newest (Settings > Check for updates).
   let lastCustLook = 0;
   app.get('/api/app/version', async (req, res) => {
@@ -709,13 +803,31 @@ module.exports = function team(x) {
     res.set('Cache-Control', 'no-store');
     res.json({ android: state.get().customer || null, ios: { id: '6838835257', url: 'https://apps.apple.com/app/id6838835257' } });
   });
+  // Test hooks for the Android emulator tests (TEST_HOOKS=1, never set on the live server): announce a staff build
+  // and hand out its APK from a file on the test machine, so the app's own update can be tried end to end.
+  if (process.env.TEST_HOOKS === '1') {
+    app.post('/api/test/staff-latest', json, async (req, res) => {
+      const s = state.get();
+      const v = req.body && req.body.build ? { build: Number(req.body.build), version: `1.${Number(req.body.build)}`, url: String(req.body.url || ''), size: Number(req.body.size) || 0, at: new Date().toISOString(), notes: ['A test build'] } : null;
+      s.builds = s.builds || {};
+      if (v) { s.builds[v.build] = v; if (s.released == null) s.released = req.body.released != null ? Number(req.body.released) : (s.latest ? s.latest.build : 0); if (req.body.released != null) s.released = Number(req.body.released); }
+      s.latest = v;
+      if (!v) { s.released = null; s.builds = {}; }
+      await state.set(s);
+      if (v && req.body.announce && isTest(s)) announceTest(v);
+      res.json(s.latest || {});
+    });
+    app.get('/api/test/staff.apk', (req, res) => (process.env.TEST_APK ? res.sendFile(process.env.TEST_APK) : res.sendStatus(404)));
+  }
   // A short address for installing the staff app: always the newest APK.
-  app.get(['/staff-app', '/staff-app/'], (req, res) => { const v = state.get().latest; res.set('Cache-Control', 'no-store'); res.set('X-Robots-Tag', 'noindex'); res.redirect(302, v && v.url ? v.url : `https://github.com/${REPO}/releases`); });
+  app.get(['/staff-app', '/staff-app/'], (req, res) => { const st = state.get(); const v = (st.builds && st.builds[releasedOf(st)]) || st.latest; // a new phone gets the released version, not one still being tested
+    res.set('Cache-Control', 'no-store'); res.set('X-Robots-Tag', 'noindex'); res.redirect(302, v && v.url ? v.url : `https://github.com/${REPO}/releases`); });
   // "Check now" (the app calls it when it opens; at most one look at GitHub a minute).
-  let lastLook = 0;
-  app.post('/api/team/version/check', teamGuard, async (req, res) => {
+  app.post('/api/team/version/check', teamGuard, json, async (req, res) => {
     if (Date.now() - lastLook > 60e3) { lastLook = Date.now(); await checkRelease(); }
-    res.json(state.get().latest || { build: 0 });
+    await hello(req).catch(() => {});
+    const v = offered(loginId(req));
+    res.json(Object.assign({}, v, isTest(state.get()) && v.build === state.get().latest.build ? { test: true } : {}));
   });
 
   /* ---------- the clock: rings again, start times, the owner's email ---------- */

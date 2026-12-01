@@ -1,0 +1,146 @@
+# Tries the staff app on real Android (GitHub's emulators, plain Android 12 to 15) BEFORE a version goes to any
+# phone: installs it, logs in, opens every screen with a full day's test data, types with the keyboard up, and lets
+# the app update itself. The app is built against a test server that runs on the test machine (never the live site).
+# Screenshots and logs are put on the branch "staff-test-shots" so they can be looked at.
+# Runs on a push to the branch "staff-test" or by hand. It never publishes anything.
+name: Staff app test (Android emulators)
+
+on:
+  push:
+    branches: [staff-test]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: staff-test
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: staff/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # The APK is only rebuilt when the app itself changed (a change to the test steps reuses it).
+      - id: apk
+        uses: actions/cache@v4
+        with:
+          path: test.apk
+          key: staff-test-apk-${{ hashFiles('staff/**') }}
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.apk.outputs.cache-hit != 'true'
+      - name: Build the test APK
+        if: steps.apk.outputs.cache-hit != 'true'
+        working-directory: staff
+        env:
+          BUILD_NUMBER: 900
+          EXPO_PUBLIC_PM_SERVER: http://10.0.2.2:3111
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          npm ci
+          npx expo prebuild --platform android --no-install --clean
+          cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+          cp app/build/outputs/apk/release/app-release.apk ../../test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-apk
+          path: test.apk
+          retention-days: 3
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 12 on a small phone (360 wide, like most budget phones), 13 to 15 on a larger one.
+        include:
+          - { api: 31, profile: Nexus 5 }
+          - { api: 33, profile: pixel_6 }
+          - { api: 34, profile: pixel_6 }
+          - { api: 35, profile: pixel_6 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apk
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Start the test server
+        run: |
+          npm ci --omit=dev
+          DATA_DIR=/tmp/pm-test ADMIN_PASSWORD=test-pass-123 PORT=3111 ROUTES=off TEST_CODES=1 TEST_HOOKS=1 TEST_APK=$PWD/test.apk LAUNCH_AT=2020-01-01T00:00:00Z nohup node server/server.js > /tmp/server.log 2>&1 &
+          sleep 4; curl -sf localhost:3111/api/content > /dev/null && echo "test server is up"
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Let the emulator use the machine's speed (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the app on Android (API ${{ matrix.api }})
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK: ${{ github.workspace }}/test.apk
+          OUT: ${{ github.workspace }}/out
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: ${{ matrix.profile }}
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash tests/staff/run.sh
+      - name: Make the pictures smaller
+        if: always()
+        run: |
+          sudo apt-get install -y -qq imagemagick > /dev/null 2>&1 || true
+          cp /tmp/server.log out/server-log.txt 2>/dev/null || true
+          for f in out/*.png; do [ -f "$f" ] && mogrify -resize 50% -strip "$f" || true; done
+          ls out | wc -l
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-api-${{ matrix.api }}
+          path: out
+          retention-days: 3
+
+  collect:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shots-api-*
+          path: shots
+      - name: Put the screenshots on the branch staff-test-shots
+        run: |
+          cd shots
+          for d in shots-api-*; do mv "$d" "android-api-${d#shots-api-}"; done
+          echo "Run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
+          git init -q -b staff-test-shots
+          git config user.name "staff-test"; git config user.email "staff-test@users.noreply.github.com"
+          git add -A && git commit -q -m "Staff app test screenshots, run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" staff-test-shots

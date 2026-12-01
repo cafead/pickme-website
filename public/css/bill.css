@@ -15,8 +15,13 @@ button:disabled { opacity: .5; cursor: default; }
 .quiet { border-color: transparent; background: none; }
 .danger { color: var(--new); }
 input, select, textarea { min-height: 42px; width: 100%; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
-input[type=checkbox] { min-height: 0; width: 20px; height: 20px; accent-color: var(--main); }
+input[type=checkbox], input[type=radio] { min-height: 0; width: 20px; height: 20px; padding: 0; flex: 0 0 auto; accent-color: var(--main); }
+/* A tick box or a choice with its words beside it, everywhere (the expense form's "How was it paid?" choices were drawn
+   as two huge circles, each on a line of its own, on Android: seen on the test phones, 1 Dec 2026). */
+label.check { display: flex; align-items: center; gap: 10px; color: var(--ink); min-height: 34px; }
 :focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
+/* A text box draws its ring inside its own edge: an outer ring was cut off by the box around it (the item search). */
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: -2px; }
 .soft { color: var(--soft); }
 .num { font-variant-numeric: tabular-nums; }
 
@@ -27,6 +32,10 @@ input[type=checkbox] { min-height: 0; width: 20px; height: 20px; accent-color: v
 .bar button, .bar .btn { min-height: 38px; background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .25); color: #fff; }
 .wrap { width: min(1280px, 100% - 20px); margin: 12px auto 90px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+/* Phones: one row of tabs that slides sideways (two rows took a tenth of the screen). */
+@media (max-width: 560px) { .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 5px; margin-right: -12px; padding-right: 12px; } .tabs::-webkit-scrollbar { display: none; } .tabs button { flex: 0 0 auto; padding-left: 13px; padding-right: 13px; } }
+/* Inside the staff app: no second title bar. */
+html.inapp header.bar { display: none; }
 .tabs button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
 .count { min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--new); color: #fff; font-size: .78rem; line-height: 22px; text-align: center; }
 
@@ -299,3 +308,16 @@ button.ok { background: #1E5631; border-color: #1E5631; }
 .deps tr.void td { text-decoration: line-through; color: #9b8f80; }
 .deps tr.void td small { text-decoration: none; display: inline-block; }
 .deps button.quiet { min-height: 30px; padding: 0 8px; }
+
+/* Version 21: phones and versions (owner) */
+.verbox.test { background: #FFF6E3; border-color: #E6CF9A; }
+.verbox h2 { margin-bottom: 4px; }
+.phs { margin-top: 8px; }
+.ph { border-top: 1px solid var(--line); padding: 10px 0; }
+.ph-top { display: flex; align-items: center; gap: 10px; }
+.ph-top b { flex: 1; font-size: 1.02rem; }
+.ph .ver { font-weight: 800; font-size: 1.02rem; padding: 2px 12px; border-radius: 999px; background: #E3F1E6; color: #1E5631; }
+.ph .ver.old { background: #FBE3DE; color: #8E2A1E; }
+.ph-sub { font-size: .88rem; color: var(--soft); margin-top: 3px; }
+.ph-sub .bad { color: #9A2A1C; }
+#tester-form .fields label.check { width: 100%; }

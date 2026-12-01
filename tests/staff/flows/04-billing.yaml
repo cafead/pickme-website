@@ -1,0 +1,47 @@
+appId: np.com.pickmecafe.staff
+---
+- launchApp
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-bill"
+    timeout: 60000
+- tapOn:
+    id: "tab-bill"
+- extendedWaitUntil:
+    visible: "Search an item"
+    timeout: 90000
+- takeScreenshot: d01-billing
+# typing in the search box of the billing page (a web page inside the app): the box must stay in view
+- tapOn: "Search an item"
+- inputText: "latte"
+- takeScreenshot: d02-billing-search-keyboard-up
+- hideKeyboard
+- takeScreenshot: d03-billing-search-result
+- tapOn:
+    id: "tab-home"
+- tapOn: "Cash"
+- extendedWaitUntil:
+    visible: "Cash drawer"
+    timeout: 30000
+- takeScreenshot: d04-billing-cash
+- scroll
+- takeScreenshot: d05-billing-cash-scrolled
+- tapOn:
+    id: "tab-home"
+- tapOn: "Expense"
+- extendedWaitUntil:
+    visible: "Save the expense"
+    timeout: 30000
+- takeScreenshot: d06-expense-form
+- tapOn: "Note \\(if any\\)"
+- inputText: "typed with the keyboard up"
+- takeScreenshot: d07-expense-form-keyboard-up
+- hideKeyboard
+# Back closes the form, a second Back goes to the Counter
+- back
+- takeScreenshot: d08-back-closed-the-form
+- back
+- takeScreenshot: d09-back-to-counter

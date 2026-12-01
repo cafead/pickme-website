@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Runs on a GitHub Android emulator (see .github/workflows/staff-test.yml). The test server runs on this machine
+# (the emulator reaches it at 10.0.2.2:3111). Screenshots, screen dumps and logs go to $OUT.
+set -u
+APP=np.com.pickmecafe.staff
+OUT="${OUT:-$PWD/out}"; mkdir -p "$OUT"
+cd "$(dirname "$0")"
+export PATH="$PATH:$HOME/.maestro/bin"
+export MAESTRO_CLI_NO_ANALYTICS=1
+shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true; }
+HERE="$PWD"
+gather() { # Maestro leaves its screenshots next to the flows (or where it was started): bring them to $OUT
+  find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done
+}
+flow() { # flow <file>: one Maestro flow; a failed flow does not stop the rest
+  echo "=== $1 $(date +%T)"; ( cd "$OUT" && timeout 900 maestro test "$HERE/flows/$1" > "$OUT/log-$1.txt" 2>&1 ); local r=$?
+  echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${1%.yaml}"; tail -12 "$OUT/log-$1.txt"; }; gather; return 0
+}
+touch "$OUT/.start"
+# A slow emulator sometimes says "Pixel Launcher isn't responding" right after starting: give it time, then go home.
+sleep 40; adb shell input keyevent KEYCODE_WAKEUP; adb shell input keyevent KEYCODE_HOME; sleep 5
+adb shell settings put system screen_off_timeout 1800000 >/dev/null 2>&1
+adb shell getprop ro.build.version.release > "$OUT/android-version.txt"; adb shell getprop ro.build.version.sdk >> "$OUT/android-version.txt"
+adb install -r "$APK" | tail -1
+# "Install unknown apps" for the app itself: what a staff phone already has once it has updated from inside the app.
+adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
+adb logcat -c
+
+# ---- 1. the app updates itself, with nothing to tap (a fresh server: nothing is open, so the app may update)
+flow 01-login-owner.yaml
+SIZE=$(stat -c%s "$APK")
+curl -s -X POST localhost:3111/api/test/staff-latest -H 'Content-Type: application/json' -d "{\"build\":9999,\"url\":\"http://10.0.2.2:3111/api/test/staff.apk\",\"size\":$SIZE}" > /dev/null
+before=$(adb shell dumpsys package $APP | grep -m1 lastUpdateTime)
+adb shell am force-stop $APP; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 90; shot u1-update-coming            # the app has looked, downloaded and made the update ready
+adb shell input keyevent KEYCODE_HOME; sleep 40; shot u2-after-leaving-the-app
+after=$(adb shell dumpsys package $APP | grep -m1 lastUpdateTime)
+adb shell cmd statusbar expand-notifications; sleep 2; shot u3-notifications; adb shell cmd statusbar collapse
+{ echo "before: $before"; echo "after:  $after"; [ "$before" != "$after" ] && echo "RESULT: the app updated itself with nothing tapped" || echo "RESULT: NOT updated by itself"; } | tee "$OUT/self-update.txt"
+adb shell dumpsys package $APP | grep -m3 -i "installerPackageName\|versionCode\|updateOwner" >> "$OUT/self-update.txt"
+adb logcat -d | grep -i "ReactNativeJS\|AndroidRuntime\|PackageInstaller\|pmselfupdate\|np.com.pickmecafe\|INSTALL_" | grep -v "Cannot suspend" | tail -200 > "$OUT/logcat-update.txt"
+curl -s -X POST localhost:3111/api/test/staff-latest -H 'Content-Type: application/json' -d '{}' > /dev/null   # no more update
+
+# ---- 2. every screen, with a full day's data
+node seed.js http://localhost:3111 > "$OUT/seed.txt" 2>&1
+flow 02-owner-screens.yaml
+flow 03-keyboard.yaml
+flow 04-billing.yaml
+flow 05-staff.yaml
+flow 06-rider.yaml
+maestro hierarchy > "$OUT/hierarchy-last.json" 2>/dev/null || true
+adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200 > "$OUT/logcat.txt"
+ls -la "$OUT" | head -80

@@ -1,0 +1,36 @@
+appId: np.com.pickmecafe.staff
+---
+# The typing box and Send must sit above the keyboard (Team chat, then a customer's conversation).
+- launchApp
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-chat"
+    timeout: 60000
+- tapOn:
+    id: "tab-chat"
+- tapOn:
+    id: "seg-team"
+- tapOn:
+    id: "team-input"
+- inputText: "Typing with the keyboard up"
+- takeScreenshot: c01-team-keyboard-up
+- tapOn:
+    id: "team-send"
+- takeScreenshot: c02-team-sent-keyboard-up
+- hideKeyboard
+- takeScreenshot: c03-team-keyboard-down
+- tapOn:
+    id: "seg-cust"
+- waitForAnimationToEnd
+- tapOn: ".*Bikash.*"
+- waitForAnimationToEnd
+- takeScreenshot: c04-customer-thread
+- tapOn:
+    id: "chat-input"
+- inputText: "Yes, we are open"
+- takeScreenshot: c05-customer-keyboard-up
+- hideKeyboard
+- takeScreenshot: c06-customer-keyboard-down
