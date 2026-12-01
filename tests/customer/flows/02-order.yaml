@@ -26,21 +26,40 @@ appId: np.com.pickmecafe.app
 - tapOn: "Delivery"
 - waitForAnimationToEnd
 - takeScreenshot: b06-delivery
+- scrollUntilVisible:
+    element:
+      id: "f-your-name"
+    direction: DOWN
 - tapOn:
     id: "f-your-name"
 - inputText: "Test Guest"
 - takeScreenshot: b07-name-keyboard-up
+- scrollUntilVisible:
+    element:
+      id: "f-phone"
+    direction: DOWN
 - tapOn:
     id: "f-phone"
 - inputText: "9800000011"
+- scrollUntilVisible:
+    element:
+      id: "f-delivery-address"
+    direction: DOWN
 - tapOn:
     id: "f-delivery-address"
 - inputText: "Near the pipal tree, Sigreni"
 - takeScreenshot: b08-address-keyboard-up
+- scrollUntilVisible:
+    element:
+      id: "f-note-for-the-cafe"
+    direction: DOWN
 - tapOn:
     id: "f-note-for-the-cafe"
 - inputText: "Testing"
 - takeScreenshot: b09-note-keyboard-up
+- scrollUntilVisible:
+    element: "Pickup"
+    direction: UP
 - tapOn: "Pickup"
 - waitForAnimationToEnd
 - takeScreenshot: b10-pickup

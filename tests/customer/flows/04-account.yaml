@@ -14,10 +14,18 @@ appId: np.com.pickmecafe.app
     id: "f-login-id-email-or-phone"
 - inputText: "sita"
 - takeScreenshot: d02-signin-id-keyboard-up
+- scrollUntilVisible:
+    element:
+      id: "f-password"
+    direction: DOWN
 - tapOn:
     id: "f-password"
 - inputText: "pass1234"
 - takeScreenshot: d03-signin-password-keyboard-up
+- scrollUntilVisible:
+    element:
+      id: "b-sign-in"
+    direction: DOWN
 - tapOn:
     id: "b-sign-in"
 - extendedWaitUntil:
@@ -43,7 +51,10 @@ appId: np.com.pickmecafe.app
 - takeScreenshot: d08-address-keyboard-up
 - tapOn: "Close"
 - waitForAnimationToEnd
-- tapOn: "My points"
+- scrollUntilVisible:
+    element: ".*points"
+    direction: UP
+- tapOn: ".*Pick Me points.*"
 - waitForAnimationToEnd
 - takeScreenshot: d09-points
 - tapOn: "Close"

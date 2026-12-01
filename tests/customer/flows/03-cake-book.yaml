@@ -8,11 +8,18 @@ appId: np.com.pickmecafe.app
 - waitForAnimationToEnd
 - scroll
 - takeScreenshot: c01-cake-scrolled
+- scrollUntilVisible:
+    element: "Continue.*"
+    direction: DOWN
 - tapOn: "Continue.*"
 - waitForAnimationToEnd
 - takeScreenshot: c02-cake-details
 - scroll
 - takeScreenshot: c03-cake-details-scrolled
+- scrollUntilVisible:
+    element:
+      id: "f-name-or-words-on-the-cake"
+    direction: DOWN
 - tapOn:
     id: "f-name-or-words-on-the-cake"
 - inputText: "Happy Birthday Sita"
@@ -33,14 +40,26 @@ appId: np.com.pickmecafe.app
     id: "f-your-name"
 - inputText: "Anita"
 - takeScreenshot: c06-book-name-keyboard-up
+- scrollUntilVisible:
+    element:
+      id: "f-phone"
+    direction: DOWN
 - tapOn:
     id: "f-phone"
 - inputText: "9800000004"
 - takeScreenshot: c07-book-phone-keyboard-up
+- scrollUntilVisible:
+    element:
+      id: "f-anything-we-should-know"
+    direction: DOWN
 - tapOn:
     id: "f-anything-we-should-know"
 - inputText: "Window table please"
 - takeScreenshot: c08-book-remarks-keyboard-up
+- scrollUntilVisible:
+    element:
+      id: "b-request-booking"
+    direction: DOWN
 - tapOn:
     id: "b-request-booking"
 - waitForAnimationToEnd

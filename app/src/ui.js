@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { createContext, useContext, useRef } from 'react';
+import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { Pressable } from './press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, SERIF, shadow } from './theme';
@@ -45,11 +45,29 @@ export function Photo({ uri, style, round }) {
 
 // Each box gets a test name from its label ("Your name" -> f-your-name) for the automatic phone tests.
 const fieldId = (label) => `f-${String(label || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+// A tapped box inside a sheet scrolls into view above the keyboard (1 Dec 2026, Android 12 test phone: on a small
+// phone the sign-in password box stayed under the keyboard). The sheet hands its scroll view down to its boxes.
+const SheetScroll = createContext(null);
 export function Field({ label, value, onChangeText, placeholder, keyboardType, multiline, maxLength, hint, autoCapitalize, secure, autoComplete, textContentType }) {
+  const scroll = useContext(SheetScroll);
+  const box = useRef(null);
+  const intoView = () => {
+    if (!scroll || !scroll.current || !box.current) return;
+    const go = () => {
+      try {
+        const inner = scroll.current.getInnerViewRef ? scroll.current.getInnerViewRef() : scroll.current;
+        box.current.measureLayout(inner, (x, y) => scroll.current && scroll.current.scrollTo({ y: Math.max(0, y - 40), animated: true }), () => {});
+      } catch (e) { /* the box stays where it is */ }
+    };
+    // After the keyboard is up and the sheet has risen above it.
+    const k = Keyboard.addListener('keyboardDidShow', () => { k.remove(); setTimeout(go, 60); });
+    setTimeout(() => { k.remove(); go(); }, 450);
+  };
   return (
-    <View style={{ marginBottom: 14 }}>
+    <View style={{ marginBottom: 14 }} ref={box} collapsable={false}>
       {label ? <Label>{label}</Label> : null}
       <TextInput
+        onFocus={intoView}
         testID={fieldId(label)}
         value={value}
         onChangeText={onChangeText}
@@ -73,6 +91,7 @@ export function Field({ label, value, onChangeText, placeholder, keyboardType, m
 // A sheet that slides up from the bottom.
 export function Sheet({ open, onClose, onBack, title, children, footer }) {
   const inset = useSafeAreaInsets();
+  const scroll = useRef(null);
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onBack || onClose} statusBarTranslucent>
       {/* The keyboard: the sheet rises above it on Android too. Android no longer shrinks the window for the keyboard
@@ -86,7 +105,7 @@ export function Sheet({ open, onClose, onBack, title, children, footer }) {
             <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel="Close"><Text style={{ fontSize: 20, color: C.brown }}>✕</Text></Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}>{children}</ScrollView>
+          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}><SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider></ScrollView>
           {footer ? <View style={s.sheetFoot}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
