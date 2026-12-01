@@ -34,6 +34,13 @@ appId: np.com.pickmecafe.app
 - waitForAnimationToEnd
 - tapOn: "Close"
 - waitForAnimationToEnd
+# two sheets are stacked here, each with a Close: tap again if the top one is still open
+- runFlow:
+    when:
+      visible: "Order details"
+    commands:
+      - tapOn: "Close"
+      - waitForAnimationToEnd
 - tapOn: "Book"
 - waitForAnimationToEnd
 - tapOn: "Tomorrow"
