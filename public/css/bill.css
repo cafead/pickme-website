@@ -435,9 +435,11 @@ html.night .slip { color: #111; background: #fff; }
 .orow.resume { width: 100%; margin-bottom: 10px; border-left-color: var(--new); text-align: left; font-weight: 400; cursor: pointer; }
 
 /* Version 2.0.1: delivery fee of a delivery taken by phone or WhatsApp. */
-.feebox { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--line, #e7dccb); border-radius: 14px; background: var(--card, #fff); }
+.feebox { position: relative; margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--line, #e7dccb); border-radius: 14px; background: var(--card, #fff); }
 .feehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.feechips { padding: 8px 0 4px; flex-wrap: wrap; overflow: visible; }
-.feechips button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; padding: 4px 14px; line-height: 1.15; }
+.feechips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 0 4px; overflow: visible; }
+.feechips button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-height: 48px; padding: 4px 10px; line-height: 1.15; border: 1px solid var(--line); }
+.feechips button.quiet { border-color: var(--line); background: var(--card); }
+.feechips button.quiet.on { background: var(--gold); border-color: var(--gold); color: #fff; }
 .feechips button small { font-size: .7rem; opacity: .8; }
 .feebox .fields { margin-top: 6px; }

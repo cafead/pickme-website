@@ -80,8 +80,14 @@ export async function uploadPhoto(uri, mime) {
 
 // the team's own chat (1.13)
 export const teamChat = () => get('/api/team/chat');
-export const teamSend = (text) => post('/api/team/chat', { text });
+export const teamSend = (text, replyTo) => post('/api/team/chat', { text, ...(replyTo ? { replyTo } : {}) });
 export const teamSeen = () => post('/api/team/chat/seen');
+// Version 2.0.1: emoji reactions, and the owner's private chats (the owner with each staff member; staff only with the owner).
+export const teamReact = (msg, emoji) => post(`/api/team/chat/${encodeURIComponent(msg)}/react`, { emoji });
+export const dm = (who) => get(`/api/team/dm/${encodeURIComponent(who)}`);
+export const dmSend = (who, text, replyTo) => post(`/api/team/dm/${encodeURIComponent(who)}`, { text, ...(replyTo ? { replyTo } : {}) });
+export const dmSeen = (who) => post(`/api/team/dm/${encodeURIComponent(who)}/seen`);
+export const dmReact = (who, msg, emoji) => post(`/api/team/dm/${encodeURIComponent(who)}/${encodeURIComponent(msg)}/react`, { emoji });
 
 // chat
 export const chats = () => get('/api/desk/chats');

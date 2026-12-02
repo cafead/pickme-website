@@ -1512,6 +1512,7 @@
     fillKnown();
     try { S.coLoc = S.coLoc || JSON.parse(sessionStorage.getItem('pm_pin') || 'null'); } catch (e) { /* no storage */ }
     paintPin();
+    feePaint(); // version 2.0.1: a pin chosen before sets the delivery charge (Rs 150 / 250) from the start
     paintPay($('form[data-form=checkout]'));
     saveDraft(true);
     if (!TABLE && !pre.type && S.near === undefined && !PREVIEW) {

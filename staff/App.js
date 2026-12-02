@@ -105,6 +105,7 @@ function Shell() {
   const [order, setOrder] = useState('');
   const [thread, setThread] = useState('');
   const [side, setSide] = useState('cust'); // the Chats tab: 'cust' (customers' messages) | 'team' (the team's own chat)
+  const [room, setRoom] = useState('team'); // version 2.0.1: inside Team, 'team' (everyone) or a private chat with the owner
   const [ownerOpen, setOwnerOpen] = useState(false); // the owner's dashboard, opened from More
   const [bill, setBill] = useState({ n: 0, hash: '' }); // a link handed to the always-open billing page
   const [web, setWeb] = useState({ open: false, path: '/counter', title: '' });
@@ -154,12 +155,13 @@ function Shell() {
       if (!session) return false;
       if (tab === 'bill') { setBackN((n) => n + 1); return true; }
       if (tab === 'chat' && thread && !(driver || side === 'team')) { setThread(''); return true; }
+      if (tab === 'chat' && room !== 'team' && (driver || side === 'team')) { setRoom('team'); return true; }
       if (tab === 'more' && ownerOpen) { setOwnerOpen(false); return true; }
       if (tab !== 'home') { setTabState('home'); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [session, tab, thread, side, driver, ownerOpen]);
+  }, [session, tab, thread, side, driver, ownerOpen, room]);
   // Billing: the page is already open in its tab; a link only tells it where to go.
   const openBill = (hash) => { setBill((v) => ({ n: v.n + 1, hash: hash || '' })); setTab('bill'); };
   const openWeb = (path, title) => {
@@ -171,7 +173,8 @@ function Shell() {
     quiet();
     if (!d) return;
     if (d.kind === 'chat' && d.id) { setThread(String(d.id)); setSide('cust'); setTab('chat'); }
-    else if (d.kind === 'team') { setSide('team'); setTab('chat'); }
+    else if (d.kind === 'team') { setSide('team'); setRoom('team'); setTab('chat'); }
+    else if (d.kind === 'dm') { setSide('team'); setRoom(String(d.id || 'owner')); setTab('chat'); } // a private message (2.0.1)
     else if (d.kind === 'update' && d.page === 'phones') openWeb('/bill#phones', 'Phones and versions'); // the owner: a version waits for her test and her "Release to everyone"
     else if (d.kind === 'update') { setOwnerOpen(false); setTab('more'); }
     else if (d.kind === 'approval' || d.kind === 'handover') setTab('home'); // the request is on top of the owner's Counter
@@ -215,7 +218,7 @@ function Shell() {
   if (!session) return <Login />;
   const fresh = data.orders.filter((o) => o.status === 'pending').length + data.calls.length;
   const openTabs = data.tabs.filter((t) => !t.paid).length;
-  const teamNew = (data.team || {}).unread || 0;
+  const teamNew = ((data.team || {}).unread || 0) + ((((data.team || {}).dms) || {}).unread || 0); // the team room + private chats
   const custNew = (data.chats || {}).unread || 0;
   const owner = session.role === 'admin';
   const tabs = driver
@@ -235,7 +238,7 @@ function Shell() {
         <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={toCust} openWeb={openWeb} />}</Screen>
         {!driver ? <Screen on={tab === 'bill'} plain><BillingTab key={session.token} active={tab === 'bill'} pad={pad} cmd={bill} back={backN} onLeave={() => setTabState('home')} /></Screen> : null}
         {!driver && opened.chat ? <Screen on={tab === 'chat' && !teamSide}><Chats open={tab === 'chat' && !teamSide} thread={thread} pad={pad} onClose={() => setTab('home')} onThread={setThread} switcher={switcher} /></Screen> : null}
-        {opened.chat ? <Screen on={tab === 'chat' && teamSide}><Team active={tab === 'chat' && teamSide} pad={pad} switcher={switcher} /></Screen> : null}
+        {opened.chat ? <Screen on={tab === 'chat' && teamSide}><Team active={tab === 'chat' && teamSide} pad={pad} switcher={switcher} room={room} onRoom={setRoom} /></Screen> : null}
         {opened.more && owner && ownerOpen ? <Screen on={tab === 'more'}><Owner openWeb={openWeb} onBack={() => setOwnerOpen(false)} /></Screen> : null}
         {opened.more ? <Screen on={tab === 'more' && !(owner && ownerOpen)}><More openUpdate={() => setUpdOpen(true)} update={upd} auto={auto} openOwner={() => setOwnerOpen(true)} openWeb={openWeb} openTotals={() => setTotals(true)} openRecord={() => setRecord(true)} /></Screen> : null}
       </View>

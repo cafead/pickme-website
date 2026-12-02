@@ -645,9 +645,9 @@ module.exports = function team(x) {
   const loginName = (id) => { if (id === 'owner') return 'Owner'; const st = ((auth.get() || {}).staff || []).find((v) => v.id === id); return st ? st.name || st.username : ''; };
   // Who reacted, by name (the phone shows it when a reaction is tapped).
   const reactView = (m, me) => Object.entries(m.reacts || {}).filter(([, ids]) => ids && ids.length).map(([e, ids]) => ({ e, n: ids.length, mine: ids.includes(me), names: ids.map((id) => (id === me ? 'You' : loginName(id) || 'Someone')) }));
-  const msgView = (m, me) => ({ id: m.id, at: m.at, name: m.name, role: m.role, photo: m.photo || '', text: m.text, mine: m.by === me, ...(m.reply ? { reply: m.reply } : {}), ...(m.reacts && Object.keys(m.reacts).length ? { reacts: reactView(m, me) } : {}) });
+  const msgView = (m, me) => ({ id: m.id, at: m.at, name: m.name, role: m.role, photo: m.photo || '', text: m.text, mine: m.by === me, ...(m.reply ? { reply: { id: m.reply.id, name: m.reply.name, text: m.reply.text, mine: m.reply.by === me } } : {}), ...(m.reacts && Object.keys(m.reacts).length ? { reacts: reactView(m, me) } : {}) });
   // A reply keeps a short copy of the message it quotes, so it still reads right after the original scrolls away.
-  const replyOf = (list, id) => { const q = id && list.find((v) => v.id === String(id)); return q ? { id: q.id, name: q.name, text: String(q.text || '').slice(0, 140) } : null; };
+  const replyOf = (list, id) => { const q = id && list.find((v) => v.id === String(id)); return q ? { id: q.id, by: q.by, name: q.name, text: String(q.text || '').slice(0, 140) } : null; };
   const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[☀-➿])(?:️|‍|\p{Emoji_Modifier}|\p{Extended_Pictographic}|\p{Emoji_Presentation})*$/u;
   const okEmoji = (e) => typeof e === 'string' && e.length <= 16 && EMOJI.test(e);
   function toggleReact(m, me, e) {

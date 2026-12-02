@@ -299,7 +299,7 @@
     const F = FEES(); const fee = t.fee;
     const other = fee && fee !== F.near && fee !== F.far;
     return `<div class="feebox"><div class="feehead"><b>Delivery fee</b>${iBtn('fee')}</div>
-      <div class="chips feechips"><button type="button" class="chip${fee === F.near ? ' on' : ''}" data-fee="${F.near}">${rs(F.near)}<small>up to ${F.km} km</small></button><button type="button" class="chip${fee === F.far ? ' on' : ''}" data-fee="${F.far}">${rs(F.far)}<small>over ${F.km} km</small></button><button type="button" class="chip${other ? ' on' : ''}" data-fee="other">${other ? rs(fee) : 'Other'}<small>${other ? 'typed' : 'type it'}</small></button><button type="button" class="chip quiet${fee ? '' : ' on'}" data-fee="0">None</button></div>
+      <div class="chips feechips"><button type="button" class="chip${fee === F.near ? ' on' : ''}" data-fee="${F.near}">${rs(F.near)}<small>up to ${F.km} km</small></button><button type="button" class="chip${fee === F.far ? ' on' : ''}" data-fee="${F.far}">${rs(F.far)}<small>over ${F.km} km</small></button><button type="button" class="chip${other ? ' on' : ''}" data-fee="other">${other ? rs(fee) : 'Other'}<small>${other ? 'typed' : 'type it'}</small></button><button type="button" class="chip quiet${fee ? '' : ' on'}" data-fee="0">No fee<small>free delivery</small></button></div>
       <div class="fields"><label class="wide">Address<input data-f="address" maxlength="200" value="${esc(b.address)}" autocomplete="off" placeholder="Tole, landmark, ward"></label></div></div>`;
   }
   async function newDelivery() {
