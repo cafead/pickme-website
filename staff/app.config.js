@@ -23,7 +23,8 @@ module.exports = ({ config }) => {
   return {
     ...config,
     // The number staff see (More > App) and the owner tracks: 1.<build> before version 2.0, then 2.<build - v2From>.
-    version: build ? `${label(build)}.0` : '1.0.0',
+    // A name that already has three parts (2.0.1) stays as it is: iPhones take at most three numbers.
+    version: build ? (label(build).split('.').length >= 3 ? label(build) : `${label(build)}.0`) : '1.0.0',
     // Test builds for the iPhone simulator talk to a plain-http test server on the test machine; real builds never get this.
     ios: { ...config.ios, ...(test ? { infoPlist: { ...((config.ios || {}).infoPlist || {}), NSAppTransportSecurity: { NSAllowsArbitraryLoads: true, NSAllowsLocalNetworking: true } } } : {}) },
     android: { ...config.android, ...(build ? { versionCode: build } : {}), ...(googleServices ? { googleServicesFile: googleServices } : {}) },

@@ -671,6 +671,11 @@ const DRIVER_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'driver.html
 const BILL_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'bill.html'), 'utf8'));
 app.get(['/bill', '/bill/', '/bill.html'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.set('X-Robots-Tag', 'noindex, nofollow'); res.type('html').send(BILL_PAGE); });
 app.get(['/driver', '/driver/', '/driver.html'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.set('X-Robots-Tag', 'noindex, nofollow'); res.type('html').send(DRIVER_PAGE); });
+// Version 2.0.1: the Google map for the delivery spot. GOOGLE_MAPS_KEY (Railway) is a browser key restricted to this
+// website, so it is not a secret; '' = the free OpenStreetMap map. The owner can switch it off (Edit website > New
+// features: "Google map") without removing the key.
+const mapsKey = () => ((content.get().features || {}).googleMap === false ? '' : String(process.env.GOOGLE_MAPS_KEY || '').trim());
+app.get('/api/maps', (req, res) => { res.set('Cache-Control', 'no-cache'); res.json({ key: mapsKey() }); });
 // Map pages shown inside the phone app (version 12): choose the delivery spot, and follow the driver.
 const MAP_PAGES = { pick: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-pick.html'), 'utf8')), track: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-track.html'), 'utf8')) };
 app.get('/m/:page', (req, res) => {

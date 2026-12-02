@@ -241,6 +241,7 @@
       f('features.googleSignIn', 'Sign in with Google (needs the Google client id on Railway)', 'toggle'),
       f('features.cod', 'Cash on delivery (with change for one note)', 'toggle'),
       f('features.mapPin', 'Customers choose the delivery spot on a map', 'toggle'),
+      f('features.googleMap', 'Use the Google map (with satellite and place search) when it is set up; off = the free OpenStreetMap map', 'toggle'),
       f('features.driverTracking', 'Customers see the driver on a map while he is on the way', 'toggle'),
     ] },
     { title: 'Delivery area and drivers', scroll: 'visit', note: 'Map pins outside this circle are refused (Hetauda only). The centre is the cafe. Find the numbers in Google Maps: press and hold on the cafe, the first line is latitude, longitude. Add driver logins in Security (role: Delivery driver). Drivers use yourwebsite/driver on their phone, or the app once it is updated.', fields: [

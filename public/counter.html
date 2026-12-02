@@ -182,6 +182,8 @@
   .cp-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #e4dccd; background: #fff; }
   .cp-form[hidden] { display: none; }
   .cp-form input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #cfc4b2; border-radius: 999px; font: inherit; font-size: 16px; }
+  /* Version 2.0.1: a reply shows the message it quotes (replies and emojis are made in the staff app). */
+  .tq { display: block; margin: 2px 0 4px; padding: 3px 8px; border-left: 3px solid #A8843A; background: rgba(168,132,58,.1); border-radius: 6px; font-size: .85em; quotes: none; opacity: .85; }
 </style>
 </head>
 <body>
@@ -606,7 +608,7 @@
     const key = d.msgs.length ? d.msgs[d.msgs.length - 1].id : '';
     if (key === TM.last && box.children.length) return;
     TM.last = key;
-    box.innerHTML = d.msgs.length ? d.msgs.map((m) => `<div class="tm${m.mine ? ' me' : ''}">${m.mine ? '' : `<b>${esc(m.name)}${m.role === 'owner' && m.name !== 'Owner' ? ' · Owner' : m.role === 'rider' ? ' · Rider' : ''}</b>`}${esc(m.text)}<small>${when(m.at)}</small></div>`).join('') : '<p>No messages yet. Write to the whole team here: staff, the rider and the owner.</p>';
+    box.innerHTML = d.msgs.length ? d.msgs.map((m) => `<div class="tm${m.mine ? ' me' : ''}">${m.mine ? '' : `<b>${esc(m.name)}${m.role === 'owner' && m.name !== 'Owner' ? ' · Owner' : m.role === 'rider' ? ' · Rider' : ''}</b>`}${m.reply ? `<q class="tq">${esc(m.reply.mine ? 'You' : m.reply.name)}: ${esc(m.reply.text)}</q>` : ''}${esc(m.text)}<small>${when(m.at)}${(m.reacts || []).length ? ` · ${m.reacts.map((r) => `${r.e}${r.n > 1 ? r.n : ''}`).join(' ')}` : ''}</small></div>`).join('') : '<p>No messages yet. Write to the whole team here: staff, the rider and the owner.</p>';
     box.scrollTop = box.scrollHeight;
   }
   async function loadTeam() {

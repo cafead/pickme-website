@@ -1,3 +1,4 @@
-- More > Sold out today and Points lookup each open their own tool (both opened the whole counter page before)
-- The Owner dashboard has separate Sold out today and Points lookup tiles
-- Everything new in 2.0: cleaner screens, Billing (Orders, Bills, Cash, summary cards), Settings, customer chats with Close and photos, Arpana's daily greeting
+- Private chats: the owner can message each staff member and the rider on their own; staff can message only the owner privately (Chats > Team, chips under the title)
+- Reply with a quote (swipe a message right, or hold it > Reply) and react with an emoji (hold a message), in the team chat and in private chats
+- Billing: take a delivery by phone or WhatsApp (New order > Delivery) with a delivery fee: Rs 150 up to 7 km, Rs 250 further, or any amount
+- eSewa is hidden for now (the owner can switch it back on in Edit website > Payment)

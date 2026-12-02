@@ -2683,8 +2683,55 @@
   }
   const pinIcon = (L, cls, label) => L.divIcon({ className: `pin pin--${cls}`, html: `<span>${label || ''}</span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
 
+  // Version 2.0.1: the Google map (public/js/gmap.js) when the server has a key; the free map below when it has not,
+  // or when Google does not load. gmap.js is fetched only the first time a map is opened.
+  let gmapReady = null;
+  function loadGmap() {
+    if (window.PMGoogleMap) return Promise.resolve(window.PMGoogleMap);
+    if (!gmapReady) gmapReady = new Promise((res, rej) => { const s = document.createElement('script'); s.src = `/js/gmap.js?v=${window.PM_V || ''}`; s.onload = () => res(window.PMGoogleMap); s.onerror = () => { gmapReady = null; rej(new Error('no gmap')); }; document.head.appendChild(s); });
+    return gmapReady;
+  }
+  async function openGooglePicker() {
+    if (S.noGoogle) return false;
+    let G;
+    try { G = await loadGmap(); if (!(await G.key())) return false; } catch (e) { return false; }
+    closeMapRaw();
+    const area = AREA();
+    const start = S.coLoc || { lat: area.lat, lng: area.lng };
+    const box = document.createElement('div');
+    box.id = 'map-pick';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Choose the delivery spot');
+    box.innerHTML = `<div class="mp-top"><strong>Where should we deliver?</strong><span>Search a place, or move the map so the pin sits on your door. Satellite shows the houses.</span></div>
+      <div id="mp-map"></div>
+      <div class="mp-foot"><p class="hint" id="mp-info"></p>
+        <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps">${ICON.pin}<span>Use my location</span></button>
+        <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
+        <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
+    document.body.appendChild(box);
+    navPush('map', closeMapRaw);
+    const info = (p) => {
+      const km = kmBetween(p, area);
+      const out = Number(area.radiusKm) > 0 && km > Number(area.radiusKm);
+      const far = FAR();
+      const fee = far && km > far.km ? far.fee : Number((S.c.payment || {}).deliveryFee) || 0;
+      const el = $('#mp-info'); if (!el) return;
+      el.innerHTML = out ? `<b class="bad">${km.toFixed(1)} km away: outside our delivery area (Hetauda, up to ${area.radiusKm} km).</b>` : `${km.toFixed(1)} km from the cafe · delivery ${rs(fee)}.`;
+      const ok = $('[data-act=mp-ok]', box); if (ok) ok.disabled = out;
+    };
+    try {
+      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: S.coLoc ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
+      S.mp = { map: h.map, pin: h.pin, acc: 0, google: true };
+    } catch (e) {
+      S.noGoogle = true; closeMapRaw(); return false; // the free map opens instead
+    }
+    info(start);
+    if (!S.coLoc) ACT['mp-gps'](true);
+    return true;
+  }
   // Choose the delivery spot: a full-screen map with a pin that can be dragged, and "Use my location".
   async function openMapPicker() {
+    if (await openGooglePicker()) return;
     let L;
     try { L = await loadLeaflet(); } catch (e) { return toast(e.message); }
     closeMapRaw();
@@ -2711,7 +2758,8 @@
       const p = pin.getLatLng();
       const km = kmBetween({ lat: p.lat, lng: p.lng }, area);
       const out = Number(area.radiusKm) > 0 && km > Number(area.radiusKm);
-      $('#mp-info').innerHTML = out ? `<b class="bad">${km.toFixed(1)} km away: outside our delivery area (Hetauda, up to ${area.radiusKm} km).</b>` : `${km.toFixed(1)} km from the cafe.`;
+      const far = FAR(); const fee = far && km > far.km ? far.fee : Number((S.c.payment || {}).deliveryFee) || 0;
+      $('#mp-info').innerHTML = out ? `<b class="bad">${km.toFixed(1)} km away: outside our delivery area (Hetauda, up to ${area.radiusKm} km).</b>` : `${km.toFixed(1)} km from the cafe · delivery ${rs(fee)}.`;
       $('[data-act=mp-ok]', box).disabled = out;
     };
     // Tapping the map moves the pin there; moving the map keeps the pin in the middle.
