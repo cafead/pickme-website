@@ -9,12 +9,13 @@
 //   emoji (one per person; the same one again takes it off); tap a reaction to see who reacted; tap a quote to jump to
 //   the message it answers.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, TextInput, StyleSheet, Keyboard, ScrollView, Animated, PanResponder } from 'react-native';
+import { View, Text, FlatList, TextInput, Keyboard, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
 import { C, clock, shadow, themed } from './theme';
-import { Press, Empty, Avatar, KeyboardLift, Sheet, Btn, Small, useToast } from './ui';
+import { Press, Empty, Avatar, KeyboardLift, useToast } from './ui';
+import { Swipe, Quote, Reacts, ReplyBar, HoldSheet, WhoSheet } from './ChatBits';
 
 const NP_DAY = (iso) => new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(0, 10);
 const dayName = (iso) => {
@@ -22,44 +23,22 @@ const dayName = (iso) => {
   return d === today ? 'Today' : d === yest ? 'Yesterday' : new Date(Date.parse(iso) + 345 * 60e3).toUTCString().slice(0, 11);
 };
 const ROLE = { owner: 'Owner', rider: 'Rider', staff: '' };
-const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const first = (n) => String(n || '').split(' ')[0];
 
-// One message bubble. A swipe to the right (past about a thumb's width) starts a reply, as on WhatsApp.
+// One message bubble: swipe right to reply, hold for emojis (ChatBits.js, shared with the customers' chats).
 function Bubble({ m, head, onReply, onHold, onReacts, onQuote }) {
-  const x = useRef(new Animated.Value(0)).current;
-  const fired = useRef(false);
-  const pan = useRef(PanResponder.create({
-    // Only a clear sideways swipe to the right: the list still scrolls up and down.
-    onMoveShouldSetPanResponder: (e, g) => g.dx > 12 && Math.abs(g.dy) < 10,
-    onPanResponderGrant: () => { fired.current = false; },
-    onPanResponderMove: (e, g) => { const v = Math.max(0, Math.min(g.dx, 90)); x.setValue(v); if (v >= 64 && !fired.current) { fired.current = true; } },
-    onPanResponderRelease: () => { if (fired.current) onReply(m); Animated.spring(x, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 6 }).start(); },
-    onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
-  })).current;
-  const hint = x.interpolate({ inputRange: [0, 64], outputRange: [0, 1], extrapolate: 'clamp' });
   return (
     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end', justifyContent: m.mine ? 'flex-end' : 'flex-start' }}>
-      <Animated.Text style={[s.replyHint, { opacity: hint }]}>↩</Animated.Text>
       {!m.mine ? <View style={{ width: 32 }}>{head ? <Avatar uri={m.photo ? api.imageUrl(m.photo) : ''} name={m.name} size={32} /> : null}</View> : null}
-      <Animated.View {...pan.panHandlers} style={{ maxWidth: '78%', transform: [{ translateX: x }] }}>
-        <Press quiet scale={0.98} onLongPress={() => onHold(m)} delayLongPress={320} style={[s.msg, m.mine ? s.me : s.them]}>
+      <Swipe onReply={() => onReply(m)} onHold={() => onHold(m)} style={{ maxWidth: '78%' }}>
+        <View style={[s.msg, m.mine ? s.me : s.them]}>
           {head ? <Text style={s.name}>{m.name}{ROLE[m.role] && ROLE[m.role] !== m.name ? ` · ${ROLE[m.role]}` : ''}</Text> : null}
-          {m.reply ? (
-            <Press quiet scale={0.98} onPress={() => onQuote(m.reply.id)} style={[s.quote, m.mine ? s.quoteMe : s.quoteThem]}>
-              <Text style={[s.quoteName, m.mine && { color: '#E8CF95' }]} numberOfLines={1}>{m.reply.mine ? 'You' : m.reply.name}</Text>
-              <Text style={{ color: m.mine ? 'rgba(255,255,255,0.85)' : C.muted, fontSize: 13 }} numberOfLines={2}>{m.reply.text}</Text>
-            </Press>
-          ) : null}
+          <Quote reply={m.reply} dark={m.mine} onPress={() => m.reply && onQuote(m.reply.id)} />
           <Text style={{ color: m.mine ? '#fff' : C.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text>
           <Text style={{ color: m.mine ? 'rgba(255,255,255,0.75)' : C.muted, fontSize: 11, marginTop: 3, textAlign: 'right' }}>{clock(m.at)}</Text>
-        </Press>
-        {m.reacts && m.reacts.length ? (
-          <Press quiet scale={0.95} onPress={() => onReacts(m)} style={[s.reacts, m.mine ? { alignSelf: 'flex-end', marginRight: 8 } : { alignSelf: 'flex-start', marginLeft: 8 }]}>
-            {m.reacts.map((r) => <Text key={r.e} style={{ fontSize: 14, color: C.ink }}>{r.e}{r.n > 1 ? <Text style={{ fontSize: 11, color: C.muted }}> {r.n}</Text> : null}</Text>)}
-          </Press>
-        ) : null}
-      </Animated.View>
+        </View>
+        <Reacts list={m.reacts} right={m.mine} onPress={() => onReacts(m)} />
+      </Swipe>
     </View>
   );
 }
@@ -77,7 +56,6 @@ export default function Team({ active, pad = 0, switcher, room = 'team', onRoom 
   const [reply, setReply] = useState(null); // the message being answered
   const [hold, setHold] = useState(null); // the message held down (emoji row, Reply)
   const [who, setWho] = useState(null); // the message whose reactions are shown
-  const [any, setAny] = useState(''); // "+": any other emoji
   const list = useRef(null);
   const input = useRef(null);
   const owner = session && session.role === 'admin';
@@ -112,7 +90,7 @@ export default function Team({ active, pad = 0, switcher, room = 'team', onRoom 
     } catch (e) { setText(body); setReply(rep); toast(e.message || 'Not sent. Please try again.', 'bad'); }
   };
   const react = async (m, e) => {
-    setHold(null); setWho(null); setAny('');
+    setHold(null); setWho(null);
     try {
       if (priv) setDm(await api.dmReact(room, m.id, e)); else { const r = await api.teamReact(m.id, e); setMine(r.msgs); }
       refresh();
@@ -171,55 +149,15 @@ export default function Team({ active, pad = 0, switcher, room = 'team', onRoom 
               </View>
             );
           }} />
-        {reply ? (
-          <View style={s.replyBar}>
-            <View style={{ flex: 1, borderLeftWidth: 3, borderLeftColor: C.gold, paddingLeft: 10 }}>
-              <Text style={{ color: C.goldDark, fontWeight: '800', fontSize: 13 }} numberOfLines={1}>Reply to {reply.mine ? 'yourself' : reply.name}</Text>
-              <Text style={{ color: C.muted, fontSize: 13 }} numberOfLines={1}>{reply.text}</Text>
-            </View>
-            <Press testID="reply-x" onPress={() => setReply(null)} style={s.replyX}><Text style={{ color: C.muted, fontWeight: '800' }}>✕</Text></Press>
-          </View>
-        ) : null}
+        <ReplyBar reply={reply && { who: reply.mine ? 'yourself' : reply.name, text: reply.text }} onClose={() => setReply(null)} />
         <View style={[s.form, { paddingBottom: pad + 10 }]}>
           <TextInput ref={input} testID="team-input" value={text} onChangeText={setText} placeholder={priv ? (owner ? `Write to ${first(title)}` : 'Write to the owner') : 'Write to the team'} placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
           <Press testID="team-send" onPress={send} style={s.send}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>➤</Text></Press>
         </View>
       </KeyboardLift>
 
-      {/* Hold a message: an emoji, or Reply. */}
-      <Sheet open={Boolean(hold)} onClose={() => { setHold(null); setAny(''); }}>
-        {hold ? (
-          <View>
-            <Small numberOfLines={2} style={{ marginBottom: 12 }}>{hold.mine ? 'You' : hold.name}: {hold.text}</Small>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 }}>
-              {QUICK.map((e) => {
-                const on = (hold.reacts || []).some((r) => r.e === e && r.mine);
-                return <Press key={e} testID={`react-${QUICK.indexOf(e)}`} onPress={() => react(hold, e)} style={[s.emoji, on && s.emojiOn]}><Text style={{ fontSize: 26 }}>{e}</Text></Press>;
-              })}
-            </View>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 12 }}>
-              <TextInput value={any} onChangeText={setAny} placeholder="+ Any other emoji" placeholderTextColor="#B3A794" style={[s.input, { flex: 1, maxHeight: 48 }]} maxLength={16} />
-              <Btn small kind="line" title="Use it" disabled={!any.trim()} onPress={() => react(hold, any.trim())} />
-            </View>
-            <Btn kind="dark" icon="↩" title="Reply" onPress={() => startReply(hold)} />
-          </View>
-        ) : null}
-      </Sheet>
-
-      {/* Tap a reaction: who reacted; your own can be taken off. */}
-      <Sheet open={Boolean(who)} onClose={() => setWho(null)} title="Reactions">
-        {who ? (
-          <View style={{ gap: 10 }}>
-            {(who.reacts || []).map((r) => (
-              <View key={r.e} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Text style={{ fontSize: 26 }}>{r.e}</Text>
-                <Text style={{ flex: 1, color: C.ink, fontSize: 15 }}>{r.names.join(', ')}</Text>
-                {r.mine ? <Btn small kind="line" title="Remove mine" onPress={() => react(who, r.e)} /> : null}
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </Sheet>
+      <HoldSheet msg={hold && { who: hold.mine ? 'You' : hold.name, text: hold.text, reacts: hold.reacts }} onClose={() => setHold(null)} onReact={(e) => react(hold, e)} onReply={() => startReply(hold)} />
+      <WhoSheet msg={who} onClose={() => setWho(null)} onReact={(e) => react(who, e)} />
     </View>
   );
 }
@@ -230,19 +168,9 @@ const s = themed(() => ({
   me: { backgroundColor: C.dark, borderBottomRightRadius: 6 },
   them: { backgroundColor: C.card, borderBottomLeftRadius: 6, ...shadow },
   name: { color: C.goldDark, fontWeight: '800', fontSize: 12.5, marginBottom: 2 },
-  quote: { borderLeftWidth: 3, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 6 },
-  quoteMe: { backgroundColor: 'rgba(255,255,255,0.12)', borderLeftColor: '#D9BF86' },
-  quoteThem: { backgroundColor: '#F6F0E4', borderLeftColor: C.gold },
-  quoteName: { color: C.goldDark, fontWeight: '800', fontSize: 12.5 },
-  reacts: { flexDirection: 'row', gap: 6, marginTop: -6, backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: C.line, ...shadow },
-  replyHint: { position: 'absolute', left: 4, alignSelf: 'center', fontSize: 18, color: C.muted },
-  replyBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
-  replyX: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3EDE3' },
   room: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)' },
   roomOn: { backgroundColor: '#fff' },
   badge: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
-  emoji: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6F0E4' },
-  emojiOn: { backgroundColor: C.gold },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
   input: { flex: 1, maxHeight: 110, backgroundColor: '#FBF8F2', borderWidth: 1.5, borderColor: C.line, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, color: C.ink },
   send: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.dark, alignItems: 'center', justifyContent: 'center' },

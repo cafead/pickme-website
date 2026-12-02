@@ -1066,3 +1066,18 @@ button.chat-row { width: 100%; font: inherit; text-align: left; cursor: pointer;
 .acct-switch { display: flex; gap: 4px; margin: 4px 0 14px; padding: 4px; border-radius: 999px; background: rgba(0, 0, 0, .06); }
 .acct-switch button { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
 .acct-switch button.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+
+/* Version 2.0.1: reply with a quote and emoji reactions in the chat with the cafe. */
+.cm { cursor: pointer; position: relative; }
+.cm-q { display: block; margin: 0 0 3px; padding: 5px 10px; border-left: 3px solid #A8843A; border-radius: 10px; background: rgba(168, 132, 58, .1); font-size: .82rem; color: var(--muted, #7a6a58); quotes: none; text-align: left; }
+.cm-q b { display: block; color: #8A6A2A; font-size: .78rem; }
+.cm-r { display: inline-block; margin: -4px 8px 0; padding: 1px 7px; border-radius: 12px; background: #fff; border: 1px solid rgba(0, 0, 0, .1); font-size: .9rem; }
+.cm.is-hit p { outline: 2px solid #A8843A; }
+#chat-menu { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-top: 1px solid rgba(0, 0, 0, .08); background: #FBF8F2; overflow-x: auto; }
+#chat-menu .cm-e { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #F1EADC; font-size: 20px; cursor: pointer; }
+#chat-menu .cm-e.is-on { background: #A8843A; }
+#chat-menu .btn { margin-left: auto; flex: none; }
+.chat-reply { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid rgba(0, 0, 0, .08); background: #fff; }
+.chat-reply > div { flex: 1; min-width: 0; border-left: 3px solid #A8843A; padding-left: 10px; }
+.chat-reply b { display: block; color: #8A6A2A; font-size: .82rem; }
+.chat-reply span { display: block; font-size: .85rem; color: var(--muted, #7a6a58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

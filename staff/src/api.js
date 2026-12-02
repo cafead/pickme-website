@@ -92,7 +92,8 @@ export const dmReact = (who, msg, emoji) => post(`/api/team/dm/${encodeURICompon
 // chat
 export const chats = () => get('/api/desk/chats');
 export const chat = (t) => get(`/api/desk/chats/${id(t)}`);
-export const chatSend = (t, text) => post(`/api/desk/chats/${id(t)}`, { text });
+export const chatSend = (t, text, replyTo) => post(`/api/desk/chats/${id(t)}`, { text, ...(replyTo ? { replyTo } : {}) });
+export const chatReact = (t, msg, emoji) => post(`/api/desk/chats/${id(t)}/${id(msg)}/react`, { emoji }); // 2.0.1
 
 // driver
 export const driverOrders = () => get('/api/driver/orders');

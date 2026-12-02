@@ -2918,7 +2918,24 @@
     const n = o.chat && o.chat.unread ? o.chat.unread : 0;
     return `<p class="ocard-chat"><button type="button" class="btn btn--ghost btn--small" data-act="cafechat" data-id="${esc(o.id)}">💬 Chat with the cafe${n ? ` <b class="chat-n">${n}</b>` : ''}</button></p>`;
   }
-  const CHAT = { id: '', key: '', timer: 0, count: -1 };
+  const CHAT = { id: '', key: '', timer: 0, count: -1, sig: '', msgs: [], reply: null };
+  // Version 2.0.1: tap a message for the emoji row and Reply (like WhatsApp); the reply quotes it.
+  const CHAT_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+  function paintReplyBar() {
+    const bar = $('#chat-reply'); if (!bar) return;
+    const m = CHAT.reply;
+    bar.hidden = !m;
+    if (m) bar.innerHTML = `<div><b>Reply to ${m.from === 'staff' ? esc(m.by || 'Pick Me Cafe') : 'yourself'}</b><span>${esc(m.text || '📷 Photo')}</span></div><button type="button" class="icon-btn" data-act="chatreplyx" aria-label="Cancel the reply">${ICON.x}</button>`;
+  }
+  function chatMenu(id) {
+    const m = CHAT.msgs.find((v) => v.id === id); if (!m) return;
+    const old = $('#chat-menu'); if (old) old.remove();
+    const mine = (m.reacts || []).find((r) => r.mine);
+    const menu = document.createElement('div');
+    menu.id = 'chat-menu';
+    menu.innerHTML = `${CHAT_EMOJI.map((e) => `<button type="button" class="cm-e${mine && mine.e === e ? ' is-on' : ''}" data-act="chatreact" data-id="${esc(id)}" data-e="${e}" aria-label="React ${e}">${e}</button>`).join('')}<button type="button" class="btn btn--ghost btn--small" data-act="chatreply" data-id="${esc(id)}">↩ Reply</button>`;
+    $('#chat-form').before(menu);
+  }
   function closeChatRaw() { clearInterval(CHAT.timer); const b = $('#chatbox'); if (b) b.remove(); CHAT.id = ''; }
   function closeChat() { if (!navBack('chat')) closeChatRaw(); }
   async function loadChat(scroll) {
@@ -2926,12 +2943,15 @@
     try {
       const r = await call('GET', `/api/chat/${encodeURIComponent(CHAT.id)}?key=${encodeURIComponent(CHAT.key)}&seen=1`);
       const list = $('#chat-list');
-      if (!list || (r.msgs.length === CHAT.count && !scroll)) return;
-      CHAT.count = r.msgs.length;
+      // Redrawn when something changed: a new message or a reaction.
+      const sig = JSON.stringify(r.msgs.map((m) => [m.id, m.reacts]));
+      if (!list || (sig === CHAT.sig && !scroll)) return;
+      const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+      CHAT.count = r.msgs.length; CHAT.sig = sig; CHAT.msgs = r.msgs;
       list.innerHTML = r.msgs.length
-        ? r.msgs.map((m) => `<div class="cm cm--${m.from === 'staff' ? 'them' : 'me'}">${m.photo ? `<a href="${esc(m.photo)}" target="_blank" rel="noopener"><img class="cm-photo" src="${esc(m.photo)}" alt="Photo you sent"></a>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}<small>${m.from === 'staff' ? `${esc(m.by)} · ` : ''}${esc(clockText(m.at))}</small></div>`).join('')
+        ? r.msgs.map((m) => `<div class="cm cm--${m.from === 'staff' ? 'them' : 'me'}" id="cm-${esc(m.id)}" data-act="chatmenu" data-id="${esc(m.id)}" role="button" tabindex="0" aria-label="Message: tap to react or reply">${m.reply ? `<q class="cm-q" data-act="chatjump" data-id="${esc(m.reply.id)}"><b>${esc(m.reply.name)}</b>${esc(m.reply.text)}</q>` : ''}${m.photo ? `<a href="${esc(m.photo)}" target="_blank" rel="noopener"><img class="cm-photo" src="${esc(m.photo)}" alt="Photo you sent"></a>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}${(m.reacts || []).length ? `<span class="cm-r" title="${esc(m.reacts.map((x) => `${x.names.join(', ')} ${x.e}`).join(' · '))}">${m.reacts.map((x) => x.e).join(' ')}</span>` : ''}<small>${m.from === 'staff' ? `${esc(m.by)} · ` : ''}${esc(clockText(m.at))}</small></div>`).join('')
         : '<p class="hint chat-empty">Write to our staff here. We answer as soon as we can during opening hours. For anything urgent, please call us.</p>';
-      list.scrollTop = list.scrollHeight;
+      if (scroll || atEnd) list.scrollTop = list.scrollHeight;
       if (A.live[CHAT.id] && A.live[CHAT.id].chat) A.live[CHAT.id].chat.unread = 0;
     } catch (e) { /* try again on the next tick */ }
   }
@@ -2941,14 +2961,15 @@
     closeChatRaw();
     CHAT.id = o ? o.id : `g-${DEVICE}`;
     CHAT.key = o ? o.key : DEVICE;
-    CHAT.count = -1;
+    CHAT.count = -1; CHAT.sig = ''; CHAT.reply = null;
     const box = document.createElement('div');
     box.id = 'chatbox';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Chat with Pick Me Cafe');
     box.innerHTML = `<div class="chat-in">
         <header><div><strong>Chat with the cafe</strong><small>${o ? `Order ${esc(o.id)}` : 'Our staff answer here'}</small></div><a class="btn btn--ghost btn--small" href="tel:${esc(S.c.brand.phone || '')}">Call</a><button type="button" class="icon-btn" data-act="chatclose" aria-label="Close">${ICON.x}</button></header>
-        <div id="chat-list" class="cchat-list" aria-live="polite"></div>
+ <div id="chat-list" class="cchat-list" aria-live="polite"></div>
+        <div id="chat-reply" class="chat-reply" hidden></div>
         <form id="chat-form" class="chat-form"><label class="icon-btn chat-photo" aria-label="Send a photo" title="Send a photo (for example the cake style you want). Photos are deleted after 5 days.">📷<input type="file" id="chat-photo" accept="image/*" hidden></label><input id="chat-text" maxlength="600" placeholder="Type a message" autocomplete="off" aria-label="Your message"><button class="btn btn--gold" type="submit">Send</button></form>
       </div>`;
     document.body.appendChild(box);
@@ -2959,7 +2980,8 @@
       const text = input.value.trim();
       if (!text) return;
       input.value = '';
-      try { await call('POST', `/api/chat/${encodeURIComponent(CHAT.id)}`, { key: CHAT.key, text, name: store.get('pm_name', '') || '', phone: store.get('pm_phone', '') || '' }); loadChat(true); } catch (err) { input.value = text; toast(err.message); }
+      const rep = CHAT.reply; CHAT.reply = null; paintReplyBar();
+      try { await call('POST', `/api/chat/${encodeURIComponent(CHAT.id)}`, { key: CHAT.key, text, name: store.get('pm_name', '') || '', phone: store.get('pm_phone', '') || '', ...(rep ? { replyTo: rep.id } : {}) }); loadChat(true); } catch (err) { input.value = text; CHAT.reply = rep; paintReplyBar(); toast(err.message); }
     });
     // Version 2.0: a photo (a cake style, a picture of what they want). Made smaller here, then sent; the cafe deletes
     // chat photos after 5 days.
@@ -2982,7 +3004,18 @@
     loadChat(true);
     CHAT.timer = setInterval(() => { if (!document.hidden) loadChat(false); }, 4000);
   }
-  Object.assign(ACT, { cafechat(el) { openChat(el.dataset.id || ''); }, chatclose() { closeChat(); } });
+  Object.assign(ACT, {
+    cafechat(el) { openChat(el.dataset.id || ''); },
+    chatclose() { closeChat(); },
+    chatmenu(el) { const open = $('#chat-menu'); if (open && open.dataset.for === el.dataset.id) { open.remove(); return; } chatMenu(el.dataset.id); const m = $('#chat-menu'); if (m) m.dataset.for = el.dataset.id; },
+    chatreply(el) { CHAT.reply = CHAT.msgs.find((v) => v.id === el.dataset.id) || null; const m = $('#chat-menu'); if (m) m.remove(); paintReplyBar(); const i = $('#chat-text'); if (i) i.focus(); },
+    chatreplyx() { CHAT.reply = null; paintReplyBar(); },
+    chatjump(el) { const t = $(`#cm-${CSS.escape(el.dataset.id)}`); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('is-hit'); setTimeout(() => t.classList.remove('is-hit'), 1200); } else toast('That message is too old to show here.'); },
+    async chatreact(el) {
+      const m = $('#chat-menu'); if (m) m.remove();
+      try { await call('POST', `/api/chat/${encodeURIComponent(CHAT.id)}/react`, { key: CHAT.key, msg: el.dataset.id, emoji: el.dataset.e }); loadChat(false); } catch (err) { toast(err.message); }
+    },
+  });
   // Delivery: switched off (admin, or the driver is on leave), or every driver is out on a delivery.
   async function deliveryNote(form) {
     const box = $('#co-deliv-note', form);

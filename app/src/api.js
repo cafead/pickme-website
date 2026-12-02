@@ -69,7 +69,9 @@ export const registerPush = (token, device, platform, extra) => post('/api/push/
 
 // Chat with the cafe's staff: about one order (its id and key), or before ordering (kept by this phone's id).
 export const chatGet = (id, key, seen) => request(`/api/chat/${encodeURIComponent(id)}?key=${encodeURIComponent(key)}${seen ? '&seen=1' : ''}`);
-export const chatSend = (id, key, text, name, phone) => post(`/api/chat/${encodeURIComponent(id)}`, { key, text, name, phone });
+export const chatSend = (id, key, text, name, phone, replyTo) => post(`/api/chat/${encodeURIComponent(id)}`, { key, text, name, phone, ...(replyTo ? { replyTo } : {}) });
+// Version 2.0.1: an emoji on a message (the same one again takes it off).
+export const chatReact = (id, key, msg, emoji) => post(`/api/chat/${encodeURIComponent(id)}/react`, { key, msg, emoji });
 // Delivery right now: off, or every driver busy (with the minutes it would take).
 export const deliveryEstimate = (loc) => request(`/api/delivery/estimate${loc ? `?lat=${loc.lat}&lng=${loc.lng}` : ''}`);
 

@@ -506,7 +506,22 @@ module.exports = function team(x) {
     const o = orders.get().find((y) => y.id === id);
     return o && typeof key === 'string' && key.length > 0 && key === o.key ? { id, kind: 'order', o } : null;
   }
-  const view = (t) => ({ msgs: (t ? t.msgs : []).map((m) => ({ id: m.id, at: m.at, from: m.from, by: m.from === 'staff' ? m.name || 'Pick Me Cafe' : '', text: m.text, ...(m.photo ? { photo: m.photo } : {}) })) });
+  // Version 2.0.1 (owner, 2 Dec 2026: "also works with customers"): replies with a quote and emoji reactions in the
+  // customers' chats too. A message may carry `reply` { id, from, name, text } and `reacts` { customer: emoji, cafe: emoji }:
+  // two sides, one reaction each (any staff member reacts for the cafe).
+  const custReply = (r) => (r ? { reply: { id: r.id, mine: r.from === 'customer', name: r.from === 'customer' ? 'You' : r.name || 'Pick Me Cafe', text: r.text } } : {});
+  const custReacts = (m) => (m.reacts && Object.keys(m.reacts).length ? { reacts: Object.entries(m.reacts).map(([side, e]) => ({ e, mine: side === 'customer', names: [side === 'customer' ? 'You' : 'Pick Me Cafe'] })) } : {});
+  const view = (t) => ({ msgs: (t ? t.msgs : []).map((m) => ({ id: m.id, at: m.at, from: m.from, by: m.from === 'staff' ? m.name || 'Pick Me Cafe' : '', text: m.text, ...(m.photo ? { photo: m.photo } : {}), ...custReply(m.reply), ...custReacts(m) })) });
+  // What staff see: the stored message, with the quote and reactions said from the cafe's side.
+  const staffMsgs = (t) => t.msgs.map((m) => Object.assign({}, m, m.reply ? { reply: { id: m.reply.id, mine: false, name: m.reply.from === 'customer' ? (t.name || 'Customer') : m.reply.name || 'Pick Me Cafe', text: m.reply.text } } : {}, { reacts: m.reacts && Object.keys(m.reacts).length ? Object.entries(m.reacts).map(([side, e]) => ({ e, mine: side === 'cafe', names: [side === 'cafe' ? 'Pick Me Cafe' : (t.name || 'Customer')] })) : undefined }));
+  const quoteOf = (t, id) => { const q = t && id && t.msgs.find((v) => v.id === String(id)); return q ? { id: q.id, from: q.from, name: q.from === 'staff' ? q.name || 'Pick Me Cafe' : '', text: String(q.text || (q.photo || q.photoGone ? '📷 Photo' : '')).slice(0, 140) } : null; };
+  function reactSide(t, msgId, side, e) {
+    const m = t && t.msgs.find((v) => v.id === String(msgId));
+    if (!m) return null;
+    m.reacts = Object.assign({}, m.reacts || {});
+    if (m.reacts[side] === e) delete m.reacts[side]; else m.reacts[side] = e;
+    return m;
+  }
   // Version 2.0 (owner, 1 Dec 2026): a customer can send a photo in the chat (a cake style they want). Photos are
   // deleted from everywhere 5 days after they were sent; the message stays, saying the photo was removed.
   const fs = require('fs');
@@ -569,9 +584,23 @@ module.exports = function team(x) {
     const text = str(req.body.text, 600);
     if (!text) return bad(res, 'Please type a message.');
     const name = t.o ? t.o.name : str(req.body.name, 60);
-    const row = await addMsg(t.id, { kind: t.kind, name: name || '', phone: t.o ? t.o.phone : str(req.body.phone, 20), device: t.kind === 'guest' ? t.id.slice(2) : (t.o.device || '') }, { from: 'customer', text });
+    const reply = quoteOf(chats.get()[t.id], req.body.replyTo);
+    const row = await addMsg(t.id, { kind: t.kind, name: name || '', phone: t.o ? t.o.phone : str(req.body.phone, 20), device: t.kind === 'guest' ? t.id.slice(2) : (t.o.device || '') }, { from: 'customer', text, ...(reply ? { reply } : {}) });
     DELIV.push(DELIV.staffTokens(), `Message${t.o ? ` · ${t.id}` : ''}${name ? ` · ${name}` : ''}`, text.slice(0, 140), { kind: 'chat', id: t.id, channel: 'chat' });
     res.json(view(row));
+  });
+  // The customer's emoji on a message (the same emoji again takes it off).
+  app.post('/api/chat/:id/react', limit('chatreact', 200, 15 * 60e3), json, async (req, res) => {
+    const t = thread(req.params.id, str(req.body.key, 64));
+    if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
+    const e = req.body.emoji;
+    if (!okEmoji(e)) return bad(res, 'Choose an emoji.');
+    const all = chats.get();
+    const m = reactSide(all[t.id], req.body.msg, 'customer', e);
+    if (!m) return res.sendStatus(404);
+    await chats.set(all);
+    if (m.reacts.customer && m.from === 'staff') DELIV.push(DELIV.staffTokens(), `${all[t.id].name || 'Customer'} reacted ${e}`, String(m.text || '').slice(0, 100), { kind: 'chat', id: t.id, channel: 'chat' });
+    res.json(view(all[t.id]));
   });
   // A photo from the customer: ?key= like the messages; the photo goes in as a message of its own.
   app.post('/api/chat/:id/photo', limit('chatphoto', 20, 15 * 60e3), x.rawImage, async (req, res) => {
@@ -611,7 +640,23 @@ module.exports = function team(x) {
     const t = all[req.params.id];
     if (!t) return res.json({ id: req.params.id, msgs: [] });
     if (t.seenStaff !== t.lastAt) { t.seenStaff = t.lastAt; await chats.set(all); }
-    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: t.msgs, closed: t.closed || null });
+    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: staffMsgs(t), closed: t.closed || null });
+  });
+  // Staff react for the cafe (2.0.1); the customer's phone hears about it.
+  app.post('/api/desk/chats/:id/:msg/react', deskGuard, json, async (req, res) => {
+    const e = req.body && req.body.emoji;
+    if (!okEmoji(e)) return bad(res, 'Choose an emoji.');
+    const all = chats.get();
+    const t = all[req.params.id];
+    const m = reactSide(t, req.params.msg, 'cafe', e);
+    if (!m) return res.sendStatus(404);
+    await chats.set(all);
+    if (m.reacts.cafe && m.from === 'customer') {
+      const o = orders.get().find((y) => y.id === t.id);
+      const to = o ? DELIV.customerTokens(o) : DELIV.tokens.get().filter((k) => k.kind === 'customer' && t.device && k.device === t.device);
+      DELIV.push(to, 'Pick Me Cafe', `Reacted ${e} to: ${String(m.text || '').slice(0, 100)}`, { kind: 'chat', id: t.id, channel: 'orders' });
+    }
+    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: staffMsgs(t), closed: t.closed || null });
   });
   app.post('/api/desk/chats/:id', deskGuard, json, async (req, res) => {
     const text = str(req.body.text, 600);
@@ -619,10 +664,11 @@ module.exports = function team(x) {
     const id = req.params.id;
     const o = orders.get().find((y) => y.id === id);
     if (!o && !chats.get()[id]) return res.sendStatus(404);
-    const t = await addMsg(id, o ? { kind: 'order', name: o.name || '', phone: o.phone || '', device: o.device || '' } : {}, { from: 'staff', by: who(req), name: firstName(req), text });
+    const reply = quoteOf(chats.get()[id], req.body.replyTo);
+    const t = await addMsg(id, o ? { kind: 'order', name: o.name || '', phone: o.phone || '', device: o.device || '' } : {}, { from: 'staff', by: who(req), name: firstName(req), text, ...(reply ? { reply } : {}) });
     const to = o ? DELIV.customerTokens(o) : DELIV.tokens.get().filter((k) => k.kind === 'customer' && t.device && k.device === t.device);
     DELIV.push(to, 'Pick Me Cafe', text.slice(0, 140), { kind: 'chat', id, channel: 'orders' });
-    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: t.msgs });
+    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: staffMsgs(t) });
   });
 
   /* ---------- the team's own chat (staff app 1.13): every staff member, the rider and the owner in one room ----------

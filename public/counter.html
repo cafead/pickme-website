@@ -423,7 +423,7 @@
     try {
       const t = await api('GET', `/api/desk/chats/${encodeURIComponent(CH.id)}`);
       const body = pane.querySelector('.cp-body');
-      const html = (t.msgs || []).map((m) => `<div class="cm ${m.from === 'staff' ? 'me' : 'them'}"><p>${esc(m.text)}</p><small>${m.from === 'staff' ? esc(m.name || '') + ' · ' : ''}${clock(m.at)}</small></div>`).join('') || '<p class="cp-empty">No messages yet. Write the first one.</p>';
+      const html = (t.msgs || []).map((m) => `<div class="cm ${m.from === 'staff' ? 'me' : 'them'}">${m.reply ? `<q class="tq">${esc(m.reply.name)}: ${esc(m.reply.text)}</q>` : ''}<p>${esc(m.text)}</p><small>${m.from === 'staff' ? esc(m.name || '') + ' · ' : ''}${clock(m.at)}${(m.reacts || []).length ? ` · ${m.reacts.map((r) => r.e).join(' ')}` : ''}</small></div>`).join('') || '<p class="cp-empty">No messages yet. Write the first one.</p>';
       if (body.dataset.html !== html) { body.innerHTML = html; body.dataset.html = html; body.scrollTop = body.scrollHeight; }
       pane.querySelector('.cp-form').hidden = false;
       pane.querySelector('.cp-title').innerHTML = `<button type="button" data-thread="">‹</button> ${esc(/^g-/.test(CH.id) ? (t.name || 'A guest') : CH.id)}${t.phone ? ` · <a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : ''}`;
