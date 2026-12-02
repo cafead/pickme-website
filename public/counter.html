@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+  // 2 Dec 2026: /counter#soldout and #points (staff app buttons) must not flash the Orders screen while the page starts.
+  if (/^#(soldout|points)$/.test(location.hash)) document.documentElement.className += ' only-' + location.hash.slice(1) + (window.ReactNativeWebView ? ' only-app' : '');
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -120,6 +124,8 @@
   body.only .tools, body.only .quickrow, body.only #duties, body.only #calls, body.only #to-check, body.only #to-points, body.only #today, body.only .bar .right, body.only #chat-btn { display: none !important; }
   body.only.inapp .bar { display: none; }
   body.only .so-items button { min-height: 44px; }
+  html.only-soldout body:not(.only) main, html.only-points body:not(.only) main, html.only-soldout body:not(.only) #chat-btn, html.only-points body:not(.only) #chat-btn { visibility: hidden; }
+  html.only-soldout .bar .right, html.only-points .bar .right, html.only-app .bar { display: none; }
   @keyframes flash { 50% { background: var(--new); } }
   .so-group { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
   .so-group h2 { font-size: 1rem; margin-bottom: 8px; }
