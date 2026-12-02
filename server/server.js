@@ -307,6 +307,17 @@ function cafePhone(data) {
   return true;
 }
 if (cafePhone(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// Version 2.0.1 (owner, 2 Dec 2026): delivery is Rs 150 up to 7 km and Rs 250 further. The menu's note said a flat
+// Rs. 150, so it is changed once, only if it still has the old words (the owner may have written her own).
+function feeNote201(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.fee201) return false;
+  const m = data.menu || {};
+  if (typeof m.note === 'string') m.note = m.note.replace('Delivery inside Hetauda costs Rs. 150 extra.', 'Delivery inside Hetauda costs Rs. 150 (Rs. 250 over 7 km).');
+  data.fixes.fee201 = true;
+  return true;
+}
+if (feeNote201(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
@@ -988,6 +999,18 @@ function checkSchedule(date, time, minLeadHours) {
 }
 const PHONE = /^\+?\d[\d\s-]{6,17}$/;
 // Straight-line distance in km between two map points (for the delivery area).
+// Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 7 km from the cafe and Rs 250 further.
+// payment.deliveryFee (near), payment.farFee and payment.farKm (Admin > Payment QR codes and delivery). The distance is
+// the straight line from the cafe to the customer's map pin; without a pin the near fee applies (staff can call).
+function deliveryFeeFor(c, location) {
+  const p = (c && c.payment) || {};
+  const near = Number(p.deliveryFee) || 0;
+  const farKm = Number(p.farKm) || 0;
+  const far = Number(p.farFee) || 0;
+  if (!location || !(farKm > 0) || !(far > 0)) return near;
+  const km = distanceKm(location, (c && c.delivery) || {});
+  return Number.isFinite(km) && km > farKm ? far : near;
+}
 function distanceKm(a, b) {
   if (!a || !b || !Number(b.lat) || !Number(b.lng)) return NaN;
   const r = (d) => (d * Math.PI) / 180;
@@ -1107,7 +1130,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   const refPhoto = hasWhole && proofExists(str(b.refPhoto, 40)) ? str(b.refPhoto, 40) : '';
 
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
-  const deliveryFee = type === 'delivery' ? Number(c.payment.deliveryFee) || 0 : 0;
+  const deliveryFee = type === 'delivery' ? deliveryFeeFor(c, location) : 0;
   const order = {
     id: newCode(hasWhole ? 'CAKE' : 'PM'),
     // A private key lets the customer's phone app follow this order's status.
@@ -1734,6 +1757,7 @@ async function restoreBackup(buf, by) {
     extraRules(next);
     creamCold(next);
     cafePhone(next);
+    feeNote201(next);
     deliveryCentre(next);
     googleReviewLink(next);
     next._rev = (current._rev || 1) + 1;

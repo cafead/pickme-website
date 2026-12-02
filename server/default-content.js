@@ -180,7 +180,7 @@ module.exports = {
   menu: {
     script: 'Our Menu',
     title: 'Pick what you love',
-    note: 'All prices in NPR. Delivery inside Hetauda costs Rs. 150 extra.',
+    note: 'All prices in NPR. Delivery inside Hetauda costs Rs. 150 (Rs. 250 over 7 km).',
     layout: 'list',
     // Small marks on items (veg, eggless...) and the search box above the tabs.
     marks: { show: true, filter: true },
@@ -436,6 +436,9 @@ module.exports = {
   },
   payment: {
     deliveryFee: 150,
+    // Version 2.0.1: further than farKm from the cafe (map pin), delivery costs farFee instead.
+    farFee: 250,
+    farKm: 7,
     deliveryNote: 'Delivery inside Hetauda only.',
     esewa: { enabled: true, name: 'eSewa', qr: '', account: '' },
     fonepay: { enabled: true, name: 'Fonepay', qr: '', account: '' },

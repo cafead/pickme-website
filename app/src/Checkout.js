@@ -53,7 +53,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const lead = hasWhole ? Math.max(Number((c.cake || {}).noticeHours) || 0, ...cart.filter((l) => l.whole).map((l) => l.notice || 0)) : 0;
   const later = hasWhole || when === 'later';
   const subtotal = cart.reduce((s, l) => s + l.price * l.qty, 0);
-  const fee = type === 'delivery' ? Number(pay.deliveryFee) || 0 : 0;
+  const fee = type === 'delivery' ? feeFor(c, loc) : 0;
   // Points (5% back): an account with a confirmed phone spends them at once; otherwise staff take them off at the counter.
   const L = (cfg && cfg.loyalty) || c.loyalty || {};
   const ptsOn = Boolean(cfg && cfg.points);
@@ -183,7 +183,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   if (step === 'cart') {
     return (
       <Sheet open={open} onClose={close} title="Your order"
-        footer={cart.length ? <View style={{ gap: 6 }}>{c.deliveryOff ? null : <Small style={{ textAlign: 'center' }}>Delivery (inside Hetauda) adds {rs(pay.deliveryFee)}.</Small>}<Button title={`Continue · ${rs(subtotal)}`} onPress={() => setStep('details')} /></View> : null}>
+        footer={cart.length ? <View style={{ gap: 6 }}>{c.deliveryOff ? null : <Small style={{ textAlign: 'center' }}>Delivery (inside Hetauda) adds {feeRule(c)}.</Small>}<Button title={`Continue · ${rs(subtotal)}`} onPress={() => setStep('details')} /></View> : null}>
         {!cart.length ? <Body style={{ paddingVertical: 30, textAlign: 'center' }}>Your order is empty. Add something from the menu.</Body> : null}
         {cart.map((l) => (
           <View key={l.uid} style={s.line}>
@@ -228,7 +228,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       {noDelivery ? <Small style={{ marginTop: 8 }}>Delivery is not available right now. You can order for pickup or at the cafe.</Small> : null}
       {type === 'delivery' && est && est.busy ? <View style={{ marginTop: 8 }}><Note kind="bad">{est.text}</Note></View> : null}
       {type === 'delivery' && est && !est.busy && est.rideMin ? <Small style={{ marginTop: 8 }}>About {est.rideMin} minutes' ride from the cafe to you, after your order is ready.</Small> : null}
-      {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>🛵 Delivery charge {rs(pay.deliveryFee)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
+      {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>🛵 Delivery charge {loc && feeFar(c) ? `${rs(fee)}${loc.km ? ` (${loc.km} km)` : ''}` : feeRule(c)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
       {type === 'delivery' && pinOn ? (
         <View style={{ marginTop: 10 }}>
           {loc ? <Note kind="ok">📍 Delivery spot set on the map{loc.km ? ` · ${loc.km} km from the cafe` : ''}</Note> : null}
@@ -326,7 +326,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
             <Small style={{ marginTop: 6, color: C.goldDark, textDecorationLine: 'underline' }}>Tap the QR to make it big</Small>
           </Pressable>
           {pay[method].account ? <Small style={{ marginTop: 6 }}>{pay[method].account}</Small> : null}
-          <PaySteps total={total} />
+          <PaySteps total={total} pay={pay} />
           <View style={{ alignSelf: 'stretch', marginTop: 10 }}><Field label="Transaction code (optional)" value={txn} onChangeText={setTxn} maxLength={60} autoCapitalize="characters" /></View>
         </View>
       ) : null}
@@ -336,7 +336,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
           {pay[method] && imageUrl(pay[method].qr) ? <Image source={{ uri: imageUrl(pay[method].qr) }} style={{ width: Math.min(width - 36, height * 0.62, 520), height: Math.min(width - 36, height * 0.62, 520), marginVertical: 12 }} resizeMode="contain" accessibilityLabel="Payment QR code" /> : null}
           <Small>Amount to pay</Small>
           <Text style={s.bigAmount}>{rs(total)}</Text>
-          <PaySteps total={total} />
+          <PaySteps total={total} pay={pay} />
           <View style={{ alignSelf: 'stretch', marginTop: 16 }}><Button title="Back to my order" onPress={() => setBig(false)} /></View>
         </ScrollView>
       </Modal>
@@ -347,8 +347,28 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
 }
 
 // What to do with the QR, the same words as on the website.
-function PaySteps({ total }) {
-  const steps = ['Take a screenshot of this QR.', 'Open eSewa, Fonepay or your bank app and scan the QR from your screenshot.', `Pay ${rs(total)}.`, 'Come back to this app and place your order.'];
+// Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 7 km from the cafe and Rs 250 further
+// (payment.farFee / farKm). The server works it out again from the pin; without a pin it is the near fee.
+const feeFar = (c) => { const p = (c && c.payment) || {}; return Number(p.farKm) > 0 && Number(p.farFee) > 0 ? { km: Number(p.farKm), fee: Number(p.farFee) } : null; };
+function kmFrom(a, b) {
+  const r = (d) => (d * Math.PI) / 180;
+  const dLat = r(b.lat - a.lat); const dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
+}
+function feeFor(c, loc) {
+  const near = Number(((c && c.payment) || {}).deliveryFee) || 0;
+  const far = feeFar(c);
+  const area = Object.assign({ lat: 27.4287, lng: 85.0322 }, (c && c.delivery) || {});
+  if (!far || !loc || !Number(loc.lat)) return near;
+  return kmFrom(loc, area) > far.km ? far.fee : near;
+}
+const feeRule = (c) => { const near = Number(((c && c.payment) || {}).deliveryFee) || 0; const far = feeFar(c); return far ? `${rs(near)} up to ${far.km} km, ${rs(far.fee)} further` : rs(near); };
+
+// A payment switched off in admin (eSewa for now, owner 2 Dec 2026) is never named to customers.
+function PaySteps({ total, pay }) {
+  const names = ['esewa', 'fonepay'].filter((m) => pay && pay[m] && pay[m].enabled !== false).map((m) => pay[m].name || (m === 'esewa' ? 'eSewa' : 'Fonepay'));
+  const steps = ['Take a screenshot of this QR.', `Open ${names.length ? names.join(', ') : 'your payment app'} or your bank app and scan the QR from your screenshot.`, `Pay ${rs(total)}.`, 'Come back to this app and place your order.'];
   return (
     <View style={{ alignSelf: 'stretch', marginTop: 10, gap: 4 }}>
       {steps.map((t, i) => <Body key={i}>{i + 1}. {t}</Body>)}

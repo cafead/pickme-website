@@ -131,15 +131,15 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
 
 // An order taken at the cafe (a table, or a takeaway for later): gold, so it is never mixed up with an online order (blue).
 function CafeCard({ t, n, onOpen, onAdd, onCancel }) {
-  const total = t.lines.reduce((a, l) => a + l.price * l.qty, 0);
+  const total = t.lines.reduce((a, l) => a + l.price * l.qty, 0) + (t.kind === 'delivery' ? Number(t.fee) || 0 : 0);
   const later = t.kind === 'later' && t.schedule;
   return (
     <Rise delay={Math.min(n, 6) * 55}>
       <Card accent={C.gold} onPress={() => onOpen(t)} style={{ backgroundColor: '#FFFBF1' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={s.tableBadge}><Text style={s.tableN}>{t.kind === 'table' ? t.table : '🛍'}</Text></View>
+          <View style={s.tableBadge}><Text style={s.tableN}>{t.kind === 'table' ? t.table : t.kind === 'delivery' ? '🛵' : '🛍'}</Text></View>
           <View style={{ flex: 1 }}>
-            <Text style={s.id}>{t.kind === 'table' ? `Table ${t.table}` : later ? `Takeaway at ${t.schedule.time}` : t.title}</Text>
+            <Text style={s.id}>{t.kind === 'table' ? `Table ${t.table}` : t.kind === 'delivery' ? `Delivery${t.fee ? ` · fee ${rs(t.fee)}` : ''}` : later ? `Takeaway at ${t.schedule.time}` : t.title}</Text>
             <Small><Text style={{ color: C.goldDark, fontWeight: '800' }}>CAFE</Text> · {ago(t.openedAt)}{t.name ? ` · ${t.name}` : ''}{t.byName ? ` · by ${String(t.byName).split(' ')[0]}` : ''}</Small>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
@@ -261,7 +261,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
   const openCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}`, t.kind === 'table' ? `Table ${t.table}` : 'Takeaway');
   // "+ Add items": the billing menu with this order already open, ready to tap more items.
   const addCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}&add`, t.kind === 'table' ? `Table ${t.table}: add items` : 'Add items');
-  const start = (what) => { setPick(false); openWeb(`/bill#new=${what}`, what === 'takeaway' ? 'Takeaway' : what === 'later' ? 'Takeaway for later' : `Table ${what.slice(6)}`); };
+  const start = (what) => { setPick(false); openWeb(`/bill#new=${what}`, what === 'takeaway' ? 'Takeaway' : what === 'later' ? 'Takeaway for later' : what === 'delivery' ? 'Delivery' : `Table ${what.slice(6)}`); };
   const backs = Object.values(data.rides).filter((r) => r.back);
   const du = data.duties || {};
   // Version 2.0: one tap on the bell and its number is gone (the list is marked seen at once).
@@ -418,6 +418,8 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           <Btn kind="dark" icon="🛍" title="Takeaway" sub="pay now" style={{ flex: 1 }} onPress={() => start('takeaway')} />
           <Btn kind="soft" icon="🕒" title="Takeaway later" sub="with a pick-up time" style={{ flex: 1 }} onPress={() => start('later')} />
         </View>
+        {/* Version 2.0.1: a delivery taken by phone or WhatsApp, with its delivery fee (Rs 150 / 250 or typed). */}
+        <Btn kind="soft" icon="🛵" title="Delivery" sub="phone / WhatsApp" style={{ marginTop: 10 }} onPress={() => start('delivery')} />
       </Sheet>
     </View>
   );

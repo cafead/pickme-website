@@ -1304,7 +1304,7 @@
             <b>${rs(l.price * l.qty)}</b></li>`).join('')}</ul>
           ${upsellHtml(lines)}</div>
           <footer><p class="sum"><span>Subtotal</span><b>${rs(total)}</b></p>
-            <p class="hint">For delivery (inside Hetauda) a delivery charge of <b>${rs(S.c.payment.deliveryFee)}</b> is added.</p>
+            <p class="hint">For delivery (inside Hetauda) a delivery charge of <b>${feeRule()}</b> is added.</p>
             <button type="button" class="btn" data-act="checkout"><span>Continue to order</span>${ICON.arrow}</button>
             <button type="button" class="btn btn--ghost" data-act="close"><span>Keep browsing</span></button></footer>`
         : `<p class="empty">Your order is empty. Add something from the menu.</p>
@@ -1343,7 +1343,7 @@
   function sumHtml(type) {
     const lines = cartLines();
     const sub = lines.reduce((s, l) => s + l.price * l.qty, 0);
-    const fee = type === 'delivery' ? Number(S.c.payment.deliveryFee) || 0 : 0;
+    const fee = type === 'delivery' ? feeNow() : 0;
     return `<ul class="lines lines--mini">${lines.map((l) => `<li><div><strong>${l.qty} × ${esc(l.name)}</strong>${l.label || l.extraNames.length ? `<small>${esc(l.label)}${l.label && l.extraNames.length ? ' · ' : ''}${l.extraNames.map(esc).join(', ')}</small>` : ''}</div><b>${rs(l.price * l.qty)}</b></li>`).join('')}
       ${lines.length > 1 || fee || S.coPts ? `<li class="sub"><div><strong>Subtotal</strong></div><b>${rs(sub)}</b></li>` : ''}
       ${fee ? `<li><div><strong>Delivery charge</strong></div><b>+${rs(fee)}</b></li>` : ''}
@@ -1361,10 +1361,13 @@
     return `${safeUrl(p.qr) ? `<button type="button" class="qr-btn" data-act="qrbig" data-id="${esc(method)}" aria-label="Show the ${esc(p.name)} QR code full screen"><img class="qr" src="${esc(safeUrl(p.qr))}" alt="${esc(p.name)} QR code"><span>Tap the QR to make it big</span></button>` : `<div class="qr qr--empty">The ${esc(p.name)} QR code has not been added yet.</div>`}
       ${p.account ? `<p class="hint">${esc(p.account)}</p>` : ''}`;
   }
+  // Version 2.0.1: a payment switched off in admin (eSewa for now, owner 2 Dec 2026) is never named to customers.
+  const payOn = (m) => Boolean(S.c && S.c.payment && S.c.payment[m] && S.c.payment[m].enabled !== false);
+  const payApps = (first) => [...new Set([first, ...['esewa', 'fonepay'].filter(payOn).map((m) => S.c.payment[m].name || (m === 'esewa' ? 'eSewa' : 'Fonepay'))].filter(Boolean))].join(', ');
   const payTotal = () => { const t = $('#co-total'); return t ? t.textContent.trim() : ''; };
   const paySteps = (name, amount) => `<ol class="pay-steps">
       <li>Take a screenshot of this QR.</li>
-      <li>Open ${name ? `${esc(name)}, ` : ''}eSewa, Fonepay or your bank app and scan the QR from your screenshot.</li>
+      <li>Open ${esc(payApps(name))} or your bank app and scan the QR from your screenshot.</li>
       <li>Pay <b>${esc(amount)}</b>.</li>
       <li>Come back to this page with the payment screenshot and send your order.</li>
     </ol>
@@ -1440,7 +1443,7 @@
           <fieldset class="f f--wide seg"><legend>How would you like it?</legend>
             <input type="radio" name="type" id="co-dinein" value="dinein"${type === 'dinein' ? ' checked' : ''}><label for="co-dinein">At the cafe</label>
             <input type="radio" name="type" id="co-pickup" value="pickup"${type === 'pickup' ? ' checked' : ''}><label for="co-pickup">Pickup</label>
-            ${c.deliveryOff ? '' : `<input type="radio" name="type" id="co-delivery" value="delivery"${type === 'delivery' ? ' checked' : ''}><label for="co-delivery">Delivery +${rs(c.payment.deliveryFee)}</label>`}
+            ${c.deliveryOff ? '' : `<input type="radio" name="type" id="co-delivery" value="delivery"${type === 'delivery' ? ' checked' : ''}><label for="co-delivery" id="co-delivery-l">Delivery +${rs(feeNow())}</label>`}
           </fieldset>
           ${c.deliveryOff ? '<p class="hint f--wide">Delivery is not available right now. You can order for pickup or at the cafe.</p>' : ''}
           <p class="deliv-note f--wide" id="co-deliv-note" hidden></p>
@@ -1449,7 +1452,7 @@
           <label class="f"><span id="co-phone-label">${phoneNeeded ? 'Phone' : 'Phone (optional)'}</span><input name="phone" id="co-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX"${phoneNeeded ? ' required' : ''}></label>
           <label class="f"><span>Your name (optional)</span><input name="name" id="co-name" autocomplete="name" maxlength="80"></label>
           <label class="f f--wide" id="co-addr"${type === 'delivery' ? '' : ' hidden'}><span>Delivery address (optional, we will call if it is missing)</span><textarea name="address" id="co-address" rows="2" maxlength="300" placeholder="Tole, landmark, ward"></textarea><small class="hint">${esc(c.payment.deliveryNote)}</small></label>
-          <div class="f f--wide" id="co-pin-wrap"${type === 'delivery' ? '' : ' hidden'}><p class="deliv-fee">${ICON.pin}<span><b>Delivery charge ${rs(c.payment.deliveryFee)}</b>, added to your total. ${esc(c.payment.deliveryNote || 'Inside Hetauda only.')}</span></p><div id="co-pin"></div></div>
+          <div class="f f--wide" id="co-pin-wrap"${type === 'delivery' ? '' : ' hidden'}><p class="deliv-fee">${ICON.pin}<span><b id="co-fee-rule">Delivery charge ${feeRule()}</b>, added to your total. ${esc(c.payment.deliveryNote || 'Inside Hetauda only.')}</span></p><div id="co-pin"></div></div>
           <fieldset class="f f--wide seg"><legend>When?</legend>
             ${hasWhole ? '' : `<input type="radio" name="when" id="co-now" value="now"${later ? '' : ' checked'}><label for="co-now">Now</label>`}
             <input type="radio" name="when" id="co-later" value="later"${later ? ' checked' : ''}><label for="co-later">Later</label>
@@ -2661,6 +2664,17 @@
   }
   const tiles = (L) => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
   const AREA = () => Object.assign({ lat: 27.4287, lng: 85.0322, radiusKm: 9 }, (S.c && S.c.delivery) || {});
+  // Version 2.0.1 (owner, 2 Dec 2026): Rs 150 up to 7 km from the cafe, Rs 250 further (payment.farFee / farKm). The
+  // server works it out again from the map pin; without a pin it is the near fee.
+  const FAR = () => { const p = (S.c && S.c.payment) || {}; return Number(p.farKm) > 0 && Number(p.farFee) > 0 ? { km: Number(p.farKm), fee: Number(p.farFee) } : null; };
+  function feeNow() {
+    const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0;
+    const far = FAR();
+    if (!far || !S.coLoc) return near;
+    const km = kmBetween(S.coLoc, AREA());
+    return Number.isFinite(km) && km > far.km ? far.fee : near;
+  }
+  const feeRule = () => { const far = FAR(); const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0; return far ? `${rs(near)} up to ${far.km} km, ${rs(far.fee)} further` : rs(near); };
   function kmBetween(a, b) {
     const r = (d) => (d * Math.PI) / 180;
     const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
@@ -2717,6 +2731,14 @@
     if (b) b.remove();
   }
   function closeMapPicker() { if (!navBack('map')) closeMapRaw(); }
+  // The delivery charge follows the map pin (version 2.0.1): the label, the line under it and the total.
+  function feePaint() {
+    const f = $('form[data-form=checkout]'); if (!f) return;
+    const l = $('#co-delivery-l'); if (l) l.textContent = `Delivery +${rs(feeNow())}`;
+    const r = $('#co-fee-rule'); if (r) r.textContent = S.coLoc && FAR() ? `Delivery charge ${rs(feeNow())} (${kmBetween(S.coLoc, AREA()).toFixed(1)} km)` : `Delivery charge ${feeRule()}`;
+    const type = ($('input[name=type]:checked', f) || {}).value;
+    const sum = $('#co-sum'); if (sum) sum.innerHTML = sumHtml(type);
+  }
   function paintPin() {
     const box = $('#co-pin');
     if (!box) return;
@@ -2743,7 +2765,7 @@
     $('#co-change').hidden = m !== 'cod';
     // Version 17: "Pay at pickup" for pickup; the rider takes cash or shows the cafe's QR at the door.
     const ll = $('label[for=co-later-pay]', form); if (ll) ll.textContent = t === 'pickup' ? 'Pay at pickup' : 'Pay later';
-    $('#co-later-note').textContent = m === 'cod' ? 'Pay the rider when your order arrives: cash, or scan the cafe\'s eSewa / Fonepay QR on his phone.' : t === 'pickup' ? 'Pay at the counter when you collect it (cash or QR).' : 'Pay at the counter, or when your order arrives.';
+    $('#co-later-note').textContent = m === 'cod' ? `Pay the rider when your order arrives: cash, or scan the cafe's ${payApps('').split(', ').join(' / ') || 'payment'} QR on his phone.` : t === 'pickup' ? 'Pay at the counter when you collect it (cash or QR).' : 'Pay at the counter, or when your order arrives.';
     $('#co-pin-wrap').hidden = t !== 'delivery';
   }
   Object.assign(ACT, {
@@ -2757,6 +2779,7 @@
       try { sessionStorage.setItem('pm_pin', JSON.stringify(S.coLoc)); } catch (e) { /* no storage */ }
       closeMapPicker();
       paintPin();
+      feePaint();
     },
     'mp-gps'(quiet) {
       if (!navigator.geolocation || !S.mp) { if (quiet !== true) toast('This browser cannot find your location. Move the map instead.'); return; }
