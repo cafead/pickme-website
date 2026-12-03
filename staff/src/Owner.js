@@ -123,7 +123,7 @@ export default function Owner({ openWeb, onBack }) {
   return (
     <View style={{ flex: 1 }}>
       <Top sub="Pick Me Cafe" title={session && session.second ? 'Owner dashboard' : "Arpana's dashboard"} right={onBack ? <Btn small kind="soft" title="‹ More" onPress={onBack} /> : null} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         <Approvals />
         <Handovers />
         <Small style={{ marginBottom: 12 }}>In Menu, Events and the other editing tools: swipe right to see the website with your changes before saving, swipe left to come back.</Small>

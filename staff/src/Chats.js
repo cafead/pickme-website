@@ -74,7 +74,7 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
           {!thread ? <Seg style={{ marginTop: 8 }} value={past ? 'past' : 'open'} onChange={(v) => showPast(v === 'past')} items={[{ key: 'open', label: 'Open', count: data.chats.unread }, { key: 'past', label: `Past chats${data.chats.pastCount ? ` (${data.chats.pastCount})` : ''}` }]} /> : null}
         </View>
         {!thread ? (
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad + 30 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: pad + 30 }}>
             {(past || data.chats.rows).length ? (past || data.chats.rows).map((r, n) => (
               <Rise key={r.id} delay={Math.min(n, 8) * 45}>
                 <Press onPress={() => onThread(r.id)} scale={0.98} style={s.row}>
@@ -94,7 +94,7 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
           </ScrollView>
         ) : (
           <>
-            <FlatList ref={list} data={(t && t.msgs) || []} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 8 }}
+            <FlatList keyboardShouldPersistTaps="handled" ref={list} data={(t && t.msgs) || []} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 8 }}
               onContentSizeChange={() => list.current && list.current.scrollToEnd({ animated: true })}
               ListEmptyComponent={<Empty icon="✍️" title="No messages yet" text="Write the first one. The customer sees it on their order page." />}
               onScrollToIndexFailed={(info) => setTimeout(() => { try { list.current.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.3 }); } catch (e) { /* give up */ } }, 250)}

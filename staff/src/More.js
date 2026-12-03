@@ -171,7 +171,7 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
           <Text style={{ color: '#D9BF86', fontSize: 11, fontWeight: '700', marginTop: 4 }}>{photoBusy ? 'Saving…' : 'Change photo'}</Text>
         </Press>
       )} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         {owner && openOwner ? (
           <Rise><Press testID="owner-dash" onPress={openOwner} scale={0.98} style={s.dash}>
             <Text style={{ fontSize: 24 }}>👑</Text>

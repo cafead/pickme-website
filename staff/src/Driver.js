@@ -197,7 +197,7 @@ export default function Driver({ openRecord }) {
         </View>
       </Top>
       {offline ? <View style={{ backgroundColor: C.bad, paddingVertical: 6 }}><Text style={{ color: '#fff', fontWeight: '700', textAlign: 'center' }}>No internet</Text></View> : null}
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={pull} onRefresh={async () => { setPull(true); await refresh(); setPull(false); }} colors={[C.gold]} />}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={pull} onRefresh={async () => { setPull(true); await refresh(); setPull(false); }} colors={[C.gold]} />}>
         {leave ? <Note kind="warn" style={{ marginBottom: 12 }}>You are on leave. Customers cannot choose delivery until you switch back to On duty.</Note> : null}
         {data.state.adminOff ? <Note kind="warn" style={{ marginBottom: 12 }}>The owner has switched delivery off on the website.</Note> : null}
         {returning && !moving ? <Card style={{ backgroundColor: C.blueSoft }}><H2>🛵 Riding back to the cafe</H2><Small style={{ marginTop: 4 }}>The counter sees you coming back. It stops by itself when you are there.</Small><Btn small kind="blue" title="I am back at the cafe" style={{ marginTop: 10 }} onPress={() => run('back', () => api.driverBack(), 'Welcome back')} /></Card> : null}

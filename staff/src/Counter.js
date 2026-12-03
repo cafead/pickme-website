@@ -319,7 +319,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
           <Chip text="Messages" on={false} onPress={() => openChat('')} count={data.chats.unread} />
         </ScrollView>
       </View>
-      <ScrollView ref={listRef} testID="counter-list" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
+      <ScrollView keyboardShouldPersistTaps="handled" ref={listRef} testID="counter-list" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
         {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 2 }}><Approvals /><Handovers /></View> : null}
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (

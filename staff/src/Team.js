@@ -132,7 +132,7 @@ export default function Team({ active, pad = 0, switcher, room = 'team', onRoom 
             })}
           </ScrollView>
         </View>
-        <FlatList ref={list} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 8 }}
+        <FlatList keyboardShouldPersistTaps="handled" ref={list} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 8 }}
           onContentSizeChange={() => list.current && list.current.scrollToEnd({ animated: true })}
           onScrollToIndexFailed={(info) => setTimeout(() => { try { list.current.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.3 }); } catch (e) { /* give up */ } }, 250)}
           ListEmptyComponent={priv
