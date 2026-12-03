@@ -103,10 +103,14 @@ appId: np.com.pickmecafe.staff
 - waitForAnimationToEnd
 - takeScreenshot: b16-bell
 - back
-- scrollUntilVisible:
-    element:
+# Counter tapped again goes back to the top (2.0.1). A swipe UP here started on the fixed header (or the status
+# bar, which pulled down Android's notification shade) and never moved the list: all four Androids, 3 Dec 2026.
+- tapOn:
+    id: "tab-home"
+- extendedWaitUntil:
+    visible:
       id: "take-order"
-    direction: UP
+    timeout: 10000
 - tapOn:
     id: "take-order"
 - waitForAnimationToEnd

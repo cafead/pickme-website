@@ -4,3 +4,5 @@
 - Private chats: the owner can message each staff member and the rider; staff can message only the owner privately
 - Reply with a quote and react with an emoji in the team chat, private chats and customer chats
 - eSewa is hidden for now (the owner can switch it back on in Edit website > Payment)
+- Tap Counter again to go back to the top of the list
+- Works on iPad too

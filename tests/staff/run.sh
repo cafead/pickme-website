@@ -13,6 +13,7 @@ gather() { # Maestro leaves its screenshots next to the flows (or where it was s
   find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done
 }
 flow() { # flow <file>: one Maestro flow; a failed flow does not stop the rest
+  adb shell cmd statusbar collapse > /dev/null 2>&1 # a shade left open by the flow before hid the app from the next ones (Android 13, 3 Dec 2026)
   echo "=== $1 $(date +%T)"; ( cd "$OUT" && timeout 900 maestro test "$HERE/flows/$1" > "$OUT/log-$1.txt" 2>&1 ); local r=$?
   echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${1%.yaml}"; tail -12 "$OUT/log-$1.txt"; }; gather; return 0
 }

@@ -35,7 +35,7 @@ appId: np.com.pickmecafe.staff
 - tapOn:
     id: "q-expense"
 - extendedWaitUntil:
-    visible: "Save the expense"
+    visible: "Add an expense"
     timeout: 30000
 - takeScreenshot: d06-expense-form
 - tapOn: "Note \\(if any\\)"

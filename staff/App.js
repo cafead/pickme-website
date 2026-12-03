@@ -115,6 +115,8 @@ function Shell() {
   const [upd, setUpd] = useState(null);
   const [updOpen, setUpdOpen] = useState(false);
   const [kb, setKb] = useState(false);
+  // 2.0.1: tapping Counter again while on it goes back to the top of the list (like most apps; the GitHub tests use it too).
+  const [homeTop, setHomeTop] = useState(0);
   const setTab = (k) => { setOpened((o) => (o[k] ? o : { ...o, [k]: true })); setTabState(k); };
 
   useEffect(() => { setupNotifications(); }, []);
@@ -226,7 +228,7 @@ function Shell() {
     ? [{ key: 'home', icon: '🛵', label: 'Deliveries', badge: (data.mine.active || []).length }, { key: 'chat', icon: '💬', label: 'Chats', badge: teamNew }, { key: 'more', icon: '☰', label: 'More' }]
     : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh + (owner ? data.approvals.length + ((((data.duties || {}).handover || {}).waiting || []).length) : 0) }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Chats', badge: custNew + teamNew }, { key: 'more', icon: '☰', label: 'More' }];
   const pad = kb ? 0 : 72 + inset.bottom; // the room the bottom bar takes
-  const go = (k) => { if (k === tab && k === 'chat') setThread(''); if (k === 'more' && tab === 'more') setOwnerOpen(false); setTab(k); };
+  const go = (k) => { if (k === tab && k === 'home') setHomeTop((n) => n + 1); if (k === tab && k === 'chat') setThread(''); if (k === 'more' && tab === 'more') setOwnerOpen(false); setTab(k); };
   // The Chats tab: the driver only has the team's chat; everyone else switches between the customers' messages and
   // the team's chat. They stay two separate conversations; only the tab is shared.
   const teamSide = driver || side === 'team';
@@ -236,7 +238,7 @@ function Shell() {
   return (
     <View key={look} style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
       <View style={{ flex: 1, overflow: 'hidden' }}>
-        <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={toCust} openWeb={openWeb} />}</Screen>
+        <Screen on={tab === 'home'}>{driver ? <Driver openRecord={() => setRecord(true)} /> : <Counter openOrder={setOrder} openChat={toCust} openWeb={openWeb} toTop={homeTop} />}</Screen>
         {!driver ? <Screen on={tab === 'bill'} plain><BillingTab key={session.token} active={tab === 'bill'} pad={pad} cmd={bill} back={backN} onLeave={() => setTabState('home')} /></Screen> : null}
         {!driver && opened.chat ? <Screen on={tab === 'chat' && !teamSide}><Chats open={tab === 'chat' && !teamSide} thread={thread} pad={pad} onClose={() => setTab('home')} onThread={setThread} switcher={switcher} /></Screen> : null}
         {opened.chat ? <Screen on={tab === 'chat' && teamSide}><Team active={tab === 'chat' && teamSide} pad={pad} switcher={switcher} room={room} onRoom={setRoom} /></Screen> : null}

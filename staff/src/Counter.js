@@ -1,6 +1,6 @@
 // The counter: every order as it comes in, table calls, table bookings. A new order pulses red until somebody
 // acknowledges it with the time it takes; the card then says when to start making it and when the driver arrives.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, StyleSheet, LayoutAnimation, Linking, Share } from 'react-native';
 import PayQr from './PayQr';
 import * as api from './api';
@@ -217,7 +217,9 @@ function Bell({ open, onClose, onSeen }) {
   );
 }
 
-export default function Counter({ openOrder, openChat, openWeb }) {
+export default function Counter({ openOrder, openChat, openWeb, toTop }) {
+  const listRef = useRef(null);
+  useEffect(() => { if (toTop && listRef.current) listRef.current.scrollTo({ y: 0, animated: true }); }, [toTop]);
   const { data, loaded, refresh, session, working, setWorking, offline, photo } = useApp();
   const [pick, setPick] = useState(false);
   const [bell, setBell] = useState(false);
@@ -317,7 +319,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           <Chip text="Messages" on={false} onPress={() => openChat('')} count={data.chats.unread} />
         </ScrollView>
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
+      <ScrollView ref={listRef} testID="counter-list" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
         {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 2 }}><Approvals /><Handovers /></View> : null}
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (
