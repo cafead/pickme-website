@@ -57,7 +57,8 @@ appId: np.com.pickmecafe.staff
 - tapOn: "Rupees given to the owner"
 - inputText: "300"
 - takeScreenshot: e02-staff-handover-form-keyboard-up
-- pressKey: Enter
+# not Enter: on an iPhone/iPad the Go key SENDS this web form (the iPad run saved Rs 300 twice), and the test wants Cancel
+- hideKeyboard
 - scrollUntilVisible:
     element: "Cancel"
     direction: DOWN
