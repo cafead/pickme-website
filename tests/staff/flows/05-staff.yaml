@@ -65,8 +65,10 @@ appId: np.com.pickmecafe.staff
 - tapOn: "Write it here"
 - inputText: "testing"
 - takeScreenshot: e05-cancel-sheet-keyboard-up
-- hideKeyboard
-- back
+# close the sheet with its ✕ (keyboard and all): "hideKeyboard" failed on the Android 12 test phone (3 Dec 2026)
+- tapOn:
+    id: "sheet-x"
+- waitForAnimationToEnd
 - tapOn:
     id: "tab-more"
 - waitForAnimationToEnd
