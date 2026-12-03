@@ -82,6 +82,14 @@ appId: np.com.pickmecafe.staff
 - waitForAnimationToEnd
 - tapOn: ".*Cancel order"
 - waitForAnimationToEnd
+# an iPhone reads the whole order card as one label that also says "Cancel order": the tap may open the order
+# instead (3 Dec run). Its sheet has a Cancel order button of its own.
+- runFlow:
+    when:
+      visible: "Mark paid"
+    commands:
+      - tapOn: "Cancel order"
+      - waitForAnimationToEnd
 - takeScreenshot: e03-cancel-sheet
 - scrollUntilVisible:
     element: "Cancel with this reason"
