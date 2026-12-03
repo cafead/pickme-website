@@ -30,6 +30,7 @@ appId: np.com.pickmecafe.staff
 - assertVisible: ".*Dipendra.*"
 - tapOn:
     id: "bell"
+    waitToSettleTimeoutMs: 3000
 - extendedWaitUntil:
     visible: "Notifications"
     timeout: 20000

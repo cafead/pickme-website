@@ -122,7 +122,10 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: b15-back-to-counter
 - tapOn:
     id: "bell"
-- waitForAnimationToEnd
+    waitToSettleTimeoutMs: 3000
+- extendedWaitUntil:
+    visible: "Notifications"
+    timeout: 20000
 - takeScreenshot: b16-bell
 - tapOn:
     id: "sheet-x"

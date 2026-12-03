@@ -103,11 +103,18 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: b14-back-to-more
 - back
 - takeScreenshot: b15-back-to-counter
+# 2.0.2 (Round 4, finding B): on Android 14 and 15 the tap on the bell waited for the screen to settle while the
+# loading rows still pulsed, and hung. The tap waits at most 3 seconds; then the sheet's title is the check.
 - tapOn:
     id: "bell"
-- waitForAnimationToEnd
+    waitToSettleTimeoutMs: 3000
+- extendedWaitUntil:
+    visible: "Notifications"
+    timeout: 20000
 - takeScreenshot: b16-bell
 - back
+- assertVisible:
+    id: "tab-home"
 # Counter tapped again goes back to the top (2.0.1). A swipe UP here started on the fixed header (or the status
 # bar, which pulled down Android's notification shade) and never moved the list: all four Androids, 3 Dec 2026.
 - tapOn:
