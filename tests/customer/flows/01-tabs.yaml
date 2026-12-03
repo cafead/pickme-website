@@ -11,7 +11,9 @@ appId: np.com.pickmecafe.app
 - tapOn: "Create an account"
 - waitForAnimationToEnd
 - takeScreenshot: a00b-welcome-create
-- back
+# the sheet's ✕ ("Close"): an iPhone has no Back button (iPhone run 6, 3 Dec 2026)
+- tapOn: "Close"
+- waitForAnimationToEnd
 - tapOn: "Continue as a guest"
 - extendedWaitUntil:
     visible: "Menu"

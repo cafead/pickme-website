@@ -180,7 +180,7 @@ module.exports = {
   menu: {
     script: 'Our Menu',
     title: 'Pick what you love',
-    note: 'All prices in NPR. Delivery inside Hetauda costs Rs. 150 extra.',
+    note: 'All prices in NPR. Delivery inside Hetauda costs Rs. 150 (Rs. 250 over 7 km).',
     layout: 'list',
     // Small marks on items (veg, eggless...) and the search box above the tabs.
     marks: { show: true, filter: true },
@@ -436,6 +436,9 @@ module.exports = {
   },
   payment: {
     deliveryFee: 150,
+    // Version 2.0.1: further than farKm from the cafe (map pin), delivery costs farFee instead.
+    farFee: 250,
+    farKm: 7,
     deliveryNote: 'Delivery inside Hetauda only.',
     esewa: { enabled: true, name: 'eSewa', qr: '', account: '' },
     fonepay: { enabled: true, name: 'Fonepay', qr: '', account: '' },
@@ -447,7 +450,7 @@ module.exports = {
   },
   // Sizes set by dragging in admin ("Edit layout"), and photo positions and zoom.
   // Version 11: switches for the new parts, so any of them can be turned off from admin without a new version.
-  features: { accounts: true, points: true, tableButtons: true, soldOut: true, liveStatus: true, orderAgain: true, googleSignIn: true, cod: true, mapPin: true, driverTracking: true, favourites: true, referrals: true, offers: true, reviewAsk: true },
+  features: { accounts: true, points: true, tableButtons: true, soldOut: true, liveStatus: true, orderAgain: true, googleSignIn: true, cod: true, mapPin: true, driverTracking: true, favourites: true, referrals: true, offers: true, reviewAsk: true, googleMap: true },
   // Version 12: where the cafe is and how far it delivers (Hetauda only). The map pin must be inside the circle.
   delivery: { on: true, lat: 27.4287, lng: 85.0322, radiusKm: 9, noAnswerMin: '1', note: 'We deliver inside Hetauda.' },
   // Loyalty points: a share of each finished order comes back as points (1 point = Rs. 1 by default).

@@ -11,7 +11,8 @@ appId: np.com.pickmecafe.app
     timeout: 90000
 - tapOn: "Menu"
 - waitForAnimationToEnd
-- tapOn: "Single Rs. 140.*"
+# on iPhone the button reads "Add Espresso Single Rs. 140"
+- tapOn: ".*Single Rs. 140.*"
 - waitForAnimationToEnd
 - takeScreenshot: b01-item-sheet
 - tapOn: "Less sugar"

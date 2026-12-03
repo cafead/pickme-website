@@ -472,11 +472,12 @@ module.exports = function cafe(x) {
     const bills = BILLS.book.get().bills.filter((b) => BILLS.payDay(b) === d || day(b.at) === d);
     const good = bills.filter((b) => BILLS.counts(b) && BILLS.payDay(b) === d);
     const waitingBills = BILLS.book.get().bills.filter((b) => b.unpaid && !b.cancelled);
-    const sum = { bills: good.length, total: 0, cash: 0, online: 0, discount: 0, byPayment: {}, byType: { dinein: 0, pickup: 0, delivery: 0 }, cancelled: bills.filter((b) => b.cancelled && day(b.at) === d).length };
+    const sum = { bills: good.length, total: 0, cash: 0, online: 0, discount: 0, deliveryFees: 0, byPayment: {}, byType: { dinein: 0, pickup: 0, delivery: 0 }, cancelled: bills.filter((b) => b.cancelled && day(b.at) === d).length };
     const by = {};
     const sold = new Map(); // version 2.0: best sellers of the day (bills, and online orders that have no bill)
-    const typeOf = (bl) => { const o = bl.orderId && orders.get().find((v) => v.id === bl.orderId); return o ? o.type : bl.table ? 'dinein' : 'pickup'; };
-    const addSold = (name, qty) => { const k = String(name || '').trim(); if (k) sold.set(k, (sold.get(k) || 0) + (Number(qty) || 0)); };
+    const typeOf = (bl) => { if (bl.delivery) return 'delivery'; const o = bl.orderId && orders.get().find((v) => v.id === bl.orderId); return o ? o.type : bl.table ? 'dinein' : 'pickup'; };
+    // The delivery charge is not something sold: it never shows among the best sellers (version 2.0.1).
+    const addSold = (name, qty) => { const k = String(name || '').trim(); if (k && k !== 'Delivery charge') sold.set(k, (sold.get(k) || 0) + (Number(qty) || 0)); };
     for (const b of good) {
       sum.total = money(sum.total + b.total);
       if (isCash(b.payment)) sum.cash = money(sum.cash + b.total); else sum.online = money(sum.online + b.total);
@@ -486,6 +487,8 @@ module.exports = function cafe(x) {
       sum.byType[ty] += 1;
       (b.lines || []).forEach((l) => addSold(l.name, l.qty));
       sum.discount = money(sum.discount + ((b.discount && b.discount.amount) || 0));
+      // Version 2.0.1: delivery fees as their own number (they are inside the total, not item sales).
+      if (BILLS.feeOfBill) sum.deliveryFees = money(sum.deliveryFees + BILLS.feeOfBill(b));
       const n = b.byName || String(b.by || '').replace(/^staff:/, '') || 'Owner';
       by[n] = by[n] || { name: n, bills: 0, total: 0 };
       by[n].bills += 1; by[n].total = money(by[n].total + b.total);
@@ -517,7 +520,7 @@ module.exports = function cafe(x) {
   }
   app.get('/api/desk/summary', desk, (req, res) => res.json(summary(/^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : day(now()))));
   function summaryText(s) {
-    const lines = [`Pick Me Cafe: ${s.day}`, '', `Bills: ${s.sum.bills}, total ${rs(s.sum.total)}`, `Cash ${rs(s.sum.cash)} · Online ${rs(s.sum.online)}${s.sum.discount ? ` · Discounts ${rs(s.sum.discount)}` : ''}`, `Website and app orders: ${s.orders.count} (${s.orders.done} done, ${s.orders.cancelled} cancelled), ${rs(s.orders.total)}`];
+    const lines = [`Pick Me Cafe: ${s.day}`, '', `Bills: ${s.sum.bills}, total ${rs(s.sum.total)}`, `Cash ${rs(s.sum.cash)} · Online ${rs(s.sum.online)}${s.sum.discount ? ` · Discounts ${rs(s.sum.discount)}` : ''}`, ...(s.sum.deliveryFees ? [`Delivery fees (inside the total): ${rs(s.sum.deliveryFees)}`] : []), `Website and app orders: ${s.orders.count} (${s.orders.done} done, ${s.orders.cancelled} cancelled), ${rs(s.orders.total)}`];
     // Version 18: the day's cash match, the deposit, and the online money that went straight to the bank.
     const dep = (s.deposits || []).reduce((n, r) => n + r.amount, 0);
     lines.push('', 'CASH MATCH');
@@ -551,7 +554,7 @@ module.exports = function cafe(x) {
     const tbl = (rows) => `<table style="width:100%;border-collapse:collapse">${rows.join('')}</table>`;
     const pills = (pairs) => `<table style="width:100%;border-collapse:separate;border-spacing:4px 0"><tr>${pairs.map(([k, v]) => `<td style="background:#f6f0e4;border-radius:8px;padding:6px 8px;font-size:11px;color:#7a6650"><b style="display:block;font-size:15px;color:#2b2119">${e(v)}</b>${e(k)}</td>`).join('')}</tr></table>`;
     const out = [];
-    out.push(card('Sales', `<div style="font-size:28px;font-weight:bold;color:#2b2119">${e(rs(s.sum.total))}</div><div style="font-size:12px;color:#7a6650;margin:2px 0 8px">${s.sum.bills} bills${s.sum.discount ? ` · discounts ${e(rs(s.sum.discount))}` : ''}${s.sum.cancelled ? ` · ${s.sum.cancelled} cancelled` : ''}</div>${pills(Object.entries(s.sum.byPayment || {}).map(([k, v]) => [k, money(v).toLocaleString('en-IN')]))}<div style="height:6px"></div>${pills([['Dine-in', s.sum.byType.dinein], ['Pickup', s.sum.byType.pickup], ['Delivery', s.sum.byType.delivery]])}`));
+    out.push(card('Sales', `<div style="font-size:28px;font-weight:bold;color:#2b2119">${e(rs(s.sum.total))}</div><div style="font-size:12px;color:#7a6650;margin:2px 0 8px">${s.sum.bills} bills${s.sum.discount ? ` · discounts ${e(rs(s.sum.discount))}` : ''}${s.sum.deliveryFees ? ` · delivery fees ${e(rs(s.sum.deliveryFees))}` : ''}${s.sum.cancelled ? ` · ${s.sum.cancelled} cancelled` : ''}</div>${pills(Object.entries(s.sum.byPayment || {}).map(([k, v]) => [k, money(v).toLocaleString('en-IN')]))}<div style="height:6px"></div>${pills([['Dine-in', s.sum.byType.dinein], ['Pickup', s.sum.byType.pickup], ['Delivery', s.sum.byType.delivery]])}`));
     const c = (s.cash || [])[s.cash.length - 1];
     out.push(card('Cash match', !c ? '<div style="color:#a32d2d;font-size:14px">The drawer was not opened: the cash cannot be matched.</div>' : tbl([row('Should be in the drawer', e(rs(c.expected))), row('Counted', c.closedAt ? e(rs(c.counted)) : 'not counted yet', c.closedAt ? '' : '#a32d2d'), ...(c.closedAt ? [row(c.diff === 0 ? '&#10003; Matches' : c.diff > 0 ? `Over by ${e(rs(c.diff))}` : `SHORT by ${e(rs(-c.diff))}`, e(`${c.closedBy || ''}`), Math.abs(c.diff) >= 1 ? '#a32d2d' : '#3b6d11')] : [])])));
     const ex = expSum(s.expenses || []);

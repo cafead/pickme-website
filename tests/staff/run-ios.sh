@@ -26,10 +26,13 @@ for NAME in "$@"; do
   xcrun simctl install "$UDID" "$APP_PATH" && echo "app installed"
   shot() { xcrun simctl io "$UDID" screenshot "$OUT/$1.png" > /dev/null 2>&1 || true; }
   gather() { find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done; }
-  flow() {
-    echo "=== $1 $(date +%T)"; ( cd "$OUT" && maestro --device "$UDID" test "$HERE/flows-ios/$1" > "$OUT/log-$1.txt" 2>&1 ) & local pid=$!
+  once() { ( cd "$OUT" && maestro --device "$UDID" test "$HERE/flows-ios/$1" > "$OUT/log-$1.txt" 2>&1 ) & local pid=$!
     ( sleep 900; kill $pid 2>/dev/null ) & local w=$!
-    wait $pid; local r=$?; kill $w 2>/dev/null
+    wait $pid; local r=$?; kill $w 2>/dev/null; return $r; }
+  flow() { # a failed flow gets one more try (as on Android); FIRST-TRY-<flow>.png and first-try-log-<flow>.txt are kept
+    echo "=== $1 $(date +%T)"; once "$1"; local r=$?
+    if [ $r -ne 0 ]; then shot "FIRST-TRY-${1%.yaml}"; mv -f "$OUT/log-$1.txt" "$OUT/first-try-log-$1.txt"; tail -6 "$OUT/first-try-log-$1.txt"
+      xcrun simctl terminate "$UDID" "$APPID" 2>/dev/null; sleep 3; echo "    again $(date +%T)"; once "$1"; r=$?; fi
     echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${1%.yaml}"; tail -15 "$OUT/log-$1.txt"; }; gather; return 0
   }
   flow 01-login-owner.yaml

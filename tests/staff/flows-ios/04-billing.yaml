@@ -1,6 +1,11 @@
 appId: np.com.pickmecafe.staff
 ---
+# Billing on iPhone / iPad, 2.0 layout (Orders list first). Rewritten 3 Dec 2026 from the Android flow.
 - launchApp
+# Arpana's greeting covers the screen once a day (it stopped the iPhone 16e here in run 6)
+- tapOn:
+    text: "Tap to (start the day|go on)"
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "tab-bill"
@@ -8,64 +13,61 @@ appId: np.com.pickmecafe.staff
 - tapOn:
     id: "tab-bill"
 - extendedWaitUntil:
-    visible: "Search an item"
+    visible: ".*Take a new order.*"
     timeout: 120000
 - takeScreenshot: d01-billing
-# typing in the search box of the billing page (a web page inside the app): the box must stay in view
+- tapOn: ".*Take a new order.*"
+- waitForAnimationToEnd
+- takeScreenshot: d01b-billing-picker
+- tapOn: "Takeaway.*"
+- extendedWaitUntil:
+    visible: "Search an item"
+    timeout: 30000
+- takeScreenshot: d01c-billing-order-screen
 - tapOn: "Search an item"
 - inputText: "latte"
 - takeScreenshot: d02-billing-search-keyboard-up
 - pressKey: Enter
 - waitForAnimationToEnd
 - takeScreenshot: d03-billing-search-result
-- tapOn:
-    id: "tab-home"
-- tapOn:
-    id: "q-cash"
+- tapOn: ".*Orders"
+- waitForAnimationToEnd
+- tapOn: "Bills"
+- waitForAnimationToEnd
+- takeScreenshot: d03b-billing-bills
 - extendedWaitUntil:
-    visible: "Cash drawer"
+    visible: "Cash"
+    timeout: 15000
+- tapOn: "Cash"
+- extendedWaitUntil:
+    visible: "Cash in the drawer now"
     timeout: 30000
 - takeScreenshot: d04-billing-cash
 - scroll
 - takeScreenshot: d05-billing-cash-scrolled
-- scroll
-- takeScreenshot: d05b-billing-cash-scrolled-more
-- tapOn:
-    id: "tab-home"
-- tapOn:
-    id: "q-expense"
+- scrollUntilVisible:
+    element: ".*Expense"
+    direction: UP
+- tapOn: ".*Expense"
 - extendedWaitUntil:
-    visible: "Save the expense"
+    visible: "Add an expense"
     timeout: 30000
 - takeScreenshot: d06-expense-form
+- scrollUntilVisible:
+    element: "Note \\(if any\\)"
+    direction: DOWN
 - tapOn: "Note \\(if any\\)"
 - inputText: "typed with the keyboard up"
 - takeScreenshot: d07-expense-form-keyboard-up
 # no Back button on an iPhone: the form has its own Cancel
 - pressKey: Enter
-- takeScreenshot: d07b-expense-after-enter
-- tapOn:
-    text: "Cancel"
-    optional: true
+- scrollUntilVisible:
+    element: "Cancel"
+    direction: DOWN
+- tapOn: "Cancel"
 - waitForAnimationToEnd
 - takeScreenshot: d08-form-closed
 - tapOn:
     id: "tab-home"
-- tapOn:
-    id: "q-stock"
 - waitForAnimationToEnd
-- takeScreenshot: d09-stock
-- tapOn:
-    id: "tab-home"
-- tapOn:
-    id: "take-order"
-- waitForAnimationToEnd
-- tapOn: "Table 1"
-- extendedWaitUntil:
-    visible: "Search an item"
-    timeout: 30000
-- takeScreenshot: d10-table-1-menu
-- tapOn:
-    id: "tab-home"
-- waitForAnimationToEnd
-- takeScreenshot: d11-back-on-counter
+- takeScreenshot: d09-back-on-counter

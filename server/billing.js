@@ -80,6 +80,18 @@ module.exports = function billing(x) {
   const day = (iso) => new Date(Date.parse(iso) + NP_OFFSET).toISOString().slice(0, 10);
   const money = (n) => Math.round(Number(n) * 100) / 100;
   const billNo = (n) => 'PM-' + String(n).padStart(5, '0');
+  // Version 2.0.1 (owner, 2 Dec 2026): staff add a delivery fee to a delivery taken by phone or WhatsApp. Any amount
+  // from 0 to 5,000 (Rs 150 up to 7 km and Rs 250 further are the quick choices). null = a wrong amount.
+  // The map pin and choices of a phone / WhatsApp delivery that is saved for later (2.0.1).
+  const deliverySpot = (b) => {
+    const lat = Number(b.loc && b.loc.lat); const lng = Number(b.loc && b.loc.lng);
+    const loc = Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 } : null;
+    const km = Number(b.km);
+    return { loc, km: loc && km >= 0 && km < 1000 ? Math.round(km * 10) / 10 : null, payBefore: Boolean(b.payBefore), feeTyped: Boolean(b.feeTyped) };
+  };
+  const deliveryFeeOf = (v) => { if (v === undefined || v === null || v === '') return 0; const n = money(v); return Number.isFinite(n) && n >= 0 && n <= 5000 ? n : null; };
+  // The delivery fee of a bill: a phone / WhatsApp delivery (bill.delivery), or the "Delivery charge" line of an online order's bill.
+  const feeOfBill = (b) => (b.delivery ? Number(b.delivery.fee) || 0 : (b.orderId ? (b.lines || []).filter((l) => l.name === 'Delivery charge' && !l.key).reduce((n, l) => n + l.price * l.qty, 0) : 0));
 
   app.get('/api/desk/bill-setup', desk, (req, res) => res.json(SETUP()));
   app.put('/api/admin/bill-setup', admin, json, async (req, res) => {
@@ -156,7 +168,10 @@ module.exports = function billing(x) {
     const at = list.findIndex((t) => t.id === req.params.id);
     if (at < 0 && list.length >= 100) return bad(res, 'Too many open orders. Close some first.');
     const old = at >= 0 ? list[at] : null;
-    const kind = ['table', 'later', 'tab'].includes(b.kind) ? b.kind : old ? old.kind || 'tab' : 'tab';
+    const kind = ['table', 'later', 'delivery', 'tab'].includes(b.kind) ? b.kind : old ? old.kind || 'tab' : 'tab';
+    // Version 2.0.1: a delivery taken by phone or WhatsApp keeps its address and delivery fee until it is paid.
+    const fee = kind === 'delivery' ? deliveryFeeOf(b.fee) : 0;
+    if (fee === null) return bad(res, 'The delivery fee must be between Rs 0 and Rs 5,000.');
     const table = kind === 'table' ? Math.round(Number(b.table)) || (old && old.table) || 0 : 0;
     if (kind === 'table' && !old && list.some((t) => t.kind === 'table' && t.table === table)) return res.status(409).json({ error: `Table ${table} already has an open order. Open that one.`, code: 'busy' });
     // What was taken off since the last save.
@@ -176,6 +191,7 @@ module.exports = function billing(x) {
     const tab = {
       id: req.params.id, title, kind, ...(table ? { table } : {}), lines, name: str(b.name, 80), pan: str(b.pan, 20), phone: str(b.phone, 20), note: str(b.note, 200),
       ...(schedule ? { schedule } : {}), ...(old && old.rang ? { rang: old.rang } : {}),
+      ...(kind === 'delivery' ? { fee, address: str(b.address, 200), ...deliverySpot(b) } : {}),
       // A takeaway for later that was paid when it was ordered stays on the list (as paid) until it is collected.
       ...(/^PM-\d{5,}$/.test(b.paid || '') ? { paid: b.paid } : old && old.paid ? { paid: old.paid } : {}),
       by: old ? old.by : who(req), byName: old ? old.byName || '' : nameOf(req), openedAt: old ? old.openedAt : new Date().toISOString(), at: new Date().toISOString(),
@@ -294,12 +310,12 @@ module.exports = function billing(x) {
   app.get('/api/desk/bills', desk, (req, res) => {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : day(new Date().toISOString());
     // Version 18: each bill says what it was: at a table (dine-in), a pickup / takeaway, or a delivery.
-    const typeOf = (bl) => { const o = bl.orderId && orders.get().find((v) => v.id === bl.orderId); return o ? o.type : bl.table ? 'dinein' : 'pickup'; };
+    const typeOf = (bl) => { if (bl.delivery) return 'delivery'; const o = bl.orderId && orders.get().find((v) => v.id === bl.orderId); return o ? o.type : bl.table ? 'dinein' : 'pickup'; };
     const list = book.get().bills.filter((b) => day(b.at) === d).reverse().map((bl) => Object.assign({}, bl, { type: typeOf(bl) }));
     const good = book.get().bills.filter((b) => counts(b) && payDay(b) === d);
     const byPay = {};
     good.forEach((b) => { byPay[b.payment] = money((byPay[b.payment] || 0) + b.total); });
-    res.json({ date: d, bills: list, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
+    res.json({ date: d, bills: list, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), deliveryFees: money(good.reduce((n, b) => n + feeOfBill(b), 0)), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
   });
   // Totals between two days (version 14): today, this week, this month or any dates; cash apart from online.
   app.get('/api/desk/bills-summary', desk, (req, res) => {
@@ -364,11 +380,19 @@ module.exports = function billing(x) {
       used = Math.min(used, Math.floor((subtotal - dAmount) / (Number(L.rupeesPerPoint) || 1)));
     }
     const pointsValue = money(used * (L ? Number(L.rupeesPerPoint) || 1 : 1));
+    // Version 2.0.1: a delivery taken by phone or WhatsApp carries its delivery fee (not discounted, earns no points).
+    let delivery = null;
+    if (b.delivery && typeof b.delivery === 'object' && !str(b.orderId, 40)) {
+      const fee = deliveryFeeOf(b.delivery.fee);
+      if (fee === null) return bad(res, 'The delivery fee must be between Rs 0 and Rs 5,000.');
+      delivery = { fee, address: str(b.delivery.address, 200) };
+    }
+    const fee = delivery ? delivery.fee : 0;
     const payments = SETUP().payments;
     // Version 18: how it was paid is always chosen (cash stays in the drawer, online money goes to the bank).
     if (!b.payLater && !payments.includes(b.payment)) return bad(res, 'Choose how it was paid: cash or one of the online ways.');
     const payment = payments.includes(b.payment) ? b.payment : payments[0];
-    const total = money(subtotal - dAmount - pointsValue);
+    const total = money(subtotal - dAmount - pointsValue + fee);
     const received = Number(b.received) > 0 ? money(b.received) : 0;
     const pan = str(b.customer && b.customer.pan, 20).replace(/\s+/g, '');
     if (pan && !/^\d{9}$/.test(pan)) return bad(res, 'A PAN number has 9 digits. Check it, or leave it empty.');
@@ -392,7 +416,7 @@ module.exports = function billing(x) {
     if (orderId && !b.payLater && x.riderOnly) { const o = orders.get().find((v) => v.id === orderId); if (o && !o.paid && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' }); }
     const tabId = /^t_[a-z0-9]{6,30}$/.test(b.tabId || '') ? b.tabId : '';
     // A bill for a website or app order earns its points through the order itself, not twice.
-    const earn = L && phone && !orderId ? Math.floor(total * Number(L.percent) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
+    const earn = L && phone && !orderId ? Math.floor((total - fee) * Number(L.percent) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
     const bill = {
       id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req), byName: nameOf(req),
       lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: str(b.discount && b.discount.reason, 80) }, total,
@@ -400,6 +424,7 @@ module.exports = function billing(x) {
       ...(later ? { unpaid: true, payWhen: later } : {}),
       customer: { name: str(b.customer && b.customer.name, 80), pan, phone: str(b.customer && b.customer.phone, 20) },
       table: str(b.table, 12), note: str(b.note, 200), orderId,
+      ...(delivery ? { delivery } : {}),
       ...(used || earn ? { points: { phone, used, value: pointsValue, earned: earn } } : {}),
     };
     all.next += 1;
@@ -446,10 +471,10 @@ module.exports = function billing(x) {
     const from = ok(req.query.from) ? req.query.from : today;
     const to = ok(req.query.to) ? req.query.to : today;
     const q = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const rows = [['Bill no', 'Date', 'Time', 'Customer', 'PAN', 'Phone', 'Items', 'Subtotal', 'Discount', 'Total', 'Payment', 'By', 'Cancelled', 'Reason']];
+    const rows = [['Bill no', 'Date', 'Time', 'Customer', 'PAN', 'Phone', 'Items', 'Subtotal', 'Discount', 'Delivery fee', 'Total', 'Payment', 'By', 'Cancelled', 'Reason']];
     book.get().bills.filter((b) => day(b.at) >= from && day(b.at) <= to).forEach((b) => {
       const t = new Date(Date.parse(b.at) + NP_OFFSET).toISOString();
-      rows.push([b.no, t.slice(0, 10), t.slice(11, 16), b.customer.name, b.customer.pan, b.customer.phone, b.lines.map((l) => `${l.qty} x ${l.name}${l.label ? ` (${l.label})` : ''}`).join('; '), b.subtotal, b.discount.amount, b.total, b.payment, b.by, b.cancelled ? 'yes' : '', b.cancelled ? b.cancelled.reason : '']);
+      rows.push([b.no, t.slice(0, 10), t.slice(11, 16), b.customer.name, b.customer.pan, b.customer.phone, b.lines.map((l) => `${l.qty} x ${l.name}${l.label ? ` (${l.label})` : ''}`).join('; '), b.subtotal, b.discount.amount, feeOfBill(b), b.total, b.payment, b.by, b.cancelled ? 'yes' : '', b.cancelled ? b.cancelled.reason : '']);
     });
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', `attachment; filename="pick-me-bills-${from}-to-${to}.csv"`);
@@ -479,5 +504,5 @@ module.exports = function billing(x) {
     if (s && typeof s === 'object' && !Object.keys(setup.get()).length) await setup.set(s);
     return out;
   }
-  return { settleForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
+  return { feeOfBill, settleForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
 };

@@ -1,5 +1,6 @@
 appId: np.com.pickmecafe.staff
 ---
+# A staff member on iPhone / iPad, 2.0 layout. Rewritten 3 Dec 2026 from the Android flow.
 - launchApp:
     clearState: true
     permissions: { all: allow }
@@ -23,27 +24,44 @@ appId: np.com.pickmecafe.staff
       id: "take-order"
     timeout: 60000
 - waitForAnimationToEnd
+- tapOn:
+    text: "Allow"
+    optional: true
 - takeScreenshot: e01-staff-home
 - tapOn:
-    id: "q-hand"
+    id: "tab-bill"
+- extendedWaitUntil:
+    visible: ".*Take a new order.*"
+    timeout: 120000
+- tapOn: "Cash"
+- extendedWaitUntil:
+    visible: ".*Give to the owner.*"
+    timeout: 30000
+- tapOn: ".*Give to the owner.*"
 - extendedWaitUntil:
     visible: "Cash handed to the owner"
     timeout: 30000
-- takeScreenshot: e02a-staff-handover-form
 - tapOn: "Rupees given to the owner"
 - inputText: "300"
 - takeScreenshot: e02-staff-handover-form-keyboard-up
-- tapOn:
-    text: "Cancel"
-    optional: true
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Cancel"
+    direction: DOWN
+- tapOn: "Cancel"
 - waitForAnimationToEnd
-- takeScreenshot: e02b-after-cancel
 - tapOn:
     id: "tab-home"
+- waitForAnimationToEnd
 # cancelling an online order: the sheet, the message when no reason is written, typing with the keyboard up
 - scrollUntilVisible:
     element: ".*Cancel order"
     direction: DOWN
+    visibilityPercentage: 100
+- swipe:
+    start: "50%, 72%"
+    end: "50%, 57%"
+- waitForAnimationToEnd
 - tapOn: ".*Cancel order"
 - waitForAnimationToEnd
 - takeScreenshot: e03-cancel-sheet
@@ -62,3 +80,16 @@ appId: np.com.pickmecafe.staff
     id: "tab-more"
 - waitForAnimationToEnd
 - takeScreenshot: e06-staff-more
+- tapOn: "Sold out today"
+- extendedWaitUntil:
+    visible: "Tap an item when it runs out.*"
+    timeout: 30000
+- takeScreenshot: e07-sold-out-today
+- tapOn: "Close"
+- waitForAnimationToEnd
+- tapOn: "Points lookup"
+- extendedWaitUntil:
+    visible: "Show points"
+    timeout: 30000
+- takeScreenshot: e08-points-lookup
+- tapOn: "Close"

@@ -307,6 +307,17 @@ function cafePhone(data) {
   return true;
 }
 if (cafePhone(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// Version 2.0.1 (owner, 2 Dec 2026): delivery is Rs 150 up to 7 km and Rs 250 further. The menu's note said a flat
+// Rs. 150, so it is changed once, only if it still has the old words (the owner may have written her own).
+function feeNote201(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.fee201) return false;
+  const m = data.menu || {};
+  if (typeof m.note === 'string') m.note = m.note.replace('Delivery inside Hetauda costs Rs. 150 extra.', 'Delivery inside Hetauda costs Rs. 150 (Rs. 250 over 7 km).');
+  data.fixes.fee201 = true;
+  return true;
+}
+if (feeNote201(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
@@ -660,6 +671,11 @@ const DRIVER_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'driver.html
 const BILL_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'bill.html'), 'utf8'));
 app.get(['/bill', '/bill/', '/bill.html'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.set('X-Robots-Tag', 'noindex, nofollow'); res.type('html').send(BILL_PAGE); });
 app.get(['/driver', '/driver/', '/driver.html'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.set('X-Robots-Tag', 'noindex, nofollow'); res.type('html').send(DRIVER_PAGE); });
+// Version 2.0.1: the Google map for the delivery spot. GOOGLE_MAPS_KEY (Railway) is a browser key restricted to this
+// website, so it is not a secret; '' = the free OpenStreetMap map. The owner can switch it off (Edit website > New
+// features: "Google map") without removing the key.
+const mapsKey = () => ((content.get().features || {}).googleMap === false ? '' : String(process.env.GOOGLE_MAPS_KEY || '').trim());
+app.get('/api/maps', (req, res) => { res.set('Cache-Control', 'no-cache'); res.json({ key: mapsKey() }); });
 // Map pages shown inside the phone app (version 12): choose the delivery spot, and follow the driver.
 const MAP_PAGES = { pick: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-pick.html'), 'utf8')), track: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-track.html'), 'utf8')) };
 app.get('/m/:page', (req, res) => {
@@ -988,6 +1004,18 @@ function checkSchedule(date, time, minLeadHours) {
 }
 const PHONE = /^\+?\d[\d\s-]{6,17}$/;
 // Straight-line distance in km between two map points (for the delivery area).
+// Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 7 km from the cafe and Rs 250 further.
+// payment.deliveryFee (near), payment.farFee and payment.farKm (Admin > Payment QR codes and delivery). The distance is
+// the straight line from the cafe to the customer's map pin; without a pin the near fee applies (staff can call).
+function deliveryFeeFor(c, location) {
+  const p = (c && c.payment) || {};
+  const near = Number(p.deliveryFee) || 0;
+  const farKm = Number(p.farKm) || 0;
+  const far = Number(p.farFee) || 0;
+  if (!location || !(farKm > 0) || !(far > 0)) return near;
+  const km = distanceKm(location, (c && c.delivery) || {});
+  return Number.isFinite(km) && km > farKm ? far : near;
+}
 function distanceKm(a, b) {
   if (!a || !b || !Number(b.lat) || !Number(b.lng)) return NaN;
   const r = (d) => (d * Math.PI) / 180;
@@ -1107,7 +1135,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   const refPhoto = hasWhole && proofExists(str(b.refPhoto, 40)) ? str(b.refPhoto, 40) : '';
 
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
-  const deliveryFee = type === 'delivery' ? Number(c.payment.deliveryFee) || 0 : 0;
+  const deliveryFee = type === 'delivery' ? deliveryFeeFor(c, location) : 0;
   const order = {
     id: newCode(hasWhole ? 'CAKE' : 'PM'),
     // A private key lets the customer's phone app follow this order's status.
@@ -1142,6 +1170,108 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   audit('public', 'order-placed', order.id);
   notify(`New order ${order.id}: Rs. ${order.total}`, orderText(order));
   res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
+});
+
+/* Version 2.0.1 (owner, 3 Dec 2026): "staff should be able to select delivery location by typing and searching or via
+ * pinning in map and start a delivery order, since some people call the cafe to make a delivery order. Such rides will
+ * have a sharable link which will then be shared with the customer in any app, and he must be able to see the progress."
+ * Billing's Delivery (phone / WhatsApp) sends its items here: a real delivery order, already acknowledged by the staff
+ * member who took the call, that the rider gets like an online order. Prices come from the bill (staff are trusted,
+ * like every bill); the delivery fee is the staff's choice (0 to 5,000). */
+app.post('/api/desk/orders/phone', desk, json, async (req, res) => {
+  const b = req.body || {};
+  const c = content.get();
+  const name = str(b.name, 80);
+  const phone = str(b.phone, 20);
+  if (!name) return bad(res, 'Please write the customer\'s name.');
+  if (!PHONE.test(phone)) return bad(res, 'Please write the customer\'s phone number: the rider calls it.');
+  if (TEAM && TEAM.deliveryOff()) return bad(res, 'Delivery is switched off right now (Admin or the rider is on leave). Switch it on first, or make it a takeaway.');
+  const address = str(b.address, 300);
+  let location = null;
+  if (b.location && typeof b.location === 'object') {
+    const lat = Number(b.location.lat); const lng = Number(b.location.lng);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng)) location = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, acc: 0 };
+  }
+  if (!address && !location) return bad(res, 'Please write the address or pin it on the map, so the rider can find it.');
+  if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) return bad(res, 'Add the items first.');
+  const lines = [];
+  for (const l of b.lines) {
+    const qty = Math.round(Number(l.qty)); const price = Math.round(Number(l.price) * 100) / 100;
+    if (!(qty >= 1 && qty <= 99) || !(price >= 0 && price <= 100000) || !str(l.name, 80)) return bad(res, 'One of the items is not right. Please check the list.');
+    const key = str(l.key, 140);
+    lines.push({ itemId: key.split('|')[0] || '', name: str(l.name, 80), label: str(l.label, 60), extras: [...(Array.isArray(l.extras) ? l.extras.map((x) => str(x, 60)).filter(Boolean) : []), ...(str(l.note, 120) ? [str(l.note, 120)] : [])].slice(0, 12), price, qty, whole: false, ...(key ? { key } : {}) });
+  }
+  const feeAsked = b.fee === undefined || b.fee === null || b.fee === '' ? deliveryFeeFor(c, location) : Math.round(Number(b.fee) * 100) / 100;
+  if (!(feeAsked >= 0 && feeAsked <= 5000)) return bad(res, 'The delivery fee must be between Rs 0 and Rs 5,000.');
+  const paidBefore = b.pay === 'paid';
+  const at = new Date().toISOString();
+  // A discount is given on the bill (Billing), as for online orders.
+  const subtotal = Math.round(lines.reduce((n, l) => n + l.price * l.qty, 0) * 100) / 100;
+  const staffName = String((req.session && req.session.name) || 'Owner');
+  const order = {
+    id: newCode('PM'),
+    key: crypto.randomBytes(12).toString('hex'),
+    source: 'phone',
+    createdAt: at,
+    status: 'acknowledged',
+    paid: paidBefore,
+    log: [{ at, by: who(req), what: `Order taken by phone / WhatsApp (${staffName})` }, { at, by: who(req), what: 'Acknowledged' }, ...(paidBefore ? [{ at, by: who(req), what: 'Paid at the cafe before delivery' }] : [])],
+    name, phone, type: 'delivery', address,
+    tableNo: '', lines, subtotal, deliveryFee: feeAsked, total: Math.round((subtotal + feeAsked) * 100) / 100,
+    schedule: null, hasWhole: false, cakeMessage: '', occasion: '', refPhoto: '',
+    notes: str(b.notes, 500),
+    payment: paidBefore ? { method: 'fonepay', proof: '', txn: 'Paid at the cafe' } : { method: 'cod', proof: '', txn: '', ...([500, 1000].includes(Number(b.change)) ? { change: Number(b.change) } : {}) },
+    takenBy: staffName,
+    ack: { by: who(req), name: staffName.split(' ')[0], at },
+    ...(location ? { location } : {}),
+  };
+  await orders.set([order, ...orders.get()]);
+  // The items leave the stock now (as for an online order); the bill made for this order later does not take them again.
+  if (BILLS) await BILLS.takeStock(lines.filter((l) => l.key).map((l) => ({ key: l.key, qty: l.qty }))).catch(() => {});
+  // The rider is told and asked for his time to the cafe; the counter phones do not ring (staff made it themselves).
+  if (TEAM) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
+  audit(who(req), 'phone-order', order.id);
+  res.json({ ok: true, id: order.id, key: order.key, total: order.total, link: trackLink(order) });
+});
+// The link the customer gets (WhatsApp, Viber, SMS...): opens the website on this order with its live steps and the rider.
+const SITE_URL = () => String(process.env.PUBLIC_URL || 'https://pickmecafe.com.np').replace(/\/$/, '');
+const trackLink = (o) => `${SITE_URL()}/t/${encodeURIComponent(o.id)}/${o.key}`;
+app.get('/t/:id/:key', (req, res) => {
+  const o = orders.get().find((x) => x.id === req.params.id);
+  if (!o || !sameKey(o.key, str(req.params.key, 40))) return res.redirect(302, '/');
+  res.redirect(302, `/?track=${encodeURIComponent(o.id)}&k=${encodeURIComponent(o.key)}`);
+});
+// Staff: the tracking link of any delivery order (also online ones), to share with the customer.
+app.get('/api/desk/orders/:id/link', desk, (req, res) => {
+  const o = orders.get().find((x) => x.id === req.params.id);
+  if (!o) return res.sendStatus(404);
+  res.json({ link: trackLink(o), phone: o.phone || '', name: o.name || '', text: `Hello${o.name ? ` ${o.name.split(' ')[0]}` : ''}, this is Pick Me Cafe. Follow your order ${o.id} here: ${trackLink(o)}` });
+});
+
+/* Version 2.0.1: a free place search (OpenStreetMap's Nominatim) for when the Google map is not set up. Nepal only,
+ * places near the cafe first; answers are kept for a day (Nominatim asks for few requests and a named app). */
+const geoCache = new Map();
+app.get('/api/geo/search', limit('geo', 120, 15 * 60e3), async (req, res) => {
+  const q = str(req.query.q, 120).trim();
+  if (q.length < 3) return res.json({ results: [] });
+  const k = q.toLowerCase();
+  const hit = geoCache.get(k);
+  if (hit && Date.now() - hit.at < 864e5) return res.json({ results: hit.results });
+  const a = content.get().delivery || {};
+  const lat = Number(a.lat) || 27.4287; const lng = Number(a.lng) || 85.0322; const d = 0.12;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&countrycodes=np&accept-language=en&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}&bounded=0&q=${encodeURIComponent(q)}`;
+  try {
+    const r = await fetch(url, { headers: { 'User-Agent': 'PickMeCafe/2.0 (+https://pickmecafe.com.np)' }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw new Error(`search ${r.status}`);
+    const rows = await r.json();
+    const results = (Array.isArray(rows) ? rows : []).map((x) => ({ name: String(x.display_name || '').split(',').slice(0, 3).join(','), full: String(x.display_name || ''), lat: Number(x.lat), lng: Number(x.lon), km: Math.round(distanceKm({ lat: Number(x.lat), lng: Number(x.lon) }, { lat, lng }) * 10) / 10 }))
+      .filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lng)).sort((p, q2) => p.km - q2.km);
+    geoCache.set(k, { at: Date.now(), results });
+    if (geoCache.size > 500) geoCache.delete(geoCache.keys().next().value);
+    res.json({ results });
+  } catch (e) {
+    res.status(502).json({ error: 'The place search is not answering. Move the map to the spot instead.', results: [] });
+  }
 });
 
 /* public: order and booking status, for the phone app (needs the private key given when it was placed) */
@@ -1734,6 +1864,7 @@ async function restoreBackup(buf, by) {
     extraRules(next);
     creamCold(next);
     cafePhone(next);
+    feeNote201(next);
     deliveryCentre(next);
     googleReviewLink(next);
     next._rev = (current._rev || 1) + 1;

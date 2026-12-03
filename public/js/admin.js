@@ -224,8 +224,8 @@
       ] }),
     ] },
     { title: 'Sizes and photo positions', scroll: 'hero', custom: sizesPanel, note: 'To change a size, press "Edit layout" above the preview, then drag the edge of a photo or box. To move a photo inside its frame, drag the photo; the small bar on it zooms in and out. Sizes you set here are for computers; phones keep their own layout.' },
-    { title: 'Payment QR codes and delivery', scroll: 'menu', note: 'Upload your eSewa and Fonepay QR pictures here. Customers see them at checkout.', fields: [
-      f('payment.deliveryFee', 'Delivery charge in NPR', 'number'), f('payment.deliveryNote', 'Delivery note'), f('payment.instructions', 'Payment instructions', 'area'),
+    { title: 'Payment QR codes and delivery', scroll: 'menu', note: 'Upload your QR pictures here. Customers see them at checkout. A switched-off payment is hidden everywhere (website, apps, billing, rider) and comes back when you switch it on again.', fields: [
+      f('payment.deliveryFee', 'Delivery charge in NPR', 'number'), f('payment.farFee', 'Delivery charge further away, in NPR', 'number'), f('payment.farKm', 'Further away = more than how many km from the cafe', 'number', { step: 0.5 }), f('payment.deliveryNote', 'Delivery note'), f('payment.instructions', 'Payment instructions', 'area'),
       f('payment.esewa.enabled', 'Accept eSewa', 'toggle'), f('payment.esewa.qr', 'eSewa QR picture', 'image'), f('payment.esewa.account', 'eSewa name or number shown under the QR'),
       f('payment.fonepay.enabled', 'Accept Fonepay', 'toggle'), f('payment.fonepay.qr', 'Fonepay QR picture', 'image'), f('payment.fonepay.account', 'Fonepay name shown under the QR'),
     ] },
@@ -241,12 +241,14 @@
       f('features.googleSignIn', 'Sign in with Google (needs the Google client id on Railway)', 'toggle'),
       f('features.cod', 'Cash on delivery (with change for one note)', 'toggle'),
       f('features.mapPin', 'Customers choose the delivery spot on a map', 'toggle'),
+      f('features.googleMap', 'Use the Google map (with satellite and place search) when it is set up; off = the free OpenStreetMap map', 'toggle'),
       f('features.driverTracking', 'Customers see the driver on a map while he is on the way', 'toggle'),
     ] },
     { title: 'Delivery area and drivers', scroll: 'visit', note: 'Map pins outside this circle are refused (Hetauda only). The centre is the cafe. Find the numbers in Google Maps: press and hold on the cafe, the first line is latitude, longitude. Add driver logins in Security (role: Delivery driver). Drivers use yourwebsite/driver on their phone, or the app once it is updated.', fields: [
       f('delivery.on', 'Delivery is available (off = customers cannot choose delivery; the driver can also set himself on leave in the staff app)', 'toggle'),
       f('delivery.lat', 'Cafe latitude', 'number', { step: 0.000001 }), f('delivery.lng', 'Cafe longitude', 'number', { step: 0.000001 }),
       f('delivery.radiusKm', 'Delivers up to how many km', 'number', { step: 0.5 }), f('payment.deliveryFee', 'Delivery charge in NPR', 'number'),
+      f('payment.farFee', 'Delivery charge further away, in NPR', 'number'), f('payment.farKm', 'Further away = more than how many km from the cafe', 'number', { step: 0.5 }),
       f('delivery.noAnswerMin', 'If the rider does not answer a new delivery, ring the counter after', 'select', { options: () => [['1', '1 minute'], ['2', '2 minutes'], ['3', '3 minutes']] }),
     ] },
     { title: 'Loyalty points and accounts', scroll: 'menu', note: 'Points are added when an order is marked Done, and given back if a used order is cancelled. Every change is kept in Customers and points. Guests who are not signed in use points with staff approval at the counter.', fields: [

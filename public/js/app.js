@@ -1304,7 +1304,7 @@
             <b>${rs(l.price * l.qty)}</b></li>`).join('')}</ul>
           ${upsellHtml(lines)}</div>
           <footer><p class="sum"><span>Subtotal</span><b>${rs(total)}</b></p>
-            <p class="hint">For delivery (inside Hetauda) a delivery charge of <b>${rs(S.c.payment.deliveryFee)}</b> is added.</p>
+            <p class="hint">For delivery (inside Hetauda) a delivery charge of <b>${feeRule()}</b> is added.</p>
             <button type="button" class="btn" data-act="checkout"><span>Continue to order</span>${ICON.arrow}</button>
             <button type="button" class="btn btn--ghost" data-act="close"><span>Keep browsing</span></button></footer>`
         : `<p class="empty">Your order is empty. Add something from the menu.</p>
@@ -1343,7 +1343,7 @@
   function sumHtml(type) {
     const lines = cartLines();
     const sub = lines.reduce((s, l) => s + l.price * l.qty, 0);
-    const fee = type === 'delivery' ? Number(S.c.payment.deliveryFee) || 0 : 0;
+    const fee = type === 'delivery' ? feeNow() : 0;
     return `<ul class="lines lines--mini">${lines.map((l) => `<li><div><strong>${l.qty} × ${esc(l.name)}</strong>${l.label || l.extraNames.length ? `<small>${esc(l.label)}${l.label && l.extraNames.length ? ' · ' : ''}${l.extraNames.map(esc).join(', ')}</small>` : ''}</div><b>${rs(l.price * l.qty)}</b></li>`).join('')}
       ${lines.length > 1 || fee || S.coPts ? `<li class="sub"><div><strong>Subtotal</strong></div><b>${rs(sub)}</b></li>` : ''}
       ${fee ? `<li><div><strong>Delivery charge</strong></div><b>+${rs(fee)}</b></li>` : ''}
@@ -1361,10 +1361,13 @@
     return `${safeUrl(p.qr) ? `<button type="button" class="qr-btn" data-act="qrbig" data-id="${esc(method)}" aria-label="Show the ${esc(p.name)} QR code full screen"><img class="qr" src="${esc(safeUrl(p.qr))}" alt="${esc(p.name)} QR code"><span>Tap the QR to make it big</span></button>` : `<div class="qr qr--empty">The ${esc(p.name)} QR code has not been added yet.</div>`}
       ${p.account ? `<p class="hint">${esc(p.account)}</p>` : ''}`;
   }
+  // Version 2.0.1: a payment switched off in admin (eSewa for now, owner 2 Dec 2026) is never named to customers.
+  const payOn = (m) => Boolean(S.c && S.c.payment && S.c.payment[m] && S.c.payment[m].enabled !== false);
+  const payApps = (first) => [...new Set([first, ...['esewa', 'fonepay'].filter(payOn).map((m) => S.c.payment[m].name || (m === 'esewa' ? 'eSewa' : 'Fonepay'))].filter(Boolean))].join(', ');
   const payTotal = () => { const t = $('#co-total'); return t ? t.textContent.trim() : ''; };
   const paySteps = (name, amount) => `<ol class="pay-steps">
       <li>Take a screenshot of this QR.</li>
-      <li>Open ${name ? `${esc(name)}, ` : ''}eSewa, Fonepay or your bank app and scan the QR from your screenshot.</li>
+      <li>Open ${esc(payApps(name))} or your bank app and scan the QR from your screenshot.</li>
       <li>Pay <b>${esc(amount)}</b>.</li>
       <li>Come back to this page with the payment screenshot and send your order.</li>
     </ol>
@@ -1440,7 +1443,7 @@
           <fieldset class="f f--wide seg"><legend>How would you like it?</legend>
             <input type="radio" name="type" id="co-dinein" value="dinein"${type === 'dinein' ? ' checked' : ''}><label for="co-dinein">At the cafe</label>
             <input type="radio" name="type" id="co-pickup" value="pickup"${type === 'pickup' ? ' checked' : ''}><label for="co-pickup">Pickup</label>
-            ${c.deliveryOff ? '' : `<input type="radio" name="type" id="co-delivery" value="delivery"${type === 'delivery' ? ' checked' : ''}><label for="co-delivery">Delivery +${rs(c.payment.deliveryFee)}</label>`}
+            ${c.deliveryOff ? '' : `<input type="radio" name="type" id="co-delivery" value="delivery"${type === 'delivery' ? ' checked' : ''}><label for="co-delivery" id="co-delivery-l">Delivery +${rs(feeNow())}</label>`}
           </fieldset>
           ${c.deliveryOff ? '<p class="hint f--wide">Delivery is not available right now. You can order for pickup or at the cafe.</p>' : ''}
           <p class="deliv-note f--wide" id="co-deliv-note" hidden></p>
@@ -1449,7 +1452,7 @@
           <label class="f"><span id="co-phone-label">${phoneNeeded ? 'Phone' : 'Phone (optional)'}</span><input name="phone" id="co-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX"${phoneNeeded ? ' required' : ''}></label>
           <label class="f"><span>Your name (optional)</span><input name="name" id="co-name" autocomplete="name" maxlength="80"></label>
           <label class="f f--wide" id="co-addr"${type === 'delivery' ? '' : ' hidden'}><span>Delivery address (optional, we will call if it is missing)</span><textarea name="address" id="co-address" rows="2" maxlength="300" placeholder="Tole, landmark, ward"></textarea><small class="hint">${esc(c.payment.deliveryNote)}</small></label>
-          <div class="f f--wide" id="co-pin-wrap"${type === 'delivery' ? '' : ' hidden'}><p class="deliv-fee">${ICON.pin}<span><b>Delivery charge ${rs(c.payment.deliveryFee)}</b>, added to your total. ${esc(c.payment.deliveryNote || 'Inside Hetauda only.')}</span></p><div id="co-pin"></div></div>
+          <div class="f f--wide" id="co-pin-wrap"${type === 'delivery' ? '' : ' hidden'}><p class="deliv-fee">${ICON.pin}<span><b id="co-fee-rule">Delivery charge ${feeRule()}</b>, added to your total. ${esc(c.payment.deliveryNote || 'Inside Hetauda only.')}</span></p><div id="co-pin"></div></div>
           <fieldset class="f f--wide seg"><legend>When?</legend>
             ${hasWhole ? '' : `<input type="radio" name="when" id="co-now" value="now"${later ? '' : ' checked'}><label for="co-now">Now</label>`}
             <input type="radio" name="when" id="co-later" value="later"${later ? ' checked' : ''}><label for="co-later">Later</label>
@@ -1509,6 +1512,7 @@
     fillKnown();
     try { S.coLoc = S.coLoc || JSON.parse(sessionStorage.getItem('pm_pin') || 'null'); } catch (e) { /* no storage */ }
     paintPin();
+    feePaint(); // version 2.0.1: a pin chosen before sets the delivery charge (Rs 150 / 250) from the start
     paintPay($('form[data-form=checkout]'));
     saveDraft(true);
     if (!TABLE && !pre.type && S.near === undefined && !PREVIEW) {
@@ -2661,6 +2665,17 @@
   }
   const tiles = (L) => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
   const AREA = () => Object.assign({ lat: 27.4287, lng: 85.0322, radiusKm: 9 }, (S.c && S.c.delivery) || {});
+  // Version 2.0.1 (owner, 2 Dec 2026): Rs 150 up to 7 km from the cafe, Rs 250 further (payment.farFee / farKm). The
+  // server works it out again from the map pin; without a pin it is the near fee.
+  const FAR = () => { const p = (S.c && S.c.payment) || {}; return Number(p.farKm) > 0 && Number(p.farFee) > 0 ? { km: Number(p.farKm), fee: Number(p.farFee) } : null; };
+  function feeNow() {
+    const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0;
+    const far = FAR();
+    if (!far || !S.coLoc) return near;
+    const km = kmBetween(S.coLoc, AREA());
+    return Number.isFinite(km) && km > far.km ? far.fee : near;
+  }
+  const feeRule = () => { const far = FAR(); const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0; return far ? `${rs(near)} up to ${far.km} km, ${rs(far.fee)} further` : rs(near); };
   function kmBetween(a, b) {
     const r = (d) => (d * Math.PI) / 180;
     const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
@@ -2668,8 +2683,55 @@
   }
   const pinIcon = (L, cls, label) => L.divIcon({ className: `pin pin--${cls}`, html: `<span>${label || ''}</span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
 
+  // Version 2.0.1: the Google map (public/js/gmap.js) when the server has a key; the free map below when it has not,
+  // or when Google does not load. gmap.js is fetched only the first time a map is opened.
+  let gmapReady = null;
+  function loadGmap() {
+    if (window.PMGoogleMap) return Promise.resolve(window.PMGoogleMap);
+    if (!gmapReady) gmapReady = new Promise((res, rej) => { const s = document.createElement('script'); s.src = `/js/gmap.js?v=${window.PM_V || ''}`; s.onload = () => res(window.PMGoogleMap); s.onerror = () => { gmapReady = null; rej(new Error('no gmap')); }; document.head.appendChild(s); });
+    return gmapReady;
+  }
+  async function openGooglePicker() {
+    if (S.noGoogle) return false;
+    let G;
+    try { G = await loadGmap(); if (!(await G.key())) return false; } catch (e) { return false; }
+    closeMapRaw();
+    const area = AREA();
+    const start = S.coLoc || { lat: area.lat, lng: area.lng };
+    const box = document.createElement('div');
+    box.id = 'map-pick';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Choose the delivery spot');
+    box.innerHTML = `<div class="mp-top"><strong>Where should we deliver?</strong><span>Search a place, or move the map so the pin sits on your door. Satellite shows the houses.</span></div>
+      <div id="mp-map"></div>
+      <div class="mp-foot"><p class="hint" id="mp-info"></p>
+        <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps">${ICON.pin}<span>Use my location</span></button>
+        <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
+        <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
+    document.body.appendChild(box);
+    navPush('map', closeMapRaw);
+    const info = (p) => {
+      const km = kmBetween(p, area);
+      const out = Number(area.radiusKm) > 0 && km > Number(area.radiusKm);
+      const far = FAR();
+      const fee = far && km > far.km ? far.fee : Number((S.c.payment || {}).deliveryFee) || 0;
+      const el = $('#mp-info'); if (!el) return;
+      el.innerHTML = out ? `<b class="bad">${km.toFixed(1)} km away: outside our delivery area (Hetauda, up to ${area.radiusKm} km).</b>` : `${km.toFixed(1)} km from the cafe · delivery ${rs(fee)}.`;
+      const ok = $('[data-act=mp-ok]', box); if (ok) ok.disabled = out;
+    };
+    try {
+      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: S.coLoc ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
+      S.mp = { map: h.map, pin: h.pin, acc: 0, google: true };
+    } catch (e) {
+      S.noGoogle = true; closeMapRaw(); return false; // the free map opens instead
+    }
+    info(start);
+    if (!S.coLoc) ACT['mp-gps'](true);
+    return true;
+  }
   // Choose the delivery spot: a full-screen map with a pin that can be dragged, and "Use my location".
   async function openMapPicker() {
+    if (await openGooglePicker()) return;
     let L;
     try { L = await loadLeaflet(); } catch (e) { return toast(e.message); }
     closeMapRaw();
@@ -2696,7 +2758,8 @@
       const p = pin.getLatLng();
       const km = kmBetween({ lat: p.lat, lng: p.lng }, area);
       const out = Number(area.radiusKm) > 0 && km > Number(area.radiusKm);
-      $('#mp-info').innerHTML = out ? `<b class="bad">${km.toFixed(1)} km away: outside our delivery area (Hetauda, up to ${area.radiusKm} km).</b>` : `${km.toFixed(1)} km from the cafe.`;
+      const far = FAR(); const fee = far && km > far.km ? far.fee : Number((S.c.payment || {}).deliveryFee) || 0;
+      $('#mp-info').innerHTML = out ? `<b class="bad">${km.toFixed(1)} km away: outside our delivery area (Hetauda, up to ${area.radiusKm} km).</b>` : `${km.toFixed(1)} km from the cafe · delivery ${rs(fee)}.`;
       $('[data-act=mp-ok]', box).disabled = out;
     };
     // Tapping the map moves the pin there; moving the map keeps the pin in the middle.
@@ -2717,6 +2780,14 @@
     if (b) b.remove();
   }
   function closeMapPicker() { if (!navBack('map')) closeMapRaw(); }
+  // The delivery charge follows the map pin (version 2.0.1): the label, the line under it and the total.
+  function feePaint() {
+    const f = $('form[data-form=checkout]'); if (!f) return;
+    const l = $('#co-delivery-l'); if (l) l.textContent = `Delivery +${rs(feeNow())}`;
+    const r = $('#co-fee-rule'); if (r) r.textContent = S.coLoc && FAR() ? `Delivery charge ${rs(feeNow())} (${kmBetween(S.coLoc, AREA()).toFixed(1)} km)` : `Delivery charge ${feeRule()}`;
+    const type = ($('input[name=type]:checked', f) || {}).value;
+    const sum = $('#co-sum'); if (sum) sum.innerHTML = sumHtml(type);
+  }
   function paintPin() {
     const box = $('#co-pin');
     if (!box) return;
@@ -2743,7 +2814,7 @@
     $('#co-change').hidden = m !== 'cod';
     // Version 17: "Pay at pickup" for pickup; the rider takes cash or shows the cafe's QR at the door.
     const ll = $('label[for=co-later-pay]', form); if (ll) ll.textContent = t === 'pickup' ? 'Pay at pickup' : 'Pay later';
-    $('#co-later-note').textContent = m === 'cod' ? 'Pay the rider when your order arrives: cash, or scan the cafe\'s eSewa / Fonepay QR on his phone.' : t === 'pickup' ? 'Pay at the counter when you collect it (cash or QR).' : 'Pay at the counter, or when your order arrives.';
+    $('#co-later-note').textContent = m === 'cod' ? `Pay the rider when your order arrives: cash, or scan the cafe's ${payApps('').split(', ').join(' / ') || 'payment'} QR on his phone.` : t === 'pickup' ? 'Pay at the counter when you collect it (cash or QR).' : 'Pay at the counter, or when your order arrives.';
     $('#co-pin-wrap').hidden = t !== 'delivery';
   }
   Object.assign(ACT, {
@@ -2757,6 +2828,7 @@
       try { sessionStorage.setItem('pm_pin', JSON.stringify(S.coLoc)); } catch (e) { /* no storage */ }
       closeMapPicker();
       paintPin();
+      feePaint();
     },
     'mp-gps'(quiet) {
       if (!navigator.geolocation || !S.mp) { if (quiet !== true) toast('This browser cannot find your location. Move the map instead.'); return; }
@@ -2846,7 +2918,24 @@
     const n = o.chat && o.chat.unread ? o.chat.unread : 0;
     return `<p class="ocard-chat"><button type="button" class="btn btn--ghost btn--small" data-act="cafechat" data-id="${esc(o.id)}">💬 Chat with the cafe${n ? ` <b class="chat-n">${n}</b>` : ''}</button></p>`;
   }
-  const CHAT = { id: '', key: '', timer: 0, count: -1 };
+  const CHAT = { id: '', key: '', timer: 0, count: -1, sig: '', msgs: [], reply: null };
+  // Version 2.0.1: tap a message for the emoji row and Reply (like WhatsApp); the reply quotes it.
+  const CHAT_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+  function paintReplyBar() {
+    const bar = $('#chat-reply'); if (!bar) return;
+    const m = CHAT.reply;
+    bar.hidden = !m;
+    if (m) bar.innerHTML = `<div><b>Reply to ${m.from === 'staff' ? esc(m.by || 'Pick Me Cafe') : 'yourself'}</b><span>${esc(m.text || '📷 Photo')}</span></div><button type="button" class="icon-btn" data-act="chatreplyx" aria-label="Cancel the reply">${ICON.x}</button>`;
+  }
+  function chatMenu(id) {
+    const m = CHAT.msgs.find((v) => v.id === id); if (!m) return;
+    const old = $('#chat-menu'); if (old) old.remove();
+    const mine = (m.reacts || []).find((r) => r.mine);
+    const menu = document.createElement('div');
+    menu.id = 'chat-menu';
+    menu.innerHTML = `${CHAT_EMOJI.map((e) => `<button type="button" class="cm-e${mine && mine.e === e ? ' is-on' : ''}" data-act="chatreact" data-id="${esc(id)}" data-e="${e}" aria-label="React ${e}">${e}</button>`).join('')}<button type="button" class="btn btn--ghost btn--small" data-act="chatreply" data-id="${esc(id)}">↩ Reply</button>`;
+    $('#chat-form').before(menu);
+  }
   function closeChatRaw() { clearInterval(CHAT.timer); const b = $('#chatbox'); if (b) b.remove(); CHAT.id = ''; }
   function closeChat() { if (!navBack('chat')) closeChatRaw(); }
   async function loadChat(scroll) {
@@ -2854,12 +2943,15 @@
     try {
       const r = await call('GET', `/api/chat/${encodeURIComponent(CHAT.id)}?key=${encodeURIComponent(CHAT.key)}&seen=1`);
       const list = $('#chat-list');
-      if (!list || (r.msgs.length === CHAT.count && !scroll)) return;
-      CHAT.count = r.msgs.length;
+      // Redrawn when something changed: a new message or a reaction.
+      const sig = JSON.stringify(r.msgs.map((m) => [m.id, m.reacts]));
+      if (!list || (sig === CHAT.sig && !scroll)) return;
+      const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+      CHAT.count = r.msgs.length; CHAT.sig = sig; CHAT.msgs = r.msgs;
       list.innerHTML = r.msgs.length
-        ? r.msgs.map((m) => `<div class="cm cm--${m.from === 'staff' ? 'them' : 'me'}">${m.photo ? `<a href="${esc(m.photo)}" target="_blank" rel="noopener"><img class="cm-photo" src="${esc(m.photo)}" alt="Photo you sent"></a>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}<small>${m.from === 'staff' ? `${esc(m.by)} · ` : ''}${esc(clockText(m.at))}</small></div>`).join('')
+        ? r.msgs.map((m) => `<div class="cm cm--${m.from === 'staff' ? 'them' : 'me'}" id="cm-${esc(m.id)}" data-act="chatmenu" data-id="${esc(m.id)}" role="button" tabindex="0" aria-label="Message: tap to react or reply">${m.reply ? `<q class="cm-q" data-act="chatjump" data-id="${esc(m.reply.id)}"><b>${esc(m.reply.name)}</b>${esc(m.reply.text)}</q>` : ''}${m.photo ? `<a href="${esc(m.photo)}" target="_blank" rel="noopener"><img class="cm-photo" src="${esc(m.photo)}" alt="Photo you sent"></a>` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}${(m.reacts || []).length ? `<span class="cm-r" title="${esc(m.reacts.map((x) => `${x.names.join(', ')} ${x.e}`).join(' · '))}">${m.reacts.map((x) => x.e).join(' ')}</span>` : ''}<small>${m.from === 'staff' ? `${esc(m.by)} · ` : ''}${esc(clockText(m.at))}</small></div>`).join('')
         : '<p class="hint chat-empty">Write to our staff here. We answer as soon as we can during opening hours. For anything urgent, please call us.</p>';
-      list.scrollTop = list.scrollHeight;
+      if (scroll || atEnd) list.scrollTop = list.scrollHeight;
       if (A.live[CHAT.id] && A.live[CHAT.id].chat) A.live[CHAT.id].chat.unread = 0;
     } catch (e) { /* try again on the next tick */ }
   }
@@ -2869,14 +2961,15 @@
     closeChatRaw();
     CHAT.id = o ? o.id : `g-${DEVICE}`;
     CHAT.key = o ? o.key : DEVICE;
-    CHAT.count = -1;
+    CHAT.count = -1; CHAT.sig = ''; CHAT.reply = null;
     const box = document.createElement('div');
     box.id = 'chatbox';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Chat with Pick Me Cafe');
     box.innerHTML = `<div class="chat-in">
         <header><div><strong>Chat with the cafe</strong><small>${o ? `Order ${esc(o.id)}` : 'Our staff answer here'}</small></div><a class="btn btn--ghost btn--small" href="tel:${esc(S.c.brand.phone || '')}">Call</a><button type="button" class="icon-btn" data-act="chatclose" aria-label="Close">${ICON.x}</button></header>
-        <div id="chat-list" class="cchat-list" aria-live="polite"></div>
+ <div id="chat-list" class="cchat-list" aria-live="polite"></div>
+        <div id="chat-reply" class="chat-reply" hidden></div>
         <form id="chat-form" class="chat-form"><label class="icon-btn chat-photo" aria-label="Send a photo" title="Send a photo (for example the cake style you want). Photos are deleted after 5 days.">📷<input type="file" id="chat-photo" accept="image/*" hidden></label><input id="chat-text" maxlength="600" placeholder="Type a message" autocomplete="off" aria-label="Your message"><button class="btn btn--gold" type="submit">Send</button></form>
       </div>`;
     document.body.appendChild(box);
@@ -2887,7 +2980,8 @@
       const text = input.value.trim();
       if (!text) return;
       input.value = '';
-      try { await call('POST', `/api/chat/${encodeURIComponent(CHAT.id)}`, { key: CHAT.key, text, name: store.get('pm_name', '') || '', phone: store.get('pm_phone', '') || '' }); loadChat(true); } catch (err) { input.value = text; toast(err.message); }
+      const rep = CHAT.reply; CHAT.reply = null; paintReplyBar();
+      try { await call('POST', `/api/chat/${encodeURIComponent(CHAT.id)}`, { key: CHAT.key, text, name: store.get('pm_name', '') || '', phone: store.get('pm_phone', '') || '', ...(rep ? { replyTo: rep.id } : {}) }); loadChat(true); } catch (err) { input.value = text; CHAT.reply = rep; paintReplyBar(); toast(err.message); }
     });
     // Version 2.0: a photo (a cake style, a picture of what they want). Made smaller here, then sent; the cafe deletes
     // chat photos after 5 days.
@@ -2910,7 +3004,18 @@
     loadChat(true);
     CHAT.timer = setInterval(() => { if (!document.hidden) loadChat(false); }, 4000);
   }
-  Object.assign(ACT, { cafechat(el) { openChat(el.dataset.id || ''); }, chatclose() { closeChat(); } });
+  Object.assign(ACT, {
+    cafechat(el) { openChat(el.dataset.id || ''); },
+    chatclose() { closeChat(); },
+    chatmenu(el) { const open = $('#chat-menu'); if (open && open.dataset.for === el.dataset.id) { open.remove(); return; } chatMenu(el.dataset.id); const m = $('#chat-menu'); if (m) m.dataset.for = el.dataset.id; },
+    chatreply(el) { CHAT.reply = CHAT.msgs.find((v) => v.id === el.dataset.id) || null; const m = $('#chat-menu'); if (m) m.remove(); paintReplyBar(); const i = $('#chat-text'); if (i) i.focus(); },
+    chatreplyx() { CHAT.reply = null; paintReplyBar(); },
+    chatjump(el) { const t = $(`#cm-${CSS.escape(el.dataset.id)}`); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('is-hit'); setTimeout(() => t.classList.remove('is-hit'), 1200); } else toast('That message is too old to show here.'); },
+    async chatreact(el) {
+      const m = $('#chat-menu'); if (m) m.remove();
+      try { await call('POST', `/api/chat/${encodeURIComponent(CHAT.id)}/react`, { key: CHAT.key, msg: el.dataset.id, emoji: el.dataset.e }); loadChat(false); } catch (err) { toast(err.message); }
+    },
+  });
   // Delivery: switched off (admin, or the driver is on leave), or every driver is out on a delivery.
   async function deliveryNote(form) {
     const box = $('#co-deliv-note', form);
@@ -2988,8 +3093,13 @@
       markSoldOut(S.c);
       S.reviews = Array.isArray(r) ? r : [];
       render();
-      if (!PREVIEW) { loadAccount().then(() => { if (location.hash === '#account') openAccount('orders'); }); startLive(); }
       const q = new URLSearchParams(location.search);
+      // Version 2.0.1: a tracking link from the cafe (/t/<order>/<key>, shared in WhatsApp, Viber, SMS...): the order is
+      // kept on this phone like one placed here, and its live card opens (steps, the rider on his way, chat, Call).
+      const trackId = (q.get('track') || '').replace(/[^\w-]/g, '').slice(0, 30);
+      const trackKey = (q.get('k') || '').replace(/[^a-f0-9]/g, '').slice(0, 40);
+      if (trackId && trackKey && !PREVIEW) { rememberOrder({ id: trackId, key: trackKey }); try { history.replaceState(null, '', '/'); } catch (e) { /* old browser */ } }
+      if (!PREVIEW) { loadAccount().then(() => { if (location.hash === '#account' || (trackId && trackKey)) openAccount('orders'); }); startLive(); }
       if (/^#tab-/.test(location.hash)) {
         const id = location.hash.slice(5);
         if (S.c.menu.categories.some((x) => x.id === id)) { S.tab = id; redrawMenu(); }

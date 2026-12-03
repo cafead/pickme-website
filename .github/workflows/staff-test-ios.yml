@@ -25,7 +25,7 @@ jobs:
       matrix:
         runner: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +38,7 @@ jobs:
       - name: Which Xcode and simulators
         run: |
           xcodebuild -version
-          xcrun simctl list devices available | grep -i iphone | head -40
+          xcrun simctl list devices available | grep -iE 'iphone|ipad' | head -60
       # The simulator app is only rebuilt when the app itself changed (a change to the test steps reuses it).
       - id: app
         uses: actions/cache@v4
@@ -100,9 +100,12 @@ jobs:
           SMALL=$(xcrun simctl list devices available | grep -oE "iPhone (SE \(3rd generation\)|16e|17e)" | head -1)
           BIG=$(xcrun simctl list devices available | grep -oE "iPhone 1[67] Pro Max" | sort -r | head -1)
           MID=$(xcrun simctl list devices available | grep -oE "iPhone 1[67]( |$)" | sort -r | head -1 | xargs)
-          echo "phones: [$SMALL] [$MID] [$BIG]"
-          bash tests/staff/run-ios.sh "$PWD/sim-app/Staff.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"}
-          bash tests/customer/run-ios.sh "$PWD/sim-capp/Customer.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"}
+          # an iPad too (owner, 3 Dec 2026: both apps on iPad): the plain iPad if there is one, else any iPad but the mini
+          IPAD=$(xcrun simctl list devices available | grep -oE "iPad \(A1[0-9]\)" | sort -r | head -1)
+          [ -z "$IPAD" ] && IPAD=$(xcrun simctl list devices available | grep -E "^ +iPad" | grep -v mini | head -1 | sed -E 's/ \([0-9A-F-]{36}\).*//' | xargs)
+          echo "phones: [$SMALL] [$MID] [$BIG] iPad: [$IPAD]"
+          bash tests/staff/run-ios.sh "$PWD/sim-app/Staff.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"} ${IPAD:+"$IPAD"}
+          bash tests/customer/run-ios.sh "$PWD/sim-capp/Customer.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"} ${IPAD:+"$IPAD"}
       - name: Make the pictures smaller and put them on the branch staff-test-ios-shots
         if: always()
         run: |

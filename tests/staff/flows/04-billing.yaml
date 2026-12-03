@@ -49,10 +49,17 @@ appId: np.com.pickmecafe.staff
     element: ".*Expense"
     direction: UP
 - tapOn: ".*Expense"
+# the form opens with the keyboard up for the amount; on a small phone (Android 12 test phone) the keyboard covers the
+# Save button, so wait for the form's title
 - extendedWaitUntil:
-    visible: "Save the expense"
+    visible: "Add an expense"
     timeout: 30000
 - takeScreenshot: d06-expense-form
+# on a small phone the amount box's keyboard covers the rest of the form: close it and bring the note box into view
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Note \\(if any\\)"
+    direction: DOWN
 - tapOn: "Note \\(if any\\)"
 - inputText: "typed with the keyboard up"
 - takeScreenshot: d07-expense-form-keyboard-up
