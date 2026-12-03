@@ -9,6 +9,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useApp } from './src/store';
 import { C, shadow, themed, setNight, setLarge } from './src/theme';
+import { frameStyle } from './src/frame';
 import * as prefs from './src/prefs';
 import { quoteFor } from './src/quotes';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -267,7 +268,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <Provider>
-        <ToastHost><Shell /></ToastHost>
+        <ToastHost><View style={{ flex: 1, backgroundColor: C.bg }}><View style={frameStyle}><Shell /></View></View></ToastHost>
       </Provider>
     </SafeAreaProvider>
   );

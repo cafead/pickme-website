@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, TextInput, StyleSheet, RefreshControl, useWindowDimensions, Platform } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet, RefreshControl, Platform } from 'react-native';
+import { useFrame } from './frame';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
 import { useApp } from './store';
@@ -23,7 +24,7 @@ export default function Menu({ go, pickItem }) {
     const items = favourites.map((id) => all.find((x) => x.it.id === id)).filter(Boolean);
     return items.length ? [{ id: 'favs', name: '♥ Favourites', items: items.map((x) => x.it), from: Object.fromEntries(items.map((x) => [x.it.id, x.g])) }, ...base] : base;
   }, [base, favourites]);
-  const { width } = useWindowDimensions();
+  const { width } = useFrame();
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const pages = useRef(null);

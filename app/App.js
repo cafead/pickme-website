@@ -8,6 +8,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { AppProvider, useApp } from './src/store';
 import { setupNotifications } from './src/notify';
 import { C, SERIF, shadow } from './src/theme';
+import { frameStyle } from './src/frame';
 import { rs } from './src/logic';
 import { Button, Body, Sheet, Small } from './src/ui';
 import Home, { EventSheet } from './src/Home';
@@ -35,7 +36,7 @@ export default function App() {
     <SafeAreaProvider>
       <AppProvider>
         <StatusBar style="dark" />
-        <Shell />
+        <View style={{ flex: 1, backgroundColor: C.bg }}><View style={frameStyle}><Shell /></View></View>
       </AppProvider>
     </SafeAreaProvider>
   );

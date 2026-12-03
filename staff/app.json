@@ -85,7 +85,7 @@
     "owner": "pick-me-cafe",
     "ios": {
       "bundleIdentifier": "np.com.pickmecafe.staff",
-      "supportsTablet": false,
+      "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Only while you deliver: customers and the cafe see where the delivery is.",
@@ -98,7 +98,8 @@
       },
       "config": {
         "usesNonExemptEncryption": false
-      }
+      },
+      "requireFullScreen": true
     },
     "runtimeVersion": {
       "policy": "appVersion"

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
+import { FRAME_MAX } from './frame';
 import { Pressable } from './press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, SERIF, shadow } from './theme';
@@ -110,7 +111,7 @@ export function Sheet({ open, onClose, onBack, title, children, footer, keepFoot
       <KeyboardAvoidingView behavior="padding" style={s.shade}>
         {/* the dim area above the sheet: a tap closes it; screen readers use the ✕ button instead (two "Close"s confused TalkBack and the tests) */}
         <Pressable style={{ flex: 1 }} onPress={onClose} accessible={false} importantForAccessibility="no" />
-        <View style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12) }]}>
+        <View style={[s.sheet, { paddingBottom: Math.max(inset.bottom, 12), width: '100%', maxWidth: FRAME_MAX, alignSelf: 'center' }]}>
           <View style={s.grab} />
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>

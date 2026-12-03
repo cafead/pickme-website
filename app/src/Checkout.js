@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { View, Text, StyleSheet, Modal, Image, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Modal, Image, ScrollView } from 'react-native';
+import { useFrame } from './frame';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
 import { useApp } from './store';
@@ -36,7 +37,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const [txn, setTxn] = useState('');
   const [busy, setBusy] = useState(false);
   const [big, setBig] = useState(false);
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useFrame();
   const [err, setErr] = useState('');
   // Version 1.0.2: the delivery spot on the map, cash on delivery with change, points, and a cake picture to copy.
   const [loc, setLoc] = useState(null);

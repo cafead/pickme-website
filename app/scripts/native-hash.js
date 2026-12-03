@@ -19,7 +19,9 @@ function fingerprint() {
   const deps = Object.entries(pkg.dependencies || {}).sort(([a], [b]) => a.localeCompare(b));
   h.update(JSON.stringify(deps));
   const appJson = read('app.json');
-  h.update(appJson);
+  // The iPad settings (3 Dec 2026) change only the iPhone / iPad build, not the Android app, so they are read as
+  // before (iPhone only) and an Android phone keeps getting updates over the air on the same runtime.
+  h.update(String(appJson).replace('"supportsTablet": true', '"supportsTablet": false').replace(/,\n\s*"requireFullScreen": true/, ''));
   // Files app.json points to (icons, splash, notification icon) are built into the app.
   for (const f of [...new Set(String(appJson).match(/\.\/assets\/[\w./-]+/g) || [])].sort()) if (fs.existsSync(path.join(dir, f))) h.update(read(f));
   if (fs.existsSync(path.join(dir, 'google-services.json'))) h.update(read('google-services.json'));

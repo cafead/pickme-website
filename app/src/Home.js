@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, Image, Linking, RefreshControl, useWindowDimensions, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Image, Linking, RefreshControl, StyleSheet } from 'react-native';
+import { useFrame } from './frame';
 import { Pressable } from './press';
 import { C, SERIF, shadow } from './theme';
 import { useApp } from './store';
@@ -124,7 +125,7 @@ const Action = ({ icon, text, onPress }) => (
 // It moves on its own; a finger held on it pauses it; a quick tap opens the event.
 function Events({ openEvent }) {
   const { content: c } = useApp();
-  const { width } = useWindowDimensions();
+  const { width } = useFrame();
   const slides = eventSlides(c);
   const [i, setI] = useState(0);
   const ref = useRef(null);
