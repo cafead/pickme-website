@@ -13,7 +13,14 @@ appId: np.com.pickmecafe.staff
     id: "login-owner"
 - tapOn:
     id: "login-pw"
+# iOS 27 simulator: typing into a hidden (secure) password box loses or doubles letters, so show the password first
+- tapOn:
+    id: "login-see"
+- tapOn:
+    id: "login-pw"
 - inputText: "test-pass-123"
+- assertVisible:
+    text: "test-pass-123"
 - pressKey: Enter
 - tapOn:
     text: "Allow"
