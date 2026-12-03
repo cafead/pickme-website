@@ -59,9 +59,13 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: e02-staff-handover-form-keyboard-up
 # not Enter: on an iPhone/iPad the Go key SENDS this web form (the iPad run saved Rs 300 twice), and the test wants Cancel
 - hideKeyboard
+- tapOn:
+    text: "Done"
+    optional: true
 - scrollUntilVisible:
     element: "Cancel"
     direction: DOWN
+    centerElement: true
 - tapOn: "Cancel"
 - waitForAnimationToEnd
 - tapOn:

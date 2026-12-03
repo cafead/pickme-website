@@ -48,6 +48,7 @@ appId: np.com.pickmecafe.staff
 - scrollUntilVisible:
     element: ".*Expense"
     direction: UP
+    centerElement: true
 - tapOn: ".*Expense"
 - extendedWaitUntil:
     visible: "Add an expense"
@@ -56,6 +57,9 @@ appId: np.com.pickmecafe.staff
 # the amount box opens with the number keyboard: put it away first, or the tap on Note lands on a moving page
 # and the words go into the amount box ("1e0", 3 Dec run)
 - hideKeyboard
+- tapOn:
+    text: "Done"
+    optional: true
 - scrollUntilVisible:
     element: "Note \\(if any\\)"
     direction: DOWN
@@ -64,9 +68,13 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: d07-expense-form-keyboard-up
 # no Back button on an iPhone: the form has its own Cancel
 - hideKeyboard
+- tapOn:
+    text: "Done"
+    optional: true
 - scrollUntilVisible:
     element: "Cancel"
     direction: DOWN
+    centerElement: true
 - tapOn: "Cancel"
 - waitForAnimationToEnd
 - takeScreenshot: d08-form-closed
