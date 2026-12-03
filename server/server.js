@@ -1060,6 +1060,8 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
     }
   }
 
+  // 4 Dec 2026 sweep: a delivery needs somewhere to go (the checkout asks for it; the server now refuses without).
+  if (type === 'delivery' && !address && !location) return bad(res, 'Please write your address or pin it on the map, so the rider can find you.');
   if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) return bad(res, 'Your cart is empty.');
   const lines = [];
   let hasWhole = false;

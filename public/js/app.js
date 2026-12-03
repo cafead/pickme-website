@@ -1738,7 +1738,8 @@
     tab(el) {
       S.tab = el.dataset.id;
       const swap = () => redrawMenu();
-      if (document.startViewTransition && document.documentElement.classList.contains('anim')) document.startViewTransition(swap);
+      // the browser may skip the animation (page resized, another one running): that is fine, so its promises are quieted
+      if (document.startViewTransition && document.documentElement.classList.contains('anim')) { const vt = document.startViewTransition(swap); [vt.ready, vt.finished, vt.updateCallbackDone].forEach((pr) => pr && pr.catch(() => {})); }
       else swap();
     },
     cat(el) {
