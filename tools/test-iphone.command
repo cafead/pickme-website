@@ -57,12 +57,14 @@ build() { # build <folder> <name>
   echo "Building $name for the simulator ($(date +%T); the first time takes 15 to 30 minutes)..."
   # The test-server address must be there while xcodebuild runs too: that is when the app's code is bundled.
   # Without it the test app talks to the LIVE website (seen 3 Dec 2026).
+  # expo prebuild --clean could not delete the old ios/build folder (ENOTEMPTY, 3 Dec): remove it here first
+  pkill -f XCBBuildService 2>/dev/null; rm -rf "$dir/ios" 2>/dev/null || { sleep 5; rm -rf "$dir/ios"; }
   ( export BUILD_NUMBER=900 EXPO_PUBLIC_PM_SERVER=http://localhost:3111 EXPO_NO_TELEMETRY=1 CI=1
-    cd "$dir" && npm ci --silent && npx expo prebuild --platform ios --no-install --clean >/dev/null \
-    && cd ios && pod install --silent \
+    cd "$dir" && npm ci --silent && npx expo prebuild --platform ios --no-install --clean > "$OUT/xcodebuild-$name.txt" 2>&1 \
+    && cd ios && pod install --silent >> "$OUT/xcodebuild-$name.txt" 2>&1 \
     && WS=$(ls -d *.xcworkspace | head -1) && xcodebuild -workspace "$WS" -scheme "${WS%.xcworkspace}" -configuration Release -sdk iphonesimulator \
        -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
-       > "$OUT/xcodebuild-$name.txt" 2>&1 ) || { tail -40 "$OUT/xcodebuild-$name.txt"; say_need "The $name app did not build (log: xcodebuild-$name.txt)."; }
+       >> "$OUT/xcodebuild-$name.txt" 2>&1 ) || { tail -40 "$OUT/xcodebuild-$name.txt" 2>/dev/null; say_need "The $name app did not build (log: xcodebuild-$name.txt)."; }
   # Never test with an app that would reach the live website
   grep -aq "localhost:3111" "$dir"/ios/build/Build/Products/Release-iphonesimulator/*.app/main.jsbundle \
     || say_need "The $name test app was built without the test-server address, so it would use the live website. Stopped."
