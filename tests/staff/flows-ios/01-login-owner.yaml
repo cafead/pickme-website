@@ -9,14 +9,21 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: a01-login
 - tapOn:
     id: "login-owner"
-- tapOn:
-    id: "login-pw"
-# iOS 27 simulator: typing into a hidden (secure) password box loses or doubles letters, so show the password first
+# Show the password first, while the keyboard is down (with it up the page moves and the tap can land on "Log in")
 - tapOn:
     id: "login-see"
+- assertVisible: "Hide the password"
 - tapOn:
     id: "login-pw"
+- waitForAnimationToEnd
 - inputText: "test-pass-123"
+# The iOS 27 simulator sometimes doubles or drops a letter while the keyboard is still sliding up: type it again
+- runFlow:
+    when:
+      notVisible: "test-pass-123"
+    commands:
+      - eraseText: 30
+      - inputText: "test-pass-123"
 - assertVisible:
     text: "test-pass-123"
 - takeScreenshot: a02-login-keyboard

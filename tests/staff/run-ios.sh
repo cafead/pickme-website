@@ -12,6 +12,7 @@ export PATH="$PATH:$HOME/.maestro/bin"
 export MAESTRO_CLI_NO_ANALYTICS=1
 export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
 xcrun simctl list devices available > "$OUT_ALL/simulators.txt"
+. "$(cd "$(dirname "$0")/.." && pwd)/ios-plain-keyboard.sh"
 for NAME in "$@"; do
   UDID=$(xcrun simctl list devices available | grep -F "$NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
   [ -z "$UDID" ] && { echo "no simulator called $NAME"; continue; }
@@ -22,6 +23,7 @@ for NAME in "$@"; do
   pkill -f "server/server.js" 2>/dev/null; sleep 1; rm -rf /tmp/pm-test
   ( cd "$ROOT" && DATA_DIR=/tmp/pm-test ADMIN_PASSWORD=test-pass-123 PORT=3111 ROUTES=off TEST_CODES=1 TEST_HOOKS=1 LAUNCH_AT=2020-01-01T00:00:00Z nohup node server/server.js > "$OUT/server-log.txt" 2>&1 & )
   sleep 4; curl -sf localhost:3111/api/content > /dev/null && echo "test server is up"
+  plain_keyboard "$UDID"
   xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1
   xcrun simctl install "$UDID" "$APP_PATH" && echo "app installed"
   shot() { xcrun simctl io "$UDID" screenshot "$OUT/$1.png" > /dev/null 2>&1 || true; }
