@@ -1,5 +1,8 @@
 appId: np.com.pickmecafe.staff
 ---
+# The owner's screens on iPhone / iPad, 2.0.1 (rewritten 3 Dec 2026 from the Android flow: the 1.16 iPhone flows
+# still used the old Counter buttons). An iPhone has no Back button: sheets close with their ✕ (sheet-x), pages with
+# their own Close or ‹ button, tabs with the bottom bar.
 - launchApp:
     clearState: true
     permissions: { all: allow }
@@ -17,27 +20,43 @@ appId: np.com.pickmecafe.staff
     optional: true
 - extendedWaitUntil:
     visible:
-      id: "take-order"
+      id: "tab-more"
     timeout: 60000
-- waitForAnimationToEnd
-- takeScreenshot: b01-home
-# the owner's card for cash handed over: Other amount (a sheet with a number box), then Received
-- tapOn: "Other amount"
-- waitForAnimationToEnd
-- inputText: "650"
-- takeScreenshot: b02-other-amount-keyboard-up
 - tapOn:
-    id: "sheet-x"
+    text: "Tap to start the day"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "take-order"
+    timeout: 30000
+# the notifications question can come a moment after log-in; a sheet cannot open while it is up (run 5, iPhone 16e:
+# "Other amount" was tapped and nothing opened)
 - waitForAnimationToEnd
-- tapOn: "Received"
-- waitForAnimationToEnd
-- takeScreenshot: b03-after-received
+- tapOn:
+    text: "Allow"
+    optional: true
+- takeScreenshot: b01-home
+- runFlow:
+    when:
+      visible: "Other amount"
+    commands:
+      - tapOn: "Other amount"
+      - extendedWaitUntil:
+          visible:
+            id: "hand-amount"
+          timeout: 10000
+      - inputText: "650"
+      - takeScreenshot: b02-other-amount-keyboard-up
+      - tapOn:
+          id: "sheet-x"
+      - waitForAnimationToEnd
+      - tapOn: "Received"
+      - waitForAnimationToEnd
+      - takeScreenshot: b03-after-received
 - scroll
 - takeScreenshot: b04-home-scrolled
 - scroll
 - takeScreenshot: b05-home-scrolled-more
-- scroll
-- takeScreenshot: b05b-home-scrolled-end
 - tapOn:
     id: "tab-chat"
 - waitForAnimationToEnd
@@ -50,17 +69,39 @@ appId: np.com.pickmecafe.staff
     id: "tab-more"
 - waitForAnimationToEnd
 - takeScreenshot: b08-more
-- scroll
-- takeScreenshot: b09-more-scrolled
-- scroll
-- takeScreenshot: b10-more-scrolled-more
-- scroll
-- takeScreenshot: b10b-more-scrolled-3
 - scrollUntilVisible:
-    element: "Log out"
+    element:
+      id: "settings"
+    direction: DOWN
+- tapOn:
+    id: "settings"
+- waitForAnimationToEnd
+- takeScreenshot: b09-settings
+- tapOn: "Ringtone"
+- waitForAnimationToEnd
+- takeScreenshot: b09b-settings-ringtones
+- scroll
+- takeScreenshot: b10-settings-scrolled
+- scrollUntilVisible:
+    element: "Report a problem"
+    direction: DOWN
+- tapOn: "Report a problem"
+- waitForAnimationToEnd
+- inputText: "test from the simulator"
+- takeScreenshot: b10c-report-keyboard-up
+- tapOn: "Send"
+- waitForAnimationToEnd
+- takeScreenshot: b10d-report-sent
+- tapOn:
+    id: "sheet-x"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "logout"
     direction: DOWN
 - takeScreenshot: b11-more-end
-- tapOn: "Log out"
+- tapOn:
+    id: "logout"
 - waitForAnimationToEnd
 - takeScreenshot: b12-log-out-asks
 - tapOn: "Stay logged in"
@@ -72,12 +113,6 @@ appId: np.com.pickmecafe.staff
     id: "owner-dash"
 - waitForAnimationToEnd
 - takeScreenshot: b13-owner-dashboard
-- scroll
-- takeScreenshot: b13b-owner-dashboard-scrolled
-# an iPhone has no Back button: every screen needs its own way back
-- scrollUntilVisible:
-    element: ".*More"
-    direction: UP
 - tapOn: "‹ More"
 - waitForAnimationToEnd
 - takeScreenshot: b14-back-to-more
@@ -91,9 +126,25 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: b16-bell
 - tapOn:
     id: "sheet-x"
+- waitForAnimationToEnd
+# Counter tapped again goes back to the top (2.0.1)
 - tapOn:
-    id: "new-order"
+    id: "tab-home"
+- extendedWaitUntil:
+    visible:
+      id: "take-order"
+    timeout: 10000
+- tapOn:
+    id: "take-order"
 - waitForAnimationToEnd
 - takeScreenshot: b17-new-order-sheet
 - tapOn:
     id: "sheet-x"
+- waitForAnimationToEnd
+# the Fonepay QR button (2.0.1)
+- tapOn:
+    id: "payqr"
+- waitForAnimationToEnd
+- takeScreenshot: b18-fonepay-qr
+- tapOn:
+    id: "payqr-close"

@@ -76,10 +76,10 @@ const KIND = {
   gold: { bg: C.gold, fg: '#fff' }, dark: { bg: C.dark, fg: '#fff' }, ok: { bg: C.ok, fg: '#fff' }, danger: { bg: C.bad, fg: '#fff' }, blue: { bg: C.blue, fg: '#fff' },
   soft: { bg: C.goldSoft, fg: C.goldDark }, line: { bg: 'transparent', fg: C.ink, border: C.line }, ghost: { bg: 'transparent', fg: C.goldDark },
 };
-export function Btn({ title, onPress, kind = 'gold', icon, busy, disabled, style, small, sub }) {
+export function Btn({ title, onPress, kind = 'gold', icon, busy, disabled, style, small, sub, testID }) {
   const k = KIND[kind] || KIND.gold;
   return (
-    <Press onPress={busy ? undefined : onPress} disabled={disabled} style={[s.btn, small && s.btnSmall, { backgroundColor: k.bg, borderColor: k.border || k.bg, borderWidth: k.border ? 1 : 0 }, kind !== 'line' && kind !== 'ghost' && kind !== 'soft' && shadow, style]}>
+    <Press testID={testID} onPress={busy ? undefined : onPress} disabled={disabled} style={[s.btn, small && s.btnSmall, { backgroundColor: k.bg, borderColor: k.border || k.bg, borderWidth: k.border ? 1 : 0 }, kind !== 'line' && kind !== 'ghost' && kind !== 'soft' && shadow, style]}>
       {busy ? <ActivityIndicator color={k.fg} /> : (
         <View style={{ alignItems: 'center' }}>
           <Text style={[s.btnText, small && { fontSize: 14 }, { color: k.fg }]} numberOfLines={1}>{icon ? `${icon}  ` : ''}{title}</Text>
