@@ -1917,6 +1917,10 @@
     clearInterval(S.poll3); S.poll3 = setInterval(async () => { await loadFreq(); }, 10 * 60000);
     clearInterval(S.poll2); S.poll2 = setInterval(refresh, 60000);
   }
+  // 4 Dec sweep: mark typing so the empty bottom bar steps aside for the keyboard
+  const isField = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(el.type)));
+  document.addEventListener('focusin', (e) => { if (isField(e.target)) document.body.classList.add('typing'); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove('typing'); }, 0));
   window.PM_BILL = { rowsBytes, billRows, loadLogo, guestDots, paperRows, openPaper, state: S }; // for tests
   start();
 })();

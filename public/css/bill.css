@@ -167,6 +167,8 @@ textarea { min-height: 76px; resize: vertical; }
   .dock { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 12; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--ink); color: #fff; text-align: left; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
   .dock:hover { background: var(--ink); }
   .dock.empty { opacity: .85; }
+  /* 4 Dec sweep: with the keyboard up, the empty bar rose above it and covered the list. Hidden while typing when nothing is in the bill. */
+  body.typing .dock.empty { display: none; }
   .dock-n { flex: none; min-width: 30px; height: 30px; border-radius: 15px; background: var(--new); font-weight: 700; line-height: 30px; text-align: center; }
   .dock-what { flex: 1; min-width: 0; font-size: .86rem; font-weight: 400; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .dock b { flex: none; font-size: 1.05rem; }
