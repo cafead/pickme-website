@@ -7,7 +7,9 @@
 set -u
 BRANCH="${BRANCH:-v2.0.1}"
 CC="$HOME/Desktop/CC"
-WORK="$CC/pickme-iphone-test"
+# The code and its build folders stay OUTSIDE Desktop: the Mac syncs or indexes Desktop, and deleting big build
+# folders there failed with "directory not empty" (3 Dec 2026). Results and the built apps still go to CC.
+WORK="$HOME/Library/Caches/pickme-iphone-test"
 STAMP=$(date +%Y%m%d-%H%M)
 export OUT="$CC/iphone-test-results/$STAMP"
 mkdir -p "$OUT"
