@@ -1252,6 +1252,14 @@
             <footer><button class="pk-btn" type="submit">Add staff login</button></footer>
           </form>
         </div>
+        <div class="pk-card">
+          <header><strong>Fonepay checkout key</strong></header>
+          <p class="pk-note">For Fonepay Dynamic QR on the website and apps (Nabil Bank). The key pair is made on the server; only the <b>public</b> key is shown here. Copy it and email it to the bank. The private key never leaves the server.</p>
+          ${A.fonepay && A.fonepay.publicKeyPem ? `<textarea class="pk-mono" id="pk-fp-key" readonly rows="9" style="width:100%;font-family:monospace;font-size:12px">${esc(A.fonepay.publicKeyPem)}</textarea>
+            <footer><button class="pk-btn" type="button" data-do="fp-copy">Copy public key</button>
+            <a class="pk-btn pk-btn--quiet" download="pick-me-cafe-fonepay-public-key.pem" href="data:application/x-pem-file;charset=utf-8,${encodeURIComponent(A.fonepay.publicKeyPem)}">Download .pem</a>
+            <span class="pk-note">Made ${when(A.fonepay.createdAt)}</span></footer>` : '<footer><button class="pk-btn" type="button" data-do="fp-make">Make the key</button></footer>'}
+        </div>
         <p class="pk-note">Backups and the activity log are under History and backup.</p>`;
     }
     return box;
@@ -1281,6 +1289,7 @@
   async function loadSecurity() {
     [A.staff, A.owners, A.me] = await Promise.all([api('GET', '/api/admin/staff'), api('GET', '/api/admin/owners').catch(() => []), api('GET', '/api/auth/me').catch(() => ({}))]);
     A.second = Boolean(A.me && A.me.second);
+    A.fonepay = await api('GET', '/api/admin/fonepay-key').catch(() => null);
   }
   async function loadHistory() {
     [A.history, A.bin, A.log, A.auto] = await Promise.all([api('GET', '/api/admin/history'), api('GET', '/api/admin/bin'), api('GET', '/api/admin/audit'), api('GET', '/api/admin/auto-backups').catch(() => null)]);
@@ -1507,6 +1516,14 @@
           flash('Staff password changed.');
         } else return;
         await reload('security');
+      } else if (doIt && doIt.dataset.do === 'fp-make') {
+        await api('POST', '/api/admin/fonepay-key', {});
+        await reload('security');
+        flash('Fonepay key made. Copy the public key and email it to the bank.');
+      } else if (doIt && doIt.dataset.do === 'fp-copy') {
+        const t = document.getElementById('pk-fp-key');
+        try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); }
+        flash('Public key copied.');
       } else if (doIt && doIt.dataset.do === 'signout-all' && window.confirm('Sign out every device, including staff? You stay logged in here.')) {
         await api('POST', '/api/admin/signout-all');
         flash('Every other device is signed out.');

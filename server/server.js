@@ -1620,6 +1620,25 @@ app.post('/api/admin/signout-all', admin, async (req, res) => {
 app.get('/api/admin/staff', admin, (req, res) => res.json(auth.get().staff.map(staffPublic)));
 // 2.0.2: other owner logins (Dipendra). The same powers as the owner; they sign in with their login ID and password
 // (in the staff app: "Staff or driver" tab, or the website's staff login). The password is typed by that owner.
+// Fonepay Checkout / Dynamic QR (Nabil Bank, 3 Dec 2026): Fonepay checks every request against the cafe's PUBLIC key,
+// signed (SHA256withRSA) with the matching PRIVATE key. The pair is made here on the server, so the private key never
+// leaves it (nobody copies it, not even into a chat); the owner copies only the public key from Admin > Security and
+// emails it to the bank. The file is not in website backups: a new pair means emailing the new public key again.
+const FONEPAY_KEY = path.join(DATA_DIR, 'fonepay-key.json');
+const fonepayKey = () => { try { return JSON.parse(fs.readFileSync(FONEPAY_KEY, 'utf8')); } catch { return null; } };
+const fonepayPublic = (k) => (k ? { publicKeyPem: k.publicKeyPem, publicKeyBase64: k.publicKeyPem.replace(/-----[^-]+-----|\s/g, ''), createdAt: k.createdAt } : { publicKeyPem: '' });
+app.get('/api/admin/fonepay-key', admin, (req, res) => res.json(fonepayPublic(fonepayKey())));
+app.post('/api/admin/fonepay-key', admin, json, (req, res) => {
+  if (fonepayKey() && !(req.body && req.body.replace === true)) return bad(res, 'The key already exists. A new one means the bank needs the new public key.');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  const k = { publicKeyPem: publicKey, privateKeyPem: privateKey, createdAt: new Date().toISOString() };
+  fs.writeFileSync(FONEPAY_KEY, JSON.stringify(k), { mode: 0o600 });
+  audit(who(req), 'fonepay-key-made');
+  res.json(fonepayPublic(k));
+});
+// Signs a Fonepay request body (used by the Dynamic QR integration once Fonepay sends the merchant login).
+const fonepaySign = (payload) => { const k = fonepayKey(); if (!k) return ''; return crypto.createSign('RSA-SHA256').update(String(payload)).sign(k.privateKeyPem, 'base64'); };
+void fonepaySign;
 app.get('/api/admin/owners', admin, (req, res) => res.json((auth.get().owners || []).map(ownerPublic)));
 app.post('/api/admin/owners', admin, json, async (req, res) => {
   const a = auth.get();
