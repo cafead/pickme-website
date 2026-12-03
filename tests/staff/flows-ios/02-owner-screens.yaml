@@ -79,6 +79,16 @@ appId: np.com.pickmecafe.staff
       - tapOn:
           id: "sheet-x"
       - waitForAnimationToEnd
+      # 3 Dec run 2217: with the keyboard up, the first tap on the sheet's X also did nothing on the iPhone
+      - runFlow:
+          when:
+            visible:
+              id: "hand-amount"
+          commands:
+            - takeScreenshot: SECOND-TAP-NEEDED-sheet-x
+            - tapOn:
+                id: "sheet-x"
+            - waitForAnimationToEnd
       - tapOn: "Received"
       - waitForAnimationToEnd
       - takeScreenshot: b03-after-received
