@@ -288,7 +288,7 @@ button { cursor: pointer; touch-action: manipulation; }
   .wrap { width: calc(100% - 24px); }
   /* 4 Dec 2026 sweep: the side-scrolling rows reach the screen edge with the 12 px margin of small phones
      (they used -16 px and made the whole page 4 px wider than the phone: it wobbled sideways) */
-  .trio, .tabs, .gal, .revs { margin-inline: -12px; padding-left: 12px; padding-right: 12px; }
+  .trio, .tabs { margin-inline: -12px; padding-left: 12px; padding-right: 12px; }
   .mi { --p: 74px; gap: 8px; }
   .mi-body h4 { font-size: .92rem; }
   .mi .pchip { padding-left: 7px; font-size: .68rem; min-height: 32px; }
@@ -1092,3 +1092,5 @@ button.chat-row { width: 100%; font: inherit; text-align: left; cursor: pointer;
 .chat-reply > div { flex: 1; min-width: 0; border-left: 3px solid #A8843A; padding-left: 10px; }
 .chat-reply b { display: block; color: #8A6A2A; font-size: .82rem; }
 .chat-reply span { display: block; font-size: .85rem; color: var(--muted, #7a6a58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (4 Dec sweep) .gal and .revs are set further down the file, so their small-phone edge comes last */
+@media (max-width: 380px) { .gal, .revs { margin-inline: -12px; padding-left: 12px; padding-right: 12px; } }
