@@ -24,7 +24,9 @@ export default function Book({ openOrder }) {
   const send = async () => {
     setErr('');
     if (!day || !time) return setErr('Please choose a day and a time.');
-    if (!/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can confirm your table.');
+    // 4 Dec sweep: a number that is there but wrong (too long, letters) gets its own message
+    if (!phone.trim()) return setErr('Please enter your phone number so we can confirm your table.');
+    if (!/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('That phone number does not look right. Please check it.');
     setBusy(true);
     try {
       const r = await placeBooking({ name: name.trim(), phone: phone.trim(), people, date: day.ad, time, dateBs: day.bs, seating, remarks: remarks.trim() });

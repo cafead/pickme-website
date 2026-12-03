@@ -1352,7 +1352,8 @@ app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, async (req, res
   const name = str(b.name, 80);
   const phone = str(b.phone, 20);
   const people = Math.round(Number(b.people)) || 2;
-  if (!PHONE.test(phone)) return bad(res, 'Please enter your phone number so we can confirm your table.');
+  if (!phone) return bad(res, 'Please enter your phone number so we can confirm your table.');
+  if (!PHONE.test(phone)) return bad(res, 'That phone number does not look right. Please check it.');
   const max = Number(c.booking.maxPeople) || 30;
   if (!(people >= 1 && people <= max)) return bad(res, `Please enter the number of people (1 to ${max}).`);
   const date = str(b.date, 10);
