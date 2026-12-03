@@ -451,10 +451,10 @@ function Stat({ n, label, hot, wide, onPress }) {
 const s = themed(() => ({
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
-  statN: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  statN: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700' },
   id: { color: C.ink, fontWeight: '800', fontSize: 16 },
-  total: { color: C.ink, fontWeight: '800', fontSize: 15 },
+  total: { color: C.ink, fontWeight: '800', fontSize: 15, fontVariant: ['tabular-nums'] },
   lines: { color: C.ink, fontSize: 14, marginTop: 10, lineHeight: 20 },
   plan: { marginTop: 8, fontWeight: '700', fontSize: 14 },
   // Version 2.0: a slim row of times instead of big dark squares.

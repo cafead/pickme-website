@@ -22,12 +22,14 @@ const DAY = {
   amberSoft: '#FCEFD9',
   purple: '#7A4FD0',
   shade: 'rgba(20,14,8,0.5)',
+  // 2.0.2 polish: one neutral for quiet surfaces (loading blocks, bar tracks, plain pills, round ✕), day and night
+  soft2: '#EFE8DC',
 };
 // Version 2.0: the night look (Settings): darker colours with the same meanings.
 const NIGHT = {
   bg: '#16110D', card: '#231B15', ink: '#F1E8DA', muted: '#B3A592', line: '#3A3027', dark: '#0E0A07', dark2: '#2E2219',
   gold: '#C9A24E', goldDark: '#E0BF73', goldSoft: '#3A2E1C', ok: '#5DBB86', okSoft: '#1D3326', bad: '#E06A55', badSoft: '#3D201A',
-  blue: '#6E9BEF', blueSoft: '#1B2740', amber: '#E8A84A', amberSoft: '#3A2C16', purple: '#A88BEA', shade: 'rgba(0,0,0,0.6)',
+  blue: '#6E9BEF', blueSoft: '#1B2740', amber: '#E8A84A', amberSoft: '#3A2C16', purple: '#A88BEA', shade: 'rgba(0,0,0,0.6)', soft2: '#2E261E',
 };
 export const C = { ...DAY };
 // Styles that follow the colours: `themed(() => ({ ... }))` instead of StyleSheet.create; a change of look makes new
@@ -37,7 +39,7 @@ export const isNight = () => C.bg === NIGHT.bg;
 export function setNight(on) {
   if (Boolean(on) === isNight()) return false;
   Object.assign(C, on ? NIGHT : DAY);
-  Object.values(STATUS).forEach((v) => { const k = v.key; v.color = C[k[0]]; v.soft = k[1] ? C[k[1]] : (on ? '#2E261E' : '#EFEAE2'); });
+  Object.values(STATUS).forEach((v) => { const k = v.key; v.color = C[k[0]]; v.soft = k[1] ? C[k[1]] : C.soft2; });
   themeV += 1;
   return true;
 }
@@ -61,8 +63,8 @@ export const STATUS = {
   acknowledged: { label: 'Accepted', color: C.blue, soft: C.blueSoft, step: 1, key: ['blue', 'blueSoft'] },
   preparing: { label: 'Preparing', color: C.amber, soft: C.amberSoft, step: 2, key: ['amber', 'amberSoft'] },
   ready: { label: 'Ready', color: C.ok, soft: C.okSoft, step: 3, key: ['ok', 'okSoft'] },
-  done: { label: 'Done', color: C.muted, soft: '#EFEAE2', step: 4, key: ['muted'] },
-  cancelled: { label: 'Cancelled', color: C.muted, soft: '#EFEAE2', step: -1, key: ['muted'] },
+  done: { label: 'Done', color: C.muted, soft: C.soft2, step: 4, key: ['muted'] },
+  cancelled: { label: 'Cancelled', color: C.muted, soft: C.soft2, step: -1, key: ['muted'] },
 };
 export const TYPE = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery' };
 export const TYPE_ICON = { dinein: '🍽', pickup: '🛍', delivery: '🛵' };

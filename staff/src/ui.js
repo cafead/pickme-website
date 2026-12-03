@@ -46,16 +46,18 @@ export function Pulse({ color = C.bad, size = 10 }) {
 export function Skeleton({ height = 90, style }) {
   const v = useRef(new Animated.Value(0.5)).current;
   useEffect(() => { const a = Animated.loop(Animated.sequence([Animated.timing(v, { toValue: 1, duration: 700, useNativeDriver: true }), Animated.timing(v, { toValue: 0.5, duration: 700, useNativeDriver: true })])); a.start(); return () => a.stop(); }, [v]);
-  return <Animated.View style={[{ height, borderRadius: 20, backgroundColor: '#EAE2D4', opacity: v, marginBottom: 12 }, style]} />;
+  return <Animated.View style={[{ height, borderRadius: 20, backgroundColor: C.soft2, opacity: v, marginBottom: 12 }, style]} />;
 }
 // A bar that fills smoothly (order progress, countdowns, downloads). `value` is 0 to 1.
-export function Bar({ value, color = C.gold, height = 6, track = '#EDE5D6' }) {
+export function Bar({ value, color = C.gold, height = 6, track }) {
+  // 2.0.2 polish: the fill slides on the native thread (it used to resize on the JS thread, which stuttered while a
+  // list was loading). A full-width bar is moved in from the left instead of growing.
   const v = useRef(new Animated.Value(value || 0)).current;
   const [w, setW] = useState(0);
-  useEffect(() => { Animated.timing(v, { toValue: Math.max(0, Math.min(1, value || 0)), duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [v, value]);
+  useEffect(() => { Animated.timing(v, { toValue: Math.max(0, Math.min(1, value || 0)), duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, [v, value]);
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height, borderRadius: height, backgroundColor: track, overflow: 'hidden' }}>
-      <Animated.View style={{ height, borderRadius: height, backgroundColor: color, width: v.interpolate({ inputRange: [0, 1], outputRange: [0, w] }) }} />
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height, borderRadius: height, backgroundColor: track || C.soft2, overflow: 'hidden' }}>
+      {w ? <Animated.View style={{ height, width: w, borderRadius: height, backgroundColor: color, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-w, 0] }) }] }} /> : null}
     </View>
   );
 }
@@ -66,7 +68,7 @@ export function Card({ children, style, accent, onPress }) {
 }
 export function Pill({ text, color = C.gold, soft, dot }) {
   return (
-    <View style={[s.pill, { backgroundColor: soft || '#F3EEE4' }]}>
+    <View style={[s.pill, { backgroundColor: soft || C.soft2 }]}>
       {dot ? <Pulse color={color} size={7} /> : null}
       <Text style={[s.pillText, { color }]}>{text}</Text>
     </View>
@@ -314,6 +316,6 @@ const s = themed(() => ({
   emptyIcon: { width: 76, height: 76, borderRadius: 38, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' },
   sheet: { backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 10 },
   grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#D8CDBA', marginBottom: 10 },
-  x: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#EDE5D6', alignItems: 'center', justifyContent: 'center' },
+  x: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.soft2, alignItems: 'center', justifyContent: 'center' },
   toast: { position: 'absolute', left: 16, right: 16, borderRadius: 16, paddingVertical: 13, paddingHorizontal: 16, ...shadow, elevation: 12, zIndex: 99 },
 }));

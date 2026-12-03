@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
+import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform, Keyboard, Animated } from 'react-native';
 import { FRAME_MAX } from './frame';
 import { Pressable } from './press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,17 +31,26 @@ export function Button({ title, onPress, kind = 'main', disabled, style, icon })
 export function Chip({ text, on, onPress, sub, disabled, style }) {
   return (
     <Pressable onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityState={{ selected: Boolean(on), disabled: Boolean(disabled) }}
-      style={[s.chip, on && s.chipOn, disabled && { opacity: 0.35 }, style]}>
+      style={({ pressed }) => [s.chip, on && s.chipOn, disabled && { opacity: 0.35 }, pressed && !disabled && { opacity: 0.8, transform: [{ scale: 0.97 }] }, style]}>
       <Text style={[s.chipText, on && { color: '#fff' }]}>{text}</Text>
       {sub ? <Text style={[s.chipSub, on && { color: '#F7EEDB' }]}>{sub}</Text> : null}
     </Pressable>
   );
 }
 
+// 2.0.2 polish: a photo fades in over its gold placeholder once it has loaded, instead of popping in (Android
+// already fades by itself; this gives the iPhone the same).
 export function Photo({ uri, style, round }) {
   const src = imageUrl(uri);
-  if (!src) return <View style={[style, { backgroundColor: C.goldSoft }, round && { borderRadius: 999 }]} />;
-  return <Image source={{ uri: src }} style={[style, { backgroundColor: C.goldSoft }, round && { borderRadius: 999 }]} resizeMode="cover" />;
+  const v = useRef(new Animated.Value(Platform.OS === 'ios' ? 0 : 1)).current;
+  const shape = [style, { backgroundColor: C.goldSoft }, round && { borderRadius: 999 }];
+  if (!src) return <View style={shape} />;
+  return (
+    <View style={[shape, { overflow: 'hidden' }]}>
+      <Animated.Image source={{ uri: src }} style={[StyleSheet.absoluteFill, { opacity: v }]} resizeMode="cover"
+        onLoad={() => { if (Platform.OS === 'ios') Animated.timing(v, { toValue: 1, duration: 220, useNativeDriver: true }).start(); }} />
+    </View>
+  );
 }
 
 // Each box gets a test name from its label ("Your name" -> f-your-name) for the automatic phone tests.
