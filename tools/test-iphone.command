@@ -51,14 +51,21 @@ npm ci --omit=dev --silent || say_need "npm could not install the test server's 
 # ---- 3. build the apps for the simulator (only when that app's folder changed)
 build() { # build <folder> <name>
   local dir=$1 name=$2 hash keep="$CC/pickme-iphone-test-apps/$2"
-  hash=$(git ls-files -s "$dir" | shasum | cut -c1-16)
+  # "server=..." is part of the key: builds made before 3 Dec 20:40 were missing the test-server address
+  hash=$( (git ls-files -s "$dir"; echo "server=http://localhost:3111 r2") | shasum | cut -c1-16)
   if [ -f "$keep/.hash" ] && [ "$(cat "$keep/.hash")" = "$hash" ] && [ -d "$keep/$name.app" ]; then echo "$name: unchanged, using the last build"; return 0; fi
   echo "Building $name for the simulator ($(date +%T); the first time takes 15 to 30 minutes)..."
-  ( cd "$dir" && npm ci --silent && BUILD_NUMBER=900 EXPO_PUBLIC_PM_SERVER=http://localhost:3111 EXPO_NO_TELEMETRY=1 CI=1 npx expo prebuild --platform ios --no-install --clean >/dev/null \
+  # The test-server address must be there while xcodebuild runs too: that is when the app's code is bundled.
+  # Without it the test app talks to the LIVE website (seen 3 Dec 2026).
+  ( export BUILD_NUMBER=900 EXPO_PUBLIC_PM_SERVER=http://localhost:3111 EXPO_NO_TELEMETRY=1 CI=1
+    cd "$dir" && npm ci --silent && npx expo prebuild --platform ios --no-install --clean >/dev/null \
     && cd ios && pod install --silent \
     && WS=$(ls -d *.xcworkspace | head -1) && xcodebuild -workspace "$WS" -scheme "${WS%.xcworkspace}" -configuration Release -sdk iphonesimulator \
        -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
        > "$OUT/xcodebuild-$name.txt" 2>&1 ) || { tail -40 "$OUT/xcodebuild-$name.txt"; say_need "The $name app did not build (log: xcodebuild-$name.txt)."; }
+  # Never test with an app that would reach the live website
+  grep -aq "localhost:3111" "$dir"/ios/build/Build/Products/Release-iphonesimulator/*.app/main.jsbundle \
+    || say_need "The $name test app was built without the test-server address, so it would use the live website. Stopped."
   mkdir -p "$keep" && rm -rf "$keep/$name.app" && cp -R "$dir"/ios/build/Build/Products/Release-iphonesimulator/*.app "$keep/$name.app" && echo "$hash" > "$keep/.hash"
   echo "$name built $(date +%T)"
 }

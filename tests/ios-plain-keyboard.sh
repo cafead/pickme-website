@@ -6,8 +6,6 @@ plain_keyboard() {
   xcrun simctl shutdown "$1" > /dev/null 2>&1; mkdir -p "$P"
   defaults write "$P/.GlobalPreferences" AppleKeyboards -array "en_US@sw=QWERTY;hw=Automatic"
   defaults write "$P/.GlobalPreferences" AppleKeyboardsExpanded -int 1
-  defaults write "$P/.GlobalPreferences" AppleLanguages -array en-US
-  defaults write "$P/.GlobalPreferences" AppleLocale en_US
   for k in KeyboardAutocorrection KeyboardPrediction KeyboardAutocapitalization KeyboardCheckSpelling KeyboardShowPredictionBar KeyboardInlinePrediction; do
     defaults write "$P/com.apple.Preferences" "$k" -bool false
   done

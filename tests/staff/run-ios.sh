@@ -26,6 +26,11 @@ for NAME in "$@"; do
   plain_keyboard "$UDID"
   xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1
   xcrun simctl install "$UDID" "$APP_PATH" && echo "app installed"
+  # Start Maestro's iPhone helper once before the first check: on a cold simulator it takes longer than the
+  # 4-minute limit, and the first check used to fail with "iOS driver not ready in time" and run again
+  ( cd "$OUT" && maestro --device "$UDID" hierarchy > "$OUT/warm-up.txt" 2>&1 ) & wp=$!
+  ( sleep 600; kill $wp 2>/dev/null ) & ww=$!
+  if wait $wp; then echo "Maestro ready $(date +%T)"; else echo "Maestro warm-up did not finish $(date +%T)"; fi; kill $ww 2>/dev/null
   shot() { xcrun simctl io "$UDID" screenshot "$OUT/$1.png" > /dev/null 2>&1 || true; }
   gather() { find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done; }
   once() { ( cd "$OUT" && maestro --device "$UDID" test "$HERE/flows-ios/$1" > "$OUT/log-$1.txt" 2>&1 ) & local pid=$!
