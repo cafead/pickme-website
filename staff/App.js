@@ -76,8 +76,12 @@ function Greeting({ on }) {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!on) return;
-    AsyncStorage.getItem('pms.greetDay').then((d) => { if (d !== npDay()) { setShow(true); Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 10, bounciness: 6 }).start(); } }).catch(() => {});
+    AsyncStorage.getItem('pms.greetDay').then((d) => { if (d !== npDay()) setShow(true); }).catch(() => {});
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 2.0.2: start the fade-in only once the card is on the screen. Started before (in the same moment as setShow),
+  // the iPhone never showed the card: it stayed invisible but still caught the first tap after logging in
+  // (3 Dec iPhone 17e test: "Other amount" and the Chats tab needed two taps).
+  useEffect(() => { if (show) Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 10, bounciness: 6 }).start(); }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!show) return null;
   const q = quoteFor(npDay());
   const bye = () => { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); Animated.timing(v, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShow(false)); };

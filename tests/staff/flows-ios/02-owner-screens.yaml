@@ -116,7 +116,8 @@ appId: np.com.pickmecafe.staff
     id: "settings"
 - waitForAnimationToEnd
 - takeScreenshot: b09-settings
-- tapOn: "Ringtone"
+# an iPhone reads the row as one label ("Ringtone, Classic alarm ›")
+- tapOn: "Ringtone.*"
 - waitForAnimationToEnd
 - takeScreenshot: b09b-settings-ringtones
 - scroll

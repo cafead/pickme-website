@@ -1,6 +1,6 @@
 - A second owner login (Dipendra): same powers, his own login ID and password, his own name in chats; staff private messages reach both owners
 - The phone's Back button closes an open sheet (notifications, order details) instead of closing the app
-- On iPhone and iPad: after logging in, the first tap on a button works (it used to only close the keyboard)
+- On iPhone and iPad: Arpana's greeting shows again after logging in (it was invisible and took the first tap)
 - Billing opens on its home page (the orders list) every time, not on the page left last time
 - After the payment QR closes, and when you come back to the app, the screen follows the phone's own brightness again
 - The quick answers in customer chats show their words again on phones with large text
