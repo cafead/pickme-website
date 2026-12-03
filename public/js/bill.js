@@ -214,6 +214,8 @@
   // A payment type switched off in admin (eSewa for now, owner 2 Dec 2026) is hidden here too; its code stays.
   const payOff = (name) => { const p = (S.content && S.content.payment) || {}; const k = /esewa/i.test(name) ? 'esewa' : /fone/i.test(name) ? 'fonepay' : ''; return Boolean(k && p[k] && p[k].enabled === false); };
   const payList = () => (S.setup.payments || []).filter((x) => !payOff(x));
+  // The words for "paid online" in the Cash tab and expenses: eSewa named only while it is switched on.
+  const ONLINE = () => (payOff('esewa') ? 'Fonepay' : 'Fonepay, eSewa');
   // Version 2.0: the order screen opens for one order (from "Take a new order" or an order in the list). Its top bar
   // goes back to the list and names the order; "Switch" opens the same table / takeaway choice as "Take a new order".
   function paintPicker() {
@@ -1357,7 +1359,7 @@
     const b = S.bank; if (!b) return '';
     const owner = S.me.role === 'admin';
     return `<div class="totals cashbox"><div class="tot-top"><b>Paid online</b><label>Day <input type="date" id="bank-day" value="${esc(b.day)}"></label></div>
-      <p class="soft">Money paid by Fonepay, eSewa or card goes straight to the bank. It is never in the drawer and never part of the cash count or the deposit.${owner ? ' Tick it when you have seen it in the bank statement.' : ''}</p>
+      <p class="soft">Money paid by ${ONLINE()} or card goes straight to the bank. It is never in the drawer and never part of the cash count or the deposit.${owner ? ' Tick it when you have seen it in the bank statement.' : ''}</p>
       ${b.rows.length ? b.rows.map((r) => `<p class="bankrow"><b>${esc(r.payment)}</b> <span class="num">${rs(r.total)}</span> <span class="soft">${r.count} payment${r.count === 1 ? '' : 's'}</span> ${r.seen ? `<span class="tag ok">✓ Seen in the bank · ${esc(r.seen.by)}</span>` : '<span class="tag wait">Not checked in the bank yet</span>'}${owner ? `<button type="button" data-bank="${esc(r.payment)}" data-on="${r.seen ? '0' : '1'}">${r.seen ? 'Undo' : 'Seen in the bank'}</button>` : ''}</p>`).join('') : '<p class="soft">No online payments on this day.</p>'}</div>`;
   }
   // Version 19: expenses. What staff spend for the cafe (milk, gas, a supplier), paid in cash from the drawer or online.
@@ -1376,7 +1378,7 @@
       <label>What for<input name="what" maxlength="120" required autocomplete="off" placeholder="Milk, gas, supplier…" list="exp-what"><datalist id="exp-what">${['Milk', 'Gas', 'Vegetables', 'Eggs', 'Sugar', 'Ice', 'Water jars', 'Packaging', 'Cleaning things', 'Repair', 'Transport', 'Staff food'].map((v) => `<option value="${v}">`).join('')}</datalist></label>
       ${S.me.role === 'admin' ? `<p style="font-weight:700">How was it paid?</p>
       <label class="check"><input type="radio" name="method" value="cash" required> Cash from the cafe (taken off the drawer)</label>
-      <label class="check"><input type="radio" name="method" value="online" required> Online: Fonepay, eSewa or the bank (not from the drawer)</label>` : '<input type="hidden" name="method" value="cash"><p class="moneynote cash">Paid with cash from the cafe: it is taken off the drawer. (A purchase paid online is added by the owner.)</p>'}
+      <label class="check"><input type="radio" name="method" value="online" required> Online: ${ONLINE()} or the bank (not from the drawer)</label>` : '<input type="hidden" name="method" value="cash"><p class="moneynote cash">Paid with cash from the cafe: it is taken off the drawer. (A purchase paid online is added by the owner.)</p>'}
       <label>Note (if any)<input name="note" maxlength="120" autocomplete="off"></label>
       <button class="main" type="submit">Save the expense</button><button type="button" data-do="close-sheet">Cancel</button></form></div>`;
     $('sheet').hidden = false;
@@ -1406,7 +1408,7 @@
     drawer: () => `Morning cash + cash bills + cash from the rider − cash expenses − deposit − cash given to ${OWNER()} = what should be in the drawer now. Count it at closing time and it is matched; any difference goes to ${S.me.role === 'admin' ? 'you' : 'the owner'}.`,
     today: () => `Every cash movement of today in time order. ${S.me.role === 'admin' ? 'Tap one to change or remove it (with a reason; the old value stays in the log).' : 'Only the owner can change or remove an entry.'} Online expenses do not touch the drawer.`,
     fee: () => { const F = FEES(); return `Delivery fee for a delivery taken by phone or WhatsApp: ${rs(F.near)} up to ${F.km} km from the cafe, ${rs(F.far)} further, or type another amount. It is added to the total, is never discounted and earns no points.`; },
-    online: () => `Money paid by Fonepay, eSewa or card goes straight to the bank. It is never in the drawer.${S.me.role === 'admin' ? ' Tick it when you have seen it in the bank statement.' : ''}`,
+    online: () => `Money paid by ${ONLINE()} or card goes straight to the bank. It is never in the drawer.${S.me.role === 'admin' ? ' Tick it when you have seen it in the bank statement.' : ''}`,
   };
   const iBtn = (k) => `<button type="button" class="ibtn" data-i="${k}" aria-label="What is this?">i</button>`;
   function infoPop(k) {
