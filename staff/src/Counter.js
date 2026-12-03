@@ -1,7 +1,8 @@
 // The counter: every order as it comes in, table calls, table bookings. A new order pulses red until somebody
 // acknowledges it with the time it takes; the card then says when to start making it and when the driver arrives.
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, StyleSheet, LayoutAnimation, Linking } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, RefreshControl, StyleSheet, LayoutAnimation, Linking, Share } from 'react-native';
+import PayQr from './PayQr';
 import * as api from './api';
 import { useApp } from './store';
 import { C, STATUS, TYPE, TYPE_ICON, rs, clock, ago, minsLeft, themed } from './theme';
@@ -84,6 +85,10 @@ function MoneyLines({ o, act }) {
   );
 }
 
+// 2.0.1: the phone's share sheet (WhatsApp, Viber, SMS, Messenger...) with the order's tracking link.
+async function shareLink(id) {
+  try { const r = await api.orderLink(id); await Share.share({ message: r.text }); } catch (e) { /* closed, or no internet */ }
+}
 function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, act }) {
   const st = STATUS[o.status] || STATUS.pending;
   const plan = planLine(o, rides);
@@ -97,7 +102,7 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
           <Text style={{ fontSize: 22 }}>{TYPE_ICON[o.type]}</Text>
           <View style={{ flex: 1 }}>
             <Text style={s.id} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{o.tableNo ? `Table ${o.tableNo} · ` : ''}{o.id}</Text>
-            <Small><Text style={{ color: C.blue, fontWeight: '800' }}>{o.source === 'app' ? 'APP' : 'ONLINE'}</Text> · {TYPE[o.type]}{o.hasWhole ? ' · Cake' : ''} · {ago(o.createdAt)}{o.name ? ` · ${o.name}` : ''}</Small>
+            <Small><Text style={{ color: C.blue, fontWeight: '800' }}>{o.source === 'app' ? 'APP' : o.source === 'phone' ? 'PHONE' : 'ONLINE'}</Text> · {TYPE[o.type]}{o.hasWhole ? ' · Cake' : ''} · {ago(o.createdAt)}{o.name ? ` · ${o.name}` : ''}</Small>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             <Pill text={o.cancelledBy === 'customer' ? 'CANCELLED BY GUEST' : o.notDelivered ? 'NOT DELIVERED' : st.label.toUpperCase()} color={st.color} soft={st.soft} dot={fresh} />
@@ -112,6 +117,8 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
         {onPhone ? <RiderBox o={o} r={rs0} onPhone={onPhone} /> : null}
         {act ? <MoneyLines o={o} act={act} /> : null}
         {toCheck ? <Text style={[s.plan, { color: C.purple }]}>Online payment to check: call {o.phone}</Text> : null}
+        {/* 2.0.1: the customer's tracking link (steps and the rider), to send in WhatsApp, Viber, SMS... */}
+        {o.type === 'delivery' && !['done', 'cancelled'].includes(o.status) ? <Btn small kind="soft" icon="🔗" title="Send the tracking link" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => shareLink(o.id)} /> : null}
         {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Acknowledged by {o.ack.name}</Small> : null}
         {fresh ? (
           <View style={{ marginTop: 12 }}>
@@ -131,15 +138,15 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
 
 // An order taken at the cafe (a table, or a takeaway for later): gold, so it is never mixed up with an online order (blue).
 function CafeCard({ t, n, onOpen, onAdd, onCancel }) {
-  const total = t.lines.reduce((a, l) => a + l.price * l.qty, 0);
+  const total = t.lines.reduce((a, l) => a + l.price * l.qty, 0) + (t.kind === 'delivery' ? Number(t.fee) || 0 : 0);
   const later = t.kind === 'later' && t.schedule;
   return (
     <Rise delay={Math.min(n, 6) * 55}>
       <Card accent={C.gold} onPress={() => onOpen(t)} style={{ backgroundColor: '#FFFBF1' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={s.tableBadge}><Text style={s.tableN}>{t.kind === 'table' ? t.table : '🛍'}</Text></View>
+          <View style={s.tableBadge}><Text style={s.tableN}>{t.kind === 'table' ? t.table : t.kind === 'delivery' ? '🛵' : '🛍'}</Text></View>
           <View style={{ flex: 1 }}>
-            <Text style={s.id}>{t.kind === 'table' ? `Table ${t.table}` : later ? `Takeaway at ${t.schedule.time}` : t.title}</Text>
+            <Text style={s.id}>{t.kind === 'table' ? `Table ${t.table}` : t.kind === 'delivery' ? `Delivery${t.fee ? ` · fee ${rs(t.fee)}` : ''}` : later ? `Takeaway at ${t.schedule.time}` : t.title}</Text>
             <Small><Text style={{ color: C.goldDark, fontWeight: '800' }}>CAFE</Text> · {ago(t.openedAt)}{t.name ? ` · ${t.name}` : ''}{t.byName ? ` · by ${String(t.byName).split(' ')[0]}` : ''}</Small>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
@@ -210,10 +217,13 @@ function Bell({ open, onClose, onSeen }) {
   );
 }
 
-export default function Counter({ openOrder, openChat, openWeb }) {
+export default function Counter({ openOrder, openChat, openWeb, toTop }) {
+  const listRef = useRef(null);
+  useEffect(() => { if (toTop && listRef.current) listRef.current.scrollTo({ y: 0, animated: true }); }, [toTop]);
   const { data, loaded, refresh, session, working, setWorking, offline, photo } = useApp();
   const [pick, setPick] = useState(false);
   const [bell, setBell] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false); // 2.0.1: the cafe's Fonepay QR, full screen
   const [readAt, setReadAt] = useState(0); // the bell was opened: its number goes away until something new comes
   const [gone, setGone] = useState(null); // the order being cancelled: { kind, id, title, total }
   const [why, setWhy] = useState('');
@@ -261,7 +271,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
   const openCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}`, t.kind === 'table' ? `Table ${t.table}` : 'Takeaway');
   // "+ Add items": the billing menu with this order already open, ready to tap more items.
   const addCafe = (t) => openWeb(`/bill#tab=${encodeURIComponent(t.id)}&add`, t.kind === 'table' ? `Table ${t.table}: add items` : 'Add items');
-  const start = (what) => { setPick(false); openWeb(`/bill#new=${what}`, what === 'takeaway' ? 'Takeaway' : what === 'later' ? 'Takeaway for later' : `Table ${what.slice(6)}`); };
+  const start = (what) => { setPick(false); openWeb(`/bill#new=${what}`, what === 'takeaway' ? 'Takeaway' : what === 'later' ? 'Takeaway for later' : what === 'delivery' ? 'Delivery' : `Table ${what.slice(6)}`); };
   const backs = Object.values(data.rides).filter((r) => r.back);
   const du = data.duties || {};
   // Version 2.0: one tap on the bell and its number is gone (the list is marked seen at once).
@@ -280,6 +290,9 @@ export default function Counter({ openOrder, openChat, openWeb }) {
     <View style={{ flex: 1 }}>
       <Top sub={`${hello()}, ${session.role === 'admin' ? 'Arpana' : String(session.name || '').split(' ')[0]}`} title="Counter" right={(
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Press testID="payqr" onPress={() => setQrOpen(true)} style={s.bell} scale={0.9} accessibilityLabel="Show the Fonepay QR">
+            <Text style={{ fontSize: 13, color: '#fff', fontWeight: '900', letterSpacing: 0.5 }}>QR</Text>
+          </Press>
           <Press testID="bell" onPress={() => { setBell(true); setReadAt(Date.now()); api.noticesSeen().then(() => refresh()).catch(() => {}); }} style={s.bell} scale={0.9}>
             <Text style={{ fontSize: 22 }}>🔔</Text>
             {unread ? <View style={s.bellN}><Text style={s.bellT}>{unread > 99 ? '99+' : unread}</Text></View> : null}
@@ -306,14 +319,14 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           <Chip text="Messages" on={false} onPress={() => openChat('')} count={data.chats.unread} />
         </ScrollView>
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
+      <ScrollView ref={listRef} testID="counter-list" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
         {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 2 }}><Approvals /><Handovers /></View> : null}
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (
           <>
             <Press testID="take-order" onPress={() => setPick(true)} style={s.take} scale={0.97}>
               <Text style={s.takeIcon}>＋</Text>
-              <View style={{ flex: 1 }}><Text style={s.takeT}>Take a new order</Text><Text style={s.takeS}>A table, a takeaway, or a takeaway for later</Text></View>
+              <View style={{ flex: 1 }}><Text style={s.takeT}>Take a new order</Text><Text style={s.takeS}>A table, a takeaway, later, or a delivery</Text></View>
               <Text style={{ color: '#fff', fontSize: 22 }}>›</Text>
             </Press>
             {du.staleCash || du.openCash || du.closeCash ? (
@@ -387,6 +400,7 @@ export default function Counter({ openOrder, openChat, openWeb }) {
         ) : null}
       </ScrollView>
       <Bell open={bell} onClose={() => setBell(false)} onSeen={() => { setReadAt(Date.now()); refresh(); }} />
+      <PayQr open={qrOpen} onClose={() => setQrOpen(false)} />
       <Sheet open={Boolean(gone)} onClose={() => setGone(null)} title={gone && gone.kind === 'online' ? 'Cancel this order?' : 'Delete this order?'}>
         {gone ? <Small style={{ marginBottom: 12 }}>{gone.title} · {rs(gone.total)}. {gone.kind === 'online' ? `The customer sees the reason.${gone.paid ? ' It is paid: only the owner can cancel it.' : ''}` : 'Everything on it is removed.'} Why?</Small> : null}
         {gone && gone.kind === 'online' ? <><Btn kind="line" title="Customer did not answer" style={{ marginBottom: 8 }} onPress={() => cancelWith('noanswer')} /><Btn kind="line" title="Customer asked" style={{ marginBottom: 8 }} onPress={() => cancelWith('asked')} /><Btn kind="line" title="Item not available" style={{ marginBottom: 12 }} onPress={() => cancelWith('nostock')} /></> : <><Btn kind="line" title="Customer left" style={{ marginBottom: 8 }} onPress={() => cancelWith('left')} /><Btn kind="line" title="Entered by mistake" style={{ marginBottom: 8 }} onPress={() => cancelWith('mistake')} /><Btn kind="line" title="Customer asked" style={{ marginBottom: 12 }} onPress={() => cancelWith('asked')} /></>}
@@ -418,6 +432,8 @@ export default function Counter({ openOrder, openChat, openWeb }) {
           <Btn kind="dark" icon="🛍" title="Takeaway" sub="pay now" style={{ flex: 1 }} onPress={() => start('takeaway')} />
           <Btn kind="soft" icon="🕒" title="Takeaway later" sub="with a pick-up time" style={{ flex: 1 }} onPress={() => start('later')} />
         </View>
+        {/* Version 2.0.1: a delivery taken by phone or WhatsApp, with its delivery fee (Rs 150 / 250 or typed). */}
+        <Btn kind="soft" icon="🛵" title="Delivery" sub="phone / WhatsApp" style={{ marginTop: 10 }} onPress={() => start('delivery')} />
       </Sheet>
     </View>
   );

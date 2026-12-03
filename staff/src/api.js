@@ -33,6 +33,7 @@ export const content = () => get('/api/content');
 
 // counter
 export const orders = () => get('/api/desk/orders');
+export const orderLink = (id) => get(`/api/desk/orders/${encodeURIComponent(id)}/link`); // 2.0.1: tracking link
 export const bookings = () => get('/api/desk/bookings');
 export const calls = () => get('/api/desk/calls');
 export const drivers = () => get('/api/desk/drivers');
@@ -80,13 +81,20 @@ export async function uploadPhoto(uri, mime) {
 
 // the team's own chat (1.13)
 export const teamChat = () => get('/api/team/chat');
-export const teamSend = (text) => post('/api/team/chat', { text });
+export const teamSend = (text, replyTo) => post('/api/team/chat', { text, ...(replyTo ? { replyTo } : {}) });
 export const teamSeen = () => post('/api/team/chat/seen');
+// Version 2.0.1: emoji reactions, and the owner's private chats (the owner with each staff member; staff only with the owner).
+export const teamReact = (msg, emoji) => post(`/api/team/chat/${encodeURIComponent(msg)}/react`, { emoji });
+export const dm = (who) => get(`/api/team/dm/${encodeURIComponent(who)}`);
+export const dmSend = (who, text, replyTo) => post(`/api/team/dm/${encodeURIComponent(who)}`, { text, ...(replyTo ? { replyTo } : {}) });
+export const dmSeen = (who) => post(`/api/team/dm/${encodeURIComponent(who)}/seen`);
+export const dmReact = (who, msg, emoji) => post(`/api/team/dm/${encodeURIComponent(who)}/${encodeURIComponent(msg)}/react`, { emoji });
 
 // chat
 export const chats = () => get('/api/desk/chats');
 export const chat = (t) => get(`/api/desk/chats/${id(t)}`);
-export const chatSend = (t, text) => post(`/api/desk/chats/${id(t)}`, { text });
+export const chatSend = (t, text, replyTo) => post(`/api/desk/chats/${id(t)}`, { text, ...(replyTo ? { replyTo } : {}) });
+export const chatReact = (t, msg, emoji) => post(`/api/desk/chats/${id(t)}/${id(msg)}/react`, { emoji }); // 2.0.1
 
 // driver
 export const driverOrders = () => get('/api/driver/orders');

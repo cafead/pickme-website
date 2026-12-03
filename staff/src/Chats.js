@@ -7,6 +7,7 @@ import * as api from './api';
 import { useApp } from './store';
 import { C, clock, ago, shadow, themed } from './theme';
 import { Press, Rise, Empty, Small, Btn, Pulse, KeyboardLift, Seg, useToast } from './ui';
+import { Swipe, Quote, Reacts, ReplyBar, HoldSheet, WhoSheet } from './ChatBits';
 
 const QUICK = ['On it!', 'Your order is being made now.', 'It leaves the cafe in a few minutes.', 'Our driver is on the way.', 'Sorry for the wait, it is almost ready.', 'Thank you!'];
 
@@ -20,6 +21,12 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
   const [past, setPast] = useState(null); // version 2.0: closed chats (null = the open list is shown)
   const toast = useToast();
   const list = useRef(null);
+  const input = useRef(null);
+  // Version 2.0.1: reply with a quote and emoji reactions, as in the team chat.
+  const [reply, setReply] = useState(null);
+  const [hold, setHold] = useState(null);
+  const [who, setWho] = useState(null);
+  useEffect(() => { setReply(null); }, [thread]);
   const showPast = async (on) => { if (!on) return setPast(null); setPast([]); try { setPast((await api.pastChats()).rows || []); } catch (e) { setPast([]); } };
   // Version 2.0 (owner, 1 Dec 2026): a chat that is sorted out is closed: it leaves the list and waits under "Past
   // chats"; it comes back here by itself when the customer writes again.
@@ -38,9 +45,14 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
   const send = async (v) => {
     const body = (v || text).trim();
     if (!body) return;
-    setText('');
-    try { setT(await api.chatSend(thread, body)); } catch (e) { setText(body); }
+    const rep = v ? null : reply;
+    setText(''); if (!v) setReply(null);
+    try { setT(await api.chatSend(thread, body, rep && rep.id)); } catch (e) { setText(body); setReply(rep); }
   };
+  const react = async (m, e) => { setHold(null); setWho(null); try { setT(await api.chatReact(thread, m.id, e)); } catch (err) { toast(err.message, 'bad'); } };
+  const startReply = (m) => { setHold(null); setReply(m); setTimeout(() => input.current && input.current.focus(), 80); };
+  const jump = (mid) => { const i = ((t && t.msgs) || []).findIndex((v) => v.id === mid); if (i < 0) { toast('That message is too old to show here.'); return; } try { list.current.scrollToIndex({ index: i, animated: true, viewPosition: 0.3 }); } catch (e) { /* not drawn yet */ } };
+  const whoOf = (m) => (m.from === 'staff' ? (m.name || 'Pick Me Cafe') : ((t && t.name) || 'Customer'));
   const row = data.chats.rows.find((x) => x.id === thread);
   const name = thread && /^g-/.test(thread) ? ((t && t.name) || (row && row.name) || 'A guest') : thread;
   const phone = (t && t.phone) || (row && row.phone) || '';
@@ -85,24 +97,32 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
             <FlatList ref={list} data={(t && t.msgs) || []} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 8 }}
               onContentSizeChange={() => list.current && list.current.scrollToEnd({ animated: true })}
               ListEmptyComponent={<Empty icon="✍️" title="No messages yet" text="Write the first one. The customer sees it on their order page." />}
+              onScrollToIndexFailed={(info) => setTimeout(() => { try { list.current.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.3 }); } catch (e) { /* give up */ } }, 250)}
               renderItem={({ item: m }) => (
+                <Swipe onReply={() => startReply(m)} onHold={() => setHold(m)} style={{ maxWidth: '82%', alignSelf: m.from === 'staff' ? 'flex-end' : 'flex-start' }}>
                 <View style={[s.msg, m.from === 'staff' ? s.me : s.them]}>
+                  <Quote reply={m.reply} dark={m.from === 'staff'} onPress={() => m.reply && jump(m.reply.id)} />
                   {m.photo ? <Press onPress={() => Linking.openURL(api.BASE + m.photo)} scale={0.98}><Image source={{ uri: api.BASE + m.photo }} style={s.photo} resizeMode="cover" /></Press> : null}
                   {m.photoGone ? <Text style={{ color: C.muted, fontSize: 13, fontStyle: 'italic' }}>📷 Photo removed after 5 days</Text> : null}
                   {m.text ? <Text style={{ color: m.from === 'staff' ? '#fff' : C.ink, fontSize: 15, lineHeight: 21 }}>{m.text}</Text> : null}
                   <Text style={{ color: m.from === 'staff' ? 'rgba(255,255,255,0.75)' : C.muted, fontSize: 11, marginTop: 3, textAlign: 'right' }}>{m.from === 'staff' && m.name ? `${m.name} · ` : ''}{clock(m.at)}</Text>
                 </View>
+                <Reacts list={m.reacts} right={m.from === 'staff'} onPress={() => setWho(m)} />
+                </Swipe>
               )} />
+            <ReplyBar reply={reply && { who: whoOf(reply), text: reply.text }} onClose={() => setReply(null)} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8, gap: 8 }} keyboardShouldPersistTaps="handled">
               {QUICK.map((q) => <Press key={q} onPress={() => send(q)} style={s.quick}><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 13 }}>{q}</Text></Press>)}
             </ScrollView>
             <View style={[s.form, { paddingBottom: pad + 10 }]}>
-              <TextInput testID="chat-input" value={text} onChangeText={setText} placeholder="Answer the customer" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
+              <TextInput ref={input} testID="chat-input" value={text} onChangeText={setText} placeholder="Answer the customer" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
               <Press testID="chat-send" onPress={() => send()} style={s.send}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>➤</Text></Press>
             </View>
           </>
         )}
       </KeyboardLift>
+      <HoldSheet msg={hold && { who: whoOf(hold), text: hold.text, reacts: hold.reacts }} onClose={() => setHold(null)} onReact={(e) => react(hold, e)} onReply={() => startReply(hold)} />
+      <WhoSheet msg={who} onClose={() => setWho(null)} onReact={(e) => react(who, e)} />
     </View>
   );
 }
@@ -114,9 +134,9 @@ const s = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 20, padding: 14, marginBottom: 10, ...shadow },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
   badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  msg: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-  me: { alignSelf: 'flex-end', backgroundColor: C.gold, borderBottomRightRadius: 6 },
-  them: { alignSelf: 'flex-start', backgroundColor: C.card, borderBottomLeftRadius: 6, ...shadow },
+  msg: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  me: { backgroundColor: C.gold, borderBottomRightRadius: 6 },
+  them: { backgroundColor: C.card, borderBottomLeftRadius: 6, ...shadow },
   quick: { backgroundColor: C.goldSoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
   input: { flex: 1, maxHeight: 110, backgroundColor: '#FBF8F2', borderWidth: 1.5, borderColor: C.line, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, color: C.ink },

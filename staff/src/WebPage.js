@@ -2,7 +2,7 @@
 // set-up), the counter's sold-out and points tools, and the owner's admin. Bills are printed by this phone's
 // Bluetooth on the cafe's receipt printer.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Modal, ActivityIndicator, StyleSheet, Linking, Platform } from 'react-native';
+import { View, Text, Modal, ActivityIndicator, StyleSheet, Linking, Platform, Share } from 'react-native';
 import * as Brightness from 'expo-brightness';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -54,7 +54,7 @@ function useBridge(active) {
   const pick = async (d) => { await printer.choosePrinter(d); setSaved(d); setChoose(false); if (waiting.current) send(waiting.current); };
   // Version 2.0: "Copies" in Settings: the same bill is sent again for a second copy.
   const sendCopies = async (data, n) => { for (let i = 0; i < Math.max(1, Math.min(3, Number(n) || 1)); i += 1) await send(data); };
-  const onMessage = (raw) => { touched(); try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') sendCopies(m.data, m.copies); else if (m.type === 'busy') setBusy(m.on); else if (m.type === 'tap') tap(); else if (m.type === 'bright') bright(Boolean(m.on)); else if (m.type === 'open' && /^https:\/\/wa\.me\//.test(m.url || '')) Linking.openURL(m.url).catch(() => setMsg({ kind: 'bad', text: 'WhatsApp could not be opened on this phone.' })); } catch (e) { /* not ours */ } };
+  const onMessage = (raw) => { touched(); try { const m = JSON.parse(raw); if (m.type === 'print' && typeof m.data === 'string') sendCopies(m.data, m.copies); else if (m.type === 'busy') setBusy(m.on); else if (m.type === 'tap') tap(); else if (m.type === 'bright') bright(Boolean(m.on)); else if (m.type === 'share' && typeof m.text === 'string') Share.share({ message: m.text.slice(0, 1000) }).catch(() => {}); else if (m.type === 'open' && /^https:\/\/wa\.me\//.test(m.url || '')) Linking.openURL(m.url).catch(() => setMsg({ kind: 'bad', text: 'WhatsApp could not be opened on this phone.' })); } catch (e) { /* not ours */ } };
   // The login goes in both ways the website reads it: the token for the billing page, the cookie for the others.
   const p = prefs.all();
   const settings = JSON.stringify({ night: prefs.nightNow(p), autoPrint: p.autoPrint !== false, copies: p.copies || 1 });
