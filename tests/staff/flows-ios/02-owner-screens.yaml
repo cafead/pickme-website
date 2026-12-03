@@ -37,7 +37,7 @@ appId: np.com.pickmecafe.staff
       id: "tab-more"
     timeout: 60000
 - tapOn:
-    text: "Tap to (start the day|go on)"
+    text: ".*Tap to (start the day|go on).*"
     optional: true
 - extendedWaitUntil:
     visible:
@@ -123,9 +123,12 @@ appId: np.com.pickmecafe.staff
 - scroll
 - takeScreenshot: b10-settings-scrolled
 - scrollUntilVisible:
-    element: "Report a problem"
+    element:
+      id: "report"
     direction: DOWN
-- tapOn: "Report a problem"
+# an iPhone reads the row as one label ("Report a problem, ›"): tap it by its test name
+- tapOn:
+    id: "report"
 - waitForAnimationToEnd
 - inputText: "test from the simulator"
 - takeScreenshot: b10c-report-keyboard-up

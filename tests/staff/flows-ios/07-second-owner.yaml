@@ -40,7 +40,7 @@ appId: np.com.pickmecafe.staff
     optional: true
 - waitForAnimationToEnd
 - takeScreenshot: g01-second-owner-home
-- assertNotVisible: "Tap to (start the day|go on)"
+- assertNotVisible: ".*Tap to (start the day|go on).*"
 - assertNotVisible: ".*Arpana.*"
 - assertVisible: ".*Dipendra.*"
 - tapOn:

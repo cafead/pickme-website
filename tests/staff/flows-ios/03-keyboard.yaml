@@ -4,7 +4,7 @@ appId: np.com.pickmecafe.staff
 - launchApp
 # Arpana's greeting covers the screen once a day (it stopped the iPhone 16e here in run 6)
 - tapOn:
-    text: "Tap to (start the day|go on)"
+    text: ".*Tap to (start the day|go on).*"
     optional: true
 - extendedWaitUntil:
     visible:
