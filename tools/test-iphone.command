@@ -1,0 +1,83 @@
+#!/bin/zsh
+# Pick Me: test both apps on the iPhone and iPad simulators on this Mac (owner, 3 Dec 2026: faster than GitHub's
+# Intel Mac). Double-click it in ~/Desktop/CC. It downloads the newest test branch, builds the two apps for the
+# simulator (only when they changed), runs the same Maestro checks as GitHub, and leaves the pictures and a
+# summary in ~/Desktop/CC/iphone-test-results/<date-time>. Nothing goes live; nothing is sent to Apple.
+#   BRANCH=v2.0.1 by default.   FULL=1 also runs the big iPhone.
+set -u
+BRANCH="${BRANCH:-v2.0.1}"
+CC="$HOME/Desktop/CC"
+WORK="$CC/pickme-iphone-test"
+STAMP=$(date +%Y%m%d-%H%M)
+export OUT="$CC/iphone-test-results/$STAMP"
+mkdir -p "$OUT"
+exec > >(tee -a "$OUT/run-log.txt") 2>&1
+echo "Pick Me iPhone / iPad test, branch $BRANCH, $(date)"
+caffeinate -dimsu -w $$ &   # keeps the Mac awake while this runs
+
+say_need() { echo ""; echo "STOP: $1"; echo "Tell Claude what this window says."; exit 1; }
+
+# ---- 1. tools
+xcodebuild -version >/dev/null 2>&1 || say_need "Xcode is not ready. Open Xcode once, accept the licence, then run this again."
+xcodebuild -runFirstLaunch >/dev/null 2>&1 || true
+command -v node >/dev/null 2>&1 || say_need "Node.js is missing (https://nodejs.org, the LTS installer)."
+if ! xcrun simctl list devices available | grep -q "iPhone"; then
+  echo "Downloading the iPhone simulator (about 7 GB, once)..."
+  xcodebuild -downloadPlatform iOS || say_need "The iPhone simulator could not be downloaded (Xcode > Settings > Components)."
+fi
+if ! command -v pod >/dev/null 2>&1; then
+  echo "Installing CocoaPods (once)..."
+  if command -v brew >/dev/null 2>&1; then brew install cocoapods; else sudo gem install cocoapods; fi
+  command -v pod >/dev/null 2>&1 || say_need "CocoaPods did not install."
+fi
+if ! /usr/libexec/java_home >/dev/null 2>&1; then
+  if command -v brew >/dev/null 2>&1; then echo "Installing Java 17 (once, for the test tool)..."; brew install --cask temurin@17; fi
+  /usr/libexec/java_home >/dev/null 2>&1 || say_need "Java is missing (https://adoptium.net, Temurin 17, macOS .pkg)."
+fi
+export PATH="$PATH:$HOME/.maestro/bin"
+command -v maestro >/dev/null 2>&1 || { echo "Installing Maestro (once)..."; curl -fsSL "https://get.maestro.mobile.dev" | bash; }
+command -v maestro >/dev/null 2>&1 || say_need "Maestro did not install."
+
+# ---- 2. the code (a public repository: no sign-in)
+if [ -d "$WORK/.git" ]; then
+  git -C "$WORK" fetch -q --depth 1 origin "$BRANCH" && git -C "$WORK" checkout -q -f FETCH_HEAD || say_need "Could not download the code (internet?)."
+else
+  git clone -q --depth 1 --branch "$BRANCH" https://github.com/cafead/pickme-website "$WORK" || say_need "Could not download the code (internet?)."
+fi
+cd "$WORK"
+echo "commit $(git rev-parse --short HEAD): $(git log -1 --format=%s | cut -c1-90)" | tee "$OUT/README.txt"
+npm ci --omit=dev --silent || say_need "npm could not install the test server's packages."
+
+# ---- 3. build the apps for the simulator (only when that app's folder changed)
+build() { # build <folder> <name>
+  local dir=$1 name=$2 hash keep="$CC/pickme-iphone-test-apps/$2"
+  hash=$(git ls-files -s "$dir" | shasum | cut -c1-16)
+  if [ -f "$keep/.hash" ] && [ "$(cat "$keep/.hash")" = "$hash" ] && [ -d "$keep/$name.app" ]; then echo "$name: unchanged, using the last build"; return 0; fi
+  echo "Building $name for the simulator ($(date +%T); the first time takes 15 to 30 minutes)..."
+  ( cd "$dir" && npm ci --silent && BUILD_NUMBER=900 EXPO_PUBLIC_PM_SERVER=http://localhost:3111 EXPO_NO_TELEMETRY=1 CI=1 npx expo prebuild --platform ios --no-install --clean >/dev/null \
+    && cd ios && pod install --silent \
+    && WS=$(ls -d *.xcworkspace | head -1) && xcodebuild -workspace "$WS" -scheme "${WS%.xcworkspace}" -configuration Release -sdk iphonesimulator \
+       -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+       > "$OUT/xcodebuild-$name.txt" 2>&1 ) || { tail -40 "$OUT/xcodebuild-$name.txt"; say_need "The $name app did not build (log: xcodebuild-$name.txt)."; }
+  mkdir -p "$keep" && rm -rf "$keep/$name.app" && cp -R "$dir"/ios/build/Build/Products/Release-iphonesimulator/*.app "$keep/$name.app" && echo "$hash" > "$keep/.hash"
+  echo "$name built $(date +%T)"
+}
+build staff Staff
+build app Customer
+
+# ---- 4. the checks: a small iPhone and the iPad (FULL=1 adds the big iPhone)
+SMALL=$(xcrun simctl list devices available | grep -oE "iPhone (SE \(3rd generation\)|16e|17e)" | head -1)
+[ -z "$SMALL" ] && SMALL=$(xcrun simctl list devices available | grep -oE "iPhone 1[5-7]( |$)" | head -1 | xargs)
+IPAD=$(xcrun simctl list devices available | grep -oE "iPad \(A1[0-9]\)" | sort -r | head -1)
+[ -z "$IPAD" ] && IPAD=$(xcrun simctl list devices available | grep -E "^ +iPad" | grep -v mini | head -1 | sed -E 's/ \([0-9A-F-]{36}\).*//' | xargs)
+BIG=""; [ "${FULL:-}" = "1" ] && BIG=$(xcrun simctl list devices available | grep -oE "iPhone 1[67] Pro Max" | sort -r | head -1)
+echo "devices: [$SMALL] [$IPAD] [$BIG]"
+bash tests/staff/run-ios.sh "$CC/pickme-iphone-test-apps/Staff/Staff.app" ${SMALL:+"$SMALL"} ${IPAD:+"$IPAD"} ${BIG:+"$BIG"}
+bash tests/customer/run-ios.sh "$CC/pickme-iphone-test-apps/Customer/Customer.app" ${SMALL:+"$SMALL"} ${IPAD:+"$IPAD"} ${BIG:+"$BIG"}
+pkill -f "server/server.js" 2>/dev/null
+
+# ---- 5. summary
+{ echo ""; echo "SUMMARY $(date +%T)"; grep -hE "^=== |    exit|    again" "$OUT/run-log.txt"; echo ""; echo "Problems:"; find "$OUT" -name 'FAILED-*.png' -o -name 'FIRST-TRY-*.png' | sed "s|$OUT/||"; } > "$OUT/SUMMARY.txt"
+cat "$OUT/SUMMARY.txt"
+echo ""; echo "Done. Tell Claude: iPhone test finished ($STAMP)."
+open "$OUT"
