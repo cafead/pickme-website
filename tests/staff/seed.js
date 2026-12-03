@@ -54,5 +54,31 @@ const login = async (body) => (await call('POST', '/api/auth/login', { app: true
   for (const [tok, text] of [[S, 'Milk is finished, I am going to buy'], [A, 'OK, take it from the drawer and add the expense'], [D, 'Back in 10 minutes']]) await call('POST', '/api/team/chat', { text }, tok);
   if (o1.id && o1.key) log((await call('POST', `/api/chat/${o1.id}`, { key: o1.key, text: 'Hello, can you make it less sweet please? And is parking available near the cafe?' })).s === 200, 'customer chat');
   log((await call('POST', '/api/chat/g-0123456789abcdef0123', { key: '0123456789abcdef0123', name: 'Bikash', phone: '9800000005', text: 'Are you open on Saturday?' })).s === 200, 'guest chat');
+  // 2.0.2: a second owner (Dipendra). Real checks: his login is an owner login with his own name; a staff member's private
+  // message reaches both owners; each owner sees his own message as his ("mine") and the other's with a name.
+  {
+    const r = await call('POST', '/api/admin/owners', { name: 'Dipendra', username: 'dipendra', password: 'pass5678' }, A);
+    log(r.s === 200 || /already/.test(r.j.error || ''), 'owner login dipendra', r.j);
+    const L = await call('POST', '/api/auth/login', { app: true, username: 'dipendra', password: 'pass5678' });
+    const P2 = L.j.token;
+    log(L.s === 200 && L.j.role === 'admin' && L.j.name === 'Dipendra' && L.j.second === true, 'second owner logs in as an owner', L.j);
+    const me = await call('GET', '/api/auth/me', null, P2); log(me.j.role === 'admin' && me.j.name === 'Dipendra' && me.j.second === true, 'second owner: me', me.j);
+    log((await call('GET', '/api/admin/staff', null, P2)).s === 200, 'second owner has the owner\'s powers');
+    const dm = await call('POST', '/api/team/dm/owner', { text: 'For both owners: the gas is low' }, S); log(dm.s === 200, 'staff writes privately to the owner', dm.j);
+    const staffId = dm.j.id;
+    for (const [tok, who] of [[A, 'Arpana'], [P2, 'Dipendra']]) {
+      const t = await call('GET', `/api/team/dm/${staffId}`, null, tok);
+      log(t.s === 200 && (t.j.msgs || []).some((m) => m.text === 'For both owners: the gas is low' && !m.mine) && t.j.unread >= 1, `${who} sees the staff private message`, t.j);
+    }
+    const w = await call('POST', `/api/team/dm/${staffId}`, { text: 'Dipendra here: I will bring gas' }, P2);
+    const mineD = (w.j.msgs || []).find((m) => m.text === 'Dipendra here: I will bring gas');
+    log(w.s === 200 && mineD && mineD.mine && mineD.name === 'Dipendra', 'Dipendra\'s message is his own on his phone', w.j);
+    const seenA = await call('GET', `/api/team/dm/${staffId}`, null, A);
+    const onA = (seenA.j.msgs || []).find((m) => m.text === 'Dipendra here: I will bring gas');
+    log(onA && !onA.mine && onA.name === 'Dipendra', 'Arpana sees it as Dipendra\'s', onA);
+    const onS = ((await call('GET', '/api/team/dm/owner', null, S)).j.msgs || []).find((m) => m.text === 'Dipendra here: I will bring gas');
+    log(onS && !onS.mine && onS.name === 'Dipendra', 'the staff member sees Dipendra\'s answer', onS);
+    const bad = await call('POST', '/api/auth/login', { app: true, username: 'dipendra', password: 'wrong-one' }); log(bad.s === 401, 'a wrong password is refused');
+  }
   console.log('seeded');
 })().catch((e) => { console.error(e); process.exit(1); });

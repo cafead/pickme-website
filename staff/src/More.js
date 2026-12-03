@@ -137,7 +137,7 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
   const upd = update;
   const driver = session.role === 'driver';
   const owner = session.role === 'admin';
-  const name = owner ? 'Arpana' : session.name || 'Pick Me Cafe';
+  const name = owner && !session.second ? 'Arpana' : session.name || 'Pick Me Cafe';
   const leaveOf = (d) => api.driverLeave(!d.leave, d.id).then(() => { toast(d.leave ? `${d.name} is back on duty` : `${d.name} set on leave`); refresh(); }).catch((e) => toast(e.message, 'bad'));
   const choosePhoto = async () => {
     try {
@@ -175,7 +175,7 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
         {owner && openOwner ? (
           <Rise><Press testID="owner-dash" onPress={openOwner} scale={0.98} style={s.dash}>
             <Text style={{ fontSize: 24 }}>👑</Text>
-            <Text style={{ flex: 1, color: '#fff', fontWeight: '800', fontSize: 17 }}>Arpana's dashboard</Text>
+            <Text style={{ flex: 1, color: '#fff', fontWeight: '800', fontSize: 17 }}>{session.second ? 'Owner dashboard' : "Arpana's dashboard"}</Text>
             <Text style={{ color: '#D9BF86', fontSize: 22, fontWeight: '700' }}>›</Text>
           </Press></Rise>
         ) : null}

@@ -288,7 +288,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
   const sales = goodBills.reduce((n, x) => n + x.total, 0) + noBill.filter((o) => o.status === 'done').reduce((n, o) => n + o.total, 0);
   return (
     <View style={{ flex: 1 }}>
-      <Top sub={`${hello()}, ${session.role === 'admin' ? 'Arpana' : String(session.name || '').split(' ')[0]}`} title="Counter" right={(
+      <Top sub={`${hello()}, ${session.role === 'admin' && !session.second ? 'Arpana' : String(session.name || '').split(' ')[0]}`} title="Counter" right={(
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Press testID="payqr" onPress={() => setQrOpen(true)} style={s.bell} scale={0.9} accessibilityLabel="Show the Fonepay QR">
             <Text style={{ fontSize: 13, color: '#fff', fontWeight: '900', letterSpacing: 0.5 }}>QR</Text>

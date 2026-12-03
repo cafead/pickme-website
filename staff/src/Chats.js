@@ -111,8 +111,10 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
                 </Swipe>
               )} />
             <ReplyBar reply={reply && { who: whoOf(reply), text: reply.text }} onClose={() => setReply(null)} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8, gap: 8 }} keyboardShouldPersistTaps="handled">
-              {QUICK.map((q) => <Press key={q} onPress={() => send(q)} style={s.quick}><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 13 }}>{q}</Text></Press>)}
+            {/* 2.0.2 (owner, 3 Dec 2026): the chips showed empty on the owner's phone (large text): they keep their height, a
+                border and a strong text colour, and the text never grows past 1.3 times. */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8, gap: 8, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
+              {QUICK.map((q) => <Press key={q} testID="chat-quick" onPress={() => send(q)} style={s.quick}><Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={s.quickText}>{q}</Text></Press>)}
             </ScrollView>
             <View style={[s.form, { paddingBottom: pad + 10 }]}>
               <TextInput ref={input} testID="chat-input" value={text} onChangeText={setText} placeholder="Answer the customer" placeholderTextColor="#B3A794" style={s.input} multiline maxLength={600} />
@@ -137,7 +139,8 @@ const s = themed(() => ({
   msg: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   me: { backgroundColor: C.gold, borderBottomRightRadius: 6 },
   them: { backgroundColor: C.card, borderBottomLeftRadius: 6, ...shadow },
-  quick: { backgroundColor: C.goldSoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
+  quick: { backgroundColor: C.goldSoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, minHeight: 38, justifyContent: 'center', borderWidth: 1, borderColor: C.gold, flexShrink: 0 },
+  quickText: { color: C.ink, fontWeight: '700', fontSize: 13, includeFontPadding: false },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
   input: { flex: 1, maxHeight: 110, backgroundColor: '#FBF8F2', borderWidth: 1.5, borderColor: C.line, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, color: C.ink },
   send: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },

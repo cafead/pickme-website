@@ -37,11 +37,13 @@ for NAME in "$@"; do
   }
   flow 01-login-owner.yaml
   node "$HERE/seed.js" http://localhost:3111 > "$OUT/seed.txt" 2>&1
+  grep "^FAIL" "$OUT/seed.txt" > "$OUT/SEED-CHECKS-FAILED.txt" || rm -f "$OUT/SEED-CHECKS-FAILED.txt"
   flow 02-owner-screens.yaml
   flow 03-keyboard.yaml
   flow 04-billing.yaml
   flow 05-staff.yaml
   flow 06-rider.yaml
+  flow 07-second-owner.yaml
   xcrun simctl spawn "$UDID" log show --last 40m --predicate 'process == "PickMeCafeStaff" AND (eventMessage CONTAINS "Error" OR eventMessage CONTAINS "error" OR eventMessage CONTAINS "javascript")' 2>/dev/null | tail -150 > "$OUT/device-log.txt"
   xcrun simctl shutdown "$UDID" 2>/dev/null
   rm -f "$OUT/.start"; ls "$OUT" | wc -l

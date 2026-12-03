@@ -52,11 +52,13 @@ curl -s -X POST localhost:3111/api/test/staff-latest -H 'Content-Type: applicati
 
 # ---- 2. every screen, with a full day's data
 node seed.js http://localhost:3111 > "$OUT/seed.txt" 2>&1
+grep "^FAIL" "$OUT/seed.txt" > "$OUT/SEED-CHECKS-FAILED.txt" || rm -f "$OUT/SEED-CHECKS-FAILED.txt"
 flow 02-owner-screens.yaml
 flow 03-keyboard.yaml
 flow 04-billing.yaml
 flow 05-staff.yaml
 flow 06-rider.yaml
+flow 07-second-owner.yaml
 maestro hierarchy > "$OUT/hierarchy-last.json" 2>/dev/null || true
 adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200 > "$OUT/logcat.txt"
 ls -la "$OUT" | head -80

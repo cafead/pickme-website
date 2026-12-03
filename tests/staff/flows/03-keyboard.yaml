@@ -28,6 +28,8 @@ appId: np.com.pickmecafe.staff
 - tapOn: ".*Bikash.*"
 - waitForAnimationToEnd
 - takeScreenshot: c04-customer-thread
+# 2.0.2: the quick answers must show their words (they were empty pills on the owner's phone)
+- assertVisible: "On it!"
 - tapOn:
     id: "chat-input"
 - inputText: "Yes, we are open"

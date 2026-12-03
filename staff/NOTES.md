@@ -1,3 +1,6 @@
+- A second owner login (Dipendra): same powers, his own login ID and password, his own name in chats; staff private messages reach both owners
+- The phone's Back button closes an open sheet (notifications, order details) instead of closing the app
+- The quick answers in customer chats show their words again on phones with large text
 - Phone and WhatsApp deliveries: New order > Delivery, search the place or pin it on the map, the fee follows the distance (Rs 150 / Rs 250 over 7 km), then "Send to the rider"
 - Every delivery has a tracking link: send it by WhatsApp, Viber or SMS and the customer follows the order and the rider in any browser
 - QR button on the Counter: the cafe's Fonepay QR full screen, for any payment

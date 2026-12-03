@@ -445,6 +445,8 @@ const newSecret = () => crypto.randomBytes(48).toString('hex');
   let changed = false;
   if (!a.secret) { a.secret = newSecret(); changed = true; }
   if (!Array.isArray(a.staff)) { a.staff = []; changed = true; }
+  // 2.0.2 (owner, 3 Dec 2026): more owner logins (Dipendra) with their own login ID and password, same powers.
+  if (!Array.isArray(a.owners)) { a.owners = []; changed = true; }
   const env = process.env.ADMIN_PASSWORD;
   if (env && a.envMark !== envMark(env)) {
     // A new ADMIN_PASSWORD variable always (re)sets the owner password.
@@ -461,11 +463,12 @@ const newSecret = () => crypto.randomBytes(48).toString('hex');
 })();
 
 const sign = (body) => crypto.createHmac('sha256', auth.get().secret).update(body).digest('base64url');
-function issue(role, remember, staff) {
+function issue(role, remember, staff, owner) {
   // Staff and drivers both sign in with a staff login; the role decides which screen they get.
   // The phone app keeps a staff login for 5 years (until Log out, a new password, or the login is switched off).
   const payload = { r: role, exp: Date.now() + (remember === 'app' ? 5 * 365 * 864e5 : remember ? 30 * 864e5 : 12 * 3600e3) };
   if (staff) { payload.sid = staff.id; payload.v = staff.v || 0; }
+  if (owner) { payload.oid = owner.id; payload.v = owner.v || 0; }
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${body}.${sign(body)}`;
 }
@@ -483,6 +486,12 @@ function readSession(req) {
   try {
     const p = JSON.parse(Buffer.from(body, 'base64url').toString());
     if (!p || !(p.exp > Date.now())) return null;
+    if (p.r === 'admin' && p.oid) {
+      // A second owner (2.0.2): the same powers as the owner, under his own name.
+      const o = (auth.get().owners || []).find((x) => x.id === p.oid);
+      if (!(o && o.active !== false && (o.v || 0) === (p.v || 0))) return null;
+      return { role: 'admin', name: o.name, owner: o };
+    }
     if (p.r === 'admin') return { role: 'admin', name: 'Owner' };
     const st = auth.get().staff.find((x) => x.id === p.sid);
     if (!(st && st.active && (st.v || 0) === (p.v || 0))) return null;
@@ -496,7 +505,8 @@ const allow = (...roles) => (req, res, next) => {
 };
 const admin = allow('admin');
 const desk = allow('admin', 'staff');
-const who = (req) => (req.session && req.session.staff ? `${req.session.role === 'driver' ? 'driver' : 'staff'}:${req.session.staff.username}` : 'owner');
+const who = (req) => (req.session && req.session.staff ? `${req.session.role === 'driver' ? 'driver' : 'staff'}:${req.session.staff.username}` : req.session && req.session.owner ? `owner:${req.session.owner.username}` : 'owner');
+const ownerPublic = (o) => ({ id: o.id, username: o.username, name: o.name, active: o.active !== false, createdAt: o.createdAt, lastLoginAt: o.lastLoginAt || '' });
 const staffPublic = (s) => ({ photo: s.photo || '', id: s.id, username: s.username, name: s.name, role: s.role === 'driver' ? 'driver' : 'staff', phone: s.phone || '', active: Boolean(s.active), createdAt: s.createdAt, lastLoginAt: s.lastLoginAt || '' });
 function setCookie(req, res, token, remember) {
   const secure = req.secure ? '; Secure' : '';
@@ -1378,6 +1388,15 @@ app.post('/api/auth/login', json, async (req, res) => {
   const a = auth.get();
   if (username) {
     const st = a.staff.find((x) => x.username === username);
+    const ow = !st && (a.owners || []).find((x) => x.username === username && x.active !== false);
+    if (ow && checkHash(ow, req.body.password)) {
+      ow.lastLoginAt = new Date().toISOString();
+      await auth.set(a);
+      audit(`owner:${ow.username}`, 'login');
+      const token = issue('admin', req.body.app ? 'app' : remember, null, ow);
+      setCookie(req, res, token, remember);
+      return res.json({ ok: true, role: 'admin', name: ow.name, second: true, ...(req.body.app ? { token } : {}) });
+    }
     if (!st || !st.active || !checkHash(st, req.body.password)) {
       loginFailed(req);
       audit('staff:' + username.replace(/[^a-z0-9._-]/g, '?'), 'login-failed');
@@ -1418,6 +1437,7 @@ app.get('/api/auth/me', (req, res) => {
   res.json({
     role: s ? s.role : null,
     name: s ? s.name : '',
+    second: Boolean(s && s.owner),
     photo: s && CAFE ? CAFE.photoOf(s) : '',
     cafe: content.get().brand.name,
     email: Boolean(process.env.RESEND_API_KEY && process.env.NOTIFY_EMAIL),
@@ -1565,6 +1585,17 @@ app.post('/api/admin/password', admin, json, async (req, res) => {
 // this phone and on their other phones stays signed in.
 app.post('/api/desk/me/password', json, async (req, res) => {
   const ses = readSession(req);
+  if (ses && ses.owner) {
+    const a0 = auth.get();
+    const o = (a0.owners || []).find((v) => v.id === ses.owner.id);
+    if (!o || !checkHash(o, req.body && req.body.current)) return res.status(401).json({ error: 'The current password is not right.' });
+    const nx = String((req.body && req.body.next) || '');
+    if (nx.length < 6) return bad(res, 'The new password needs at least 6 characters.');
+    Object.assign(o, makeHash(nx));
+    await auth.set(a0);
+    audit(`owner:${o.username}`, 'own-password-changed');
+    return res.json({ ok: true });
+  }
   if (!ses || !ses.staff) return res.status(403).json({ error: 'The owner changes her password in Admin › Security.' });
   const a = auth.get();
   const st = a.staff.find((v) => v.id === ses.staff.id);
@@ -1580,19 +1611,61 @@ app.post('/api/admin/signout-all', admin, async (req, res) => {
   const a = auth.get();
   a.secret = newSecret();
   a.staff.forEach((s) => { s.v = (s.v || 0) + 1; });
+  (a.owners || []).forEach((o) => { o.v = (o.v || 0) + 1; });
   await auth.set(a);
   audit('owner', 'signed-out-everywhere');
   setCookie(req, res, issue('admin', true), true);
   res.json({ ok: true });
 });
 app.get('/api/admin/staff', admin, (req, res) => res.json(auth.get().staff.map(staffPublic)));
+// 2.0.2: other owner logins (Dipendra). The same powers as the owner; they sign in with their login ID and password
+// (in the staff app: "Staff or driver" tab, or the website's staff login). The password is typed by that owner.
+app.get('/api/admin/owners', admin, (req, res) => res.json((auth.get().owners || []).map(ownerPublic)));
+app.post('/api/admin/owners', admin, json, async (req, res) => {
+  const a = auth.get();
+  a.owners = a.owners || [];
+  const username = str(req.body.username, 40).toLowerCase();
+  const name = str(req.body.name, 80);
+  if (!name) return bad(res, 'Enter the owner\'s name.');
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) return bad(res, 'The login ID needs 3 to 30 letters, numbers, dots or dashes.');
+  if (a.staff.some((x) => x.username === username) || a.owners.some((x) => x.username === username)) return bad(res, 'That login ID is already used.');
+  if (typeof req.body.password !== 'string' || req.body.password.length < 6) return bad(res, 'The password needs at least 6 characters.');
+  const o = { id: 'o_' + crypto.randomBytes(6).toString('hex'), username, name, ...makeHash(req.body.password), active: true, v: 1, createdAt: new Date().toISOString() };
+  a.owners.push(o);
+  await auth.set(a);
+  audit(who(req), 'owner-added', username);
+  res.json(ownerPublic(o));
+});
+app.patch('/api/admin/owners/:id', admin, json, async (req, res) => {
+  const a = auth.get();
+  const o = (a.owners || []).find((x) => x.id === req.params.id);
+  if (!o) return res.sendStatus(404);
+  if (typeof req.body.password === 'string' && req.body.password) {
+    if (req.body.password.length < 6) return bad(res, 'The password needs at least 6 characters.');
+    Object.assign(o, makeHash(req.body.password));
+    o.v = (o.v || 0) + 1;
+    audit(who(req), 'owner-password-reset', o.username);
+  }
+  if (req.body.name !== undefined && str(req.body.name, 80)) o.name = str(req.body.name, 80);
+  if (typeof req.body.active === 'boolean' && req.body.active !== (o.active !== false)) { o.active = req.body.active; o.v = (o.v || 0) + 1; audit(who(req), o.active ? 'owner-enabled' : 'owner-disabled', o.username); }
+  await auth.set(a);
+  res.json(ownerPublic(o));
+});
+app.delete('/api/admin/owners/:id', admin, async (req, res) => {
+  const a = auth.get();
+  const o = (a.owners || []).find((x) => x.id === req.params.id);
+  if (o) audit(who(req), 'owner-removed', o.username);
+  a.owners = (a.owners || []).filter((x) => x.id !== req.params.id);
+  await auth.set(a);
+  res.json({ ok: true });
+});
 app.post('/api/admin/staff', admin, json, async (req, res) => {
   const a = auth.get();
   const username = str(req.body.username, 40).toLowerCase();
   const name = str(req.body.name, 80);
   if (!name) return bad(res, 'Enter the staff member\'s name.');
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) return bad(res, 'The login ID needs 3 to 30 letters, numbers, dots or dashes.');
-  if (a.staff.some((x) => x.username === username)) return bad(res, 'That login ID is already used.');
+  if (a.staff.some((x) => x.username === username) || (a.owners || []).some((x) => x.username === username)) return bad(res, 'That login ID is already used.');
   if (typeof req.body.password !== 'string' || req.body.password.length < 6) return bad(res, 'The staff password needs at least 6 characters.');
   if (checkHash(a, req.body.password)) return bad(res, 'The staff password must be different from the owner password.');
   const st = { id: 's_' + crypto.randomBytes(6).toString('hex'), username, name, role: req.body.role === 'driver' ? 'driver' : 'staff', phone: str(req.body.phone, 20), ...makeHash(req.body.password), active: true, v: 1, createdAt: new Date().toISOString() };

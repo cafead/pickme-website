@@ -115,13 +115,14 @@ export function Handovers() {
 
 // Since 1.14 the dashboard is opened from More ("Owner dashboard"), not from the bottom bar: `onBack` goes back to More.
 export default function Owner({ openWeb, onBack }) {
+  const { session } = useApp();
   const [sum, setSum] = useState(null);
   const [day, setDay] = useState(0); // days back
   const load = async (back) => { setDay(back); setSum('Loading…'); try { setSum(await api.summaryText(np(Date.now() - back * 86400e3))); } catch (e) { setSum('Could not load the summary. Check the internet.'); } };
   let n = 0;
   return (
     <View style={{ flex: 1 }}>
-      <Top sub="Pick Me Cafe" title="Arpana's dashboard" right={onBack ? <Btn small kind="soft" title="‹ More" onPress={onBack} /> : null} />
+      <Top sub="Pick Me Cafe" title={session && session.second ? 'Owner dashboard' : "Arpana's dashboard"} right={onBack ? <Btn small kind="soft" title="‹ More" onPress={onBack} /> : null} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         <Approvals />
         <Handovers />

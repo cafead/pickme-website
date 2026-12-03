@@ -149,6 +149,10 @@ export function Top({ title, sub, right, children }) {
 // How many sheets are open: a sheet is its own window on Android, above the app's toast, so while one is open a
 // message ("Write the reason", "Marked paid") is shown as Android's own toast, which sits above everything.
 let sheetsOpen = 0;
+// 2.0.2 (Round 4, finding A): on Android 12 and 13 the phone's Back went past an open sheet (the bell) and closed the
+// app. The app's own Back handler now asks here first: the top sheet closes and the app stays.
+const sheetStack = [];
+export function backSheet() { const f = sheetStack[sheetStack.length - 1]; if (!f) return false; if (f.current) f.current(); return true; }
 // iPhone: a sheet covers the app's toast too, and there is no system toast. So an open sheet shows the message itself.
 const sheetToasts = new Set();
 function SheetToast() {
@@ -177,6 +181,9 @@ export function Sheet({ open, onClose, title, children, footer, tall }) {
   const inset = useSafeAreaInsets();
   const v = useRef(new Animated.Value(0)).current;
   const [shown, setShown] = useState(open);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => { if (!open) return undefined; sheetStack.push(closeRef); return () => { const i = sheetStack.lastIndexOf(closeRef); if (i >= 0) sheetStack.splice(i, 1); }; }, [open]);
   useEffect(() => {
     if (open) { setShown(true); Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 4 }).start(); } else Animated.timing(v, { toValue: 0, duration: 180, useNativeDriver: true }).start(() => setShown(false));
   }, [open, v]);

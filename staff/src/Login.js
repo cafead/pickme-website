@@ -27,7 +27,7 @@ export default function Login() {
     try {
       const r = await api.login(owner ? '' : id.trim().toLowerCase(), pw);
       if (!r.token) throw new Error('The server gave no login. Please try again.');
-      await setSession({ token: r.token, role: r.role, name: r.name });
+      await setSession({ token: r.token, role: r.role, name: r.name, ...(r.second ? { second: true } : {}) });
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };

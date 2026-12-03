@@ -135,7 +135,7 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
       {push ? <Btn small kind="soft" title="Set up the alerts again" style={{ marginBottom: 10 }} onPress={async () => { const x = await registerForPush(); setPush(x); toast(x ? 'Still not working' : 'Alerts are set up', x ? 'bad' : 'ok'); }} /> : null}
       {android && push ? <Btn small kind="line" title="Let the app run in the background (battery)" style={{ marginBottom: 14 }} onPress={battery} /> : null}
       <Group title="Account and app">
-        {!owner ? <Press onPress={() => setPw({ cur: '', next: '' })} style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Change my password</P><Small>›</Small></Press> : null}
+        {!owner || session.second ? <Press onPress={() => setPw({ cur: '', next: '' })} style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Change my password</P><Small>›</Small></Press> : null}
         <View style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Version {VERSION}</P>{android ? <Btn small kind="ghost" title={update ? 'Update' : 'Check'} onPress={update ? openUpdate : look} /> : <Small>App Store</Small>}</View>
         {android ? <Press onPress={clean} style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Clear old files</P><Small>{auto ? 'updates install by themselves' : ''}</Small></Press> : null}
         <Press testID="report" onPress={() => setProb('')} style={[s.row, { borderBottomWidth: 0 }]}><P style={{ flex: 1, fontWeight: '700' }}>Report a problem</P><Small>›</Small></Press>
