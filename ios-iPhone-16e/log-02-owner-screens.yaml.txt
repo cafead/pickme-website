@@ -1,0 +1,33 @@
+Running on iPhone 16e - iOS 26.2 - 4991A9D3-996D-42DB-A6AD-65D3DEE21541
+ > Flow 02-owner-screens
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Assert that "Log in" is visible... COMPLETED
+Tap on id: login-owner... COMPLETED
+Tap on id: login-pw... COMPLETED
+Input text test-pass-123... COMPLETED
+Press Enter key... COMPLETED
+Tap on (Optional) "Allow"... WARNED
+Assert that id: tab-more is visible... COMPLETED
+Tap on (Optional) "Tap to (start the day|go on)"... WARNED
+Assert that id: take-order is visible... COMPLETED
+Wait for animation to end...WARNING: GL pipe is running in software mode (Renderer ID=0x1020400)
+ COMPLETED
+Tap on (Optional) "Allow"... WARNED
+Take screenshot b01-home... COMPLETED
+Run flow when "Other amount" is visible...
+  Tap on "Other amount"... COMPLETED
+  Assert that id: hand-amount is visible... FAILED
+Run flow when "Other amount" is visible... FAILED
+
+Assertion is false: id: hand-amount is visible
+
+Assertion 'id: hand-amount is visible' failed. Check the UI hierarchy in debug artifacts to verify the element state and properties.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state
+- This could be a real regression that needs to be addressed
+
+==== Debug output (logs & screenshots) ====
+
+/Users/runner/.maestro/tests/2026-12-03_095012

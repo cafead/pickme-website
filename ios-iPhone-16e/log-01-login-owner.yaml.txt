@@ -1,0 +1,14 @@
+Running on iPhone 16e - iOS 26.2 - 4991A9D3-996D-42DB-A6AD-65D3DEE21541
+ > Flow 01-login-owner
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Assert that "Log in" is visible... COMPLETED
+Take screenshot a01-login... COMPLETED
+Tap on id: login-owner... COMPLETED
+Tap on id: login-pw... COMPLETED
+Input text test-pass-123... COMPLETED
+Take screenshot a02-login-keyboard... COMPLETED
+Press Enter key... COMPLETED
+Tap on (Optional) "Allow"... WARNED
+Assert that id: tab-more is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a03-home-empty... COMPLETED

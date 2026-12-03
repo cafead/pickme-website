@@ -1,0 +1,26 @@
+Running on iPhone 16e - iOS 26.2 - 4991A9D3-996D-42DB-A6AD-65D3DEE21541
+ > Flow 05-staff
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Assert that "Log in" is visible... COMPLETED
+Tap on id: login-id... COMPLETED
+Input text niruta... COMPLETED
+Press Enter key... COMPLETED
+Input text pass1234... COMPLETED
+Tap on id: login-see... COMPLETED
+Take screenshot e00-login-password-shown... COMPLETED
+Tap on "Log in"... COMPLETED
+Tap on (Optional) "Allow"... WARNED
+Assert that id: take-order is visible... FAILED
+
+Assertion is false: id: take-order is visible
+
+Assertion 'id: take-order is visible' failed. Check the UI hierarchy in debug artifacts to verify the element state and properties.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state
+- This could be a real regression that needs to be addressed
+
+==== Debug output (logs & screenshots) ====
+
+/Users/runner/.maestro/tests/2026-12-03_103638

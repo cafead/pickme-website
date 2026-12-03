@@ -1,0 +1,60 @@
+Running on iPhone 16e - iOS 26.2 - 4991A9D3-996D-42DB-A6AD-65D3DEE21541
+ > Flow 03-keyboard
+Launch app "np.com.pickmecafe.staff"... COMPLETED
+Tap on (Optional) "Tap to (start the day|go on)"... WARNED
+Assert that id: tab-chat is visible... COMPLETED
+Tap on id: tab-chat... COMPLETED
+Tap on id: seg-team... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: team-input... COMPLETED
+Input text Typing with the keyboard up... COMPLETED
+Take screenshot c01-team-keyboard-up... COMPLETED
+Tap on id: team-send... COMPLETED
+Take screenshot c02-team-sent-keyboard-up... COMPLETED
+Tap on point (50%,22%)... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c03-team-keyboard-down... COMPLETED
+Tap on id: seg-cust... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Bikash.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c04-customer-thread... COMPLETED
+Tap on id: chat-input... COMPLETED
+Input text Yes, we are open...Exception in thread "main" UnknownFailure(errorResponse=Request for viewHierarchy failed, code: 500, body: {"code":"internal","errorMessage":"XCTPerformOnMainRunLoop work timed out after 60.0s"})
+	at xcuitest.XCTestDriverClient.handleExceptions(XCTestDriverClient.kt:355)
+	at xcuitest.XCTestDriverClient.processResponse(XCTestDriverClient.kt:300)
+	at xcuitest.XCTestDriverClient.executeJsonRequest$lambda$7(XCTestDriverClient.kt:279)
+	at xcuitest.XCTestDriverClient.transportCall(XCTestDriverClient.kt:67)
+	at xcuitest.XCTestDriverClient.executeJsonRequest(XCTestDriverClient.kt:267)
+	at xcuitest.XCTestDriverClient.executeJsonRequest$default(XCTestDriverClient.kt:266)
+	at xcuitest.XCTestDriverClient.viewHierarchy(XCTestDriverClient.kt:83)
+	at ios.xctest.XCTestIOSDevice.viewHierarchy$lambda$1(XCTestIOSDevice.kt:39)
+	at ios.xctest.XCTestIOSDevice.execute(XCTestIOSDevice.kt:240)
+	at ios.xctest.XCTestIOSDevice.viewHierarchy(XCTestIOSDevice.kt:37)
+	at ios.LocalIOSDevice.viewHierarchy(LocalIOSDevice.kt:49)
+	at maestro.drivers.IOSDriver.viewHierarchy(IOSDriver.kt:198)
+	at maestro.drivers.IOSDriver.contentDescriptor$lambda$22$lambda$21(IOSDriver.kt:193)
+	at maestro.drivers.IOSDriver.runDeviceCall(IOSDriver.kt:655)
+	at maestro.drivers.IOSDriver.contentDescriptor$lambda$22(IOSDriver.kt:193)
+	at maestro.utils.Metrics.measured(Metrics.kt:48)
+	at maestro.drivers.IOSDriver.contentDescriptor(IOSDriver.kt:192)
+	at maestro.ViewHierarchy$Companion.from-8JJjmZI(ViewHierarchy.kt:29)
+	at maestro.utils.ScreenshotUtils$Companion.viewHierarchy-c1iYVAs(ScreenshotUtils.kt:99)
+	at maestro.utils.ScreenshotUtils$Companion.waitForAppToSettle-OpTFbEc(ScreenshotUtils.kt:58)
+	at maestro.drivers.IOSDriver$waitForAppToSettle$1.invoke-F9mIFpk(IOSDriver.kt:509)
+	at maestro.drivers.IOSDriver$waitForAppToSettle$1.invoke(IOSDriver.kt:505)
+	at maestro.utils.Metrics.measured(Metrics.kt:48)
+	at maestro.drivers.IOSDriver.waitForAppToSettle-5RpGHs4(IOSDriver.kt:505)
+	at maestro.Maestro$waitForAppToSettle$2.invoke-F9mIFpk(Maestro.kt:583)
+	at maestro.Maestro$waitForAppToSettle$2.invoke(Maestro.kt:582)
+	at kotlinx.coroutines.InterruptibleKt.runInterruptibleInExpectedContext(Interruptible.kt:48)
+	at kotlinx.coroutines.InterruptibleKt.access$runInterruptibleInExpectedContext(Interruptible.kt:1)
+	at kotlinx.coroutines.InterruptibleKt$runInterruptible$2.invokeSuspend(Interruptible.kt:40)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:124)
+	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:586)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:820)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:717)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:704)

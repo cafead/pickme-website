@@ -1,0 +1,58 @@
+Running on iPhone 16e - iOS 26.2 - 4991A9D3-996D-42DB-A6AD-65D3DEE21541
+ > Flow 04-billing
+Launch app "np.com.pickmecafe.staff"... COMPLETED
+Tap on (Optional) "Tap to (start the day|go on)"... WARNED
+Assert that id: tab-bill is visible... COMPLETED
+Tap on id: tab-bill... COMPLETED
+Assert that ".*Take a new order.*" is visible... COMPLETED
+Take screenshot d01-billing... COMPLETED
+Tap on ".*Take a new order.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d01b-billing-picker... COMPLETED
+Tap on "Takeaway.*"... COMPLETED
+Assert that "Search an item" is visible... COMPLETED
+Take screenshot d01c-billing-order-screen... COMPLETED
+Tap on "Search an item"... COMPLETED
+Input text latte... COMPLETED
+Take screenshot d02-billing-search-keyboard-up... COMPLETED
+Press Enter key... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d03-billing-search-result... COMPLETED
+Tap on ".*Orders"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Bills"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d03b-billing-bills... COMPLETED
+Assert that "Cash" is visible... COMPLETED
+Tap on "Cash"... COMPLETED
+Assert that "Cash in the drawer now" is visible... COMPLETED
+Take screenshot d04-billing-cash... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot d05-billing-cash-scrolled... COMPLETED
+Scrolling UP until ".*Expense" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*Expense"... COMPLETED
+Assert that "Add an expense" is visible... COMPLETED
+Take screenshot d06-expense-form... COMPLETED
+Scrolling DOWN until "Note \(if any\)" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Note \(if any\)"... COMPLETED
+Input text typed with the keyboard up... COMPLETED
+Take screenshot d07-expense-form-keyboard-up... COMPLETED
+Press Enter key... COMPLETED
+Scrolling DOWN until "Cancel" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Cancel"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d08-form-closed... COMPLETED
+Tap on id: tab-home... FAILED
+
+Element not found: Id matching regex: tab-home
+
+Element with Id matching regex: tab-home not found. Check the UI hierarchy in debug artifacts to verify if the element exists.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state.
+- This could be a real regression that needs to be addressed.
+
+==== Debug output (logs & screenshots) ====
+
+/Users/runner/.maestro/tests/2026-12-03_102058

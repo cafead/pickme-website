@@ -1,0 +1,150 @@
+2026-12-03 10:50:24.107636+0000 0x7e280    Default     0x147085             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:24.421106+0000 0x7e2e1    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Query  found matching snapshots: {(
+    Application, pid: 90810
+)} (error: (null))
+2026-12-03 10:50:24.422617+0000 0x7e2e1    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Replying to query  with results: <XCTElementQueryResults: 0x600000d7f540> (error: (null))
+2026-12-03 10:50:26.664867+0000 0x7e280    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Query  found matching snapshots: {(
+    Application, pid: 90810
+)} (error: (null))
+2026-12-03 10:50:26.665267+0000 0x7e280    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Replying to query  with results: <XCTElementQueryResults: 0x600000d99aa0> (error: (null))
+2026-12-03 10:50:29.106149+0000 0x7e280    Default     0x147086             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:29.107448+0000 0x7e280    Default     0x147087             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:29.111292+0000 0x7e280    Default     0x147088             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:29.113691+0000 0x7e280    Default     0x147089             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:34.107235+0000 0x7e280    Default     0x14708a             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:34.110302+0000 0x7e280    Default     0x14708b             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:34.113567+0000 0x7e280    Default     0x14708c             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:34.117252+0000 0x7e280    Default     0x14708d             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:37.179819+0000 0x7d9ce    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] App element pid: 90810 (App element pid: 90810) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 90810, elementOrHash.elementID: 4392562144.3",
+        "AX element pid: 90810, elementOrHash.elementID: 4413515264.48"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-03 10:50:37.180529+0000 0x7da8e    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Query ↪︎ Children matching type Any (First Match) found matching snapshots: {(
+    AX element pid: 90810, elementOrHash.elementID: 4392562144.3
+)} (error: (null))
+2026-12-03 10:50:37.180713+0000 0x7da8e    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Replying to query ↪︎ Children matching type Any (First Match) with results: <XCTElementQueryResults: 0x600000d824c0> (error: (null))
+2026-12-03 10:50:39.107499+0000 0x7e280    Default     0x1478b9             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:39.109694+0000 0x7e280    Default     0x1478ba             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:39.112570+0000 0x7e280    Default     0x1478bb             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:39.114460+0000 0x7e280    Default     0x1478bc             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:43.655282+0000 0x7daa1    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Query  found matching snapshots: {(
+    Application, pid: 90810
+)} (error: (null))
+2026-12-03 10:50:43.655663+0000 0x7daa1    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Replying to query  with results: <XCTElementQueryResults: 0x600000d80a20> (error: (null))
+2026-12-03 10:50:44.123370+0000 0x7da8e    Default     0x1478bd             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:44.141291+0000 0x7da8e    Default     0x1478be             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:44.144215+0000 0x7da8e    Default     0x1478bf             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:44.147389+0000 0x7da8e    Default     0x147b00             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:47.456173+0000 0x7db1c    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Query  found matching snapshots: {(
+    Application, pid: 90810
+)} (error: (null))
+2026-12-03 10:50:47.456551+0000 0x7db1c    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Replying to query  with results: <XCTElementQueryResults: 0x600000d81ec0> (error: (null))
+2026-12-03 10:50:49.081069+0000 0x7db1c    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Query  found matching snapshots: {(
+    Application, pid: 90810
+)} (error: (null))
+2026-12-03 10:50:49.081477+0000 0x7db1c    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Replying to query  with results: <XCTElementQueryResults: 0x600000d6e2e0> (error: (null))
+2026-12-03 10:50:49.124941+0000 0x7e2e1    Default     0x147b01             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:49.127918+0000 0x7e2e1    Default     0x147b02             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:49.132325+0000 0x7e2e1    Default     0x147b03             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:49.136155+0000 0x7e2e1    Default     0x147b04             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:52.971642+0000 0x7e280    Default     0x147b07             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:53.129207+0000 0x7daa1    Default     0x147b08             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:53.130171+0000 0x7daa1    Default     0x147b09             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:53.133851+0000 0x7daa1    Default     0x147b0a             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:53.136674+0000 0x7daa1    Default     0x147b0b             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:54.177050+0000 0x7e2e1    Default     0x147b0c             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:54.197748+0000 0x7e2e1    Default     0x147b0d             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:54.199808+0000 0x7e2e1    Default     0x147b0e             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:54.204096+0000 0x7e2e1    Default     0x147b0f             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:59.160321+0000 0x7da8e    Default     0x147e80             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:59.181529+0000 0x7da8e    Default     0x147e81             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:59.182880+0000 0x7da8e    Default     0x147e82             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:50:59.195751+0000 0x7da8e    Default     0x147e83             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:04.174279+0000 0x7daa1    Default     0x147e84             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:04.177105+0000 0x7daa1    Default     0x147e85             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:04.181233+0000 0x7daa1    Default     0x147e86             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:04.186229+0000 0x7daa1    Default     0x147e87             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:07.952657+0000 0x7e280    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Query  found matching snapshots: {(
+    Application, pid: 90810
+)} (error: (null))
+2026-12-03 10:51:07.953197+0000 0x7e280    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Replying to query  with results: <XCTElementQueryResults: 0x600000da4120> (error: (null))
+2026-12-03 10:51:09.193597+0000 0x7da8e    Default     0x147e88             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:09.195711+0000 0x7da8e    Default     0x147e89             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:09.197916+0000 0x7da8e    Default     0x147e8a             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:09.201228+0000 0x7da8e    Default     0x147e8b             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:14.207339+0000 0x7db1c    Default     0x147e8e             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:14.210796+0000 0x7db1c    Default     0x147e8f             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:14.222046+0000 0x7db1c    Default     0x148420             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:14.235090+0000 0x7db1c    Default     0x148421             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:19.243096+0000 0x7ef45    Default     0x148422             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:19.245342+0000 0x7ef45    Default     0x148423             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:19.252436+0000 0x7ef45    Default     0x148424             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:19.255244+0000 0x7ef45    Default     0x148425             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:24.226816+0000 0x7ef45    Default     0x148426             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:24.228827+0000 0x7ef45    Default     0x148427             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:24.231629+0000 0x7daa1    Default     0x148428             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:24.232911+0000 0x7daa1    Default     0x148429             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:29.249064+0000 0x7db1c    Default     0x14842a             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:29.251915+0000 0x7db1c    Default     0x14842b             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:29.252890+0000 0x7db1c    Default     0x14842c             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:29.255715+0000 0x7db1c    Default     0x14842d             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:34.260703+0000 0x7db1c    Default     0x14842e             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:34.265613+0000 0x7db1c    Default     0x14842f             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:34.292774+0000 0x7db1c    Default     0x148990             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:34.302639+0000 0x7db1c    Default     0x148991             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:39.260481+0000 0x7ef45    Default     0x148992             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:39.262628+0000 0x7ef45    Default     0x148993             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:39.270178+0000 0x7ef45    Default     0x148994             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:39.275754+0000 0x7ef45    Default     0x148995             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:39.456554+0000 0x7d9ce    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] App element pid: 90810 (App element pid: 90810) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 90810, elementOrHash.elementID: 4392562144.3",
+        "AX element pid: 90810, elementOrHash.elementID: 4413515264.48"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-03 10:51:39.458342+0000 0x7e280    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Query ↪︎ Children matching type Any (First Match) found matching snapshots: {(
+    AX element pid: 90810, elementOrHash.elementID: 4392562144.3
+)} (error: (null))
+2026-12-03 10:51:39.458931+0000 0x7e280    Default     0x0                  90810  0    PickMeCafeStaff: (XCTAutomationSupport) [com.apple.dt.xctest:Default] Replying to query ↪︎ Children matching type Any (First Match) with results: <XCTElementQueryResults: 0x600000d7b180> (error: (null))
+2026-12-03 10:51:44.272668+0000 0x7f13a    Default     0x148b35             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:44.276356+0000 0x7f13a    Default     0x148b36             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:44.284100+0000 0x7f13a    Default     0x148b37             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:44.289712+0000 0x7f13a    Default     0x148b38             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:49.287090+0000 0x7db1c    Default     0x148b39             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:49.296887+0000 0x7db1c    Default     0x148b3a             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:49.305597+0000 0x7db1c    Default     0x148b3b             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:49.308648+0000 0x7db1c    Default     0x148b3c             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:54.356704+0000 0x7daa1    Default     0x148b3d             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:54.368519+0000 0x7daa1    Default     0x148b3e             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:54.369642+0000 0x7daa1    Default     0x148b3f             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:54.372617+0000 0x7daa1    Default     0x149010             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:59.311820+0000 0x7e280    Default     0x149011             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:59.323519+0000 0x7f13a    Default     0x149012             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:59.335136+0000 0x7f13a    Default     0x149013             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:51:59.340976+0000 0x7f13a    Default     0x149014             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:04.386168+0000 0x7daa1    Default     0x149015             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:04.391882+0000 0x7daa1    Default     0x149016             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:04.394119+0000 0x7daa1    Default     0x149017             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:04.399805+0000 0x7daa1    Default     0x149018             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:09.314008+0000 0x7e280    Default     0x149019             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:09.321602+0000 0x7e280    Default     0x14901a             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:09.324003+0000 0x7e280    Default     0x14901b             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:09.331879+0000 0x7e280    Default     0x14901c             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:14.323843+0000 0x7f2c3    Default     0x14901d             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:14.330409+0000 0x7f2c3    Default     0x14901e             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:14.335396+0000 0x7daa1    Default     0x14901f             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:14.377632+0000 0x7daa1    Default     0x1494e0             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:19.327239+0000 0x7e280    Default     0x1494e1             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:19.331610+0000 0x7e280    Default     0x1494e2             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:19.337816+0000 0x7e280    Default     0x1494e3             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:19.347539+0000 0x7e280    Default     0x1494e4             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:24.330027+0000 0x7f2c3    Default     0x1494e5             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:24.334297+0000 0x7f2c3    Default     0x1494e6             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:24.335583+0000 0x7f2c3    Default     0x1494e7             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:24.337457+0000 0x7f2c3    Default     0x1494e8             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:29.343869+0000 0x7f6ed    Default     0x1494e9             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:29.351188+0000 0x7f6ed    Default     0x1494ea             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:29.352789+0000 0x7f6ed    Default     0x1494eb             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-03 10:52:29.354965+0000 0x7f6ed    Default     0x1494ec             90810  0    PickMeCafeStaff: (Security) [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4

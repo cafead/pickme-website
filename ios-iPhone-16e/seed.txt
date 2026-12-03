@@ -1,0 +1,22 @@
+ok   login cafe 
+ok   login niruta 
+ok   login pempa 
+ok   staff and rider logins 
+ok   open all day 
+ok   drawer open 
+ok   expense 
+ok   deposit 
+ok   handover (waiting for the owner) 
+ok   order pickup (new) 
+ok   order pickup (acknowledged) 
+ok   acknowledge 
+ok   order dinein 
+ok   order delivery 
+ok   acknowledge the delivery 
+ok   rider answers 
+ok   table order 
+ok   table call 
+ok   booking 
+ok   customer chat 
+ok   guest chat 
+seeded

@@ -1,0 +1,400 @@
+              ^~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:27574:24: warning: the variable "FileReader" was not declared in function "readBlobAsArrayBuffer"
+      var reader = new FileReader();
+                       ^~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:27629:44: warning: the variable "URLSearchParams" was not declared in anonymous function
+...e if (support.searchParams && URLSearchParams.prototype.isPrototypeOf(body...
+                                 ^~~~~~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:27882:23: warning: the variable "XMLHttpRequest" was not declared in anonymous function
+        var xhr = new XMLHttpRequest();
+                      ^~~~~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:32005:35: warning: the variable "TransformStream" was not declared in anonymous function
+  class TextDecoderStream extends TransformStream {
+                                  ^~~~~~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:32007:25: warning: the variable "TextDecoder" was not declared in anonymous function
+      var decoder = new TextDecoder(label, options);
+                        ^~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:32445:72: warning: the variable "atob" was not declared in function "prepareBitmap"
+... parseInt(A, 36)), Uint8Array.from(atob(t), A => A.charCodeAt(0))];
+                                      ^~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:34302:19: warning: the variable "URL" was not declared in function "getBundleUrl"
+    var url = new URL(scriptURL);
+                  ^~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:35223:50: warning: the variable "Request" was not declared in anonymous arrow function
+...ody' in input || input instanceof Request || input[Symbol.toStringTag] ===...
+                                     ^~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:38435:5: warning: the variable "clearImmediate" was not declared in function "scheduleQueueFlush"
+    clearImmediate(flushQueueImmediate);
+    ^~~~~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:40279:32: warning: the variable "requestAnimationFrame" was not declared in anonymous function
+        this._animationFrame = requestAnimationFrame(() => this.onUpdate());
+                               ^~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:56738:22: warning: the variable "ReadableStream" was not declared in function "wrapWithConsumption"
+    var stream = new ReadableStream({
+                     ^~~~~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:57003:18: warning: the variable "Headers" was not declared in anonymous function
+      return new Headers(this._rawHeaders);
+                 ^~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:57711:16: warning: Direct call to eval(), but lexical scope is not supported.
+        return eval(body);
+               ^~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:58775:21: warning: the variable "Image" was not declared in anonymous arrow function
+      var img = new Image();
+                    ^~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:59432:15: warning: the variable "setInterval" was not declared in anonymous arrow function
+      var t = setInterval(apply, 300000); // "After 6 PM" turns on (and off a...
+              ^~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:59433:20: warning: the variable "clearInterval" was not declared in anonymous arrow function
+      return () => clearInterval(t);
+                   ^~~~~~~~~~~~~
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/main.jsbundle:62071:19: warning: the variable "fetch" was not declared in function "request"
+      res = await fetch(BASE + path, {
+                  ^~~~~
++ [[ '' == true ]]
++ BUNDLE_FILE=/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/main.jsbundle
++ [[ false != true ]]
++ [[ ! -f /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/main.jsbundle ]]
+
+GenerateDSYMFile /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app.dSYM /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/PickMeCafeStaff (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/dsymutil /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/PickMeCafeStaff -o /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app.dSYM
+
+PhaseScriptExecution [CP]\ Copy\ Pods\ Resources /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/Script-800E24972A6A228C8D4807E9.sh (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    /bin/sh -c /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/Script-800E24972A6A228C8D4807E9.sh
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/EXConstants/EXConstants.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/EXConstants/ExpoConstants_privacy.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/ExpoApplication/ExpoApplication_privacy.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/ExpoDevice/ExpoDevice_privacy.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/ExpoFileSystem/ExpoFileSystem_privacy.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/ExpoNotifications/ExpoNotifications_privacy.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/ExpoTaskManager/ExpoTaskManager_privacy.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/RNCAsyncStorage/RNCAsyncStorage_resources.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/React-cxxreact/React-cxxreact_privacy.bundle
+/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/React-timing/React-timing_privacy.bundle
+Transfer starting: 29 files
+EXConstants.bundle/
+EXConstants.bundle/Info.plist
+EXConstants.bundle/app.config
+ExpoApplication_privacy.bundle/
+ExpoApplication_privacy.bundle/Info.plist
+ExpoApplication_privacy.bundle/PrivacyInfo.xcprivacy
+ExpoConstants_privacy.bundle/
+ExpoConstants_privacy.bundle/Info.plist
+ExpoConstants_privacy.bundle/PrivacyInfo.xcprivacy
+ExpoDevice_privacy.bundle/
+ExpoDevice_privacy.bundle/Info.plist
+ExpoDevice_privacy.bundle/PrivacyInfo.xcprivacy
+ExpoFileSystem_privacy.bundle/
+ExpoFileSystem_privacy.bundle/Info.plist
+ExpoNotifications_privacy.bundle/
+ExpoNotifications_privacy.bundle/Info.plist
+ExpoNotifications_privacy.bundle/PrivacyInfo.xcprivacy
+ExpoTaskManager_privacy.bundle/
+ExpoTaskManager_privacy.bundle/Info.plist
+ExpoTaskManager_privacy.bundle/PrivacyInfo.xcprivacy
+RNCAsyncStorage_resources.bundle/
+RNCAsyncStorage_resources.bundle/Info.plist
+RNCAsyncStorage_resources.bundle/PrivacyInfo.xcprivacy
+React-cxxreact_privacy.bundle/
+React-cxxreact_privacy.bundle/Info.plist
+React-cxxreact_privacy.bundle/PrivacyInfo.xcprivacy
+React-timing_privacy.bundle/
+React-timing_privacy.bundle/Info.plist
+React-timing_privacy.bundle/PrivacyInfo.xcprivacy
+
+sent 18517 bytes  received 498 bytes  412472 bytes/sec
+total size is 15700  speedup is 0.83
+
+PhaseScriptExecution [CP]\ Embed\ Pods\ Frameworks /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/Script-115EC2071DE53F5E888666DA.sh (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    /bin/sh -c /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/Script-115EC2071DE53F5E888666DA.sh
+mkdir -p /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks
+rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/XCFrameworkIntermediates/ExpoFileSystem/ExpoFileSystem.framework" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks"
+Transfer starting: 13 files
+ExpoFileSystem.framework/
+ExpoFileSystem.framework/ExpoFileSystem
+ExpoFileSystem.framework/Info.plist
+ExpoFileSystem.framework/_CodeSignature/
+ExpoFileSystem.framework/_CodeSignature/CodeResources
+ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/
+ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/Info.plist
+ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/PrivacyInfo.xcprivacy
+ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/_CodeSignature/
+ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/_CodeSignature/CodeDirectory
+ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/_CodeSignature/CodeRequirements
+ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/_CodeSignature/CodeResources
+ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/_CodeSignature/CodeSignature
+
+sent 2672093 bytes  received 242 bytes  30681228 bytes/sec
+total size is 2669992  speedup is 1.00
+Stripped /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks/ExpoFileSystem.framework/ExpoFileSystem of architectures: arm64
+rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/XCFrameworkIntermediates/ExpoFont/ExpoFont.framework" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks"
+Transfer starting: 5 files
+ExpoFont.framework/
+ExpoFont.framework/ExpoFont
+ExpoFont.framework/Info.plist
+ExpoFont.framework/_CodeSignature/
+ExpoFont.framework/_CodeSignature/CodeResources
+
+sent 542905 bytes  received 98 bytes  22531244 bytes/sec
+total size is 542255  speedup is 1.00
+Stripped /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks/ExpoFont.framework/ExpoFont of architectures: arm64
+rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/XCFrameworkIntermediates/ExpoModulesCore/ExpoModulesCore.framework" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks"
+Transfer starting: 5 files
+ExpoModulesCore.framework/
+ExpoModulesCore.framework/ExpoModulesCore
+ExpoModulesCore.framework/Info.plist
+ExpoModulesCore.framework/_CodeSignature/
+ExpoModulesCore.framework/_CodeSignature/CodeResources
+
+sent 8118134 bytes  received 98 bytes  43858627 bytes/sec
+total size is 8116518  speedup is 1.00
+Stripped /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks/ExpoModulesCore.framework/ExpoModulesCore of architectures: arm64
+rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/XCFrameworkIntermediates/ExpoModulesJSI/ExpoModulesJSI.framework" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks"
+Transfer starting: 5 files
+ExpoModulesJSI.framework/
+ExpoModulesJSI.framework/ExpoModulesJSI
+ExpoModulesJSI.framework/Info.plist
+ExpoModulesJSI.framework/_CodeSignature/
+ExpoModulesJSI.framework/_CodeSignature/CodeResources
+
+sent 2842493 bytes  received 98 bytes  39980182 bytes/sec
+total size is 2841527  speedup is 1.00
+Stripped /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks/ExpoModulesJSI.framework/ExpoModulesJSI of architectures: arm64
+rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/XCFrameworkIntermediates/ExpoModulesWorklets/ExpoModulesWorklets.framework" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks"
+Transfer starting: 5 files
+ExpoModulesWorklets.framework/
+ExpoModulesWorklets.framework/ExpoModulesWorklets
+ExpoModulesWorklets.framework/Info.plist
+ExpoModulesWorklets.framework/_CodeSignature/
+ExpoModulesWorklets.framework/_CodeSignature/CodeResources
+
+sent 331318 bytes  received 98 bytes  17351623 bytes/sec
+total size is 330626  speedup is 1.00
+Stripped /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks/ExpoModulesWorklets.framework/ExpoModulesWorklets of architectures: arm64
+rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/XCFrameworkIntermediates/React-Core-prebuilt/React.framework" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks"
+Transfer starting: 118 files
+React.framework/
+React.framework/Info.plist
+React.framework/PrivacyInfo.xcprivacy
+React.framework/React
+React.framework/RCTI18nStrings.bundle/
+React.framework/RCTI18nStrings.bundle/Info.plist
+React.framework/RCTI18nStrings.bundle/ar.lproj/
+React.framework/RCTI18nStrings.bundle/ar.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/ar.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/cs.lproj/
+React.framework/RCTI18nStrings.bundle/cs.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/cs.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/da.lproj/
+React.framework/RCTI18nStrings.bundle/da.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/da.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/de.lproj/
+React.framework/RCTI18nStrings.bundle/de.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/de.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/el.lproj/
+React.framework/RCTI18nStrings.bundle/el.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/el.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/en-GB.lproj/
+React.framework/RCTI18nStrings.bundle/en-GB.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/en-GB.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/en.lproj/
+React.framework/RCTI18nStrings.bundle/en.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/es-ES.lproj/
+React.framework/RCTI18nStrings.bundle/es-ES.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/es-ES.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/es.lproj/
+React.framework/RCTI18nStrings.bundle/es.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/es.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/fi.lproj/
+React.framework/RCTI18nStrings.bundle/fi.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/fi.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/fr.lproj/
+React.framework/RCTI18nStrings.bundle/fr.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/fr.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/he.lproj/
+React.framework/RCTI18nStrings.bundle/he.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/he.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/hi.lproj/
+React.framework/RCTI18nStrings.bundle/hi.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/hi.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/hr.lproj/
+React.framework/RCTI18nStrings.bundle/hr.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/hr.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/hu.lproj/
+React.framework/RCTI18nStrings.bundle/hu.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/hu.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/id.lproj/
+React.framework/RCTI18nStrings.bundle/id.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/id.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/it.lproj/
+React.framework/RCTI18nStrings.bundle/it.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/it.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/ja.lproj/
+React.framework/RCTI18nStrings.bundle/ja.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/ja.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/ko.lproj/
+React.framework/RCTI18nStrings.bundle/ko.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/ko.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/ms.lproj/
+React.framework/RCTI18nStrings.bundle/ms.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/ms.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/nb.lproj/
+React.framework/RCTI18nStrings.bundle/nb.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/nb.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/nl.lproj/
+React.framework/RCTI18nStrings.bundle/nl.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/nl.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/pl.lproj/
+React.framework/RCTI18nStrings.bundle/pl.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/pl.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/pt-PT.lproj/
+React.framework/RCTI18nStrings.bundle/pt-PT.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/pt-PT.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/pt.lproj/
+React.framework/RCTI18nStrings.bundle/pt.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/pt.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/ro.lproj/
+React.framework/RCTI18nStrings.bundle/ro.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/ro.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/ru.lproj/
+React.framework/RCTI18nStrings.bundle/ru.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/ru.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/sk.lproj/
+React.framework/RCTI18nStrings.bundle/sk.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/sk.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/sv.lproj/
+React.framework/RCTI18nStrings.bundle/sv.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/sv.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/th.lproj/
+React.framework/RCTI18nStrings.bundle/th.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/th.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/tr.lproj/
+React.framework/RCTI18nStrings.bundle/tr.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/tr.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/uk.lproj/
+React.framework/RCTI18nStrings.bundle/uk.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/uk.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/vi.lproj/
+React.framework/RCTI18nStrings.bundle/vi.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/vi.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/zh-Hans.lproj/
+React.framework/RCTI18nStrings.bundle/zh-Hans.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/zh-Hans.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/zh-Hant-HK.lproj/
+React.framework/RCTI18nStrings.bundle/zh-Hant-HK.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/zh-Hant-HK.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/zh-Hant.lproj/
+React.framework/RCTI18nStrings.bundle/zh-Hant.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/zh-Hant.lproj/fbt_language_pack.bin
+React.framework/RCTI18nStrings.bundle/zu.lproj/
+React.framework/RCTI18nStrings.bundle/zu.lproj/Localizable.strings
+React.framework/RCTI18nStrings.bundle/zu.lproj/fbt_language_pack.bin
+React.framework/_CodeSignature/
+React.framework/_CodeSignature/CodeResources
+
+sent 24535621 bytes  received 1976 bytes  39443171 bytes/sec
+total size is 24518775  speedup is 1.00
+Stripped /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks/React.framework/React of architectures: arm64
+rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/XCFrameworkIntermediates/ReactNativeDependencies/ReactNativeDependencies.framework" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks"
+Transfer starting: 41 files
+ReactNativeDependencies.framework/
+ReactNativeDependencies.framework/Info.plist
+ReactNativeDependencies.framework/ReactNativeDependencies
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/Info.plist
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/PrivacyInfo.xcprivacy
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/_CodeSignature/
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/_CodeSignature/CodeDirectory
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/_CodeSignature/CodeRequirements
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/_CodeSignature/CodeRequirements-1
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/_CodeSignature/CodeResources
+ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/_CodeSignature/CodeSignature
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/Info.plist
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/PrivacyInfo.xcprivacy
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/_CodeSignature/
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/_CodeSignature/CodeDirectory
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/_CodeSignature/CodeRequirements
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/_CodeSignature/CodeRequirements-1
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/_CodeSignature/CodeResources
+ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/_CodeSignature/CodeSignature
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/Info.plist
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/PrivacyInfo.xcprivacy
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/_CodeSignature/
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/_CodeSignature/CodeDirectory
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/_CodeSignature/CodeRequirements
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/_CodeSignature/CodeRequirements-1
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/_CodeSignature/CodeResources
+ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/_CodeSignature/CodeSignature
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/Info.plist
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/PrivacyInfo.xcprivacy
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/_CodeSignature/
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/_CodeSignature/CodeDirectory
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/_CodeSignature/CodeRequirements
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/_CodeSignature/CodeRequirements-1
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/_CodeSignature/CodeResources
+ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/_CodeSignature/CodeSignature
+ReactNativeDependencies.framework/_CodeSignature/
+ReactNativeDependencies.framework/_CodeSignature/CodeResources
+
+sent 2586579 bytes  received 762 bytes  25095451 bytes/sec
+total size is 2579993  speedup is 1.00
+Stripped /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks/ReactNativeDependencies.framework/ReactNativeDependencies of architectures: arm64
+rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/XCFrameworkIntermediates/hermes-engine/Pre-built/hermesvm.framework" "/Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks"
+Transfer starting: 3 files
+hermesvm.framework/
+hermesvm.framework/Info.plist
+hermesvm.framework/hermesvm
+
+sent 12807462 bytes  received 70 bytes  46053692 bytes/sec
+total size is 12805498  speedup is 1.00
+Stripped /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks/hermesvm.framework/hermesvm of architectures: arm64
+
+CopySwiftLibs /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/PickMeCafeStaff --scan-folder /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks --scan-folder /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/PlugIns --scan-folder /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/SystemExtensions --scan-folder /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Extensions --platform iphonesimulator --toolchain /Users/runner/Library/Developer/DVTDownloads/MetalToolchain/mounts/5f4a441a6d0a11f2e9b28c67384263afe92320f7/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os --back-deploy-swift-span
+Ignoring --strip-bitcode because --sign was not passed
+
+ExtractAppIntentsMetadata (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /Users/runner/Library/Developer/DVTDownloads/MetalToolchain/mounts/5f4a441a6d0a11f2e9b28c67384263afe92320f7/Metal.xctoolchain --module-name PickMeCafeStaff --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 16.4 --bundle-identifier np.com.pickmecafe.staff --output /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app --target-triple x86_64-apple-ios16.4-simulator --binary-file /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/PickMeCafeStaff --dependency-file /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/Objects-normal/x86_64/PickMeCafeStaff_dependency_info.dat --stringsdata-file /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/Objects-normal/x86_64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/Objects-normal/x86_64/PickMeCafeStaff.SwiftFileList --metadata-file-list /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/PickMeCafeStaff.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/PickMeCafeStaff.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/Objects-normal/x86_64/PickMeCafeStaff.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-03 08:33:50.346 appintentsmetadataprocessor[36337:105700] Starting appintentsmetadataprocessor export
+2026-12-03 08:33:50.370 appintentsmetadataprocessor[36337:105700] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+AppIntentsSSUTraining (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Info.plist --temp-dir-path /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/ssu --bundle-id np.com.pickmecafe.staff --product-path /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app --extracted-metadata-path /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Metadata.appintents --metadata-file-list /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Intermediates.noindex/PickMeCafeStaff.build/Release-iphonesimulator/PickMeCafeStaff.build/PickMeCafeStaff.DependencyMetadataFileList --source-file /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app/Info.plist --archive-ssu-assets
+2026-12-03 08:33:50.472 appintentsnltrainingprocessor[36338:105702] Parsing options for appintentsnltrainingprocessor
+2026-12-03 08:33:50.475 appintentsnltrainingprocessor[36338:105702] Starting AppIntents SSU YAML Generation
+2026-12-03 08:33:50.493 appintentsnltrainingprocessor[36338:105702] No AppShortcuts found - Skipping.
+
+RegisterExecutionPolicyException /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app
+
+Validate /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    builtin-validationUtility /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app -validate-for-store -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+    cd /Users/runner/work/pickme-website/pickme-website/staff/ios
+    /usr/bin/touch -c /Users/runner/work/pickme-website/pickme-website/staff/ios/build/Build/Products/Release-iphonesimulator/PickMeCafeStaff.app
+
+note: Run script build phase '[CP-User] [Hermes] Replace Hermes for the right configuration, if needed' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'hermes-engine' from project 'Pods')
+note: Run script build phase '[CP-User] [RNDeps] Replace React Native Dependencies for the right configuration, if needed' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'ReactNativeDependencies' from project 'Pods')
+note: Run script build phase '[CP-User] [RN]Check FBReactNativeSpec' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'React-RCTFBReactNativeSpec' from project 'Pods')
+note: Run script build phase '[CP-User] [RNCore] Replace React Native Core for the right configuration, if needed' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'React-Core-prebuilt' from project 'Pods')
+note: Run script build phase '[CP-User] [Expo] Switch ExpoModulesWorklets XCFramework for build configuration' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'ExpoModulesWorklets' from project 'Pods')
+note: Run script build phase '[CP-User] Build ExpoModulesJSI xcframework' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'ExpoModulesJSI' from project 'Pods')
+note: Run script build phase '[CP-User] [Expo] Switch ExpoModulesCore XCFramework for build configuration' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'ExpoModulesCore' from project 'Pods')
+note: Run script build phase '[CP-User] [Expo] Switch ExpoFont XCFramework for build configuration' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'ExpoFont' from project 'Pods')
+note: Run script build phase '[CP-User] [Expo] Switch ExpoFileSystem XCFramework for build configuration' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'ExpoFileSystem' from project 'Pods')
+note: Run script build phase '[Expo] Configure project' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+note: Run script build phase 'Bundle React Native code and images' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'PickMeCafeStaff' from project 'PickMeCafeStaff')
+note: Run script build phase '[CP-User] Generate app.config for prebuilt Constants.manifest' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'EXConstants' from project 'Pods')
+** BUILD SUCCEEDED **
+
