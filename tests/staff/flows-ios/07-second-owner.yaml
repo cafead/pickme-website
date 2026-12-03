@@ -7,12 +7,27 @@ appId: np.com.pickmecafe.staff
 - extendedWaitUntil:
     visible: "Log in"
     timeout: 120000
+# Show the password first, while the keyboard is down (with it up the page moves and the tap can land on "Log in")
+- tapOn:
+    id: "login-see"
+- assertVisible: "Hide the password"
 - tapOn:
     id: "login-id"
 - inputText: "dipendra"
 - pressKey: Enter
+- waitForAnimationToEnd
 - inputText: "pass5678"
-- tapOn: "Log in"
+# The iOS 27 simulator sometimes doubles or drops a letter while the keyboard is still sliding up: type it again
+- runFlow:
+    when:
+      notVisible: "pass5678"
+    commands:
+      - eraseText: 30
+      - inputText: "pass5678"
+- assertVisible:
+    text: "pass5678"
+# the Log in button is under the keyboard on a small iPhone: a tap there typed a "y" (3 Dec run)
+- pressKey: Enter
 - tapOn:
     text: "Allow"
     optional: true

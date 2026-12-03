@@ -7,15 +7,28 @@ appId: np.com.pickmecafe.staff
 - extendedWaitUntil:
     visible: "Log in"
     timeout: 120000
+# Show the password first, while the keyboard is down (with it up the page moves and the tap can land on "Log in")
+- tapOn:
+    id: "login-see"
+- assertVisible: "Hide the password"
 - tapOn:
     id: "login-id"
 - inputText: "niruta"
 - pressKey: Enter
+- waitForAnimationToEnd
 - inputText: "pass1234"
-- tapOn:
-    id: "login-see"
+# The iOS 27 simulator sometimes doubles or drops a letter while the keyboard is still sliding up: type it again
+- runFlow:
+    when:
+      notVisible: "pass1234"
+    commands:
+      - eraseText: 30
+      - inputText: "pass1234"
+- assertVisible:
+    text: "pass1234"
 - takeScreenshot: e00-login-password-shown
-- tapOn: "Log in"
+# the Log in button is under the keyboard on a small iPhone: a tap there typed a "y" (3 Dec run)
+- pressKey: Enter
 - tapOn:
     text: "Allow"
     optional: true
@@ -44,10 +57,15 @@ appId: np.com.pickmecafe.staff
 - tapOn: "Rupees given to the owner"
 - inputText: "300"
 - takeScreenshot: e02-staff-handover-form-keyboard-up
-- pressKey: Enter
+# not Enter: on an iPhone/iPad the Go key SENDS this web form (the iPad run saved Rs 300 twice), and the test wants Cancel
+- hideKeyboard
+- tapOn:
+    text: "Done"
+    optional: true
 - scrollUntilVisible:
     element: "Cancel"
     direction: DOWN
+    centerElement: true
 - tapOn: "Cancel"
 - waitForAnimationToEnd
 - tapOn:
@@ -64,6 +82,14 @@ appId: np.com.pickmecafe.staff
 - waitForAnimationToEnd
 - tapOn: ".*Cancel order"
 - waitForAnimationToEnd
+# an iPhone reads the whole order card as one label that also says "Cancel order": the tap may open the order
+# instead (3 Dec run). Its sheet has a Cancel order button of its own.
+- runFlow:
+    when:
+      visible: "Mark paid"
+    commands:
+      - tapOn: "Cancel order"
+      - waitForAnimationToEnd
 - takeScreenshot: e03-cancel-sheet
 - scrollUntilVisible:
     element: "Cancel with this reason"

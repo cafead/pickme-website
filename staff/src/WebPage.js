@@ -3,7 +3,7 @@
 // Bluetooth on the cafe's receipt printer.
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Modal, ActivityIndicator, StyleSheet, Linking, Platform, Share } from 'react-native';
-import * as Brightness from 'expo-brightness';
+import { qrBright } from './bright';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASE, ORIGINS, getToken } from './api';
@@ -26,13 +26,10 @@ function useBridge(active) {
   const [looking, setLooking] = useState(false);
   const [saved, setSaved] = useState(null);
   const waiting = useRef(null);
-  const dim = useRef(null);
-  // The payment QR shows at full brightness; the screen goes back to how it was afterwards.
-  const bright = async (on) => {
-    try {
-      if (on) { if (dim.current == null) dim.current = await Brightness.getBrightnessAsync(); await Brightness.setBrightnessAsync(1); } else if (dim.current != null) { await Brightness.setBrightnessAsync(dim.current); dim.current = null; }
-    } catch (e) { /* the screen stays as it is */ }
-  };
+  const lit = useRef(false);
+  // The payment QR shows at full brightness; the phone's own brightness comes back afterwards (bright.js).
+  const bright = (on) => { if (Boolean(on) === lit.current) return; lit.current = Boolean(on); qrBright(lit.current); };
+  useEffect(() => () => bright(false), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!active) bright(false); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const token = getToken();
   useEffect(() => { if (active) { setMsg(null); printer.savedPrinter().then(setSaved); } }, [active]);
@@ -121,8 +118,21 @@ export function BillingTab({ active, pad, cmd, back, onLeave }) {
   const queue = useRef([]);
   const [failed, setFailed] = useState(false);
   const run = (js) => { if (loaded.current && web.current) web.current.injectJavaScript(`${js} true;`); else queue.current.push(js); };
-  useEffect(() => { if (cmd && cmd.n) run(`window.PM_GO && window.PM_GO(${JSON.stringify(cmd.hash || '')});`); }, [cmd && cmd.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (active) run('window.PM_FOCUS && window.PM_FOCUS();'); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 2.0.2 (owner, 3 Dec 2026): opening the Billing tab always shows the Billing home, not the page left last time.
+  // Only a link from elsewhere in the app (cmd, e.g. Sales on the Counter) opens another page instead.
+  const usedCmd = useRef(cmd && cmd.n);
+  const wasActive = useRef(false);
+  useEffect(() => {
+    if (!(cmd && cmd.n)) return;
+    if (wasActive.current) usedCmd.current = cmd.n; // the tab was already open: this link is used up now
+    run(`window.PM_GO && window.PM_GO(${JSON.stringify(cmd.hash || '')});`);
+  }, [cmd && cmd.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    wasActive.current = active;
+    if (!active) return;
+    if (cmd && cmd.n && cmd.n !== usedCmd.current) { usedCmd.current = cmd.n; run('window.PM_FOCUS && window.PM_FOCUS();'); }
+    else run("window.PM_GO && window.PM_GO('home');");
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Version 2.0: Settings (night look, printing) reach the open page at once.
   const pf = prefs.useP();
   useEffect(() => { run(`window.PM_PREFS && window.PM_PREFS(${JSON.stringify({ night: prefs.nightNow(pf), autoPrint: pf.autoPrint !== false, copies: pf.copies || 1 })});`); }, [pf.night, pf.autoPrint, pf.copies]); // eslint-disable-line react-hooks/exhaustive-deps

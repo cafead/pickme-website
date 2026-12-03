@@ -11,9 +11,23 @@ appId: np.com.pickmecafe.staff
     timeout: 120000
 - tapOn:
     id: "login-owner"
+# Show the password first, while the keyboard is down (with it up the page moves and the tap can land on "Log in")
+- tapOn:
+    id: "login-see"
+- assertVisible: "Hide the password"
 - tapOn:
     id: "login-pw"
+- waitForAnimationToEnd
 - inputText: "test-pass-123"
+# The iOS 27 simulator sometimes doubles or drops a letter while the keyboard is still sliding up: type it again
+- runFlow:
+    when:
+      notVisible: "test-pass-123"
+    commands:
+      - eraseText: 30
+      - inputText: "test-pass-123"
+- assertVisible:
+    text: "test-pass-123"
 - pressKey: Enter
 - tapOn:
     text: "Allow"
@@ -40,7 +54,22 @@ appId: np.com.pickmecafe.staff
     when:
       visible: "Other amount"
     commands:
+      - takeScreenshot: b01b-before-other-amount
       - tapOn: "Other amount"
+      - extendedWaitUntil:
+          visible:
+            id: "hand-amount"
+          timeout: 6000
+          optional: true
+      # 3 Dec: on the iPhone the first tap opened nothing. Find out whether a second tap does (something unseen
+      # swallowed the first tap) or not (the sheet itself fails). The picture name says which one happened.
+      - runFlow:
+          when:
+            notVisible:
+              id: "hand-amount"
+          commands:
+            - takeScreenshot: SECOND-TAP-NEEDED-other-amount
+            - tapOn: "Other amount"
       - extendedWaitUntil:
           visible:
             id: "hand-amount"
@@ -50,6 +79,16 @@ appId: np.com.pickmecafe.staff
       - tapOn:
           id: "sheet-x"
       - waitForAnimationToEnd
+      # 3 Dec run 2217: with the keyboard up, the first tap on the sheet's X also did nothing on the iPhone
+      - runFlow:
+          when:
+            visible:
+              id: "hand-amount"
+          commands:
+            - takeScreenshot: SECOND-TAP-NEEDED-sheet-x
+            - tapOn:
+                id: "sheet-x"
+            - waitForAnimationToEnd
       - tapOn: "Received"
       - waitForAnimationToEnd
       - takeScreenshot: b03-after-received
@@ -77,7 +116,8 @@ appId: np.com.pickmecafe.staff
     id: "settings"
 - waitForAnimationToEnd
 - takeScreenshot: b09-settings
-- tapOn: "Ringtone"
+# an iPhone reads the row as one label ("Ringtone, Classic alarm ›")
+- tapOn: "Ringtone.*"
 - waitForAnimationToEnd
 - takeScreenshot: b09b-settings-ringtones
 - scroll
@@ -143,6 +183,7 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: b17-new-order-sheet
 - tapOn:
     id: "sheet-x"
+    waitToSettleTimeoutMs: 3000
 - waitForAnimationToEnd
 # the Fonepay QR button (2.0.1)
 - tapOn:

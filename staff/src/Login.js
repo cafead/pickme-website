@@ -1,7 +1,7 @@
 // The first screen: the same logins as the website (Admin > Security). Staff and the driver type their login ID
 // and password; the owner switches to "Owner" and types the owner password.
 import React, { useRef, useState } from 'react';
-import { View, Text, Image, KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Image, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
@@ -20,6 +20,9 @@ export default function Login() {
   const [err, setErr] = useState('');
   const pwBox = useRef(null); // the keyboard's Next key on the login ID goes to the password (on a small phone the keyboard hides it)
   const go = async () => {
+    // 2.0.2: close the keyboard first. On an iPhone it stayed "open" behind the Counter after logging in with
+    // the Go key, and the first tap there only closed it (3 Dec iPhone 17e test: "Other amount" needed two taps).
+    Keyboard.dismiss();
     setErr('');
     if (!owner && !id.trim()) return setErr('Please type your login ID.');
     if (!pw) return setErr('Please type your password.');
@@ -27,7 +30,7 @@ export default function Login() {
     try {
       const r = await api.login(owner ? '' : id.trim().toLowerCase(), pw);
       if (!r.token) throw new Error('The server gave no login. Please try again.');
-      await setSession({ token: r.token, role: r.role, name: r.name });
+      await setSession({ token: r.token, role: r.role, name: r.name, ...(r.second ? { second: true } : {}) });
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };

@@ -288,7 +288,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
   const sales = goodBills.reduce((n, x) => n + x.total, 0) + noBill.filter((o) => o.status === 'done').reduce((n, o) => n + o.total, 0);
   return (
     <View style={{ flex: 1 }}>
-      <Top sub={`${hello()}, ${session.role === 'admin' ? 'Arpana' : String(session.name || '').split(' ')[0]}`} title="Counter" right={(
+      <Top sub={`${hello()}, ${session.role === 'admin' && !session.second ? 'Arpana' : String(session.name || '').split(' ')[0]}`} title="Counter" right={(
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Press testID="payqr" onPress={() => setQrOpen(true)} style={s.bell} scale={0.9} accessibilityLabel="Show the Fonepay QR">
             <Text style={{ fontSize: 13, color: '#fff', fontWeight: '900', letterSpacing: 0.5 }}>QR</Text>
@@ -319,7 +319,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
           <Chip text="Messages" on={false} onPress={() => openChat('')} count={data.chats.unread} />
         </ScrollView>
       </View>
-      <ScrollView ref={listRef} testID="counter-list" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
+      <ScrollView keyboardShouldPersistTaps="handled" ref={listRef} testID="counter-list" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
         {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 2 }}><Approvals /><Handovers /></View> : null}
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (
@@ -451,10 +451,10 @@ function Stat({ n, label, hot, wide, onPress }) {
 const s = themed(() => ({
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
-  statN: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  statN: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700' },
   id: { color: C.ink, fontWeight: '800', fontSize: 16 },
-  total: { color: C.ink, fontWeight: '800', fontSize: 15 },
+  total: { color: C.ink, fontWeight: '800', fontSize: 15, fontVariant: ['tabular-nums'] },
   lines: { color: C.ink, fontSize: 14, marginTop: 10, lineHeight: 20 },
   plan: { marginTop: 8, fontWeight: '700', fontSize: 14 },
   // Version 2.0: a slim row of times instead of big dark squares.

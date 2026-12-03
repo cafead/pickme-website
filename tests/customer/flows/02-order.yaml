@@ -19,7 +19,8 @@ appId: np.com.pickmecafe.app
 - tapOn: "Add to order.*"
 - waitForAnimationToEnd
 - takeScreenshot: b02-added
-- tapOn: "View your order"
+# an iPhone reads the bar by its accessibility label ("Your order, 1 items, ..."); Android reads "View your order"
+- tapOn: ".*(View your|Your) order.*"
 - waitForAnimationToEnd
 - takeScreenshot: b03-cart
 - tapOn: "Continue.*"

@@ -14,7 +14,7 @@ import * as prefs from './src/prefs';
 import { quoteFor } from './src/quotes';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ToastHost, Press, Bar, Btn, Seg } from './src/ui';
+import { ToastHost, Press, Bar, Btn, Seg, backSheet } from './src/ui';
 import { setupNotifications, onTap, quiet, clearShade } from './src/notify';
 import './src/driverTask';
 import Login from './src/Login';
@@ -70,13 +70,18 @@ function Screen({ on, plain, children }) {
 // Version 2.0 (owner, 1 Dec 2026): Arpana's kind word of the day, the first time she opens the app that day. A moment,
 // not a page: tap anywhere and it is gone until tomorrow.
 const npDay = () => new Date(Date.now() + 345 * 60e3).toISOString().slice(0, 10);
+// 2.0.2: only Arpana's own login (the owner password). A second owner (Dipendra) gets no greeting.
 function Greeting({ on }) {
   const [show, setShow] = useState(false);
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!on) return;
-    AsyncStorage.getItem('pms.greetDay').then((d) => { if (d !== npDay()) { setShow(true); Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 10, bounciness: 6 }).start(); } }).catch(() => {});
+    AsyncStorage.getItem('pms.greetDay').then((d) => { if (d !== npDay()) setShow(true); }).catch(() => {});
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 2.0.2: start the fade-in only once the card is on the screen. Started before (in the same moment as setShow),
+  // the iPhone never showed the card: it stayed invisible but still caught the first tap after logging in
+  // (3 Dec iPhone 17e test: "Other amount" and the Chats tab needed two taps).
+  useEffect(() => { if (show) Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 10, bounciness: 6 }).start(); }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!show) return null;
   const q = quoteFor(npDay());
   const bye = () => { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); Animated.timing(v, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShow(false)); };
@@ -156,6 +161,7 @@ function Shell() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!session) return false;
+      if (backSheet()) return true;
       if (tab === 'bill') { setBackN((n) => n + 1); return true; }
       if (tab === 'chat' && thread && !(driver || side === 'team')) { setThread(''); return true; }
       if (tab === 'chat' && room !== 'team' && (driver || side === 'team')) { setRoom('team'); return true; }
@@ -260,7 +266,7 @@ function Shell() {
       <Updater update={upd} open={updOpen} onClose={() => setUpdOpen(false)} />
       <Totals open={totals} onClose={() => setTotals(false)} />
       <Record open={record} onClose={() => setRecord(false)} />
-      <Greeting on={owner} />
+      <Greeting on={owner && !session.second} />
     </View>
   );
 }

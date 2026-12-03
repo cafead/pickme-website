@@ -5,7 +5,7 @@
 //   4. nobody there: "Can't reach customer" starts 10 minutes, then the order goes back to the cafe.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, Linking, Image, Modal, Alert, StyleSheet, LayoutAnimation } from 'react-native';
-import * as Brightness from 'expo-brightness';
+import { qrBright } from './bright';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
@@ -112,17 +112,10 @@ function PaySheet({ o, onClose, onDone }) {
   const [pay, setPay] = useState(null);
   const [qr, setQr] = useState(null); // 'esewa' | 'fonepay'
   const [busy, setBusy] = useState(false);
-  const before = useRef(null);
   useKeepAwake();
   useEffect(() => { if (o) api.driverPay().then(setPay).catch(() => setPay({})); else { setQr(null); } }, [o]);
-  useEffect(() => {
-    (async () => {
-      try {
-        if (qr) { before.current = await Brightness.getBrightnessAsync(); await Brightness.setBrightnessAsync(1); } else if (before.current != null) { await Brightness.setBrightnessAsync(before.current); before.current = null; }
-      } catch (e) { /* the screen stays as it is */ }
-    })();
-  }, [qr]);
-  useEffect(() => () => { if (before.current != null) Brightness.setBrightnessAsync(before.current).catch(() => {}); }, []);
+  // Full brightness while a QR shows; the phone's own brightness again when it closes (bright.js).
+  useEffect(() => { if (!qr) return undefined; qrBright(true); return () => qrBright(false); }, [qr]);
   const finish = async (method) => { setBusy(true); await onDone(o, method); setBusy(false); setQr(null); };
   if (!o) return null;
   const q = qr && pay ? pay[qr] : null;
@@ -197,7 +190,7 @@ export default function Driver({ openRecord }) {
         </View>
       </Top>
       {offline ? <View style={{ backgroundColor: C.bad, paddingVertical: 6 }}><Text style={{ color: '#fff', fontWeight: '700', textAlign: 'center' }}>No internet</Text></View> : null}
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={pull} onRefresh={async () => { setPull(true); await refresh(); setPull(false); }} colors={[C.gold]} />}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={pull} onRefresh={async () => { setPull(true); await refresh(); setPull(false); }} colors={[C.gold]} />}>
         {leave ? <Note kind="warn" style={{ marginBottom: 12 }}>You are on leave. Customers cannot choose delivery until you switch back to On duty.</Note> : null}
         {data.state.adminOff ? <Note kind="warn" style={{ marginBottom: 12 }}>The owner has switched delivery off on the website.</Note> : null}
         {returning && !moving ? <Card style={{ backgroundColor: C.blueSoft }}><H2>🛵 Riding back to the cafe</H2><Small style={{ marginTop: 4 }}>The counter sees you coming back. It stops by itself when you are there.</Small><Btn small kind="blue" title="I am back at the cafe" style={{ marginTop: 10 }} onPress={() => run('back', () => api.driverBack(), 'Welcome back')} /></Card> : null}

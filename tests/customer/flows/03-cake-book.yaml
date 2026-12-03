@@ -19,10 +19,17 @@ appId: np.com.pickmecafe.app
 - takeScreenshot: c02-cake-details
 - scroll
 - takeScreenshot: c03-cake-details-scrolled
+# the box can be above or below after the scroll (the iPhone scrolls further than Android: 3 Dec run)
 - scrollUntilVisible:
     element:
       id: "f-name-or-words-on-the-cake"
     direction: DOWN
+    timeout: 8000
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "f-name-or-words-on-the-cake"
+    direction: UP
 - tapOn:
     id: "f-name-or-words-on-the-cake"
 - inputText: "Happy Birthday Sita"

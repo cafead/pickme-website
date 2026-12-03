@@ -127,4 +127,8 @@ appId: np.com.pickmecafe.staff
     id: "take-order"
 - waitForAnimationToEnd
 - takeScreenshot: b17-new-order-sheet
-- back
+# Round 5: Android 14 and 15 hung on the phone's Back here (Maestro waits for the Counter to stop moving; its
+# live timers never stop). The sheet's ✕ with a short settle wait; Back on a sheet is checked in flow 07.
+- tapOn:
+    id: "sheet-x"
+    waitToSettleTimeoutMs: 3000

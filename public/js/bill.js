@@ -1832,6 +1832,15 @@
     const m = /^order=(.+)$/.exec(hash);
     const nw = /^new=(.+)$/.exec(hash);
     const tb = /^tab=([^&]+)(&add)?$/.exec(hash);
+    // 2.0.2 (owner, 3 Dec 2026): tapping Billing in the staff app always opens the Billing home (the orders list),
+    // not the page staff left. A table's order with changes is saved first, as when another order is opened.
+    if (hash === 'home' && !first) {
+      $('sheet').hidden = true; closeQr();
+      if (S.tab === 'new' && !(await leaveBill())) return;
+      await Promise.all([loadOrders(), loadTabs()]);
+      await show('orders'); window.scrollTo(0, 0);
+      return;
+    }
     if (!first) {
       if (!hash) return; // just "Billing": the page stays as the staff left it
       $('sheet').hidden = true; closeQr();
