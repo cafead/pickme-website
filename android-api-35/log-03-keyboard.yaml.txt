@@ -1,0 +1,28 @@
+Running on test
+ > Flow 03-keyboard
+Launch app "np.com.pickmecafe.staff"... COMPLETED
+Tap on (Optional) "Wait"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Wait
+Assert that id: tab-chat is visible... COMPLETED
+Tap on id: tab-chat... COMPLETED
+Tap on id: seg-team... COMPLETED
+Tap on id: team-input... COMPLETED
+Input text Typing with the keyboard up... COMPLETED
+Take screenshot c01-team-keyboard-up... COMPLETED
+Tap on id: team-send... COMPLETED
+Take screenshot c02-team-sent-keyboard-up... COMPLETED
+Hide Keyboard... COMPLETED
+Take screenshot c03-team-keyboard-down... COMPLETED
+Tap on id: seg-cust... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Bikash.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c04-customer-thread... COMPLETED
+Assert that "On it!" is visible... COMPLETED
+Tap on id: chat-input... COMPLETED
+Input text Yes, we are open... COMPLETED
+Take screenshot c05-customer-keyboard-up... COMPLETED
+Hide Keyboard... COMPLETED
+Take screenshot c06-customer-keyboard-down... COMPLETED

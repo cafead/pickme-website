@@ -1,0 +1,23 @@
+Running on test
+ > Flow 06-rider
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Tap on (Optional) "Wait"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Wait
+Assert that "Log in" is visible... COMPLETED
+Tap on id: login-id... COMPLETED
+Input text pempa... COMPLETED
+Press Enter key... COMPLETED
+Input text pass1234... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Log in"... COMPLETED
+Assert that id: tab-more is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot f01-rider-home... COMPLETED
+Tap on id: tab-chat... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot f02-rider-team... COMPLETED
+Tap on id: tab-more... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot f03-rider-more... COMPLETED

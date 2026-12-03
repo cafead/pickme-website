@@ -1,0 +1,56 @@
+Running on test
+ > Flow 05-staff
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Tap on (Optional) "Wait"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Wait
+Assert that "Log in" is visible... COMPLETED
+Tap on id: login-id... COMPLETED
+Input text niruta... COMPLETED
+Press Enter key... COMPLETED
+Input text pass1234... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on id: login-see... COMPLETED
+Take screenshot e00-login-password-shown... COMPLETED
+Tap on "Log in"... COMPLETED
+Assert that ".*Take a new order.*" is visible... COMPLETED
+Take screenshot e01-staff-home... COMPLETED
+Tap on id: tab-bill... COMPLETED
+Assert that ".*Take a new order.*" is visible... COMPLETED
+Tap on "Cash"... COMPLETED
+Assert that ".*Give to the owner.*" is visible... COMPLETED
+Tap on ".*Give to the owner.*"... COMPLETED
+Assert that "Cash handed to the owner" is visible... COMPLETED
+Tap on "Rupees given to the owner"... COMPLETED
+Input text 300... COMPLETED
+Take screenshot e02-staff-handover-form-keyboard-up... COMPLETED
+Hide Keyboard... COMPLETED
+Press back... COMPLETED
+Press back... COMPLETED
+Tap on id: tab-home... COMPLETED
+Scrolling DOWN until ".*Cancel order" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Swipe from (50%, 72%) to (50%, 57%) in 400 ms... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Cancel order"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot e03-cancel-sheet... COMPLETED
+Scrolling DOWN until "Cancel with this reason" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Cancel with this reason"... COMPLETED
+Take screenshot e04-cancel-no-reason-message... COMPLETED
+Tap on "Write it here"... COMPLETED
+Input text testing... COMPLETED
+Take screenshot e05-cancel-sheet-keyboard-up... COMPLETED
+Tap on id: sheet-x... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: tab-more... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot e06-staff-more... COMPLETED
+Tap on "Sold out today"... COMPLETED
+Assert that "Tap an item when it runs out.*" is visible... COMPLETED
+Take screenshot e07-sold-out-today... COMPLETED
+Press back... COMPLETED
+Tap on "Points lookup"... COMPLETED
+Assert that "Show points" is visible... COMPLETED
+Take screenshot e08-points-lookup... COMPLETED
+Press back... COMPLETED

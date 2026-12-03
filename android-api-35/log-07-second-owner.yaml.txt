@@ -1,0 +1,36 @@
+Running on test
+ > Flow 07-second-owner
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Tap on (Optional) "Wait"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Wait
+Assert that "Log in" is visible... COMPLETED
+Tap on id: login-id... COMPLETED
+Input text dipendra... COMPLETED
+Press Enter key... COMPLETED
+Input text pass5678... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Log in"... COMPLETED
+Assert that id: tab-home is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot g01-second-owner-home... COMPLETED
+Assert that "Tap to (start the day|go on)" is not visible... COMPLETED
+Assert that ".*Arpana.*" is not visible... COMPLETED
+Assert that ".*Dipendra.*" is visible... COMPLETED
+Tap on id: bell... COMPLETED
+Assert that "Notifications" is visible... COMPLETED
+Take screenshot g02-bell-open... COMPLETED
+Press back... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that id: tab-home is visible... COMPLETED
+Assert that "Notifications" is not visible... COMPLETED
+Take screenshot g03-after-back-app-still-open... COMPLETED
+Tap on id: tab-chat... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot g04-second-owner-chats... COMPLETED
+Tap on id: tab-more... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that ".*Dipendra.*" is visible... COMPLETED
+Assert that "Arpana's dashboard" is not visible... COMPLETED
+Take screenshot g05-second-owner-more... COMPLETED

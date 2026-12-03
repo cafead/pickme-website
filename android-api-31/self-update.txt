@@ -1,0 +1,5 @@
+before:     lastUpdateTime=2026-12-03 18:22:53
+after:      lastUpdateTime=2026-12-03 18:25:16
+RESULT: the app updated itself with nothing tapped
+    versionCode=900 minSdk=24 targetSdk=36
+    installerPackageName=np.com.pickmecafe.staff
