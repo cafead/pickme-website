@@ -51,6 +51,10 @@ adb logcat -d | grep -i "ReactNativeJS\|AndroidRuntime\|PackageInstaller\|pmself
 curl -s -X POST localhost:3111/api/test/staff-latest -H 'Content-Type: application/json' -d '{}' > /dev/null   # no more update
 
 # ---- 2. every screen, with a full day's data
+# Round 5 (3 Dec 2026): pop-up notifications for the seeded orders covered the Counter's header (bell, QR) and
+# took the flows' taps on Android 12, 13, 14 and 15. The pop-ups are switched off for the screen flows; the
+# self-update above still shows its notice in the shade.
+adb shell settings put global heads_up_notifications_enabled 0 >/dev/null 2>&1
 node seed.js http://localhost:3111 > "$OUT/seed.txt" 2>&1
 grep "^FAIL" "$OUT/seed.txt" > "$OUT/SEED-CHECKS-FAILED.txt" || rm -f "$OUT/SEED-CHECKS-FAILED.txt"
 flow 02-owner-screens.yaml

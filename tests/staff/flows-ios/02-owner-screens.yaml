@@ -143,6 +143,7 @@ appId: np.com.pickmecafe.staff
 - takeScreenshot: b17-new-order-sheet
 - tapOn:
     id: "sheet-x"
+    waitToSettleTimeoutMs: 3000
 - waitForAnimationToEnd
 # the Fonepay QR button (2.0.1)
 - tapOn:
