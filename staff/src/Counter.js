@@ -130,7 +130,7 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
           </View>
         ) : null}
         {/* Cancel sits last, under the times, so the first thing under a new order is acknowledging it. */}
-        {!['done', 'cancelled'].includes(o.status) && onCancel ? <Press onPress={() => onCancel({ kind: 'online', id: o.id, title: o.id, total: o.total, paid: o.paid })} style={s.xbtn}><Text style={s.xbtnT}>✕ Cancel order</Text></Press> : null}
+        {!['done', 'cancelled'].includes(o.status) && onCancel ? <Press onPress={() => onCancel({ kind: 'online', id: o.id, title: o.id, total: o.total, paid: o.paid })} style={s.xbtn} testID="card-cancel"><Text style={s.xbtnT}>✕ Cancel order</Text></Press> : null}
       </Card>
     </Rise>
   );
@@ -442,7 +442,7 @@ function Stat({ n, label, hot, wide, onPress }) {
   const inner = (
     <>
       <Text style={s.statN} numberOfLines={1} adjustsFontSizeToFit>{n}</Text>
-      <Text style={[s.statL, hot && { color: '#fff' }]} numberOfLines={1}>{label}</Text>
+      <Text style={[s.statL, hot && { color: '#fff' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
     </>
   );
   if (onPress) return <Press onPress={onPress} scale={0.95} style={[s.stat, wide && { flex: 1.5 }]}>{inner}</Press>;
@@ -451,8 +451,9 @@ function Stat({ n, label, hot, wide, onPress }) {
 const s = themed(() => ({
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
-  statN: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700' },
+  statN: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'], alignSelf: 'stretch' },
+  // 4 Dec iPhone run: "Sales" showed as "Sal..." in its tappable tile. Both lines take the tile's full width and shrink a little rather than cut.
+  statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700', alignSelf: 'stretch' },
   id: { color: C.ink, fontWeight: '800', fontSize: 16 },
   total: { color: C.ink, fontWeight: '800', fontSize: 15, fontVariant: ['tabular-nums'] },
   lines: { color: C.ink, fontSize: 14, marginTop: 10, lineHeight: 20 },

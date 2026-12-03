@@ -95,7 +95,7 @@ export default function Menu({ go, pickItem }) {
         <TextInput value={q} onChangeText={setQ} placeholder="Search the menu (latte, cheesecake…)" placeholderTextColor="#B3A593" style={st.search} />
       </View>
       {term ? (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {found.map(groupView)}
           {!found.length ? <Body style={{ marginTop: 30, textAlign: 'center' }}>Nothing matches “{q}”.</Body> : null}
         </ScrollView>

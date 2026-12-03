@@ -154,7 +154,7 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
       {!closed ? (
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
           {locked ? null : <Btn small kind="line" title={o.paid ? 'Mark not paid' : 'Mark paid'} style={{ flex: 1 }} onPress={() => run('paid', () => api.patchOrder(o.id, { paid: !o.paid }), o.paid ? 'Marked not paid' : 'Marked paid')} />}
-          <Btn small kind="line" title="Cancel order" style={{ flex: 1 }} onPress={cancel} />
+          <Btn small kind="line" title="Cancel order" style={{ flex: 1 }} onPress={cancel} testID="sheet-cancel" />
         </View>
       ) : null}
       {o.cancelReason ? <Note kind="bad" style={{ marginBottom: 10 }}>Cancelled: {o.cancelReason}</Note> : null}

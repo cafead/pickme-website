@@ -48,7 +48,7 @@ export default function Account({ go, openChat }) {
     } catch (e) { setErr(e.message || 'Quick sign-in did not work. Please sign in with your password.'); }
   };
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Title style={{ marginBottom: 12 }}>{me ? 'Profile' : 'Me'}</Title>
       {on && me ? <SignedIn go={go} openChat={openChat} refresh={refreshAccount} bio={bio} setBio={setBio} open={open} setOpen={setOpen} /> : null}
       {on && !me ? (

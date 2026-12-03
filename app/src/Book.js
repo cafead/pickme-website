@@ -40,7 +40,7 @@ export default function Book({ openOrder }) {
   };
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Script>{k.script || 'Save your seat'}</Script>
       <Title>{k.title || 'Book a table'}</Title>
       {k.text ? <Body style={{ marginTop: 6, marginBottom: 12 }}>{k.text}</Body> : null}

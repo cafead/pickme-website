@@ -73,22 +73,27 @@ appId: np.com.pickmecafe.staff
 - waitForAnimationToEnd
 # cancelling an online order: the sheet, the message when no reason is written, typing with the keyboard up
 - scrollUntilVisible:
-    element: ".*Cancel order"
+    element:
+      id: "card-cancel"
     direction: DOWN
     visibilityPercentage: 100
 - swipe:
     start: "50%, 72%"
     end: "50%, 57%"
 - waitForAnimationToEnd
-- tapOn: ".*Cancel order"
+# an iPhone reads the whole order card as one label that also says "Cancel order", and a tap by text landed
+# on the card (3 and 4 Dec runs): tap the button by its test name
+- tapOn:
+    id: "card-cancel"
+    index: 0
 - waitForAnimationToEnd
-# an iPhone reads the whole order card as one label that also says "Cancel order": the tap may open the order
-# instead (3 Dec run). Its sheet has a Cancel order button of its own.
 - runFlow:
     when:
-      visible: "Mark paid"
+      visible:
+        id: "sheet-cancel"
     commands:
-      - tapOn: "Cancel order"
+      - tapOn:
+          id: "sheet-cancel"
       - waitForAnimationToEnd
 - takeScreenshot: e03-cancel-sheet
 - scrollUntilVisible:

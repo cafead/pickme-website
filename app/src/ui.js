@@ -43,12 +43,18 @@ export function Chip({ text, on, onPress, sub, disabled, style }) {
 export function Photo({ uri, style, round }) {
   const src = imageUrl(uri);
   const v = useRef(new Animated.Value(Platform.OS === 'ios' ? 0 : 1)).current;
+  const shown = useRef(Platform.OS !== 'ios');
+  // iPhone fades the photo in. 4 Dec iPhone run: photos stayed hidden, so the fade now also starts when loading ends
+  // in any way, and after 1.5 s at the latest: a photo can never stay invisible.
+  const show = () => { if (shown.current) return; shown.current = true; Animated.timing(v, { toValue: 1, duration: 220, useNativeDriver: true }).start(); };
+  useEffect(() => { if (shown.current) return undefined; const t = setTimeout(show, 1500); return () => clearTimeout(t); }, [src]);
   const shape = [style, { backgroundColor: C.goldSoft }, round && { borderRadius: 999 }];
   if (!src) return <View style={shape} />;
   return (
     <View style={[shape, { overflow: 'hidden' }]}>
-      <Animated.Image source={{ uri: src }} style={[StyleSheet.absoluteFill, { opacity: v }]} resizeMode="cover"
-        onLoad={() => { if (Platform.OS === 'ios') Animated.timing(v, { toValue: 1, duration: 220, useNativeDriver: true }).start(); }} />
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: v }]}>
+        <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="cover" onLoad={show} onLoadEnd={show} onError={show} />
+      </Animated.View>
     </View>
   );
 }

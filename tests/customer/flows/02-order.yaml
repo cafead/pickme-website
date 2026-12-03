@@ -54,7 +54,19 @@ appId: np.com.pickmecafe.app
     id: "f-delivery-address"
 - inputText: "Near the pipal tree, Sigreni"
 - takeScreenshot: b08-address-keyboard-up
-- hideKeyboard
+# iPhone: Maestro cannot hide this keyboard (4 Dec run); a tap on the field's own heading closes it there
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "(DELIVERY ADDRESS|Delivery address)"
+          optional: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - scrollUntilVisible:
     element:
       id: "f-note-for-the-cafe"
