@@ -43,7 +43,8 @@ appId: np.com.pickmecafe.app
       - waitForAnimationToEnd
 - tapOn: "Book"
 - waitForAnimationToEnd
-- tapOn: "Tomorrow"
+# the day chip reads "Tomorrow, 18 Mangsir 2083" for screen readers (and Maestro on iPhone)
+- tapOn: "Tomorrow.*"
 - waitForAnimationToEnd
 - takeScreenshot: c05-book-day
 # the test cafe opens at midnight (open all day), so the first times are just after 12 AM

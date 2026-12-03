@@ -32,7 +32,7 @@ appId: np.com.pickmecafe.app
 - tapOn:
     id: "b-sign-in"
 - extendedWaitUntil:
-    visible: ".*Sita.*"
+    visible: "(My details: )?.*Sita.*"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: d04-signed-in

@@ -303,7 +303,7 @@ function SignedIn({ go, openChat, refresh, bio, setBio, open, setOpen }) {
   };
   return (
     <>
-      <Pressable onPress={() => setOpen('details')} style={s.head} accessibilityRole="button" accessibilityLabel="My details">
+      <Pressable onPress={() => setOpen('details')} style={s.head} accessibilityRole="button" accessibilityLabel={`My details: ${me.name || ''}`}>
         <Pressable onPress={photoMenu} accessibilityRole="button" accessibilityLabel={me.photo ? 'Change profile photo' : 'Add a profile photo'}>
           <View style={s.avatar}>{me.photo ? <Image source={{ uri: api.imageUrl(me.photo) }} style={s.avatarPic} /> : <Text style={s.avatarText}>{initial}</Text>}</View>
           <View style={s.cam}><Text style={{ fontSize: 12 }}>{photoBusy ? '…' : '📷'}</Text></View>

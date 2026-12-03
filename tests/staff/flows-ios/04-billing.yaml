@@ -2,6 +2,10 @@ appId: np.com.pickmecafe.staff
 ---
 # Billing on iPhone / iPad, 2.0 layout (Orders list first). Rewritten 3 Dec 2026 from the Android flow.
 - launchApp
+# Arpana's greeting covers the screen once a day (it stopped the iPhone 16e here in run 6)
+- tapOn:
+    text: "Tap to (start the day|go on)"
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "tab-bill"

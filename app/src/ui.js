@@ -131,7 +131,7 @@ export function DatePick({ value, onChange, days = 21, from }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
       {list.map((d) => (
-        <Pressable key={d.ad} onPress={() => onChange(d)} style={[s.day, value === d.ad && s.chipOn]} accessibilityRole="button" accessibilityLabel={d.bs} accessibilityState={{ selected: value === d.ad }}>
+        <Pressable key={d.ad} onPress={() => onChange(d)} style={[s.day, value === d.ad && s.chipOn]} accessibilityRole="button" accessibilityLabel={`${d.top}, ${d.bs}`} accessibilityState={{ selected: value === d.ad }}>
           <Text style={[s.dayTop, value === d.ad && { color: '#F7EEDB' }]}>{d.top}</Text>
           <Text style={[s.dayMid, value === d.ad && { color: '#fff' }]}>{d.mid}</Text>
           <Text style={[s.daySub, value === d.ad && { color: '#F7EEDB' }]}>{d.sub}</Text>

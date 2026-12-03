@@ -2,6 +2,10 @@ appId: np.com.pickmecafe.staff
 ---
 # The typing box and Send must sit above the keyboard (Team chat, then a customer's conversation).
 - launchApp
+# Arpana's greeting covers the screen once a day (it stopped the iPhone 16e here in run 6)
+- tapOn:
+    text: "Tap to (start the day|go on)"
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "tab-chat"
