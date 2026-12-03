@@ -21,7 +21,7 @@ appId: np.com.pickmecafe.staff
       id: "tab-more"
     timeout: 60000
 - tapOn:
-    text: "Tap to start the day"
+    text: "Tap to (start the day|go on)"
     optional: true
 - extendedWaitUntil:
     visible: ".*Take a new order.*"

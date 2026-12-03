@@ -26,7 +26,7 @@ appId: np.com.pickmecafe.staff
 # version 2.0: Arpana's kind word of the day, once a day
 - takeScreenshot: a03-greeting
 - tapOn:
-    text: "Tap to start the day"
+    text: "Tap to (start the day|go on)"
     optional: true
 - waitForAnimationToEnd
 - takeScreenshot: a04-home-empty

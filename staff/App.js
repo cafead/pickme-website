@@ -90,7 +90,7 @@ function Greeting({ on }) {
           <Text style={s.greetHi}>Good {h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, Arpana</Text>
           <Text style={s.greetQ}>{q.text}</Text>
           {q.by ? <Text style={s.greetBy}>{q.by}</Text> : null}
-          <Text style={s.greetTap}>Tap to start the day</Text>
+          <Text style={s.greetTap}>{h < 12 ? 'Tap to start the day' : 'Tap to go on'}</Text>
         </Animated.View>
       </Press>
     </Animated.View>
