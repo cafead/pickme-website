@@ -1210,7 +1210,7 @@
     } else {
       box.innerHTML = `<h2>Security and staff</h2>
         <form class="pk-card pk-form" id="pk-pass-form">
-          <header><strong>Change the owner password</strong></header>
+          <header><strong>${A.second ? 'Change your password' : 'Change the owner password'}</strong></header>
           <div class="pk-grid pk-grid--2">
             <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
             <label>New password (8 or more characters)<input type="password" name="next" autocomplete="new-password" minlength="8" required></label>
@@ -1218,6 +1218,22 @@
           <footer><button class="pk-btn" type="submit">Change password</button>
             <button class="pk-btn pk-btn--quiet" type="button" data-do="signout-all">Sign out on every device</button></footer>
         </form>
+        <div class="pk-card">
+          <header><strong>Owner logins</strong></header>
+          <p class="pk-note">Another owner (for example Dipendra) gets the same powers as you, with his own login ID and password. He logs in with them on the staff login (in the app: "Staff or driver"). Staff private messages reach both owners. He can change his password himself afterwards.</p>
+          ${(A.owners || []).length ? `<ul class="pk-staff">${A.owners.map((o) => `<li><span><b>${esc(o.name)}</b> · owner · login ID ${esc(o.username)}${o.active ? '' : ' · switched off'}${o.lastLoginAt ? ` · last login ${when(o.lastLoginAt)}` : ''}</span>
+            <span class="pk-row"><button type="button" class="pk-btn pk-btn--quiet" data-owner="reset" data-id="${esc(o.id)}">New password</button>
+            <button type="button" class="pk-btn pk-btn--quiet" data-owner="toggle" data-id="${esc(o.id)}" data-on="${o.active}">${o.active ? 'Switch off' : 'Switch on'}</button>
+            <button type="button" class="pk-btn pk-btn--quiet" data-owner="remove" data-id="${esc(o.id)}">Remove</button></span></li>`).join('')}</ul>` : ''}
+          <form class="pk-form" id="pk-owner-form">
+            <div class="pk-grid">
+              <label>Name<input name="name" required maxlength="80" placeholder="e.g. Dipendra"></label>
+              <label>Login ID<input name="username" required maxlength="30" autocapitalize="none" placeholder="e.g. dipendra"></label>
+              <label>Password (6 or more)<input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+            </div>
+            <footer><button class="pk-btn" type="submit">Add owner login</button></footer>
+          </form>
+        </div>
         <div class="pk-card">
           <header><strong>Staff logins for the counter screen</strong><a class="pk-btn pk-btn--quiet" href="/counter" target="_blank" rel="noopener">Open counter screen</a></header>
           <p class="pk-note">Counter staff see and update orders and bookings at /counter. Delivery drivers see only the deliveries given to them, at /driver (or in the app once it is updated). Nobody but you can edit the website.</p>
@@ -1235,6 +1251,14 @@
             </div>
             <footer><button class="pk-btn" type="submit">Add staff login</button></footer>
           </form>
+        </div>
+        <div class="pk-card">
+          <header><strong>Fonepay checkout key</strong></header>
+          <p class="pk-note">For Fonepay Dynamic QR on the website and apps (Nabil Bank). The key pair is made on the server; only the <b>public</b> key is shown here. Copy it and email it to the bank. The private key never leaves the server.</p>
+          ${A.fonepay && A.fonepay.publicKeyPem ? `<textarea class="pk-mono" id="pk-fp-key" readonly rows="9" style="width:100%;font-family:monospace;font-size:12px">${esc(A.fonepay.publicKeyPem)}</textarea>
+            <footer><button class="pk-btn" type="button" data-do="fp-copy">Copy public key</button>
+            <a class="pk-btn pk-btn--quiet" download="pick-me-cafe-fonepay-public-key.pem" href="data:application/x-pem-file;charset=utf-8,${encodeURIComponent(A.fonepay.publicKeyPem)}">Download .pem</a>
+            <span class="pk-note">Made ${when(A.fonepay.createdAt)}</span></footer>` : '<footer><button class="pk-btn" type="button" data-do="fp-make">Make the key</button></footer>'}
         </div>
         <p class="pk-note">Backups and the activity log are under History and backup.</p>`;
     }
@@ -1263,7 +1287,9 @@
     A.sales.data = await api('GET', `/api/admin/summary?from=${A.sales.from}&to=${A.sales.to}`);
   }
   async function loadSecurity() {
-    A.staff = await api('GET', '/api/admin/staff');
+    [A.staff, A.owners, A.me] = await Promise.all([api('GET', '/api/admin/staff'), api('GET', '/api/admin/owners').catch(() => []), api('GET', '/api/auth/me').catch(() => ({}))]);
+    A.second = Boolean(A.me && A.me.second);
+    A.fonepay = await api('GET', '/api/admin/fonepay-key').catch(() => null);
   }
   async function loadHistory() {
     [A.history, A.bin, A.log, A.auto] = await Promise.all([api('GET', '/api/admin/history'), api('GET', '/api/admin/bin'), api('GET', '/api/admin/audit'), api('GET', '/api/admin/auto-backups').catch(() => null)]);
@@ -1412,6 +1438,7 @@
   root.addEventListener('click', async (e) => {
     const del = e.target.closest('[data-del]');
     const staff = e.target.closest('[data-staff]');
+    const ownerBtn = e.target.closest('[data-owner]');
     const doIt = e.target.closest('[data-do]');
     const version = e.target.closest('[data-version]');
     const unbin = e.target.closest('[data-unbin]');
@@ -1467,6 +1494,17 @@
       if (del && window.confirm('Delete this for good?')) {
         await api('DELETE', `/api/admin/${del.dataset.del}/${del.dataset.id}`);
         await reload(A.view);
+      } else if (ownerBtn) {
+        const id = ownerBtn.dataset.id;
+        if (ownerBtn.dataset.owner === 'remove' && window.confirm('Remove this owner login?')) await api('DELETE', `/api/admin/owners/${id}`);
+        else if (ownerBtn.dataset.owner === 'toggle') await api('PATCH', `/api/admin/owners/${id}`, { active: ownerBtn.dataset.on !== 'true' });
+        else if (ownerBtn.dataset.owner === 'reset') {
+          const pw = window.prompt('New password for this owner login (6 or more characters):');
+          if (!pw) return;
+          await api('PATCH', `/api/admin/owners/${id}`, { password: pw });
+          flash('Password changed.');
+        } else return;
+        await reload('security');
       } else if (staff) {
         const id = staff.dataset.id;
         if (staff.dataset.staff === 'remove' && window.confirm('Remove this staff login?')) await api('DELETE', `/api/admin/staff/${id}`);
@@ -1478,6 +1516,14 @@
           flash('Staff password changed.');
         } else return;
         await reload('security');
+      } else if (doIt && doIt.dataset.do === 'fp-make') {
+        await api('POST', '/api/admin/fonepay-key', {});
+        await reload('security');
+        flash('Fonepay key made. Copy the public key and email it to the bank.');
+      } else if (doIt && doIt.dataset.do === 'fp-copy') {
+        const t = document.getElementById('pk-fp-key');
+        try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); }
+        flash('Public key copied.');
       } else if (doIt && doIt.dataset.do === 'signout-all' && window.confirm('Sign out every device, including staff? You stay logged in here.')) {
         await api('POST', '/api/admin/signout-all');
         flash('Every other device is signed out.');
@@ -1487,7 +1533,7 @@
   });
   root.addEventListener('submit', async (e) => {
     const id = e.target.id;
-    if (!/^pk-(newrev|pass-form|staff-form|tables-form|restore-form|day-form|points-form|sales-form)$/.test(id)) return;
+    if (!/^pk-(newrev|pass-form|owner-form|staff-form|tables-form|restore-form|day-form|points-form|sales-form)$/.test(id)) return;
     e.preventDefault();
     if (id === 'pk-day-form') return;
     try {
@@ -1517,7 +1563,11 @@
       if (id === 'pk-sales-form') { const d = formData(e.target); if (d.from && d.to) { A.sales = { from: d.from <= d.to ? d.from : d.to, to: d.from <= d.to ? d.to : d.from }; await reload('sales'); } return; }
       if (id === 'pk-tables-form') { const d = formData(e.target); A.tables = d.n; A.tableBase = String(d.base || '').trim() || location.origin; show('tables', true); return; }
       if (id === 'pk-newrev') { await api('POST', '/api/admin/reviews', formData(e.target)); await reload('reviews'); flash('Review added.'); }
-      if (id === 'pk-pass-form') { await api('POST', '/api/admin/password', formData(e.target)); await reload('security'); flash('Password changed. Other devices are signed out.'); }
+      if (id === 'pk-pass-form') {
+        if (A.second) { await api('POST', '/api/desk/me/password', formData(e.target)); await reload('security'); flash('Your password is changed.'); }
+        else { await api('POST', '/api/admin/password', formData(e.target)); await reload('security'); flash('Password changed. Other devices are signed out.'); }
+      }
+      if (id === 'pk-owner-form') { await api('POST', '/api/admin/owners', formData(e.target)); await reload('security'); flash('Owner login added.'); }
       if (id === 'pk-staff-form') { await api('POST', '/api/admin/staff', formData(e.target)); await reload('security'); flash('Staff login added.'); }
     } catch (err) { flash(err.message, true); }
   });

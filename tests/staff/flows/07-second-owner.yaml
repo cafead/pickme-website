@@ -1,0 +1,53 @@
+appId: np.com.pickmecafe.staff
+---
+# 2.0.2: Dipendra's owner login (made by the seed). Real checks: he logs in on the "Staff or driver" side with his own
+# login ID, the Counter greets him by his name, there is no "Arpana" greeting, and the phone's Back closes the bell
+# sheet without closing the app (Round 4, finding A).
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 90000
+- tapOn:
+    id: "login-id"
+- inputText: "dipendra"
+- pressKey: Enter
+- inputText: "pass5678"
+- hideKeyboard
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible:
+      id: "tab-home"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: g01-second-owner-home
+- assertNotVisible: "Tap to (start the day|go on)"
+- assertNotVisible: ".*Arpana.*"
+- assertVisible: ".*Dipendra.*"
+- tapOn:
+    id: "bell"
+    waitToSettleTimeoutMs: 3000
+- extendedWaitUntil:
+    visible: "Notifications"
+    timeout: 20000
+- takeScreenshot: g02-bell-open
+- back
+- waitForAnimationToEnd
+- assertVisible:
+    id: "tab-home"
+- assertNotVisible: "Notifications"
+- takeScreenshot: g03-after-back-app-still-open
+- tapOn:
+    id: "tab-chat"
+- waitForAnimationToEnd
+- takeScreenshot: g04-second-owner-chats
+- tapOn:
+    id: "tab-more"
+- waitForAnimationToEnd
+- assertVisible: ".*Dipendra.*"
+- assertNotVisible: "Arpana's dashboard"
+- takeScreenshot: g05-second-owner-more

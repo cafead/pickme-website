@@ -687,13 +687,18 @@ module.exports = function team(x) {
   const roleOf = (req) => (req.session.role === 'admin' ? 'owner' : req.session.role === 'driver' ? 'rider' : 'staff');
   const nameOf = (req) => String((req.session && req.session.name) || 'Owner');
   const isOwnerReq = (req) => req.session && req.session.role === 'admin';
+  // 2.0.2: a second owner (Dipendra) shares the owner's side of every chat (staff write to "the owner" and both owners
+  // see it), but his own messages carry `oid` so each owner sees his own on the right and the other's with a name.
+  const subOf = (req) => (req && req.session && req.session.owner ? req.session.owner.id : '');
+  const seenK = (req) => (subOf(req) ? `owner:${subOf(req)}` : mine(req));
+  const own = (m, me, sub) => Boolean(m) && m.by === me && (me !== 'owner' || (m.oid || '') === (sub || ''));
   const staffLogins = () => ((auth.get() || {}).staff || []).filter((v) => v && v.active !== false);
   const loginName = (id) => { if (id === 'owner') return 'Owner'; const st = ((auth.get() || {}).staff || []).find((v) => v.id === id); return st ? st.name || st.username : ''; };
   // Who reacted, by name (the phone shows it when a reaction is tapped).
   const reactView = (m, me) => Object.entries(m.reacts || {}).filter(([, ids]) => ids && ids.length).map(([e, ids]) => ({ e, n: ids.length, mine: ids.includes(me), names: ids.map((id) => (id === me ? 'You' : loginName(id) || 'Someone')) }));
-  const msgView = (m, me) => ({ id: m.id, at: m.at, name: m.name, role: m.role, photo: m.photo || '', text: m.text, mine: m.by === me, ...(m.reply ? { reply: { id: m.reply.id, name: m.reply.name, text: m.reply.text, mine: m.reply.by === me } } : {}), ...(m.reacts && Object.keys(m.reacts).length ? { reacts: reactView(m, me) } : {}) });
+  const msgView = (m, me, sub) => ({ id: m.id, at: m.at, name: m.name, role: m.role, photo: m.photo || '', text: m.text, mine: own(m, me, sub), ...(m.reply ? { reply: { id: m.reply.id, name: m.reply.name, text: m.reply.text, mine: own(m.reply, me, sub) } } : {}), ...(m.reacts && Object.keys(m.reacts).length ? { reacts: reactView(m, me) } : {}) });
   // A reply keeps a short copy of the message it quotes, so it still reads right after the original scrolls away.
-  const replyOf = (list, id) => { const q = id && list.find((v) => v.id === String(id)); return q ? { id: q.id, by: q.by, name: q.name, text: String(q.text || '').slice(0, 140) } : null; };
+  const replyOf = (list, id) => { const q = id && list.find((v) => v.id === String(id)); return q ? { id: q.id, by: q.by, ...(q.oid ? { oid: q.oid } : {}), name: q.name, text: String(q.text || '').slice(0, 140) } : null; };
   const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[☀-➿])(?:️|‍|\p{Emoji_Modifier}|\p{Extended_Pictographic}|\p{Emoji_Presentation})*$/u;
   const okEmoji = (e) => typeof e === 'string' && e.length <= 16 && EMOJI.test(e);
   function toggleReact(m, me, e) {
@@ -712,9 +717,9 @@ module.exports = function team(x) {
     const all = dms.get().threads || {};
     const row = (id, title, photo) => {
       const t = all[id] || { msgs: [], seen: {} };
-      const seenAt = (t.seen || {})[me] || '';
+      const seenAt = (t.seen || {})[seenK(req)] || '';
       const last = t.msgs[t.msgs.length - 1];
-      return { id, name: title, photo: photo || '', last: last ? { text: String(last.text || '').slice(0, 90), at: last.at, mine: last.by === me } : null, unread: t.msgs.filter((m) => m.by !== me && m.at > seenAt).length };
+      return { id, name: title, photo: photo || '', last: last ? { text: String(last.text || '').slice(0, 90), at: last.at, mine: own(last, me, subOf(req)) } : null, unread: t.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seenAt).length };
     };
     if (isOwnerReq(req)) return staffLogins().map((st) => Object.assign(row(st.id, st.name || st.username, st.photo), { role: st.role === 'driver' ? 'rider' : 'staff' })).sort((a, b) => String((b.last || {}).at || '').localeCompare(String((a.last || {}).at || '')) || a.name.localeCompare(b.name));
     return [Object.assign(row(me, 'Owner', x.photoOf ? x.photoOf({}) : ''), { role: 'owner' })];
@@ -722,11 +727,11 @@ module.exports = function team(x) {
   const roomView = (req) => {
     const me = mine(req);
     const d = room.get();
-    const seen = (d.seen || {})[me] || '';
-    const msgs = d.msgs.slice(-150).map((m) => msgView(m, me));
+    const seen = (d.seen || {})[seenK(req)] || '';
+    const msgs = d.msgs.slice(-150).map((m) => msgView(m, me, subOf(req)));
     const rows = dmRows(req);
     // `dms`: the private chats (2.0.1). `unread` stays the team room's own number (older apps show it as it is).
-    return { msgs, unread: d.msgs.filter((m) => m.by !== me && m.at > seen).length, dms: { rows, unread: rows.reduce((n, r) => n + r.unread, 0) } };
+    return { msgs, unread: d.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seen).length, dms: { rows, unread: rows.reduce((n, r) => n + r.unread, 0) } };
   };
   app.get('/api/team/chat', teamGuard, (req, res) => res.json(roomView(req)));
   app.post('/api/team/chat', teamGuard, limit('teamchat', 240, 15 * 60e3), json, async (req, res) => {
@@ -736,19 +741,19 @@ module.exports = function team(x) {
     const d = room.get();
     const name = nameOf(req);
     const reply = replyOf(d.msgs, req.body && req.body.replyTo);
-    const m = { id: newId(), at: now(), by: me, name, role: roleOf(req), photo: x.photoOf ? x.photoOf(req.session) : '', text, ...(reply ? { reply } : {}) };
+    const m = { id: newId(), at: now(), by: me, ...(subOf(req) ? { oid: subOf(req) } : {}), name, role: roleOf(req), photo: x.photoOf ? x.photoOf(req.session) : '', text, ...(reply ? { reply } : {}) };
     d.msgs = [...d.msgs, m].slice(-1000);
-    d.seen = Object.assign({}, d.seen, { [me]: m.at });
+    d.seen = Object.assign({}, d.seen, { [seenK(req)]: m.at });
     await room.set(d);
     // Everyone else's phones (staff, the rider, the owner), also when they are off duty: it is a chat, not an order.
-    const to = teamPhones((t) => t.staffId !== me);
+    const to = teamPhones((t) => t.staffId !== me || (me === 'owner' && (t.oid || '') !== subOf(req)));
     DELIV.push(to, `Team · ${name.split(' ')[0]}`, `${reply ? '↩ ' : ''}${text.slice(0, 140)}`, { kind: 'team', id: 'team', channel: 'chat' });
     res.json(roomView(req));
   });
   app.post('/api/team/chat/seen', teamGuard, async (req, res) => {
     const d = room.get();
     const last = d.msgs.length ? d.msgs[d.msgs.length - 1].at : now();
-    if ((d.seen || {})[mine(req)] !== last) { d.seen = Object.assign({}, d.seen, { [mine(req)]: last }); await room.set(d); }
+    if ((d.seen || {})[seenK(req)] !== last) { d.seen = Object.assign({}, d.seen, { [seenK(req)]: last }); await room.set(d); }
     res.json({ unread: 0 });
   });
   // An emoji on a message of the team room (the same emoji again takes it off).
@@ -778,8 +783,8 @@ module.exports = function team(x) {
   const dmView = (req, id) => {
     const me = mine(req);
     const t = (dms.get().threads || {})[id] || { msgs: [], seen: {} };
-    const seenAt = (t.seen || {})[me] || '';
-    return { id, name: isOwnerReq(req) ? loginName(id) : 'Owner', msgs: t.msgs.slice(-200).map((m) => msgView(m, me)), unread: t.msgs.filter((m) => m.by !== me && m.at > seenAt).length, dms: { rows: dmRows(req) } };
+    const seenAt = (t.seen || {})[seenK(req)] || '';
+    return { id, name: isOwnerReq(req) ? loginName(id) : 'Owner', msgs: t.msgs.slice(-200).map((m) => msgView(m, me, subOf(req))), unread: t.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seenAt).length, dms: { rows: dmRows(req) } };
   };
   app.get('/api/team/dm', teamGuard, (req, res) => { const rows = dmRows(req); res.json({ rows, unread: rows.reduce((n, r) => n + r.unread, 0) }); });
   app.get('/api/team/dm/:id', teamGuard, (req, res) => { const id = dmThread(req, res); if (id) res.json(dmView(req, id)); });
@@ -793,13 +798,13 @@ module.exports = function team(x) {
     const t = all.threads[id] || (all.threads[id] = { msgs: [], seen: {} });
     const reply = replyOf(t.msgs, req.body && req.body.replyTo);
     const name = nameOf(req);
-    const m = { id: newId(), at: now(), by: me, name, role: roleOf(req), photo: x.photoOf ? x.photoOf(req.session) : '', text, ...(reply ? { reply } : {}) };
+    const m = { id: newId(), at: now(), by: me, ...(subOf(req) ? { oid: subOf(req) } : {}), name, role: roleOf(req), photo: x.photoOf ? x.photoOf(req.session) : '', text, ...(reply ? { reply } : {}) };
     t.msgs = [...t.msgs, m].slice(-600);
-    t.seen = Object.assign({}, t.seen, { [me]: m.at });
+    t.seen = Object.assign({}, t.seen, { [seenK(req)]: m.at });
     await dms.set(all);
     // Only the other side's phones: the staff member's own (written by the owner), or the owner's (written by staff).
     const other = isOwnerReq(req) ? id : 'owner';
-    DELIV.push(teamPhones((p) => p.staffId === other), isOwnerReq(req) ? 'Owner (private)' : `${name.split(' ')[0]} (private)`, `${reply ? '↩ ' : ''}${text.slice(0, 140)}`, { kind: 'dm', id: isOwnerReq(req) ? 'owner' : id, channel: 'chat' });
+    DELIV.push(teamPhones((p) => p.staffId === other || (isOwnerReq(req) && p.staffId === 'owner' && (p.oid || '') !== subOf(req))), isOwnerReq(req) ? `${subOf(req) ? name.split(' ')[0] : 'Owner'} (private)` : `${name.split(' ')[0]} (private)`, `${reply ? '↩ ' : ''}${text.slice(0, 140)}`, { kind: 'dm', id: isOwnerReq(req) ? 'owner' : id, channel: 'chat' });
     res.json(dmView(req, id));
   });
   app.post('/api/team/dm/:id/seen', teamGuard, async (req, res) => {
@@ -807,7 +812,7 @@ module.exports = function team(x) {
     const all = dms.get();
     const t = (all.threads || {})[id];
     const me = mine(req);
-    if (t && t.msgs.length && (t.seen || {})[me] !== t.msgs[t.msgs.length - 1].at) { t.seen = Object.assign({}, t.seen, { [me]: t.msgs[t.msgs.length - 1].at }); await dms.set(all); }
+    if (t && t.msgs.length && (t.seen || {})[seenK(req)] !== t.msgs[t.msgs.length - 1].at) { t.seen = Object.assign({}, t.seen, { [seenK(req)]: t.msgs[t.msgs.length - 1].at }); await dms.set(all); }
     res.json({ unread: 0 });
   });
   app.post('/api/team/dm/:id/:msg/react', teamGuard, limit('teamreact', 400, 15 * 60e3), json, async (req, res) => {

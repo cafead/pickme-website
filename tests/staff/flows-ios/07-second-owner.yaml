@@ -1,0 +1,45 @@
+appId: np.com.pickmecafe.staff
+---
+# 2.0.2: Dipendra's owner login on iPhone / iPad. Real checks: his own name, no "Arpana" greeting, the bell sheet closes.
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 120000
+- tapOn:
+    id: "login-id"
+- inputText: "dipendra"
+- pressKey: Enter
+- inputText: "pass5678"
+- tapOn: "Log in"
+- tapOn:
+    text: "Allow"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-home"
+    timeout: 60000
+- tapOn:
+    text: "Allow"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: g01-second-owner-home
+- assertNotVisible: "Tap to (start the day|go on)"
+- assertNotVisible: ".*Arpana.*"
+- assertVisible: ".*Dipendra.*"
+- tapOn:
+    id: "bell"
+    waitToSettleTimeoutMs: 3000
+- extendedWaitUntil:
+    visible: "Notifications"
+    timeout: 20000
+- tapOn:
+    id: "sheet-x"
+- waitForAnimationToEnd
+- assertNotVisible: "Notifications"
+- tapOn:
+    id: "tab-more"
+- waitForAnimationToEnd
+- assertVisible: ".*Dipendra.*"
+- takeScreenshot: g05-second-owner-more

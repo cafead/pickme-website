@@ -8,6 +8,11 @@ on:
   push:
     branches: [staff-test-ios]
   workflow_dispatch:
+    inputs:
+      full:
+        description: 'Small iPhone, big iPhone and iPad (before a release). Otherwise one small iPhone only.'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -95,6 +100,8 @@ jobs:
       - name: Run the app on iPhone simulators
         env:
           OUT: ${{ github.workspace }}/out
+          FULL: ${{ inputs.full }}
+          MSG: ${{ github.event.head_commit.message }}
         run: |
           npm ci --omit=dev
           SMALL=$(xcrun simctl list devices available | grep -oE "iPhone (SE \(3rd generation\)|16e|17e)" | head -1)
@@ -104,6 +111,8 @@ jobs:
           IPAD=$(xcrun simctl list devices available | grep -oE "iPad \(A1[0-9]\)" | sort -r | head -1)
           [ -z "$IPAD" ] && IPAD=$(xcrun simctl list devices available | grep -E "^ +iPad" | grep -v mini | head -1 | sed -E 's/ \([0-9A-F-]{36}\).*//' | xargs)
           echo "phones: [$SMALL] [$MID] [$BIG] iPad: [$IPAD]"
+          # Owner, 3 Dec 2026 (faster rounds): a normal round is one small iPhone; "full" (or [full] in the commit) adds the big one and the iPad.
+          if [ "$FULL" != "true" ] && ! printf '%s' "$MSG" | grep -q "\[full\]"; then BIG=""; IPAD=""; fi
           bash tests/staff/run-ios.sh "$PWD/sim-app/Staff.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"} ${IPAD:+"$IPAD"}
           bash tests/customer/run-ios.sh "$PWD/sim-capp/Customer.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"} ${IPAD:+"$IPAD"}
       - name: Make the pictures smaller and put them on the branch staff-test-ios-shots

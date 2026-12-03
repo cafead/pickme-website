@@ -578,17 +578,17 @@ module.exports = function cafe(x) {
     await fs.promises.writeFile(path.join(UPLOADS, file), req.body);
     const a = auth.get();
     const url = `/uploads/${file}`;
-    if (req.session.staff) { const st = a.staff.find((v) => v.id === req.session.staff.id); if (st) st.photo = url; } else a.ownerPhoto = url;
+    if (req.session.staff) { const st = a.staff.find((v) => v.id === req.session.staff.id); if (st) st.photo = url; } else if (req.session.owner) { const o = (a.owners || []).find((v) => v.id === req.session.owner.id); if (o) o.photo = url; } else a.ownerPhoto = url;
     await auth.set(a);
     res.json({ photo: url });
   });
   app.delete('/api/desk/me/photo', team, async (req, res) => {
     const a = auth.get();
-    if (req.session.staff) { const st = a.staff.find((v) => v.id === req.session.staff.id); if (st) delete st.photo; } else delete a.ownerPhoto;
+    if (req.session.staff) { const st = a.staff.find((v) => v.id === req.session.staff.id); if (st) delete st.photo; } else if (req.session.owner) { const o = (a.owners || []).find((v) => v.id === req.session.owner.id); if (o) delete o.photo; } else delete a.ownerPhoto;
     await auth.set(a);
     res.json({ photo: '' });
   });
-  const photoOf = (s) => (s ? (s.staff ? s.staff.photo || '' : auth.get().ownerPhoto || '') : '');
+  const photoOf = (s) => (s ? (s.staff ? s.staff.photo || '' : s.owner ? (((auth.get().owners || []).find((v) => v.id === s.owner.id) || {}).photo || '') : auth.get().ownerPhoto || '') : '');
 
   /* ---------- the clock: takeaways for later, the owner's evening email ---------- */
   async function tick() {
