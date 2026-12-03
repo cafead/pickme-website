@@ -49,6 +49,11 @@ appId: np.com.pickmecafe.staff
     element: ".*Cancel order"
     direction: DOWN
     visibilityPercentage: 100
+# "visible" can still mean under the floating bottom bar (Android 12: the tap went to More): lift it a little
+- swipe:
+    start: "50%, 72%"
+    end: "50%, 57%"
+- waitForAnimationToEnd
 - tapOn: ".*Cancel order"
 - waitForAnimationToEnd
 - takeScreenshot: e03-cancel-sheet

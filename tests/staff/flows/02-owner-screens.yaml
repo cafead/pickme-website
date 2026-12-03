@@ -28,15 +28,20 @@ appId: np.com.pickmecafe.staff
     timeout: 30000
 - takeScreenshot: b01-home
 # the owner's card for cash handed over: Other amount (a sheet with a number box), then Received
-- tapOn: "Other amount"
-- waitForAnimationToEnd
-- inputText: "650"
-- takeScreenshot: b02-other-amount-keyboard-up
-- tapOn: "✕"
-- waitForAnimationToEnd
-- tapOn: "Received"
-- waitForAnimationToEnd
-- takeScreenshot: b03-after-received
+# (only when the card is there: on a second try of this flow it was already marked received)
+- runFlow:
+    when:
+      visible: "Other amount"
+    commands:
+      - tapOn: "Other amount"
+      - waitForAnimationToEnd
+      - inputText: "650"
+      - takeScreenshot: b02-other-amount-keyboard-up
+      - tapOn: "✕"
+      - waitForAnimationToEnd
+      - tapOn: "Received"
+      - waitForAnimationToEnd
+      - takeScreenshot: b03-after-received
 - scroll
 - takeScreenshot: b04-home-scrolled
 - scroll

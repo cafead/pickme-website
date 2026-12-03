@@ -14,7 +14,15 @@ gather() { # Maestro leaves its screenshots next to the flows (or where it was s
 }
 flow() { # flow <file>: one Maestro flow; a failed flow does not stop the rest
   adb shell cmd statusbar collapse > /dev/null 2>&1 # a shade left open by the flow before hid the app from the next ones (Android 13, 3 Dec 2026)
-  echo "=== $1 $(date +%T)"; ( cd "$OUT" && timeout 900 maestro test "$HERE/flows/$1" > "$OUT/log-$1.txt" 2>&1 ); local r=$?
+  echo "=== $1 $(date +%T)"; ( cd "$OUT" && timeout 600 maestro test "$HERE/flows/$1" > "$OUT/log-$1.txt" 2>&1 ); local r=$?
+  if [ $r -ne 0 ]; then
+    # one more try from a fresh start: the emulator sometimes drops a tap or hangs a step (3 Dec 2026, Android 14:
+    # "Sold out today" tapped and nothing opened; a tap on "Take a new order" never returned). Both tries are kept:
+    # FIRST-TRY-<flow>.png and first-try-log-<flow>.txt; only a second failure makes FAILED-<flow>.png.
+    shot "FIRST-TRY-${1%.yaml}"; mv -f "$OUT/log-$1.txt" "$OUT/first-try-log-$1.txt"; tail -6 "$OUT/first-try-log-$1.txt"
+    adb shell am force-stop $APP; adb shell cmd statusbar collapse > /dev/null 2>&1; sleep 3
+    echo "    again $(date +%T)"; ( cd "$OUT" && timeout 600 maestro test "$HERE/flows/$1" > "$OUT/log-$1.txt" 2>&1 ); r=$?
+  fi
   echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${1%.yaml}"; tail -12 "$OUT/log-$1.txt"; }; gather; return 0
 }
 touch "$OUT/.start"
