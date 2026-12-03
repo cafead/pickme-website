@@ -54,7 +54,22 @@ appId: np.com.pickmecafe.staff
     when:
       visible: "Other amount"
     commands:
+      - takeScreenshot: b01b-before-other-amount
       - tapOn: "Other amount"
+      - extendedWaitUntil:
+          visible:
+            id: "hand-amount"
+          timeout: 6000
+          optional: true
+      # 3 Dec: on the iPhone the first tap opened nothing. Find out whether a second tap does (something unseen
+      # swallowed the first tap) or not (the sheet itself fails). The picture name says which one happened.
+      - runFlow:
+          when:
+            notVisible:
+              id: "hand-amount"
+          commands:
+            - takeScreenshot: SECOND-TAP-NEEDED-other-amount
+            - tapOn: "Other amount"
       - extendedWaitUntil:
           visible:
             id: "hand-amount"

@@ -26,7 +26,8 @@ appId: np.com.pickmecafe.staff
       - inputText: "pass5678"
 - assertVisible:
     text: "pass5678"
-- tapOn: "Log in"
+# the Log in button is under the keyboard on a small iPhone: a tap there typed a "y" (3 Dec run)
+- pressKey: Enter
 - tapOn:
     text: "Allow"
     optional: true

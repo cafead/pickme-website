@@ -15,6 +15,10 @@ button:disabled { opacity: .5; cursor: default; }
 .quiet { border-color: transparent; background: none; }
 .danger { color: var(--new); }
 input, select, textarea { min-height: 42px; width: 100%; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+/* iPhone Safari and the app's web pages: a date box keeps its own minimum width and pushed the Billing page wider
+   than the screen (cards cut off at the right, 3 Dec 2026 iPhone 17e test) */
+input[type=date], input[type=time], input[type=datetime-local] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+input[type=date]::-webkit-date-and-time-value, input[type=time]::-webkit-date-and-time-value { text-align: left; }
 input[type=checkbox], input[type=radio] { min-height: 0; width: 20px; height: 20px; padding: 0; flex: 0 0 auto; accent-color: var(--main); }
 /* A tick box or a choice with its words beside it, everywhere (the expense form's "How was it paid?" choices were drawn
    as two huge circles, each on a line of its own, on Android: seen on the test phones, 1 Dec 2026). */
