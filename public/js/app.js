@@ -3093,8 +3093,13 @@
       markSoldOut(S.c);
       S.reviews = Array.isArray(r) ? r : [];
       render();
-      if (!PREVIEW) { loadAccount().then(() => { if (location.hash === '#account') openAccount('orders'); }); startLive(); }
       const q = new URLSearchParams(location.search);
+      // Version 2.0.1: a tracking link from the cafe (/t/<order>/<key>, shared in WhatsApp, Viber, SMS...): the order is
+      // kept on this phone like one placed here, and its live card opens (steps, the rider on his way, chat, Call).
+      const trackId = (q.get('track') || '').replace(/[^\w-]/g, '').slice(0, 30);
+      const trackKey = (q.get('k') || '').replace(/[^a-f0-9]/g, '').slice(0, 40);
+      if (trackId && trackKey && !PREVIEW) { rememberOrder({ id: trackId, key: trackKey }); try { history.replaceState(null, '', '/'); } catch (e) { /* old browser */ } }
+      if (!PREVIEW) { loadAccount().then(() => { if (location.hash === '#account' || (trackId && trackKey)) openAccount('orders'); }); startLive(); }
       if (/^#tab-/.test(location.hash)) {
         const id = location.hash.slice(5);
         if (S.c.menu.categories.some((x) => x.id === id)) { S.tab = id; redrawMenu(); }

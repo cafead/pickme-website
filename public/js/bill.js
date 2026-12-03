@@ -29,7 +29,7 @@
   function fresh() {
     // kind: takeaway (pay now) | table | later (a takeaway with a pick-up time) | delivery (taken by phone or WhatsApp,
     // version 2.0.1, with its address and delivery fee) | tab (an older named tab)
-    return { fee: 0, address: '', kind: 'takeaway', tableNo: 0, schedule: null, paid: '', dirty: false, saved: false, lines: [], dKind: 'amount', dValue: '', dReason: '', name: '', pan: '', phone: '', table: '', note: '', payment: '', received: '', usePoints: '', orderId: '', tabId: '', tabTitle: '', ref: rid() };
+    return { fee: 0, feeTyped: false, address: '', loc: null, km: null, payBefore: false, kind: 'takeaway', tableNo: 0, schedule: null, paid: '', dirty: false, saved: false, lines: [], dKind: 'amount', dValue: '', dReason: '', name: '', pan: '', phone: '', table: '', note: '', payment: '', received: '', usePoints: '', orderId: '', tabId: '', tabTitle: '', ref: rid() };
   }
   /* A short buzz on every tap, so staff feel that the tap was taken (setting kept on this device). */
   const vibeOn = () => { try { return localStorage.getItem('pm_vibe') !== 'off'; } catch (e) { return true; } };
@@ -288,6 +288,8 @@
       <div class="sum num"><div><span>Subtotal</span><span>${rs(t.subtotal)}</span></div>${t.discount ? `<div><span>Discount</span><span>− ${rs(t.discount)}</span></div>` : ''}${t.points ? `<div><span>Points used</span><span>− ${rs(t.points)}</span></div>` : ''}${b.kind === 'delivery' ? `<div><span>Delivery fee</span><span>${t.fee ? `+ ${rs(t.fee)}` : 'none'}</span></div>` : ''}<div class="total"><span>Total</span><span>${rs(t.total)}</span></div></div>
       <div class="actions" style="margin-top:12px">${b.paid
     ? '<button type="button" class="main" data-do="collected">Collected: take it off the list</button>'
+    : b.kind === 'delivery' && !b.orderId
+      ? `<button type="button" class="addmore" data-do="close-cart">+ Add items</button><button type="button" class="main" data-do="send-delivery"${b.lines.length ? '' : ' disabled'}>🛵 Send to the rider</button><button type="button" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save for later'}</button>${b.saved ? '<button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
     : isTab
       ? `<button type="button" class="addmore" data-do="close-cart">+ Add items</button><button type="button" class="main" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save the order'}</button><button type="button" class="pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.saved ? '<button type="button" data-do="move">Move to another table</button><button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
       : `<button type="button" class="main pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.lines.length ? '<button type="button" class="danger" data-do="clear">Clear</button>' : S.last && S.last.length ? '<button type="button" data-do="repeat">Repeat the last bill</button>' : ''}`}</div>`;
@@ -300,7 +302,76 @@
     const other = fee && fee !== F.near && fee !== F.far;
     return `<div class="feebox"><div class="feehead"><b>Delivery fee</b>${iBtn('fee')}</div>
       <div class="chips feechips"><button type="button" class="chip${fee === F.near ? ' on' : ''}" data-fee="${F.near}">${rs(F.near)}<small>up to ${F.km} km</small></button><button type="button" class="chip${fee === F.far ? ' on' : ''}" data-fee="${F.far}">${rs(F.far)}<small>over ${F.km} km</small></button><button type="button" class="chip${other ? ' on' : ''}" data-fee="other">${other ? rs(fee) : 'Other'}<small>${other ? 'typed' : 'type it'}</small></button><button type="button" class="chip quiet${fee ? '' : ' on'}" data-fee="0">No fee<small>free delivery</small></button></div>
-      <div class="fields"><label class="wide">Address<input data-f="address" maxlength="200" value="${esc(b.address)}" autocomplete="off" placeholder="Tole, landmark, ward"></label></div></div>`;
+      <div class="fields"><label class="wide">Address<input data-f="address" maxlength="200" value="${esc(b.address)}" autocomplete="off" placeholder="Tole, landmark, ward"></label></div>
+      <div class="pinrow"><button type="button" class="pinbtn${b.loc ? ' on' : ''}" data-do="pin-map">📍 ${b.loc ? `Pinned · ${b.km} km` : 'Search or pin on the map'}</button>${b.loc ? '<button type="button" class="quiet" data-do="pin-clear">Remove pin</button>' : ''}</div>
+      <div class="chips feechips paychips"><button type="button" class="chip${b.payBefore ? '' : ' on'}" data-paybefore="0">Pay on delivery<small>cash or QR to the rider</small></button><button type="button" class="chip${b.payBefore ? ' on' : ''}" data-paybefore="1">Paid already<small>Fonepay before</small></button></div></div>`;
+  }
+  // Version 2.0.1 (owner, 3 Dec 2026): the delivery spot of a phone / WhatsApp order: search a place or move the map
+  // (the website's /m/pick page: the Google map when it is set up, the free map with its own search otherwise).
+  function openPinMap() {
+    const a = Object.assign({ lat: 27.4287, lng: 85.0322, radiusKm: 9 }, (S.content && S.content.delivery) || {});
+    const b = S.bill;
+    const q = new URLSearchParams({ clat: a.lat, clng: a.lng, r: a.radiusKm, ...(b.loc ? { lat: b.loc.lat, lng: b.loc.lng } : {}) });
+    const wrap = document.createElement('div');
+    wrap.id = 'pinmap';
+    wrap.innerHTML = `<div class="pm-in"><header><b>Where is the delivery?</b><small>Search a place, or move the map so the pin sits on the house.</small></header>
+      <iframe src="/m/pick?${q}" title="Choose the delivery spot"></iframe>
+      <footer><span id="pm-info">Move the map…</span><button type="button" class="quiet" data-pm="cancel">Cancel</button><button type="button" class="main" data-pm="ok" disabled>Use this spot</button></footer></div>`;
+    document.body.appendChild(wrap);
+    let at = null;
+    const onMsg = (e) => { try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; if (!m || m.type !== 'pin') return; at = m; const F = FEES(); const fee = m.km > F.km ? F.far : F.near; $('pm-info').innerHTML = m.out ? `<b class="bad">${m.km} km: outside the delivery area</b>` : `${m.km} km from the cafe · ${rs(fee)}`; wrap.querySelector('[data-pm=ok]').disabled = false; } catch (err) { /* not ours */ } };
+    window.addEventListener('message', onMsg);
+    const close = () => { window.removeEventListener('message', onMsg); wrap.remove(); };
+    wrap.addEventListener('click', (e) => {
+      const k = e.target.closest('[data-pm]'); if (!k) return;
+      if (k.dataset.pm === 'ok' && at) {
+        b.loc = { lat: at.lat, lng: at.lng }; b.km = at.km;
+        // The fee follows the distance (Rs 150 up to 7 km, Rs 250 further) unless staff typed their own amount.
+        if (!b.feeTyped) { const F = FEES(); b.fee = at.km > F.km ? F.far : F.near; }
+        changed();
+      }
+      close();
+    });
+  }
+  // Send the phone / WhatsApp delivery as a real order: the rider gets it, and the customer gets a link to follow it.
+  async function sendDelivery() {
+    const b = S.bill; const t = totals(b);
+    if (!b.lines.length) return toast('Add the items first.', true);
+    if (!b.name || !b.phone) return toast('Write the customer\'s name and phone (tap the title).', true);
+    if (!b.address && !b.loc) return toast('Write the address or pin it on the map.', true);
+    let r;
+    try { r = await api('POST', '/api/desk/orders/phone', { name: b.name, phone: b.phone, address: b.address, location: b.loc, fee: t.fee, pay: b.payBefore ? 'paid' : 'cod', notes: b.note, lines: b.lines.map((l) => ({ key: l.key, name: l.name, label: l.label, price: l.price, qty: l.qty, note: l.note, extras: l.extras })) }); } catch (err) { return toast(err.message, true); }
+    if (b.tabId && b.saved) { try { await api('DELETE', `/api/desk/tabs/${b.tabId}?done=1`); } catch (err) { /* it was only a draft */ } }
+    const who = b.name; const ph = b.phone;
+    S.bill = fresh(); S.pts = null; S.cartOpen = false; await loadTabs(); changed(false);
+    shareLink({ id: r.id, link: r.link, name: who, phone: ph, first: true });
+  }
+  // The tracking link: WhatsApp to the customer's number, any other app (Viber, SMS, Messenger...), or copy.
+  function shareLink(o) {
+    const text = `Hello${o.name ? ` ${String(o.name).split(' ')[0]}` : ''}, this is Pick Me Cafe. Follow your order ${o.id} here: ${o.link}`;
+    const ph = String(o.phone || '').replace(/\D/g, '');
+    const wa = `https://wa.me/${ph.length === 10 ? '977' + ph : ph}?text=${encodeURIComponent(text)}`;
+    const wrap = document.createElement('div');
+    wrap.id = 'sharelink';
+    wrap.innerHTML = `<div class="sl-in">${o.first ? `<p class="sl-ok">🛵 Order ${esc(o.id)} sent to the rider</p>` : `<p class="sl-ok">Order ${esc(o.id)}</p>`}
+      <p class="soft">Send the customer this link. It shows the order's steps and the rider coming, in any phone's browser.</p>
+      <p class="sl-link">${esc(o.link)}</p>
+      <div class="sl-btns"><button type="button" class="main" data-sl="wa">WhatsApp ${esc(o.phone || '')}</button><button type="button" data-sl="share">Other app (Viber, SMS…)</button><button type="button" data-sl="copy">Copy the link</button><button type="button" class="quiet" data-sl="close">Close</button></div></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-sl]'); if (!k) { if (e.target === wrap) wrap.remove(); return; }
+      const what = k.dataset.sl;
+      if (what === 'close') return wrap.remove();
+      if (what === 'wa') { if (IN_APP) toApp({ type: 'open', url: wa }); else window.open(wa, '_blank', 'noopener'); return; }
+      if (what === 'share') {
+        if (IN_APP) return toApp({ type: 'share', text });
+        if (navigator.share) { try { await navigator.share({ text }); } catch (err) { /* closed */ } return; }
+      }
+      try { await navigator.clipboard.writeText(text); toast('Link copied: paste it in any app.'); } catch (err) { window.prompt('Copy the link:', o.link); }
+    });
+  }
+  async function shareOrder(id) {
+    try { const r = await api('GET', `/api/desk/orders/${encodeURIComponent(id)}/link`); shareLink({ id, link: r.link, name: r.name, phone: r.phone }); } catch (err) { toast(err.message, true); }
   }
   async function newDelivery() {
     if (!(await leaveBill())) return;
@@ -329,7 +400,7 @@
     if (!b.tabId) return false;
     if (!b.lines.length) { toast('Add at least one item first.', true); return false; }
     try {
-      await api('PUT', `/api/desk/tabs/${b.tabId}`, { title: b.tabTitle, kind: ['table', 'later', 'delivery'].includes(b.kind) ? b.kind : 'tab', ...(b.kind === 'delivery' ? { fee: money(Number(b.fee) || 0), address: b.address } : {}), table: b.tableNo, schedule: b.schedule, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), name: b.name, pan: b.pan, phone: b.phone, note: b.note, reason, paid: b.paid });
+      await api('PUT', `/api/desk/tabs/${b.tabId}`, { title: b.tabTitle, kind: ['table', 'later', 'delivery'].includes(b.kind) ? b.kind : 'tab', ...(b.kind === 'delivery' ? { fee: money(Number(b.fee) || 0), address: b.address, loc: b.loc, km: b.km, payBefore: b.payBefore, feeTyped: b.feeTyped } : {}), table: b.tableNo, schedule: b.schedule, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), name: b.name, pan: b.pan, phone: b.phone, note: b.note, reason, paid: b.paid });
       b.dirty = false; b.saved = true;
       await loadTabs();
       if (S.tab === 'new') { paintCart(); paintDock(); }
@@ -353,7 +424,7 @@
   function openTab(id) {
     const t = S.tabs.find((v) => v.id === id); if (!t) return false;
     const b = fresh();
-    Object.assign(b, { kind: ['table', 'later', 'delivery'].includes(t.kind) ? t.kind : 'tab', fee: t.kind === 'delivery' ? Number(t.fee) || 0 : 0, address: t.address || '', tableNo: t.table || 0, schedule: t.schedule || null, paid: t.paid || '', saved: true, lines: t.lines.map((l) => ({ ...l })), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '', table: t.kind === 'table' ? String(t.table) : '', tabId: t.id, tabTitle: t.title });
+    Object.assign(b, { kind: ['table', 'later', 'delivery'].includes(t.kind) ? t.kind : 'tab', fee: t.kind === 'delivery' ? Number(t.fee) || 0 : 0, address: t.address || '', loc: t.loc || null, km: t.km == null ? null : t.km, payBefore: Boolean(t.payBefore), feeTyped: Boolean(t.feeTyped), tableNo: t.table || 0, schedule: t.schedule || null, paid: t.paid || '', saved: true, lines: t.lines.map((l) => ({ ...l })), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '', table: t.kind === 'table' ? String(t.table) : '', tabId: t.id, tabTitle: t.title });
     S.bill = b; S.pts = null; lookPoints(); changed(false);
     return true;
   }
@@ -558,7 +629,7 @@
     const count = (ls) => ls.reduce((n, l) => n + l.qty, 0);
     const cafeRow = (t) => { const old = staleTab(t); return `<article class="orow cafe${old ? ' stale' : ''}" data-open-tab="${esc(t.id)}" role="button" tabindex="0"><div class="ow"><b>${esc(t.kind === 'table' ? `Table ${t.table}` : t.kind === 'delivery' ? `Delivery · ${t.name || ''}` : t.kind === 'later' && t.schedule ? `Takeaway at ${t12(t.schedule.time)}${t.schedule.date !== nepalDay(new Date().toISOString()) ? ` on ${t.schedule.date}` : ''}` : t.title)}</b><small>${old ? 'Open over 3 hours · please close' : esc([t.byName, agoOf(t.openedAt || t.at), `${count(t.lines)} item${count(t.lines) === 1 ? '' : 's'}`, t.name].filter(Boolean).join(' · '))}</small>${S.showItems ? `<small class="its">${items(t.lines)}</small>` : ''}</div>${t.paid ? '<span class="tag ok">Paid</span>' : ''}<b class="num">${tabSum(t)}</b></article>`; };
     const onRow = (o) => `<article class="orow online" id="o-${esc(o.id)}"><div class="ow"><b>${esc(o.type === 'dinein' ? (o.tableNo ? `Table ${o.tableNo}` : 'At the cafe') : TYPE[o.type] || o.type)} · ${esc(o.id)}</b><small>${esc([o.name || 'Guest', NAMES[o.status] || o.status, o.paid ? 'paid' : o.billNo ? `bill ${o.billNo}, waiting for payment` : 'not paid'].join(' · '))}</small>${S.showItems ? `<small class="its">${items(o.lines)}</small>` : ''}
-      <div class="obtns">${toBill(o) ? `<button type="button" class="main small" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? (staffLocked(o) ? 'Print the bill' : 'Make the bill') : 'Take payment'}</button>` : ''}${o.billNo && !o.paid && o.type === 'pickup' ? `<button type="button" class="main small" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${o.status !== 'done' ? `<button type="button" class="quiet small danger" data-cancel-online="${esc(o.id)}">Cancel</button>` : ''}</div></div><b class="num">${rs(o.total)}</b></article>`;
+      <div class="obtns">${o.type === 'delivery' && o.status !== 'done' && o.status !== 'cancelled' ? `<button type="button" class="quiet small" data-do="share-order" data-id="${esc(o.id)}">🔗 Link</button>` : ''}${toBill(o) ? `<button type="button" class="main small" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? (staffLocked(o) ? 'Print the bill' : 'Make the bill') : 'Take payment'}</button>` : ''}${o.billNo && !o.paid && o.type === 'pickup' ? `<button type="button" class="main small" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${o.status !== 'done' ? `<button type="button" class="quiet small danger" data-cancel-online="${esc(o.id)}">Cancel</button>` : ''}</div></div><b class="num">${rs(o.total)}</b></article>`;
     // A takeaway started but not finished stays here so it is not lost when staff go back to the list.
     const b = S.bill; const t = totals(b);
     const going = !b.tabId && !b.orderId && t.count ? `<button type="button" class="orow resume" data-do="resume"><span class="ow"><b>${esc(billTitle())} · not finished</b><small>${t.count} item${t.count === 1 ? '' : 's'} · tap to go on</small></span><b class="num">${rs(t.total)}</b></button>` : '';
@@ -1500,8 +1571,9 @@
       let fee = Number(d.fee);
       if (d.fee === 'other') { const v = await ask({ title: 'Delivery fee', input: { label: 'Amount in Rs', type: 'number' }, ok: 'Use it' }); if (v === null || v === undefined || v === '') return; fee = Number(v); }
       if (!(fee >= 0 && fee <= 5000)) return toast('The delivery fee must be between Rs 0 and Rs 5,000.', true);
-      S.bill.fee = money(fee); return changed();
+      S.bill.fee = money(fee); S.bill.feeTyped = d.fee === 'other'; return changed();
     }
+    if (d.paybefore !== undefined) { S.bill.payBefore = d.paybefore === '1'; return changed(); }
     if (d.add) {
       const it = catalogue().find((i) => i.id === d.add); const p = it && it.prices[Number(d.n)];
       if (!p) return;
@@ -1541,6 +1613,10 @@
     if (d.do === 'settle-done') return doSettle();
     if (d.do === 'pay-done') return doPay(true);
     if (d.do === 'pay-noprint') return doPay(false);
+    if (d.do === 'send-delivery') return sendDelivery();
+    if (d.do === 'pin-map') return openPinMap();
+    if (d.do === 'pin-clear') { S.bill.loc = null; S.bill.km = null; return changed(); }
+    if (d.do === 'share-order') return shareOrder(d.id);
     if (d.do === 'save-order') { if (await saveTab()) toast(`${billTitle()}: order saved.`); return; }
     if (d.do === 'takeaway') return newTakeaway();
     if (d.do === 'later') return newLater();

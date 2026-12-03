@@ -33,6 +33,7 @@ export const content = () => get('/api/content');
 
 // counter
 export const orders = () => get('/api/desk/orders');
+export const orderLink = (id) => get(`/api/desk/orders/${encodeURIComponent(id)}/link`); // 2.0.1: tracking link
 export const bookings = () => get('/api/desk/bookings');
 export const calls = () => get('/api/desk/calls');
 export const drivers = () => get('/api/desk/drivers');

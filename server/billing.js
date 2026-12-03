@@ -82,6 +82,13 @@ module.exports = function billing(x) {
   const billNo = (n) => 'PM-' + String(n).padStart(5, '0');
   // Version 2.0.1 (owner, 2 Dec 2026): staff add a delivery fee to a delivery taken by phone or WhatsApp. Any amount
   // from 0 to 5,000 (Rs 150 up to 7 km and Rs 250 further are the quick choices). null = a wrong amount.
+  // The map pin and choices of a phone / WhatsApp delivery that is saved for later (2.0.1).
+  const deliverySpot = (b) => {
+    const lat = Number(b.loc && b.loc.lat); const lng = Number(b.loc && b.loc.lng);
+    const loc = Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 } : null;
+    const km = Number(b.km);
+    return { loc, km: loc && km >= 0 && km < 1000 ? Math.round(km * 10) / 10 : null, payBefore: Boolean(b.payBefore), feeTyped: Boolean(b.feeTyped) };
+  };
   const deliveryFeeOf = (v) => { if (v === undefined || v === null || v === '') return 0; const n = money(v); return Number.isFinite(n) && n >= 0 && n <= 5000 ? n : null; };
   // The delivery fee of a bill: a phone / WhatsApp delivery (bill.delivery), or the "Delivery charge" line of an online order's bill.
   const feeOfBill = (b) => (b.delivery ? Number(b.delivery.fee) || 0 : (b.orderId ? (b.lines || []).filter((l) => l.name === 'Delivery charge' && !l.key).reduce((n, l) => n + l.price * l.qty, 0) : 0));
@@ -184,7 +191,7 @@ module.exports = function billing(x) {
     const tab = {
       id: req.params.id, title, kind, ...(table ? { table } : {}), lines, name: str(b.name, 80), pan: str(b.pan, 20), phone: str(b.phone, 20), note: str(b.note, 200),
       ...(schedule ? { schedule } : {}), ...(old && old.rang ? { rang: old.rang } : {}),
-      ...(kind === 'delivery' ? { fee, address: str(b.address, 200) } : {}),
+      ...(kind === 'delivery' ? { fee, address: str(b.address, 200), ...deliverySpot(b) } : {}),
       // A takeaway for later that was paid when it was ordered stays on the list (as paid) until it is collected.
       ...(/^PM-\d{5,}$/.test(b.paid || '') ? { paid: b.paid } : old && old.paid ? { paid: old.paid } : {}),
       by: old ? old.by : who(req), byName: old ? old.byName || '' : nameOf(req), openedAt: old ? old.openedAt : new Date().toISOString(), at: new Date().toISOString(),

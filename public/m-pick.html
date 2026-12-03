@@ -12,12 +12,21 @@
   .centre { position: absolute; left: 50%; top: 50%; z-index: 500; width: 34px; height: 34px; margin: -34px 0 0 -17px; pointer-events: none; }
   .centre span { display: block; width: 34px; height: 34px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #A8843A; box-shadow: 0 6px 14px -6px rgba(0,0,0,.55); }
   .centre span::after { content: ""; position: absolute; left: 11px; top: 11px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  /* Version 2.0.1: a place search over the free map (the Google map has its own). */
+  .find { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 600; font: 16px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .find input { box-sizing: border-box; width: 100%; height: 46px; border: 1px solid rgba(0,0,0,.18); border-radius: 23px; padding: 0 16px; font: inherit; background: #fff; box-shadow: 0 6px 18px -10px rgba(0,0,0,.5); }
+  .find ul { list-style: none; margin: 6px 0 0; padding: 4px 0; background: #fff; border-radius: 14px; box-shadow: 0 10px 24px -12px rgba(0,0,0,.5); max-height: 50vh; overflow: auto; }
+  .find li { padding: 10px 14px; border-bottom: 1px solid rgba(0,0,0,.06); cursor: pointer; }
+  .find li:last-child { border-bottom: 0; }
+  .find li small { display: block; color: #7a6a58; font-size: 12px; }
+  .find .none { color: #7a6a58; cursor: default; }
   .cafe { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 2px solid #A8843A; font-size: 15px; }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div class="centre"><span></span></div>
+<div class="find" id="find" hidden><input id="find-q" type="search" placeholder="Search a place, tole or landmark" autocomplete="off" enterkeyhint="search" aria-label="Search a place"><ul id="find-list" hidden></ul></div>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/js/gmap.js"></script>
 <script>
@@ -40,7 +49,28 @@
     if (gmap) return;
     document.querySelector('.centre').style.display = '';
     leaflet();
+    search();
   };
+  // The free search (server: /api/geo/search, OpenStreetMap). Tap a result: the map moves there.
+  function search() {
+    var box = document.getElementById('find'); var inp = document.getElementById('find-q'); var ul = document.getElementById('find-list');
+    if (q.get('search') === '0') return;
+    box.hidden = false;
+    var timer = 0; var asked = '';
+    function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function show(rows, err) {
+      ul.hidden = false;
+      ul.innerHTML = err ? '<li class="none">' + esc(err) + '</li>' : rows.length ? rows.map(function (r, i) { return '<li data-i="' + i + '">' + esc(r.name) + '<small>' + r.km + ' km from the cafe</small></li>'; }).join('') : '<li class="none">Nothing found. Try another word, or move the map.</li>';
+      ul.onclick = function (e) { var li = e.target.closest('li[data-i]'); if (!li) return; var r = rows[Number(li.dataset.i)]; ul.hidden = true; inp.blur(); window.pmGoto(r.lat, r.lng); };
+    }
+    function go() {
+      var t = inp.value.trim(); if (t.length < 3) { ul.hidden = true; return; }
+      if (t === asked) return; asked = t;
+      fetch('/api/geo/search?q=' + encodeURIComponent(t)).then(function (r) { return r.json(); }).then(function (j) { if (t === asked) show(j.results || [], j.error); }).catch(function () { show([], 'No internet. Move the map to the spot instead.'); });
+    }
+    inp.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(go, 450); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); asked = ''; go(); } });
+  }
   if (window.PMGoogleMap && q.get('free') !== '1') {
     window.PMGoogleMap.open(document.getElementById('map'), { cafe: cafe, radiusKm: radius, start: start, zoom: q.get('lat') ? 17 : 14, onMove: tellAt, onFail: function () { location.replace(location.pathname + location.search + (location.search ? '&' : '?') + 'free=1'); } })
       .then(function (h) { gmap = h; document.querySelector('.centre').style.display = 'none'; window.pmGoto = function (lat, lng) { h.map.setView([lat, lng], 17); }; })

@@ -1,4 +1,6 @@
-- Private chats: the owner can message each staff member and the rider on their own; staff can message only the owner privately (Chats > Team, chips under the title)
-- Reply with a quote (swipe a message right, or hold it > Reply) and react with an emoji (hold a message), in the team chat and in private chats
-- Billing: take a delivery by phone or WhatsApp (New order > Delivery) with a delivery fee: Rs 150 up to 7 km, Rs 250 further, or any amount
+- Phone and WhatsApp deliveries: New order > Delivery, search the place or pin it on the map, the fee follows the distance (Rs 150 / Rs 250 over 7 km), then "Send to the rider"
+- Every delivery has a tracking link: send it by WhatsApp, Viber or SMS and the customer follows the order and the rider in any browser
+- QR button on the Counter: the cafe's Fonepay QR full screen, for any payment
+- Private chats: the owner can message each staff member and the rider; staff can message only the owner privately
+- Reply with a quote and react with an emoji in the team chat, private chats and customer chats
 - eSewa is hidden for now (the owner can switch it back on in Edit website > Payment)

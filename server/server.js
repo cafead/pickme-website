@@ -1172,6 +1172,108 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
 });
 
+/* Version 2.0.1 (owner, 3 Dec 2026): "staff should be able to select delivery location by typing and searching or via
+ * pinning in map and start a delivery order, since some people call the cafe to make a delivery order. Such rides will
+ * have a sharable link which will then be shared with the customer in any app, and he must be able to see the progress."
+ * Billing's Delivery (phone / WhatsApp) sends its items here: a real delivery order, already acknowledged by the staff
+ * member who took the call, that the rider gets like an online order. Prices come from the bill (staff are trusted,
+ * like every bill); the delivery fee is the staff's choice (0 to 5,000). */
+app.post('/api/desk/orders/phone', desk, json, async (req, res) => {
+  const b = req.body || {};
+  const c = content.get();
+  const name = str(b.name, 80);
+  const phone = str(b.phone, 20);
+  if (!name) return bad(res, 'Please write the customer\'s name.');
+  if (!PHONE.test(phone)) return bad(res, 'Please write the customer\'s phone number: the rider calls it.');
+  if (TEAM && TEAM.deliveryOff()) return bad(res, 'Delivery is switched off right now (Admin or the rider is on leave). Switch it on first, or make it a takeaway.');
+  const address = str(b.address, 300);
+  let location = null;
+  if (b.location && typeof b.location === 'object') {
+    const lat = Number(b.location.lat); const lng = Number(b.location.lng);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng)) location = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, acc: 0 };
+  }
+  if (!address && !location) return bad(res, 'Please write the address or pin it on the map, so the rider can find it.');
+  if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) return bad(res, 'Add the items first.');
+  const lines = [];
+  for (const l of b.lines) {
+    const qty = Math.round(Number(l.qty)); const price = Math.round(Number(l.price) * 100) / 100;
+    if (!(qty >= 1 && qty <= 99) || !(price >= 0 && price <= 100000) || !str(l.name, 80)) return bad(res, 'One of the items is not right. Please check the list.');
+    const key = str(l.key, 140);
+    lines.push({ itemId: key.split('|')[0] || '', name: str(l.name, 80), label: str(l.label, 60), extras: [...(Array.isArray(l.extras) ? l.extras.map((x) => str(x, 60)).filter(Boolean) : []), ...(str(l.note, 120) ? [str(l.note, 120)] : [])].slice(0, 12), price, qty, whole: false, ...(key ? { key } : {}) });
+  }
+  const feeAsked = b.fee === undefined || b.fee === null || b.fee === '' ? deliveryFeeFor(c, location) : Math.round(Number(b.fee) * 100) / 100;
+  if (!(feeAsked >= 0 && feeAsked <= 5000)) return bad(res, 'The delivery fee must be between Rs 0 and Rs 5,000.');
+  const paidBefore = b.pay === 'paid';
+  const at = new Date().toISOString();
+  // A discount is given on the bill (Billing), as for online orders.
+  const subtotal = Math.round(lines.reduce((n, l) => n + l.price * l.qty, 0) * 100) / 100;
+  const staffName = String((req.session && req.session.name) || 'Owner');
+  const order = {
+    id: newCode('PM'),
+    key: crypto.randomBytes(12).toString('hex'),
+    source: 'phone',
+    createdAt: at,
+    status: 'acknowledged',
+    paid: paidBefore,
+    log: [{ at, by: who(req), what: `Order taken by phone / WhatsApp (${staffName})` }, { at, by: who(req), what: 'Acknowledged' }, ...(paidBefore ? [{ at, by: who(req), what: 'Paid at the cafe before delivery' }] : [])],
+    name, phone, type: 'delivery', address,
+    tableNo: '', lines, subtotal, deliveryFee: feeAsked, total: Math.round((subtotal + feeAsked) * 100) / 100,
+    schedule: null, hasWhole: false, cakeMessage: '', occasion: '', refPhoto: '',
+    notes: str(b.notes, 500),
+    payment: paidBefore ? { method: 'fonepay', proof: '', txn: 'Paid at the cafe' } : { method: 'cod', proof: '', txn: '', ...([500, 1000].includes(Number(b.change)) ? { change: Number(b.change) } : {}) },
+    takenBy: staffName,
+    ack: { by: who(req), name: staffName.split(' ')[0], at },
+    ...(location ? { location } : {}),
+  };
+  await orders.set([order, ...orders.get()]);
+  // The items leave the stock now (as for an online order); the bill made for this order later does not take them again.
+  if (BILLS) await BILLS.takeStock(lines.filter((l) => l.key).map((l) => ({ key: l.key, qty: l.qty }))).catch(() => {});
+  // The rider is told and asked for his time to the cafe; the counter phones do not ring (staff made it themselves).
+  if (TEAM) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
+  audit(who(req), 'phone-order', order.id);
+  res.json({ ok: true, id: order.id, key: order.key, total: order.total, link: trackLink(order) });
+});
+// The link the customer gets (WhatsApp, Viber, SMS...): opens the website on this order with its live steps and the rider.
+const SITE_URL = () => String(process.env.PUBLIC_URL || 'https://pickmecafe.com.np').replace(/\/$/, '');
+const trackLink = (o) => `${SITE_URL()}/t/${encodeURIComponent(o.id)}/${o.key}`;
+app.get('/t/:id/:key', (req, res) => {
+  const o = orders.get().find((x) => x.id === req.params.id);
+  if (!o || !sameKey(o.key, str(req.params.key, 40))) return res.redirect(302, '/');
+  res.redirect(302, `/?track=${encodeURIComponent(o.id)}&k=${encodeURIComponent(o.key)}`);
+});
+// Staff: the tracking link of any delivery order (also online ones), to share with the customer.
+app.get('/api/desk/orders/:id/link', desk, (req, res) => {
+  const o = orders.get().find((x) => x.id === req.params.id);
+  if (!o) return res.sendStatus(404);
+  res.json({ link: trackLink(o), phone: o.phone || '', name: o.name || '', text: `Hello${o.name ? ` ${o.name.split(' ')[0]}` : ''}, this is Pick Me Cafe. Follow your order ${o.id} here: ${trackLink(o)}` });
+});
+
+/* Version 2.0.1: a free place search (OpenStreetMap's Nominatim) for when the Google map is not set up. Nepal only,
+ * places near the cafe first; answers are kept for a day (Nominatim asks for few requests and a named app). */
+const geoCache = new Map();
+app.get('/api/geo/search', limit('geo', 120, 15 * 60e3), async (req, res) => {
+  const q = str(req.query.q, 120).trim();
+  if (q.length < 3) return res.json({ results: [] });
+  const k = q.toLowerCase();
+  const hit = geoCache.get(k);
+  if (hit && Date.now() - hit.at < 864e5) return res.json({ results: hit.results });
+  const a = content.get().delivery || {};
+  const lat = Number(a.lat) || 27.4287; const lng = Number(a.lng) || 85.0322; const d = 0.12;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&countrycodes=np&accept-language=en&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}&bounded=0&q=${encodeURIComponent(q)}`;
+  try {
+    const r = await fetch(url, { headers: { 'User-Agent': 'PickMeCafe/2.0 (+https://pickmecafe.com.np)' }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw new Error(`search ${r.status}`);
+    const rows = await r.json();
+    const results = (Array.isArray(rows) ? rows : []).map((x) => ({ name: String(x.display_name || '').split(',').slice(0, 3).join(','), full: String(x.display_name || ''), lat: Number(x.lat), lng: Number(x.lon), km: Math.round(distanceKm({ lat: Number(x.lat), lng: Number(x.lon) }, { lat, lng }) * 10) / 10 }))
+      .filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lng)).sort((p, q2) => p.km - q2.km);
+    geoCache.set(k, { at: Date.now(), results });
+    if (geoCache.size > 500) geoCache.delete(geoCache.keys().next().value);
+    res.json({ results });
+  } catch (e) {
+    res.status(502).json({ error: 'The place search is not answering. Move the map to the spot instead.', results: [] });
+  }
+});
+
 /* public: order and booking status, for the phone app (needs the private key given when it was placed) */
 const sameKey = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && a.length > 0
   && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
