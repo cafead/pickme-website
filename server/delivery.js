@@ -191,6 +191,7 @@ module.exports = function delivery(x) {
     delivery: o.delivery || null, driver: o.driver || null, prep: o.prep || null, ack: o.ack || null, type: o.type,
     collected: o.payment.collected || null, cashHeld: Boolean(o.payment.cashHeld),
     prepaid: ['esewa', 'fonepay'].includes(o.payment.method), billNo: o.billNo || '',
+    route: o.route ? { km: o.route.km, min: o.route.min } : null, // 4 Dec 2026: the closest road route from the cafe
   });
   // The driver's list: his deliveries still to do, then today's delivered ones.
   app.get('/api/driver/orders', driverOnly, (req, res) => {
@@ -251,7 +252,7 @@ module.exports = function delivery(x) {
   // What the customer sees about the delivery (added to the order status for its owner).
   function trackFor(o) {
     if (o.type !== 'delivery') return null;
-    const out = { destination: o.location || null, cafe: content.get().delivery || null };
+    const out = { destination: o.location || null, cafe: content.get().delivery || null, route: o.route ? { km: o.route.km, min: o.route.min, poly: o.route.poly || '' } : null };
     if (!o.driver) return Object.assign(out, { status: 'waiting' });
     out.status = (o.delivery && o.delivery.status) || 'assigned';
     out.driver = { name: o.driver.name, phone: o.driver.phone || '' };

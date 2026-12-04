@@ -39,7 +39,24 @@
   var start = { lat: num('lat', cafe.lat), lng: num('lng', cafe.lng) };
   function km(a, b) { var r = function (d) { return d * Math.PI / 180; }; var h = Math.pow(Math.sin(r(b.lat - a.lat) / 2), 2) + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.pow(Math.sin(r(b.lng - a.lng) / 2), 2); return 6371 * 2 * Math.asin(Math.sqrt(h)); }
   function send(msg) { var t = JSON.stringify(msg); if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(t); else if (window.parent !== window) window.parent.postMessage(t, '*'); }
-  function tellAt(c) { var d = km(c, cafe); send({ type: 'pin', lat: Math.round(c.lat * 1e6) / 1e6, lng: Math.round(c.lng * 1e6) / 1e6, km: Math.round(d * 10) / 10, out: radius > 0 && d > radius }); }
+  // 4 Dec 2026: first the straight line at once, then (half a second after the map stops) the closest road route from
+  // the server: km by road, minutes and the fee. Messages: { type: 'pin', lat, lng, km, out, road?, min?, fee? }.
+  var qTimer = null, qSeq = 0, line = null;
+  function tellAt(c) {
+    var d = km(c, cafe);
+    var base = { type: 'pin', lat: Math.round(c.lat * 1e6) / 1e6, lng: Math.round(c.lng * 1e6) / 1e6, km: Math.round(d * 10) / 10, out: radius > 0 && d > radius };
+    send(base);
+    clearTimeout(qTimer);
+    if (base.out) return;
+    var seq = ++qSeq;
+    qTimer = setTimeout(function () {
+      fetch('/api/delivery/quote?lat=' + base.lat + '&lng=' + base.lng).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (!j || seq !== qSeq || !j.road) return;
+        send({ type: 'pin', lat: base.lat, lng: base.lng, km: j.km, out: base.out, road: true, min: j.min, fee: j.fee });
+        if (window.PMRouteDraw) window.PMRouteDraw(j.poly);
+      }).catch(function () {});
+    }, 500);
+  }
   var gmap = null;
   function onMsg(e) { try { var m = JSON.parse(e.data); if (m && m.type === 'goto') window.pmGoto(m.lat, m.lng); } catch (err) { /* not for us */ } }
   window.addEventListener('message', onMsg);
@@ -73,7 +90,7 @@
   }
   if (window.PMGoogleMap && q.get('free') !== '1') {
     window.PMGoogleMap.open(document.getElementById('map'), { cafe: cafe, radiusKm: radius, start: start, zoom: q.get('lat') ? 17 : 14, onMove: tellAt, onFail: function () { location.replace(location.pathname + location.search + (location.search ? '&' : '?') + 'free=1'); } })
-      .then(function (h) { gmap = h; document.querySelector('.centre').style.display = 'none'; window.pmGoto = function (lat, lng) { h.map.setView([lat, lng], 17); }; })
+      .then(function (h) { gmap = h; document.querySelector('.centre').style.display = 'none'; window.pmGoto = function (lat, lng) { h.map.setView([lat, lng], 17); }; window.PMRouteDraw = function (poly) { window.PMGoogleMap.route(h.map, poly); }; })
       .catch(freeMap);
   } else freeMap();
   function leaflet() {
@@ -86,6 +103,11 @@
   map.on('click', function (e) { map.panTo(e.latlng); });
   // The app sends {type: 'goto', lat, lng} after it finds the phone's location.
   window.pmGoto = function (lat, lng) { map.setView([lat, lng], 17); };
+  window.PMRouteDraw = function (poly) {
+    if (line) { map.removeLayer(line); line = null; }
+    if (!poly || !window.PMGoogleMap) return;
+    line = L.polyline(window.PMGoogleMap.decode(poly).map(function (p) { return [p.lat, p.lng]; }), { color: '#1F6FEB', weight: 5, opacity: 0.8, interactive: false }).addTo(map);
+  };
   tell();
   }
 })();

@@ -26,19 +26,27 @@
   var map = L.map('map', { zoomControl: false }).setView([27.4287, 85.0322], 14);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
   var icon = function (cls, t) { return L.divIcon({ className: '', html: '<div class="pin ' + cls + '">' + t + '</div>', iconSize: [36, 36], iconAnchor: [18, 18] }); };
-  var dest = null, bike = null, fitted = false;
+  var dest = null, bike = null, line = null, fitted = false;
+  function decode(str) {
+    var out = [], i = 0, lat = 0, lng = 0;
+    function next() { var b, shift = 0, r = 0; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << shift; shift += 5; } while (b >= 32 && i <= str.length); return r & 1 ? ~(r >> 1) : r >> 1; }
+    while (i < str.length) { lat += next(); lng += next(); out.push([lat / 1e5, lng / 1e5]); }
+    return out;
+  }
   var TEXT = { waiting: 'Waiting for a driver', assigned: 'A driver has your order', picked: 'Picked up from the cafe', onway: 'On the way to you', delivered: 'Delivered' };
   function load() {
     fetch('/api/orders/' + encodeURIComponent(id) + '/status?key=' + encodeURIComponent(key)).then(function (r) { return r.json(); }).then(function (s) {
       var d = s.delivery;
       if (!d) { document.getElementById('note').textContent = 'This order is not a delivery.'; return; }
       if (d.destination && !dest) dest = L.marker([d.destination.lat, d.destination.lng], { icon: icon('', '🏠') }).addTo(map);
+      // 4 Dec 2026: the closest road route from the cafe, drawn once.
+      if (d.route && d.route.poly && !line) { line = L.polyline(decode(d.route.poly), { color: '#1F6FEB', weight: 5, opacity: 0.8 }).addTo(map); if (!d.where) { map.fitBounds(line.getBounds(), { padding: [40, 40], maxZoom: 17 }); fitted = true; } }
       if (d.where) { if (!bike) bike = L.marker([d.where.lat, d.where.lng], { icon: icon('bike', '🛵') }).addTo(map); else bike.setLatLng([d.where.lat, d.where.lng]); }
       var pts = [d.where, d.destination].filter(Boolean).map(function (p) { return [p.lat, p.lng]; });
       if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 17 }); else if (pts.length && !fitted) map.setView(pts[0], 16);
       fitted = true;
       var ago = d.where ? Math.max(0, Math.round((Date.now() - Date.parse(d.where.at)) / 1000)) : null;
-      document.getElementById('note').textContent = (TEXT[d.status] || '') + (d.driver ? ' · ' + d.driver.name : '') + (ago != null ? ' · updated ' + ago + ' s ago' : '');
+      document.getElementById('note').textContent = (TEXT[d.status] || '') + (d.driver ? ' · ' + d.driver.name : '') + (d.route && d.route.km ? ' · ' + d.route.km + ' km by road' : '') + (ago != null ? ' · updated ' + ago + ' s ago' : '');
     }).catch(function () { document.getElementById('note').textContent = 'No internet. Trying again…'; });
   }
   load();

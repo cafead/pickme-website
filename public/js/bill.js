@@ -321,7 +321,7 @@
       <footer><span id="pm-info">Move the map…</span><button type="button" class="quiet" data-pm="cancel">Cancel</button><button type="button" class="main" data-pm="ok" disabled>Use this spot</button></footer></div>`;
     document.body.appendChild(wrap);
     let at = null;
-    const onMsg = (e) => { try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; if (!m || m.type !== 'pin') return; at = m; const F = FEES(); const fee = m.km > F.km ? F.far : F.near; $('pm-info').innerHTML = m.out ? `<b class="bad">${m.km} km: outside the delivery area</b>` : `${m.km} km from the cafe · ${rs(fee)}`; wrap.querySelector('[data-pm=ok]').disabled = false; } catch (err) { /* not ours */ } };
+    const onMsg = (e) => { try { const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; if (!m || m.type !== 'pin') return; at = m; const F = FEES(); const fee = m.road && Number.isFinite(Number(m.fee)) ? Number(m.fee) : m.km > F.km ? F.far : F.near; $('pm-info').innerHTML = m.out ? `<b class="bad">${m.km} km: outside the delivery area</b>` : `${m.km} km ${m.road ? 'by road' : 'from the cafe'} · ${rs(fee)}`; wrap.querySelector('[data-pm=ok]').disabled = false; } catch (err) { /* not ours */ } };
     window.addEventListener('message', onMsg);
     const close = () => { window.removeEventListener('message', onMsg); wrap.remove(); };
     wrap.addEventListener('click', (e) => {
@@ -329,7 +329,7 @@
       if (k.dataset.pm === 'ok' && at) {
         b.loc = { lat: at.lat, lng: at.lng }; b.km = at.km;
         // The fee follows the distance (Rs 150 up to 7 km, Rs 250 further) unless staff typed their own amount.
-        if (!b.feeTyped) { const F = FEES(); b.fee = at.km > F.km ? F.far : F.near; }
+        if (!b.feeTyped) { const F = FEES(); b.fee = at.road && Number.isFinite(Number(at.fee)) ? Number(at.fee) : at.km > F.km ? F.far : F.near; }
         changed();
       }
       close();

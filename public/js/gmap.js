@@ -89,9 +89,24 @@
     if (authBad) throw new Error('Google refused the map key.');
     return {
       google: true,
-      map: { setView: (v, z) => { map.setCenter(latLng(v)); if (z) map.setZoom(z); }, getCenter: center, remove: () => { el.innerHTML = ''; }, invalidateSize: () => {} },
+      map: { setView: (v, z) => { map.setCenter(latLng(v)); if (z) map.setZoom(z); }, getCenter: center, remove: () => { el.innerHTML = ''; }, invalidateSize: () => {}, _g: map, _gm: gm },
       pin: { getLatLng: center, setLatLng: (v) => map.setCenter(latLng(v)) },
     };
   }
-  window.PMGoogleMap = { open, key };
+  // An encoded polyline (Google Routes and OSRM use the same format) -> [{ lat, lng }].
+  function decode(str) {
+    const out = []; let i = 0; let lat = 0; let lng = 0;
+    const next = () => { let b; let shift = 0; let r = 0; do { b = str.charCodeAt(i++) - 63; r |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i <= str.length); return r & 1 ? ~(r >> 1) : r >> 1; };
+    while (i < str.length) { lat += next(); lng += next(); out.push({ lat: lat / 1e5, lng: lng / 1e5 }); }
+    return out;
+  }
+  // 4 Dec 2026: the road route from the cafe to the pin, drawn under the pin (one line at a time).
+  function route(handle, poly) {
+    const map = handle && handle._g; const gm = handle && handle._gm;
+    if (!map || !gm) return;
+    if (map._pmRoute) map._pmRoute.setMap(null);
+    if (!poly) return;
+    map._pmRoute = new gm.Polyline({ map, path: decode(poly), strokeColor: '#1F6FEB', strokeOpacity: 0.85, strokeWeight: 5, clickable: false });
+  }
+  window.PMGoogleMap = { open, key, route, decode };
 })();

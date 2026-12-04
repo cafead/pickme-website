@@ -2669,10 +2669,31 @@
   // Version 2.0.1 (owner, 2 Dec 2026): Rs 150 up to 7 km from the cafe, Rs 250 further (payment.farFee / farKm). The
   // server works it out again from the map pin; without a pin it is the near fee.
   const FAR = () => { const p = (S.c && S.c.payment) || {}; return Number(p.farKm) > 0 && Number(p.farFee) > 0 ? { km: Number(p.farKm), fee: Number(p.farFee) } : null; };
+  // 4 Dec 2026 (owner): the fee follows the closest ROAD route (GET /api/delivery/quote, server/routes.js); the
+  // straight line is only shown until the road answer comes, or when no route could be found.
+  const sameSpot = (a, b) => a && b && Math.abs(a.lat - b.lat) < 2e-5 && Math.abs(a.lng - b.lng) < 2e-5;
+  const quoteFor = (p) => (S.quote && sameSpot(S.quote, p) ? S.quote : null);
+  let quoteTimer = null;
+  function askQuote(p, done) {
+    clearTimeout(quoteTimer);
+    if (!p) return;
+    const hit = quoteFor(p); if (hit) { if (done) done(hit); return; }
+    quoteTimer = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/delivery/quote?lat=${p.lat}&lng=${p.lng}`);
+        if (!r.ok) return;
+        const j = await r.json();
+        S.quote = Object.assign({ lat: p.lat, lng: p.lng }, j);
+        if (done) done(S.quote);
+      } catch (e) { /* the straight line stays */ }
+    }, 450);
+  }
+  const kmText = (p) => { const q = quoteFor(p); return q && q.road ? `${q.km.toFixed(1)} km by road` : `${kmBetween(p, AREA()).toFixed(1)} km`; };
   function feeNow() {
     const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0;
     const far = FAR();
     if (!far || !S.coLoc) return near;
+    const q = quoteFor(S.coLoc); if (q && Number.isFinite(Number(q.fee))) return Number(q.fee);
     const km = kmBetween(S.coLoc, AREA());
     return Number.isFinite(km) && km > far.km ? far.fee : near;
   }
@@ -2719,6 +2740,11 @@
       const el = $('#mp-info'); if (!el) return;
       el.innerHTML = out ? `<b class="bad">${km.toFixed(1)} km away: outside our delivery area (Hetauda, up to ${area.radiusKm} km).</b>` : `${km.toFixed(1)} km from the cafe · delivery ${rs(fee)}.`;
       const ok = $('[data-act=mp-ok]', box); if (ok) ok.disabled = out;
+      if (!out) askQuote({ lat: p.lat, lng: p.lng }, (q) => {
+        const e2 = $('#mp-info'); if (!e2 || !$('#map-pick')) return;
+        if (q.road) e2.innerHTML = `${q.km.toFixed(1)} km by road${q.min ? ` (about ${q.min} min)` : ''} · delivery ${rs(q.fee)}.`;
+        if (S.mp && S.mp.google && q.poly && window.PMGoogleMap && window.PMGoogleMap.route) window.PMGoogleMap.route(S.mp.map, q.poly);
+      });
     };
     try {
       const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: S.coLoc ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
@@ -2762,6 +2788,7 @@
       const far = FAR(); const fee = far && km > far.km ? far.fee : Number((S.c.payment || {}).deliveryFee) || 0;
       $('#mp-info').innerHTML = out ? `<b class="bad">${km.toFixed(1)} km away: outside our delivery area (Hetauda, up to ${area.radiusKm} km).</b>` : `${km.toFixed(1)} km from the cafe · delivery ${rs(fee)}.`;
       $('[data-act=mp-ok]', box).disabled = out;
+      if (!out) askQuote({ lat: p.lat, lng: p.lng }, (q) => { const e2 = $('#mp-info'); if (e2 && $('#map-pick') && q.road) e2.innerHTML = `${q.km.toFixed(1)} km by road${q.min ? ` (about ${q.min} min)` : ''} · delivery ${rs(q.fee)}.`; });
     };
     // Tapping the map moves the pin there; moving the map keeps the pin in the middle.
     map.on('click', (e) => { pin.setLatLng(e.latlng); info(); });
@@ -2785,7 +2812,8 @@
   function feePaint() {
     const f = $('form[data-form=checkout]'); if (!f) return;
     const l = $('#co-delivery-l'); if (l) l.textContent = `Delivery +${rs(feeNow())}`;
-    const r = $('#co-fee-rule'); if (r) r.textContent = S.coLoc && FAR() ? `Delivery charge ${rs(feeNow())} (${kmBetween(S.coLoc, AREA()).toFixed(1)} km)` : `Delivery charge ${feeRule()}`;
+    const r = $('#co-fee-rule'); if (r) r.textContent = S.coLoc && FAR() ? `Delivery charge ${rs(feeNow())} (${kmText(S.coLoc)})` : `Delivery charge ${feeRule()}`;
+    if (S.coLoc && !quoteFor(S.coLoc)) askQuote(S.coLoc, () => { feePaint(); paintPin(); });
     const type = ($('input[name=type]:checked', f) || {}).value;
     const sum = $('#co-sum'); if (sum) sum.innerHTML = sumHtml(type);
   }
@@ -2797,7 +2825,7 @@
     if (!on) return;
     const area = AREA();
     box.innerHTML = S.coLoc
-      ? `<p class="pin-set">${ICON.pin}<span>Delivery spot set on the map · ${kmBetween(S.coLoc, area).toFixed(1)} km from the cafe</span></p><button type="button" class="btn btn--ghost btn--small" data-act="mp-open"><span>Change the spot</span></button>`
+      ? `<p class="pin-set">${ICON.pin}<span>Delivery spot set on the map · ${kmText(S.coLoc)} from the cafe</span></p><button type="button" class="btn btn--ghost btn--small" data-act="mp-open"><span>Change the spot</span></button>`
       : `<button type="button" class="btn btn--ghost" data-act="mp-open">${ICON.pin}<span>Choose the delivery spot on the map</span></button><p class="hint">Helps our driver find you. You can also just write the address.</p>`;
   }
   // Cash on delivery for deliveries (with change for one note); "Pay later" for the cafe and pickup.

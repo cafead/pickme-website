@@ -46,6 +46,7 @@ function Delivery({ o, n, run, busy, onPay }) {
           <Pill text={o.prepaid ? 'PAID ONLINE' : o.paid ? 'PAID' : 'COLLECT: CASH OR QR'} color={o.paid || o.prepaid ? C.ok : C.bad} soft={o.paid || o.prepaid ? C.okSoft : C.badSoft} />
         </View>
         <P style={{ marginTop: 10 }}>📍 {o.address || 'See the map pin'}</P>
+        {o.route && o.route.km ? <Small style={{ marginTop: 2 }}>🛣️ {o.route.km} km by road from the cafe{o.route.min ? ` · about ${o.route.min} min` : ''}</Small> : null}
         {o.payment.change ? <Note kind="warn" style={{ marginTop: 8 }}>Bring change for a Rs. {o.payment.change} note</Note> : null}
         {o.notes ? <Small style={{ marginTop: 6 }}>Note: {o.notes}</Small> : null}
         <Small style={{ marginTop: 6 }}>{(o.lines || []).map((l) => `${l.qty}× ${l.name}`).join(', ')}</Small>

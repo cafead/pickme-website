@@ -6,7 +6,7 @@ import { useFrame } from './frame';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
 import { useApp } from './store';
-import { placeOrder, uploadPhoto, lookup, deliveryEstimate } from './api';
+import { placeOrder, uploadPhoto, lookup, deliveryEstimate, deliveryQuote } from './api';
 import { MapPicker } from './MapView';
 import { askPermission } from './notify';
 import { rs, openState, servedNow } from './logic';
@@ -55,6 +55,13 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const later = hasWhole || when === 'later';
   const subtotal = cart.reduce((s, l) => s + l.price * l.qty, 0);
   const fee = type === 'delivery' ? feeFor(c, loc) : 0;
+  // 4 Dec 2026: a spot without a road distance (a saved address) asks the server for the closest road route.
+  useEffect(() => {
+    if (!loc || loc.road || !Number(loc.lat)) return undefined;
+    let live = true;
+    deliveryQuote(loc).then((q) => { if (live && q && q.road) setLoc((p) => (p && p.lat === loc.lat && p.lng === loc.lng ? { ...p, km: q.km, road: true, min: q.min, fee: q.fee } : p)); }).catch(() => {});
+    return () => { live = false; };
+  }, [loc && loc.lat, loc && loc.lng, loc && loc.road]);
   // Points (5% back): an account with a confirmed phone spends them at once; otherwise staff take them off at the counter.
   const L = (cfg && cfg.loyalty) || c.loyalty || {};
   const ptsOn = Boolean(cfg && cfg.points);
@@ -229,10 +236,10 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       {noDelivery ? <Small style={{ marginTop: 8 }}>Delivery is not available right now. You can order for pickup or at the cafe.</Small> : null}
       {type === 'delivery' && est && est.busy ? <View style={{ marginTop: 8 }}><Note kind="bad">{est.text}</Note></View> : null}
       {type === 'delivery' && est && !est.busy && est.rideMin ? <Small style={{ marginTop: 8 }}>About {est.rideMin} minutes' ride from the cafe to you, after your order is ready.</Small> : null}
-      {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>🛵 Delivery charge {loc && feeFar(c) ? `${rs(fee)}${loc.km ? ` (${loc.km} km)` : ''}` : feeRule(c)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
+      {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>🛵 Delivery charge {loc && feeFar(c) ? `${rs(fee)}${loc.km ? ` (${loc.km} km${loc.road ? ' by road' : ''})` : ''}` : feeRule(c)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
       {type === 'delivery' && pinOn ? (
         <View style={{ marginTop: 10 }}>
-          {loc ? <Note kind="ok">📍 Delivery spot set on the map{loc.km ? ` · ${loc.km} km from the cafe` : ''}</Note> : null}
+          {loc ? <Note kind="ok">📍 Delivery spot set on the map{loc.km ? ` · ${loc.km} km${loc.road ? ' by road' : ''} from the cafe` : ''}</Note> : null}
           <Button kind="soft" icon="📍" title={loc ? 'Change the spot' : 'Choose the delivery spot on the map'} onPress={() => setMapOpen(true)} style={{ marginTop: loc ? 8 : 0 }} />
           {!loc ? <Small style={{ marginTop: 6 }}>Helps our driver find you. You can also just write the address.</Small> : null}
         </View>
@@ -362,6 +369,7 @@ function feeFor(c, loc) {
   const far = feeFar(c);
   const area = Object.assign({ lat: 27.4287, lng: 85.0322 }, (c && c.delivery) || {});
   if (!far || !loc || !Number(loc.lat)) return near;
+  if (loc.road && Number.isFinite(Number(loc.fee))) return Number(loc.fee); // the server's fee for the road distance
   return kmFrom(loc, area) > far.km ? far.fee : near;
 }
 const feeRule = (c) => { const near = Number(((c && c.payment) || {}).deliveryFee) || 0; const far = feeFar(c); return far ? `${rs(near)} up to ${far.km} km, ${rs(far.fee)} further` : rs(near); };

@@ -6,6 +6,7 @@ import * as Location from 'expo-location';
 import { BASE } from './api';
 import { C } from './theme';
 import { Sheet, Button, Small, Note } from './ui';
+import { rs } from './logic';
 
 let WebView = null;
 if (Platform.OS !== 'web') WebView = require('react-native-webview').WebView; // eslint-disable-line global-require
@@ -73,10 +74,11 @@ export function MapPicker({ open, onClose, onPick, content, start }) {
     <Sheet open={open} onClose={onClose} title="Where should we bring it?"
       footer={<View style={{ gap: 8 }}>
         {pin && pin.out ? <Note kind="bad">That spot is {pin.km} km from us. We deliver inside Hetauda only{area.radiusKm ? ` (about ${area.radiusKm} km)` : ''}.</Note> : null}
+        {pin && !pin.out && pin.road ? <Small style={{ textAlign: 'center' }}>🛵 {pin.km} km by road{pin.min ? ` · about ${pin.min} min` : ''}{Number.isFinite(Number(pin.fee)) ? ` · delivery ${rs(pin.fee)}` : ''}</Small> : null}
         {err ? <Note kind="bad">{err}</Note> : null}
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button kind="soft" title={finding ? 'Finding you…' : 'Use my location'} style={{ flex: 1 }} onPress={findMe} disabled={finding} />
-          <Button title="Use this spot" style={{ flex: 1 }} disabled={!pin || pin.out} onPress={() => onPick({ lat: pin.lat, lng: pin.lng, km: pin.km })} />
+          <Button title="Use this spot" style={{ flex: 1 }} disabled={!pin || pin.out} onPress={() => onPick({ lat: pin.lat, lng: pin.lng, km: pin.km, ...(pin.road ? { road: true, min: pin.min, fee: pin.fee } : {}) })} />
         </View>
       </View>}>
       <Small style={{ marginBottom: 8 }}>Move the map until the gold pin is on your door. The circle is our delivery area.</Small>

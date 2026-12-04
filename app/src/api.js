@@ -73,6 +73,8 @@ export const chatSend = (id, key, text, name, phone, replyTo) => post(`/api/chat
 // Version 2.0.1: an emoji on a message (the same one again takes it off).
 export const chatReact = (id, key, msg, emoji) => post(`/api/chat/${encodeURIComponent(id)}/react`, { key, msg, emoji });
 // Delivery right now: off, or every driver busy (with the minutes it would take).
+// 4 Dec 2026: the closest road route from the cafe to a pin: { km, road, min, fee, out }.
+export const deliveryQuote = (loc) => request(`/api/delivery/quote?lat=${loc.lat}&lng=${loc.lng}`);
 export const deliveryEstimate = (loc) => request(`/api/delivery/estimate${loc ? `?lat=${loc.lat}&lng=${loc.lng}` : ''}`);
 
 // A photo from the phone (a cake picture to copy, or a payment screenshot). Returns the stored file name.

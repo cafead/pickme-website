@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const defaults = require('./default-content');
 const soon = require('./soon');
+const { roadRoute } = require('./routes');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = path.join(__dirname, '..');
@@ -1017,15 +1018,37 @@ const PHONE = /^\+?\d[\d\s-]{6,17}$/;
 // Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 7 km from the cafe and Rs 250 further.
 // payment.deliveryFee (near), payment.farFee and payment.farKm (Admin > Payment QR codes and delivery). The distance is
 // the straight line from the cafe to the customer's map pin; without a pin the near fee applies (staff can call).
-function deliveryFeeFor(c, location) {
+// 4 Dec 2026 (owner: "calculate its distance and add delivery charge accordingly"): `roadKm` = the length of the
+// closest road route (server/routes.js) decides the fee when it is known; the straight line only when no route came.
+function deliveryFeeFor(c, location, roadKm) {
   const p = (c && c.payment) || {};
   const near = Number(p.deliveryFee) || 0;
   const farKm = Number(p.farKm) || 0;
   const far = Number(p.farFee) || 0;
   if (!location || !(farKm > 0) || !(far > 0)) return near;
-  const km = distanceKm(location, (c && c.delivery) || {});
+  const km = Number(roadKm) > 0 ? Number(roadKm) : distanceKm(location, (c && c.delivery) || {});
   return Number.isFinite(km) && km > farKm ? far : near;
 }
+// The closest road route from the cafe to a pin, kept short for the order ({ km, min, poly, mode }), or null.
+async function routeTo(c, location) {
+  const d = (c && c.delivery) || {};
+  if (!location || !Number(d.lat) || !Number(d.lng)) return null;
+  const r = await roadRoute({ lat: Number(d.lat), lng: Number(d.lng) }, location);
+  return r ? { km: r.km, min: r.min, poly: String(r.poly || '').slice(0, 20000), mode: r.mode } : null;
+}
+// What a pin costs, for the checkout (website, customers' app) and Billing before the order is placed.
+app.get('/api/delivery/quote', limit('quote', 240, 15 * 60e3), async (req, res) => {
+  const c = content.get();
+  const lat = Number(req.query.lat); const lng = Number(req.query.lng);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng))) return bad(res, 'Choose a spot on the map first.');
+  const location = { lat, lng };
+  const area = c.delivery || {};
+  const flat = distanceKm(location, area);
+  const r = await routeTo(c, location);
+  const km = r ? r.km : Math.round(flat * 10) / 10;
+  res.set('Cache-Control', 'no-store');
+  res.json({ km, road: Boolean(r), min: r ? r.min : null, mode: r ? r.mode : null, poly: r ? r.poly : '', fee: deliveryFeeFor(c, location, r && r.km), out: Number(area.radiusKm) > 0 && Number.isFinite(flat) && flat > Number(area.radiusKm) });
+});
 function distanceKm(a, b) {
   if (!a || !b || !Number(b.lat) || !Number(b.lng)) return NaN;
   const r = (d) => (d * Math.PI) / 180;
@@ -1147,7 +1170,8 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   const refPhoto = hasWhole && proofExists(str(b.refPhoto, 40)) ? str(b.refPhoto, 40) : '';
 
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
-  const deliveryFee = type === 'delivery' ? deliveryFeeFor(c, location) : 0;
+  const route = type === 'delivery' ? await routeTo(c, location) : null;
+  const deliveryFee = type === 'delivery' ? deliveryFeeFor(c, location, route && route.km) : 0;
   const order = {
     id: newCode(hasWhole ? 'CAKE' : 'PM'),
     // A private key lets the customer's phone app follow this order's status.
@@ -1168,6 +1192,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
     notes: str(b.notes, 500),
     payment: { method, proof, txn, ...(change ? { change } : {}) },
     ...(location ? { location } : {}),
+    ...(route ? { route } : {}),
   };
   // Account and points (server/customers.js): links the order to a signed-in customer and takes points off.
   const pointsError = await CUST.onPlace(order, b, req);
@@ -1213,7 +1238,8 @@ app.post('/api/desk/orders/phone', desk, json, async (req, res) => {
     const key = str(l.key, 140);
     lines.push({ itemId: key.split('|')[0] || '', name: str(l.name, 80), label: str(l.label, 60), extras: [...(Array.isArray(l.extras) ? l.extras.map((x) => str(x, 60)).filter(Boolean) : []), ...(str(l.note, 120) ? [str(l.note, 120)] : [])].slice(0, 12), price, qty, whole: false, ...(key ? { key } : {}) });
   }
-  const feeAsked = b.fee === undefined || b.fee === null || b.fee === '' ? deliveryFeeFor(c, location) : Math.round(Number(b.fee) * 100) / 100;
+  const route = await routeTo(c, location);
+  const feeAsked = b.fee === undefined || b.fee === null || b.fee === '' ? deliveryFeeFor(c, location, route && route.km) : Math.round(Number(b.fee) * 100) / 100;
   if (!(feeAsked >= 0 && feeAsked <= 5000)) return bad(res, 'The delivery fee must be between Rs 0 and Rs 5,000.');
   const paidBefore = b.pay === 'paid';
   const at = new Date().toISOString();
@@ -1236,6 +1262,7 @@ app.post('/api/desk/orders/phone', desk, json, async (req, res) => {
     takenBy: staffName,
     ack: { by: who(req), name: staffName.split(' ')[0], at },
     ...(location ? { location } : {}),
+    ...(route ? { route } : {}),
   };
   await orders.set([order, ...orders.get()]);
   // The items leave the stock now (as for an online order); the bill made for this order later does not take them again.
