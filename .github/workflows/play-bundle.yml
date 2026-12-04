@@ -1,0 +1,28 @@
+# Google Play: builds the customers' app as an Android App Bundle (.aab) on EAS (production profile, EAS-managed
+# upload key). Runs on a push to the branch "play-bundle" only. It never publishes anything to Play.
+name: Play app bundle (EAS)
+on:
+  push:
+    branches: [play-bundle]
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Build the app bundle on EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          npx --yes eas-cli@latest build -p android --profile production --non-interactive --wait --json > build.json || { cat build.json; exit 1; }
+          node -e "const b=require('./build.json')[0];console.log('BUILD', b.id, b.status, b.appBuildVersion, b.artifacts&&b.artifacts.applicationArchiveUrl)"
