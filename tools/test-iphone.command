@@ -76,17 +76,18 @@ build() { # build <folder> <name>
   mkdir -p "$keep" && rm -rf "$keep/$name.app" && cp -R "$DD"/Build/Products/Release-iphonesimulator/*.app "$keep/$name.app" && echo "$hash" > "$keep/.hash"
   echo "$name built $(date +%T)"
 }
-build staff Staff
+# Owner, 4 Dec 2026: the staff app is no longer tested (too slow); only the customers' app is built and checked.
 build app Customer
 
-# ---- 4. the checks: a small iPhone and the iPad (FULL=1 adds the big iPhone)
+# ---- 4. the checks: a small iPhone only (FULL=1 adds the big iPhone)
 SMALL=$(xcrun simctl list devices available | grep -oE "iPhone (SE \(3rd generation\)|16e|17e)" | head -1)
 [ -z "$SMALL" ] && SMALL=$(xcrun simctl list devices available | grep -oE "iPhone 1[5-7]( |$)" | head -1 | xargs)
 IPAD=$(xcrun simctl list devices available | grep -oE "iPad \(A1[0-9]\)" | sort -r | head -1)
 [ -z "$IPAD" ] && IPAD=$(xcrun simctl list devices available | grep -E "^ +iPad" | grep -v mini | head -1 | sed -E 's/ \([0-9A-F-]{36}\).*//' | xargs)
+# Owner, 4 Dec 2026: no iPad checks for either app (very few customers use an iPad).
+IPAD=""
 BIG=""; [ "${FULL:-}" = "1" ] && BIG=$(xcrun simctl list devices available | grep -oE "iPhone 1[67] Pro Max" | sort -r | head -1)
 echo "devices: [$SMALL] [$IPAD] [$BIG]"
-bash tests/staff/run-ios.sh "$CC/pickme-iphone-test-apps/Staff/Staff.app" ${SMALL:+"$SMALL"} ${IPAD:+"$IPAD"} ${BIG:+"$BIG"}
 bash tests/customer/run-ios.sh "$CC/pickme-iphone-test-apps/Customer/Customer.app" ${SMALL:+"$SMALL"} ${IPAD:+"$IPAD"} ${BIG:+"$BIG"}
 pkill -f "server/server.js" 2>/dev/null
 

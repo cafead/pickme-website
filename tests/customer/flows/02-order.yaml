@@ -101,6 +101,8 @@ appId: np.com.pickmecafe.app
     visible: "Chat · Order.*"
     timeout: 10000
 - waitForAnimationToEnd
-- tapOn: "Type a message"
+# by its test name: an iPhone reads this box by its label ("Your message"), not its grey hint (4 Dec run)
+- tapOn:
+    id: "chat-input"
 - inputText: "Can you make it less sweet?"
 - takeScreenshot: b13-chat-keyboard-up

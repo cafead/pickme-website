@@ -97,7 +97,7 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
   const rs0 = riderSt && riderSt[o.id];
   return (
     <Rise delay={Math.min(n, 6) * 55}>
-      <Card accent={st.color} onPress={() => onOpen(o.id)}>
+      <Card accent={st.color} onPress={() => onOpen(o.id)} buttons>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 22 }}>{TYPE_ICON[o.type]}</Text>
           <View style={{ flex: 1 }}>
@@ -142,7 +142,7 @@ function CafeCard({ t, n, onOpen, onAdd, onCancel }) {
   const later = t.kind === 'later' && t.schedule;
   return (
     <Rise delay={Math.min(n, 6) * 55}>
-      <Card accent={C.gold} onPress={() => onOpen(t)} style={{ backgroundColor: '#FFFBF1' }}>
+      <Card accent={C.gold} onPress={() => onOpen(t)} style={{ backgroundColor: '#FFFBF1' }} buttons>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={s.tableBadge}><Text style={s.tableN}>{t.kind === 'table' ? t.table : t.kind === 'delivery' ? '🛵' : '🛍'}</Text></View>
           <View style={{ flex: 1 }}>
@@ -445,12 +445,16 @@ function Stat({ n, label, hot, wide, onPress }) {
       <Text style={[s.statL, hot && { color: '#fff' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
     </>
   );
-  if (onPress) return <Press onPress={onPress} scale={0.95} style={[s.stat, wide && { flex: 1.5 }]}>{inner}</Press>;
-  return <View style={[s.stat, wide && { flex: 1.5 }, hot && { backgroundColor: C.bad }]}>{inner}</View>;
+  // 4 Dec iPhone run: a tappable tile came out narrower than the others. The tile is now always the same box, and the
+  // button fills it from the inside.
+  const box = [s.stat, wide && { flex: 1.5 }, hot && { backgroundColor: C.bad }];
+  if (onPress) return <View style={[box, { padding: 0, overflow: 'hidden' }]}><Press onPress={onPress} scale={0.95} style={s.statIn}>{inner}</Press></View>;
+  return <View style={box}>{inner}</View>;
 }
 const s = themed(() => ({
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
+  statIn: { flex: 1, paddingVertical: 10, paddingHorizontal: 10 },
   statN: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'], alignSelf: 'stretch' },
   // 4 Dec iPhone run: "Sales" showed as "Sal..." in its tappable tile. Both lines take the tile's full width and shrink a little rather than cut.
   statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700', alignSelf: 'stretch' },

@@ -62,9 +62,12 @@ export function Bar({ value, color = C.gold, height = 6, track }) {
   );
 }
 
-export function Card({ children, style, accent, onPress }) {
+// `buttons`: the card holds buttons of its own. On an iPhone a tappable card is one accessibility element that hides
+// what is inside it (4 Dec iPhone run: VoiceOver and the tests could not reach "Cancel order" or "5 min"), so such a
+// card lets its buttons be reached one by one.
+export function Card({ children, style, accent, onPress, buttons }) {
   const body = <View style={[s.card, accent && { borderLeftWidth: 5, borderLeftColor: accent }, style]}>{children}</View>;
-  return onPress ? <Press onPress={onPress} scale={0.98}>{body}</Press> : body;
+  return onPress ? <Press onPress={onPress} scale={0.98} accessible={buttons ? false : undefined}>{body}</Press> : body;
 }
 export function Pill({ text, color = C.gold, soft, dot }) {
   return (

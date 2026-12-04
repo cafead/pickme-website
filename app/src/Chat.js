@@ -75,7 +75,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
           ) : null}
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
             <Pressable onPress={sendPhoto} disabled={busy} style={s.photoBtn} accessibilityRole="button" accessibilityLabel="Send a photo"><Text style={{ fontSize: 20 }}>📷</Text></Pressable>
-            <TextInput ref={input} value={text} onChangeText={setText} placeholder="Type a message" placeholderTextColor={C.muted} multiline maxLength={600} style={s.input} accessibilityLabel="Your message" />
+            <TextInput ref={input} value={text} onChangeText={setText} placeholder="Type a message" placeholderTextColor={C.muted} multiline maxLength={600} style={s.input} accessibilityLabel="Your message" testID="chat-input" />
             <Pressable onPress={send} disabled={busy || !text.trim()} style={[s.send, (busy || !text.trim()) && { opacity: 0.45 }]} accessibilityRole="button" accessibilityLabel="Send"><Text style={{ color: '#fff', fontSize: 20 }}>➤</Text></Pressable>
           </View>
         </View>
