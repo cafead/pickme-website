@@ -190,10 +190,11 @@ function TableButtons({ table }) {
   return (
     <Card style={{ marginTop: 14 }}>
       <Text style={s.id}>Table {table}</Text>
+      {/* 4 Dec Android 16 run: "Call staff" wrapped onto two lines; the three stay on one line each */}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-        <Button kind="soft" title="Call staff" style={{ flex: 1 }} onPress={() => send('staff', 'Call staff')} />
-        <Button kind="soft" title="The bill" style={{ flex: 1 }} onPress={() => send('bill', 'Bring the bill')} />
-        <Button kind="soft" title="Water" style={{ flex: 1 }} onPress={() => send('water', 'Water please')} />
+        <Button kind="soft" fit title="Call staff" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => send('staff', 'Call staff')} />
+        <Button kind="soft" fit title="The bill" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => send('bill', 'Bring the bill')} />
+        <Button kind="soft" fit title="Water" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => send('water', 'Water please')} />
       </View>
       {msg ? <View style={{ marginTop: 8 }}><Note kind="ok">{msg}</Note></View> : null}
     </Card>

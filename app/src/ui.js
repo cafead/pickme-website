@@ -13,7 +13,8 @@ export const Body = ({ children, style, ...p }) => <Text style={[s.body, style]}
 export const Small = ({ children, style }) => <Text style={[s.small, style]}>{children}</Text>;
 export const Label = ({ children }) => <Text style={s.label}>{children}</Text>;
 
-export function Button({ title, onPress, kind = 'main', disabled, style, icon }) {
+// `fit`: one line that shrinks a little instead of wrapping (small buttons side by side).
+export function Button({ title, onPress, kind = 'main', disabled, style, icon, fit }) {
   return (
     <Pressable
       testID={`b-${String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
@@ -23,7 +24,7 @@ export function Button({ title, onPress, kind = 'main', disabled, style, icon })
       style={({ pressed }) => [s.btn, kind === 'soft' && s.btnSoft, kind === 'line' && s.btnLine, disabled && { opacity: 0.45 }, pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }, style]}
     >
       {icon ? <Text style={[s.btnText, kind !== 'main' && { color: C.brown }, { marginRight: 8 }]}>{icon}</Text> : null}
-      <Text style={[s.btnText, kind !== 'main' && { color: C.brown }]}>{title}</Text>
+      <Text style={[s.btnText, kind !== 'main' && { color: C.brown }]} {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.8 } : {})}>{title}</Text>
     </Pressable>
   );
 }
