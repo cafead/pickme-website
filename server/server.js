@@ -1044,7 +1044,7 @@ async function routeTo(c, location) {
   const d = (c && c.delivery) || {};
   if (!location || !Number(d.lat) || !Number(d.lng)) return null;
   const r = await roadRoute({ lat: Number(d.lat), lng: Number(d.lng) }, location);
-  return r ? { km: r.km, min: r.min, poly: String(r.poly || '').slice(0, 20000), mode: r.mode } : null;
+  return r ? { km: r.km, min: r.min, poly: String(r.poly || '').slice(0, 20000), mode: r.mode, src: r.src || '' } : null;
 }
 // What a pin costs, for the checkout (website, customers' app) and Billing before the order is placed.
 app.get('/api/delivery/quote', limit('quote', 240, 15 * 60e3), async (req, res) => {
@@ -1057,7 +1057,7 @@ app.get('/api/delivery/quote', limit('quote', 240, 15 * 60e3), async (req, res) 
   const r = await routeTo(c, location);
   const km = r ? r.km : Math.round(flat * 10) / 10;
   res.set('Cache-Control', 'no-store');
-  res.json({ km, road: Boolean(r), min: r ? r.min : null, mode: r ? r.mode : null, poly: r ? r.poly : '', fee: deliveryFeeFor(c, location, r && r.km), out: Number(area.radiusKm) > 0 && Number.isFinite(flat) && flat > Number(area.radiusKm) });
+  res.json({ km, road: Boolean(r), src: r ? r.src || '' : '', min: r ? r.min : null, mode: r ? r.mode : null, poly: r ? r.poly : '', fee: deliveryFeeFor(c, location, r && r.km), out: Number(area.radiusKm) > 0 && Number.isFinite(flat) && flat > Number(area.radiusKm) });
 });
 function distanceKm(a, b) {
   if (!a || !b || !Number(b.lat) || !Number(b.lng)) return NaN;

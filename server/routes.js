@@ -30,9 +30,10 @@ async function ask(key, from, to, mode, ms) {
         units: 'METRIC',
       }),
     });
-    if (!r.ok) return null;
+    if (!r.ok) { noteFail(`${mode} HTTP ${r.status} ${(await r.text().catch(() => '')).slice(0, 160).replace(/\s+/g, ' ')}`); return null; }
     const j = await r.json();
     const routes = (j && j.routes) || [];
+    if (!routes.length) noteFail(`${mode} no route`);
     if (!routes.length) return null;
     // The closest route: the shortest of Google's suggestions.
     const best = routes.filter((x) => Number(x.distanceMeters) > 0).sort((a, b) => a.distanceMeters - b.distanceMeters)[0];
@@ -42,13 +43,18 @@ async function ask(key, from, to, mode, ms) {
       min: Math.max(1, Math.round(parseInt(String(best.duration || '0').replace('s', ''), 10) / 60) || 0),
       poly: (best.polyline && best.polyline.encodedPolyline) || '',
       mode: mode === 'TWO_WHEELER' ? 'bike' : 'car',
+      src: 'google',
     };
   } catch (e) {
+    noteFail(`${mode} ${e.name === 'AbortError' ? 'timeout' : e.message}`);
     return null;
   } finally {
     clearTimeout(t);
   }
 }
+// One log line per kind of Google failure (never the key), so a wrong key or a missing API shows in Railway's logs.
+const failsSeen = new Set();
+function noteFail(why) { const k = why.slice(0, 40); if (failsSeen.has(k) || failsSeen.size > 20) return; failsSeen.add(k); console.warn('Google Routes:', why); }
 
 // The free OSRM service (car roads), used when Google has no key or does not answer. Same polyline format.
 async function osrm(from, to, ms) {
@@ -61,7 +67,7 @@ async function osrm(from, to, ms) {
     const j = await r.json();
     const best = ((j && j.routes) || []).filter((x) => Number(x.distance) > 0).sort((a, b) => a.distance - b.distance)[0];
     if (!best) return null;
-    return { km: Math.round(best.distance / 100) / 10, min: Math.max(1, Math.round((best.duration * 1.25) / 60)), poly: best.geometry || '', mode: 'car' };
+    return { km: Math.round(best.distance / 100) / 10, min: Math.max(1, Math.round((best.duration * 1.25) / 60)), poly: best.geometry || '', mode: 'car', src: 'osrm' };
   } catch (e) {
     return null;
   } finally {
