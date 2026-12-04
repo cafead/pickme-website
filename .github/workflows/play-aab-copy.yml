@@ -1,0 +1,21 @@
+# Copies the newest EAS Android App Bundle to the branch "play-aab" (so the Play Console page can load it for the
+# internal-testing upload). Runs on a push to "play-aab-copy" only. Publishes nothing to Play.
+name: Copy the Play app bundle
+on:
+  push:
+    branches: [play-aab-copy]
+permissions:
+  contents: write
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and commit
+        env:
+          URL: https://expo.dev/artifacts/eas/gkwmQgJCq4EVJx_9d0Vfod-0YbJy_MEUoQcWdUYQhGU.aab
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir out && cd out && git init -q && git checkout -q -b play-aab
+          curl -fsSL "$URL" -o pick-me-cafe.aab && ls -la
+          git -c user.email=actions@github.com -c user.name=actions add . && git -c user.email=actions@github.com -c user.name=actions commit -qm "Play app bundle 2.0 (versionCode 2)"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" play-aab
