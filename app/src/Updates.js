@@ -3,18 +3,47 @@
 // customer can check now, see the download and restart to use it. When the new version needs new native parts
 // (another runtime label), Android downloads the new APK with a progress bar and opens the installer; iPhone opens
 // the App Store page.
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Platform, Linking } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Platform, Linking, AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Updates from 'expo-updates';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import { C } from './theme';
-import { Small, Button, Note } from './ui';
+import { Small, Button, Note, Sheet, Body } from './ui';
 import * as api from './api';
 
 const runNo = (r) => Number(String(r || '').replace(/\D/g, '')) || 0;
 const myRuntime = () => Updates.runtimeVersion || (Constants.expoConfig && Constants.expoConfig.runtimeVersion) || '';
 const newer = (a, b) => { const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number); for (let i = 0; i < 3; i += 1) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+
+// Where this copy of the app came from: 'store' (Google Play / App Store, built by EAS) or 'github' (an APK from
+// pickmecafe.com.np/app). Store apps must update through their store (scripts/store-build.js).
+const dist = () => (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.dist) || (Platform.OS === 'ios' ? 'store' : 'github');
+const PLAY_ID = 'np.com.pickmecafe.app';
+const openPlay = (url) => Linking.openURL(`market://details?id=${PLAY_ID}`).catch(() => Linking.openURL(url || `https://play.google.com/store/apps/details?id=${PLAY_ID}`));
+
+// A whole new app (not an over-the-air update) newer than this one? { kind: 'apk' | 'store', version, url, ... } or null.
+export async function newerApp() {
+  if (Platform.OS === 'android') {
+    const v = await api.appVersion().catch(() => null);
+    if (!v) return null;
+    if (dist() === 'store') {
+      const p = v.play;
+      return p && Number(p.build) > (Number(Application.nativeBuildVersion) || 0) ? { kind: 'store', version: p.version, url: p.url, build: p.build } : null;
+    }
+    const a = v.android;
+    return a && a.url && a.runtime && runNo(a.runtime) > runNo(myRuntime()) ? { kind: 'apk', ...a } : null;
+  }
+  if (Platform.OS === 'ios') {
+    const r = await fetch(`https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(Application.applicationId || PLAY_ID)}&country=np&t=${Date.now()}`).then((x) => x.json()).catch(() => null);
+    const store = r && r.results && r.results[0];
+    return store && store.version && newer(store.version, Application.nativeApplicationVersion || '0') ? { kind: 'store', version: store.version, url: store.trackViewUrl || 'https://apps.apple.com/app/id6838835257' } : null;
+  }
+  return null;
+}
+const storeName = () => (Platform.OS === 'ios' ? 'the App Store' : 'Google Play');
+const openStore = (info) => (Platform.OS === 'ios' ? Linking.openURL(info.url) : openPlay(info.url));
 
 export function versionText() {
   const v = Application.nativeApplicationVersion || (Constants.expoConfig && Constants.expoConfig.version) || '';
@@ -22,28 +51,22 @@ export function versionText() {
   return `Version ${v}${u}`;
 }
 
-export default function UpdateSheet() {
+export default function UpdateSheet({ start }) {
   const [phase, setPhase] = useState('idle'); // idle | checking | none | downloading | ready | apk | apkdown | store | error
   const [progress, setProgress] = useState(0);
   const [info, setInfo] = useState(null);
   const [err, setErr] = useState('');
   const upd = Platform.OS !== 'web' ? Updates.useUpdates() : {};
   const shown = phase === 'downloading' && typeof upd.downloadProgress === 'number' ? upd.downloadProgress : progress;
+  useEffect(() => { if (start) check(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const check = async () => {
     setErr(''); setPhase('checking'); setProgress(0);
     try {
       if (Platform.OS === 'web') { setPhase('none'); return; }
-      // 1. Does this phone need a whole new app (new native parts)?
-      if (Platform.OS === 'android') {
-        const v = await api.appVersion().catch(() => null);
-        const a = v && v.android;
-        if (a && a.url && a.runtime && runNo(a.runtime) > runNo(myRuntime())) { setInfo(a); setPhase('apk'); return; }
-      } else if (Platform.OS === 'ios') {
-        const r = await fetch(`https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(Application.applicationId || 'np.com.pickmecafe.app')}&country=np&t=${Date.now()}`).then((x) => x.json()).catch(() => null);
-        const store = r && r.results && r.results[0];
-        if (store && store.version && newer(store.version, Application.nativeApplicationVersion || '0')) { setInfo({ version: store.version, url: store.trackViewUrl || 'https://apps.apple.com/app/id6838835257' }); setPhase('store'); return; }
-      }
+      // 1. Does this phone need a whole new app (new native parts, or a newer store version)?
+      const n = await newerApp();
+      if (n) { setInfo(n); setPhase(n.kind); return; }
       // 2. A small update over the air?
       if (!Updates.isEnabled) { setPhase('none'); return; }
       const r = await Updates.checkForUpdateAsync();
@@ -115,12 +138,59 @@ export default function UpdateSheet() {
       ) : null}
       {phase === 'store' ? (
         <>
-          <Note kind="ok">Version {info.version} is in the App Store.</Note>
-          <Button title="Open the App Store" onPress={() => Linking.openURL(info.url)} style={{ marginTop: 12 }} />
+          <Note kind="ok">A new version{info.version ? ` (${info.version})` : ''} is in {storeName()}.</Note>
+          <Button title={Platform.OS === 'ios' ? 'Open the App Store' : 'Update in Google Play'} onPress={() => openStore(info)} style={{ marginTop: 12 }} />
         </>
       ) : null}
       {err ? <View style={{ marginTop: 10 }}><Note kind="bad">{err}</Note></View> : null}
     </View>
+  );
+}
+
+// 4 Dec 2026 (owner): "open a popup as soon as a new app version is available". When the app opens or comes back
+// to the screen (at most every 6 hours): an over-the-air update that is downloaded -> "Restart to use it"; a newer
+// store version -> "Update in Google Play / the App Store"; a newer APK (website installs) -> "Download and install"
+// (Settings > Check for updates does the download). "Later" hides the same version for a day.
+export function UpdatePrompt() {
+  const [apkOpen, setApkOpen] = useState(false);
+  const [show, setShow] = useState(null); // { kind: 'ota' | 'store' | 'apk', version, url }
+  const last = useRef(0);
+  const upd = Platform.OS !== 'web' ? Updates.useUpdates() : {};
+  const snoozed = async (key) => { try { const v = JSON.parse((await AsyncStorage.getItem('pm.updLater')) || 'null'); return v && v.key === key && Date.now() - v.at < 864e5; } catch (e) { return false; } };
+  const later = async () => { if (show) await AsyncStorage.setItem('pm.updLater', JSON.stringify({ key: show.key, at: Date.now() })).catch(() => {}); setShow(null); };
+  const look = async () => {
+    if (Platform.OS === 'web' || Date.now() - last.current < 6 * 3600e3) return;
+    last.current = Date.now();
+    const n = await newerApp().catch(() => null);
+    if (n) { const key = `${n.kind}:${n.version || n.build || n.runtime}`; if (!(await snoozed(key))) setShow({ ...n, key }); return; }
+    if (Updates.isEnabled) { try { const r = await Updates.checkForUpdateAsync(); if (r.isAvailable) await Updates.fetchUpdateAsync(); } catch (e) { /* offline */ } }
+  };
+  useEffect(() => {
+    const t = setTimeout(look, 4000);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') look(); });
+    return () => { clearTimeout(t); sub.remove(); };
+  }, []);
+  useEffect(() => {
+    if (!upd.isUpdatePending || show) return;
+    const key = `ota:${(upd.downloadedUpdate && upd.downloadedUpdate.updateId) || 'new'}`;
+    snoozed(key).then((s2) => { if (!s2) setShow({ kind: 'ota', key }); });
+  }, [upd.isUpdatePending]);
+  if (apkOpen) return <Sheet open onClose={() => setApkOpen(false)} title="Update the app"><UpdateSheet start /></Sheet>;
+  if (!show) return null;
+  const go = () => {
+    const k = show.kind; setShow(null);
+    if (k === 'ota') Updates.reloadAsync().catch(() => {});
+    else if (k === 'store') openStore(show);
+    else setTimeout(() => setApkOpen(true), 450); // the download sheet opens once this one has slid away
+  };
+  return (
+    <Sheet open onClose={later} title="A new version is ready"
+      footer={<View style={{ gap: 8 }}>
+        <Button title={show.kind === 'ota' ? 'Restart to use it' : show.kind === 'store' ? (Platform.OS === 'ios' ? 'Update in the App Store' : 'Update in Google Play') : 'Download and install'} onPress={go} />
+        <Button kind="soft" title="Later" onPress={later} />
+      </View>}>
+      <Body>{show.kind === 'ota' ? 'We have improved the Pick Me Cafe app. It takes a second and your orders and sign-in stay.' : `Pick Me Cafe ${show.version || ''} is out. Update to get the newest menu features and fixes.`}</Body>
+    </Sheet>
   );
 }
 
