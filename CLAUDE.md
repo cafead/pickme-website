@@ -1,6 +1,6 @@
 # Pick Me Cafe website: notes for Claude
 
-The website of Pick Me Cafe, Sigreni, Hetauda-12, Makawanpur, Nepal (open 7 AM to 7 PM, cafe phone and WhatsApp 9768578666 since 30 Nov 2026; 9811847040 is Arpana's personal number, kept for Apple, Google, eSewa, Fonepay, the bank and other accounts only). The owner edits the site in admin and asks Claude for new versions.
+The website of Pick Me Cafe, Sigreni, Hetauda-12, Makawanpur, Nepal (open 7 AM to 8 PM (since 4 Dec 2026; was 7 PM), cafe phone and WhatsApp 9768578666 since 30 Nov 2026; 9811847040 is Arpana's personal number, kept for Apple, Google, eSewa, Fonepay, the bank and other accounts only). The owner edits the site in admin and asks Claude for new versions.
 
 ## How the owner works with Claude
 - The owner lists changes over several messages and says **"build"** when ready. Do not change code before that. When the owner says "just answer", only answer.

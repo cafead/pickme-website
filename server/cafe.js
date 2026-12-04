@@ -15,7 +15,7 @@
  * Version 18 (30 Nov 2026): the daily deposit with the community bank (deposits.json), the day's cash match
  * (morning cash + cash sales + cash from the rider - cash taken out - deposit = evening cash), reminders to count the
  * cash, online payments listed apart as "goes to the bank" with the owner's "seen in the bank" tick (bank-seen.json),
- * and the daily summary by email at 8 PM Nepal time.
+ * and the daily summary by email an hour after closing time (Nepal time).
  *
  * Files: cash.json { sessions[] }, desk-log.json { rows[], summaryDay, remind }, deposits.json { rows[] }, bank-seen.json {}.
  * Version 20 (1 Dec 2026): cash handed to the owner at the end of the day (handovers.json { rows[] }): staff enter
@@ -333,7 +333,14 @@ module.exports = function cafe(x) {
   /* ---------- what the counter still has to do today (cards on the staff app's home and the counter page) ---------- */
   const hhmm = (v, def) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? v : def);
   const openAt = (d) => Date.parse(`${d}T${hhmm((content.get().brand || {}).open, '07:00')}:00+05:45`);
-  const summaryAt = (d) => Date.parse(`${d}T${hhmm(process.env.SUMMARY_AT, '20:00')}:00+05:45`); // when that day's summary email goes out
+  // When that day's summary email goes out: SUMMARY_AT if set, otherwise an hour after closing time (owner 30 Nov: 8 PM
+  // with closing at 7 PM; closing moved to 8 PM on 4 Dec, so the summary follows it to 9 PM).
+  const summaryHHMM = () => {
+    if (/^\d{2}:\d{2}$/.test(String(process.env.SUMMARY_AT || ''))) return process.env.SUMMARY_AT;
+    const [h, m] = hhmm((content.get().brand || {}).close, '20:00').split(':').map(Number);
+    return `${String(Math.min(h + 1, 23)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  };
+  const summaryAt = (d) => Date.parse(`${d}T${summaryHHMM()}:00+05:45`);
   /* ---------- version 20: cash handed to the owner ---------- */
   // At the end of the day staff keep some change in the cafe and give the rest of the cash to the owner (owner, 30 Nov
   // 2026). Staff type the amount (it is not a fixed number); the owner's phone gets a notice and she taps "Received",
@@ -414,7 +421,7 @@ module.exports = function cafe(x) {
     res.json({ handover: handView(row) });
   });
 
-  const closeAt = (d) => Date.parse(`${d}T${hhmm((content.get().brand || {}).close, '19:00')}:00+05:45`);
+  const closeAt = (d) => Date.parse(`${d}T${hhmm((content.get().brand || {}).close, '20:00')}:00+05:45`);
   function duties() {
     const today = day(now());
     const t = Date.now();
@@ -604,9 +611,9 @@ module.exports = function cafe(x) {
       }
     }
     if (changed) await BILLS.tabs.set(list);
-    // The daily summary by email at 8 PM Nepal time (owner, 30 Nov 2026), every day, once. SUMMARY_AT can move it.
+    // The daily summary by email an hour after closing, Nepal time (owner, 30 Nov 2026), every day, once. SUMMARY_AT can move it.
     const today = day(now());
-    const at = Date.parse(`${today}T${hhmm(process.env.SUMMARY_AT, '20:00')}:00+05:45`);
+    const at = summaryAt(today);
     const d = log.get();
     if (t >= at && t < at + 3 * 3600e3 && d.summaryDay !== today) {
       d.summaryDay = today;

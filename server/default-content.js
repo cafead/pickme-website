@@ -71,8 +71,8 @@ module.exports = {
     phone: '9768578666',
     whatsapp: '9779768578666',
     open: '07:00',
-    close: '19:00',
-    hoursText: '7 AM to 7 PM, every day',
+    close: '20:00',
+    hoursText: '7 AM to 8 PM, every day',
   },
   theme: {
     bg: '#FBF6EE',
@@ -416,7 +416,7 @@ module.exports = {
   // What Google and link previews (WhatsApp, Facebook) show.
   seo: {
     title: 'Pick Me Cafe | Coffee, Cheesecake and Mocktails in Hetauda',
-    description: 'Pick Me Cafe in Sigreni, Hetauda-12. Coffee, cheesecake, mocktails and ice cream. Order online, book a table or pre-order a cake. Open 7 AM to 7 PM every day.',
+    description: 'Pick Me Cafe in Sigreni, Hetauda-12. Coffee, cheesecake, mocktails and ice cream. Order online, book a table or pre-order a cake. Open 7 AM to 8 PM every day.',
     image: '',
     city: 'Hetauda',
     region: 'Bagmati Province',

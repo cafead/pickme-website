@@ -111,7 +111,7 @@ export function openState(c) {
   const { date, time } = npNow();
   const closedToday = k.on && !(k.until && /^\d{4}-\d{2}-\d{2}$/.test(k.until) && date > k.until);
   if (closedToday) return { open: false, notice: k.title || 'We are closed today', text: k.text };
-  const open = !(time < (b.open || '07:00') || time > (b.close || '19:00'));
+  const open = !(time < (b.open || '07:00') || time > (b.close || '20:00'));
   return { open, notice: '', text: '' };
 }
 
@@ -130,7 +130,7 @@ export function dayChoices(count, from) {
 export function timeChoices(c, date, leadHours) {
   const b = c.brand || {};
   const [oh, om] = (b.open || '07:00').split(':').map(Number);
-  const [ch, cm] = (b.close || '19:00').split(':').map(Number);
+  const [ch, cm] = (b.close || '20:00').split(':').map(Number);
   const out = [];
   for (let m = oh * 60 + om; m <= ch * 60 + cm; m += 30) {
     const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;

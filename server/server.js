@@ -329,6 +329,21 @@ function feeNoteRoad(data) {
   return true;
 }
 if (feeNoteRoad(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// Closing moved from 7 PM to 8 PM (owner, 4 Dec 2026; brand times and hours text changed in admin): the search/link
+// description and the "closed today" text still said 7 PM.
+function hours8pm(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.hours8pm) return false;
+  const b = data.brand || {};
+  if (b.close === '20:00') {
+    const fix = (v) => (typeof v === 'string' ? v.replace(/7 AM to 7 PM/g, '7 AM to 8 PM') : v);
+    if (data.seo) data.seo.description = fix(data.seo.description);
+    if (data.closure) data.closure.text = fix(data.closure.text);
+  }
+  data.fixes.hours8pm = true;
+  return true;
+}
+if (hours8pm(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
