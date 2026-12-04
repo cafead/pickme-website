@@ -2081,6 +2081,15 @@ app.get('/api/admin/print-menus/:file', admin, (req, res) => {
   res.set('Cache-Control', 'private, max-age=86400');
   res.sendFile(path.join(PRINTS, req.params.file), (e) => { if (e && !res.headersSent) res.sendStatus(404); });
 });
+// 4 Dec 2026: the newest saved paper menu as a public picture (/menu.png), e.g. for the Google Business Profile's
+// "menu photo". It is the same menu the website shows, so nothing private. CORS open so Google's page can fetch it.
+app.get(['/menu.png', '/paper-menu.png'], (req, res) => {
+  const newest = printList().slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+  if (!newest) return res.sendStatus(404);
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.sendFile(path.join(PRINTS, `${newest.id}.png`), (e) => { if (e && !res.headersSent) res.sendStatus(404); });
+});
 app.delete('/api/admin/print-menus/:id', admin, async (req, res) => {
   if (!PRINT_ID.test(req.params.id)) return res.sendStatus(404);
   const m = meta.get();
