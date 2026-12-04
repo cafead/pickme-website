@@ -36,6 +36,7 @@ appId: np.com.pickmecafe.app
     direction: DOWN
 - tapOn:
     id: "f-your-name"
+- eraseText: 30
 - inputText: "Cafe Guest"
 # a tap on plain text closes the keyboard on both phones
 - tapOn:

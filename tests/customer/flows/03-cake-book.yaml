@@ -62,6 +62,7 @@ appId: np.com.pickmecafe.app
     direction: DOWN
 - tapOn:
     id: "f-your-name"
+- eraseText: 30
 - inputText: "Anita"
 - takeScreenshot: c06-book-name-keyboard-up
 - scrollUntilVisible:
@@ -70,6 +71,8 @@ appId: np.com.pickmecafe.app
     direction: DOWN
 - tapOn:
     id: "f-phone"
+# the app remembers the phone from the earlier order: clear it first (4 Dec run)
+- eraseText: 25
 - inputText: "9800000004"
 - takeScreenshot: c07-book-phone-keyboard-up
 - scrollUntilVisible:
