@@ -1,0 +1,3 @@
+# Checks to run this time (empty = all). 4 Dec: only the two fixed checks.
+05-menu-deep.yaml
+06-cafe-later-cancel.yaml

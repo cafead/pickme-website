@@ -1,10 +1,14 @@
 appId: np.com.pickmecafe.app
 ---
 # An order at the cafe, for a table, for later; then the customer cancels it inside the first minute.
-- launchApp
-- tapOn:
-    text: "Continue as a guest"
-    optional: true
+# a fresh start: an earlier check leaves a cake in the order (4 Dec Android run)
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: "Continue as a guest"
+    timeout: 120000
+- tapOn: "Continue as a guest"
 - extendedWaitUntil:
     visible: "Menu"
     timeout: 90000

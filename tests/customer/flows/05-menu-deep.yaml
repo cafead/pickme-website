@@ -2,10 +2,14 @@ appId: np.com.pickmecafe.app
 ---
 # Owner, 4 Dec 2026: the customers' app is tested in detail. The menu in depth: search (a match and no match),
 # the group chips, a favourite, sizes and how many in the item sheet, then changing and emptying the order.
-- launchApp
-- tapOn:
-    text: "Continue as a guest"
-    optional: true
+# a fresh start: an earlier check leaves a cake in the order (4 Dec Android run)
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: "Continue as a guest"
+    timeout: 120000
+- tapOn: "Continue as a guest"
 - extendedWaitUntil:
     visible: "Menu"
     timeout: 90000

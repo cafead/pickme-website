@@ -26,7 +26,9 @@ for NAME in "$@"; do
   if wait $wp; then echo "Maestro ready $(date +%T)"; else echo "Maestro warm-up did not finish $(date +%T)"; fi; kill $ww 2>/dev/null
   shot() { xcrun simctl io "$UDID" screenshot "$OUT/$1.png" > /dev/null 2>&1 || true; }
   gather() { find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done; }
-  for F in $(cd "$HERE/flows" && ls *.yaml); do
+  # tests/customer/only.txt, when it lists checks, runs just those (owner: re-test only what a fix touches)
+  LIST=$(grep -v '^#' "$HERE/only.txt" 2>/dev/null | xargs); [ -z "$LIST" ] && LIST=$(cd "$HERE/flows" && ls *.yaml)
+  for F in $LIST; do
     echo "=== $F $(date +%T)"; ( cd "$OUT" && maestro --device "$UDID" test "$HERE/flows/$F" > "$OUT/log-$F.txt" 2>&1 ) & pid=$!
     ( sleep 900; kill $pid 2>/dev/null ) & w=$!; wait $pid; r=$?; kill $w 2>/dev/null
     echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${F%.yaml}"; tail -12 "$OUT/log-$F.txt"; }; gather
