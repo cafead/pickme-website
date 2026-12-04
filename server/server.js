@@ -319,6 +319,16 @@ function feeNote201(data) {
   return true;
 }
 if (feeNote201(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// 4 Dec 2026 (owner: "keep it 7 km by road"): the menu's note says so, once, only if it still has the 2.0.1 words.
+function feeNoteRoad(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.feeRoad) return false;
+  const m = data.menu || {};
+  if (typeof m.note === 'string') m.note = m.note.replace('(Rs. 250 over 7 km).', '(Rs. 250 over 7 km by road).');
+  data.fixes.feeRoad = true;
+  return true;
+}
+if (feeNoteRoad(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.

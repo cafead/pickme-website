@@ -180,7 +180,7 @@ module.exports = {
   menu: {
     script: 'Our Menu',
     title: 'Pick what you love',
-    note: 'All prices in NPR. Delivery inside Hetauda costs Rs. 150 (Rs. 250 over 7 km).',
+    note: 'All prices in NPR. Delivery inside Hetauda costs Rs. 150 (Rs. 250 over 7 km by road).',
     layout: 'list',
     // Small marks on items (veg, eggless...) and the search box above the tabs.
     marks: { show: true, filter: true },

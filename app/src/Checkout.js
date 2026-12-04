@@ -372,7 +372,7 @@ function feeFor(c, loc) {
   if (loc.road && Number.isFinite(Number(loc.fee))) return Number(loc.fee); // the server's fee for the road distance
   return kmFrom(loc, area) > far.km ? far.fee : near;
 }
-const feeRule = (c) => { const near = Number(((c && c.payment) || {}).deliveryFee) || 0; const far = feeFar(c); return far ? `${rs(near)} up to ${far.km} km, ${rs(far.fee)} further` : rs(near); };
+const feeRule = (c) => { const near = Number(((c && c.payment) || {}).deliveryFee) || 0; const far = feeFar(c); return far ? `${rs(near)} up to ${far.km} km by road, ${rs(far.fee)} further` : rs(near); };
 
 // A payment switched off in admin (eSewa for now, owner 2 Dec 2026) is never named to customers.
 function PaySteps({ total, pay }) {

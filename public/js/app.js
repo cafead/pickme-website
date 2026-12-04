@@ -2697,7 +2697,7 @@
     const km = kmBetween(S.coLoc, AREA());
     return Number.isFinite(km) && km > far.km ? far.fee : near;
   }
-  const feeRule = () => { const far = FAR(); const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0; return far ? `${rs(near)} up to ${far.km} km, ${rs(far.fee)} further` : rs(near); };
+  const feeRule = () => { const far = FAR(); const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0; return far ? `${rs(near)} up to ${far.km} km by road, ${rs(far.fee)} further` : rs(near); };
   function kmBetween(a, b) {
     const r = (d) => (d * Math.PI) / 180;
     const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
