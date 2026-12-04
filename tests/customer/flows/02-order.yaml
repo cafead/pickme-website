@@ -40,6 +40,7 @@ appId: np.com.pickmecafe.app
 - tapOn:
     id: "f-your-name"
 - waitForAnimationToEnd
+- eraseText: 40
 - inputText: "Test Guest"
 - takeScreenshot: b07-name-keyboard-up
 - scrollUntilVisible:
@@ -51,6 +52,7 @@ appId: np.com.pickmecafe.app
 - tapOn:
     id: "f-phone"
 - waitForAnimationToEnd
+- eraseText: 40
 - inputText: "9800000011"
 - scrollUntilVisible:
     element:
@@ -61,6 +63,7 @@ appId: np.com.pickmecafe.app
 - tapOn:
     id: "f-delivery-address"
 - waitForAnimationToEnd
+- eraseText: 40
 - inputText: "Near the pipal tree, Sigreni"
 - takeScreenshot: b08-address-keyboard-up
 # iPhone: Maestro cannot hide this keyboard (4 Dec run); a tap on the field's own heading closes it there
@@ -85,6 +88,7 @@ appId: np.com.pickmecafe.app
 - tapOn:
     id: "f-note-for-the-cafe"
 - waitForAnimationToEnd
+- eraseText: 40
 - inputText: "Testing"
 - takeScreenshot: b09-note-keyboard-up
 - tapOn:
