@@ -18,7 +18,7 @@ function when(launch) {
   };
 }
 
-// The opening ends at closing time that day (7 PM), or 4 hours after the start.
+// The opening ends at closing time that day, or 4 hours after the start.
 function endOf(c, launch) {
   const m = /^(\d{1,2}):(\d{2})$/.exec((c.brand && c.brand.close) || '');
   const day = new Date(launch + 5.75 * 3600e3).toISOString().slice(0, 10);
