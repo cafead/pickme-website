@@ -63,8 +63,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Owner, 4 Dec 2026: only the newest Android (no older versions)
-          - { api: 37, profile: pixel_6 }
+          # Owner, 4 Dec 2026: only the newest Android (no older versions). Android 17 (API 37) has no emulator
+          # image in the SDK yet (4 Dec run: "Failed to find package platforms;android-37"), so Android 16.
+          - { api: 36, profile: pixel_6 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
