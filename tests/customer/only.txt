@@ -1,2 +1,1 @@
-# Checks to run this time (empty = all). 4 Dec: the table buttons fix.
-06-cafe-later-cancel.yaml
+# Checks to run this time, one per line (empty = all of them).
