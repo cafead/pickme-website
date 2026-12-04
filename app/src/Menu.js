@@ -92,7 +92,7 @@ export default function Menu({ go, pickItem }) {
       <View style={{ paddingHorizontal: 16, paddingTop: 6 }}>
         <Script>{(c.menu || {}).script || 'Freshly made'}</Script>
         <Title>{(c.menu || {}).title || 'Our Menu'}</Title>
-        <TextInput value={q} onChangeText={setQ} placeholder="Search the menu (latte, cheesecake…)" placeholderTextColor="#B3A593" style={st.search} />
+        <TextInput value={q} onChangeText={setQ} placeholder="Search the menu (latte, cheesecake…)" placeholderTextColor="#B3A593" style={st.search} testID="menu-search" />
       </View>
       {term ? (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>

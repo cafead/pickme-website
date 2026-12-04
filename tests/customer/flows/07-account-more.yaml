@@ -1,0 +1,119 @@
+appId: np.com.pickmecafe.app
+---
+# The Me tab in detail for a signed-in customer: details, password (a wrong current password is refused),
+# refer friends, updates, order history, delete account (kept), sign out.
+- launchApp
+- tapOn:
+    text: "Continue as a guest"
+    optional: true
+- extendedWaitUntil:
+    visible: "Me"
+    timeout: 90000
+- tapOn: "Me"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in or create an account"
+    commands:
+      - tapOn: "Sign in or create an account"
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "f-login-id-email-or-phone"
+      - inputText: "sita"
+      - tapOn:
+          id: "f-password"
+      - inputText: "pass1234"
+      - scrollUntilVisible:
+          element:
+            id: "b-sign-in"
+          direction: DOWN
+      - tapOn:
+          id: "b-sign-in"
+      - extendedWaitUntil:
+          visible: "(My details: )?.*Sita.*"
+          timeout: 30000
+- waitForAnimationToEnd
+# My details: change the name and save
+- tapOn: ".*Sita Gurung.*"
+- waitForAnimationToEnd
+- assertVisible: "My details"
+- tapOn:
+    id: "f-name"
+- eraseText: 30
+- inputText: "Sita G"
+- tapOn:
+    id: "b-save"
+- waitForAnimationToEnd
+- takeScreenshot: g01-details-saved
+- tapOn: "Close"
+- waitForAnimationToEnd
+- assertVisible: ".*Sita G.*"
+# Change password: a wrong current password must be refused, the password stays as it is
+- scrollUntilVisible:
+    element: ".*Change password.*"
+    direction: DOWN
+- tapOn: ".*Change password.*"
+- waitForAnimationToEnd
+- tapOn:
+    id: "f-current-password"
+- inputText: "wrong-one"
+- tapOn:
+    id: "f-new-password"
+- inputText: "abcd1234"
+- scrollUntilVisible:
+    element:
+      id: "b-save-password"
+    direction: DOWN
+- tapOn:
+    id: "b-save-password"
+- waitForAnimationToEnd
+- assertNotVisible: "Password changed"
+- takeScreenshot: g02-password-refused
+- tapOn: "Close"
+- waitForAnimationToEnd
+# Refer friends
+- scrollUntilVisible:
+    element: ".*Refer friends.*"
+    direction: DOWN
+- tapOn: ".*Refer friends.*"
+- waitForAnimationToEnd
+- takeScreenshot: g03-refer
+- tapOn: "Close"
+- waitForAnimationToEnd
+# Check for updates
+- scrollUntilVisible:
+    element: ".*Check for updates.*"
+    direction: DOWN
+- tapOn: ".*Check for updates.*"
+- waitForAnimationToEnd
+- takeScreenshot: g04-updates
+- tapOn: "Close"
+- waitForAnimationToEnd
+# Delete account: the phone asks first; keep it
+- scrollUntilVisible:
+    element: ".*Delete account.*"
+    direction: DOWN
+- tapOn: ".*Delete account.*"
+- assertVisible: "Delete my account?"
+- tapOn: "(?i)keep it"
+- waitForAnimationToEnd
+# Order history
+- scrollUntilVisible:
+    element: ".*Order history.*"
+    direction: UP
+- tapOn: ".*Order history.*"
+- waitForAnimationToEnd
+- takeScreenshot: g05-order-history
+- tapOn: "Me"
+- waitForAnimationToEnd
+# Sign out: the phone asks first
+- scrollUntilVisible:
+    element: ".*Sign out.*"
+    direction: DOWN
+- tapOn: ".*Sign out.*"
+- assertVisible: "Sign out\\?"
+- tapOn: "(?i)sign out"
+- extendedWaitUntil:
+    visible: "Sign in or create an account"
+    timeout: 20000
+- takeScreenshot: g06-signed-out

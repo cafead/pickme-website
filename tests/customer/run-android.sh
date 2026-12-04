@@ -15,6 +15,6 @@ adb shell getprop ro.build.version.release > "$OUT/android-version.txt"
 adb install -r "$APK" | tail -1
 adb logcat -c
 bash "$HERE/prepare.sh" /tmp/server.log > "$OUT/prepare.txt" 2>&1
-for f in 01-tabs.yaml 02-order.yaml 03-cake-book.yaml 04-account.yaml; do flow $f; done
+for f in $(cd "$HERE/flows" && ls *.yaml); do flow $f; done
 adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200 > "$OUT/logcat.txt"
 ls "$OUT" | wc -l

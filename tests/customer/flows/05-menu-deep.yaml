@@ -1,0 +1,67 @@
+appId: np.com.pickmecafe.app
+---
+# Owner, 4 Dec 2026: the customers' app is tested in detail. The menu in depth: search (a match and no match),
+# the group chips, a favourite, sizes and how many in the item sheet, then changing and emptying the order.
+- launchApp
+- tapOn:
+    text: "Continue as a guest"
+    optional: true
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 90000
+- tapOn: "Menu"
+- waitForAnimationToEnd
+- tapOn:
+    id: "menu-search"
+- inputText: "latte"
+- waitForAnimationToEnd
+- assertVisible: ".*Cafe Latte.*"
+- takeScreenshot: e01-search-latte
+- eraseText: 12
+- inputText: "zzzz"
+- assertVisible: "Nothing matches.*"
+- takeScreenshot: e02-search-nothing
+- eraseText: 12
+# the keyboard's Return closes it on both phones (Back on Android could leave the tab)
+- pressKey: Enter
+- waitForAnimationToEnd
+- tapOn: "Iced Coffee"
+- waitForAnimationToEnd
+- takeScreenshot: e03-group-iced
+- tapOn: "Hot Coffee"
+- waitForAnimationToEnd
+# a heart: it turns into "Remove from favourites"
+- tapOn: "Add to favourites: Espresso"
+- assertVisible: "Remove from favourites: Espresso"
+- takeScreenshot: e04-favourite
+# the item sheet: start from Double, change to Single, then how many
+- tapOn: ".*Double Rs. 200.*"
+- waitForAnimationToEnd
+- assertVisible: "Add to order · Rs. 200"
+- tapOn: "Single(, Rs\\. 140)?"
+- assertVisible: "Add to order · Rs. 140"
+- tapOn: "\\+"
+- tapOn: "\\+"
+- assertVisible: "Add to order · Rs. 420"
+- tapOn: "−"
+- assertVisible: "Add to order · Rs. 280"
+- takeScreenshot: e05-item-two
+- tapOn: "Add to order.*"
+- waitForAnimationToEnd
+- tapOn: ".*(View your|Your) order.*"
+- waitForAnimationToEnd
+- assertVisible: ".*Espresso.*"
+- tapOn: "One more Espresso"
+- takeScreenshot: e06-cart-three
+- tapOn: "One less Espresso"
+- tapOn: "One less Espresso"
+- tapOn: "One less Espresso"
+- waitForAnimationToEnd
+- assertNotVisible: "Continue.*"
+- takeScreenshot: e07-cart-empty
+- tapOn:
+    text: "Close"
+    optional: true
+- waitForAnimationToEnd
+- tapOn: "Remove from favourites: Espresso"
+- assertVisible: "Add to favourites: Espresso"

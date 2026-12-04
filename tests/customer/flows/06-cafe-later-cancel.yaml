@@ -1,0 +1,70 @@
+appId: np.com.pickmecafe.app
+---
+# An order at the cafe, for a table, for later; then the customer cancels it inside the first minute.
+- launchApp
+- tapOn:
+    text: "Continue as a guest"
+    optional: true
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 90000
+- tapOn: "Menu"
+- waitForAnimationToEnd
+- tapOn: ".*Single Rs. 140.*"
+- waitForAnimationToEnd
+- tapOn: "Add to order.*"
+- waitForAnimationToEnd
+- tapOn: ".*(View your|Your) order.*"
+- waitForAnimationToEnd
+- tapOn: "Continue.*"
+- waitForAnimationToEnd
+- tapOn: "At the cafe"
+- waitForAnimationToEnd
+- tapOn: "Table 2"
+- tapOn: "Later"
+- waitForAnimationToEnd
+- tapOn: "Tomorrow.*"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "10:00 AM"
+    direction: DOWN
+- tapOn: "10:00 AM"
+- takeScreenshot: f01-cafe-later
+- scrollUntilVisible:
+    element:
+      id: "f-your-name"
+    direction: DOWN
+- tapOn:
+    id: "f-your-name"
+- inputText: "Cafe Guest"
+# a tap on plain text closes the keyboard on both phones
+- tapOn:
+    text: "Ordering from abroad.*"
+    optional: true
+- scrollUntilVisible:
+    element: "Place order"
+    direction: DOWN
+- tapOn: "Place order"
+- extendedWaitUntil:
+    visible: "Received"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: f02-placed
+- scrollUntilVisible:
+    element: "Cancel this order.*"
+    direction: DOWN
+- tapOn: "Cancel this order.*"
+# the phone's own question: "Cancel this order?" with No / Cancel order
+- tapOn: "(?i)cancel order"
+- extendedWaitUntil:
+    visible: ".*Cancelled.*"
+    timeout: 20000
+- takeScreenshot: f03-cancelled
+- tapOn:
+    text: "Close"
+    optional: true
+- waitForAnimationToEnd
+- tapOn: "Orders"
+- waitForAnimationToEnd
+- assertVisible: ".*Cancelled.*"
+- takeScreenshot: f04-orders-cancelled

@@ -63,8 +63,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 31, profile: Nexus 5 }
-          - { api: 35, profile: pixel_6 }
+          # Owner, 4 Dec 2026: only the newest Android (no older versions)
+          - { api: 37, profile: pixel_6 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
