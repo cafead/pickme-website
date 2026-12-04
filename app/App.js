@@ -20,6 +20,7 @@ import Checkout from './src/Checkout';
 import Account, { SignedOut } from './src/Account';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatSheet } from './src/Chat';
+import { UpdatePrompt } from './src/Updates';
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '⌂' },
@@ -235,6 +236,7 @@ function Shell() {
         <Text style={{ color: '#fff', fontWeight: '600' }}>{toast}</Text>
       </Animated.View>
       <Welcome />
+      <UpdatePrompt />
     </KeyboardAvoidingView>
   );
 }

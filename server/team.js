@@ -1037,7 +1037,10 @@ module.exports = function team(x) {
   app.get('/api/app/version', async (req, res) => {
     if (Date.now() - lastCustLook > 60e3) { lastCustLook = Date.now(); await checkRelease(); }
     res.set('Cache-Control', 'no-store');
-    res.json({ android: state.get().customer || null, ios: { id: '6838835257', url: 'https://apps.apple.com/app/id6838835257' } });
+    // 4 Dec 2026: the Play build (store builds may not install APKs) is told about the newest Play version instead.
+    let stores = {};
+    try { stores = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'app-stores.json'), 'utf8')); } catch (e) { /* none */ }
+    res.json({ android: state.get().customer || null, play: stores.play || null, ios: { id: '6838835257', url: 'https://apps.apple.com/app/id6838835257' } });
   });
   // Test hooks for the Android emulator tests (TEST_HOOKS=1, never set on the live server): announce a staff build
   // and hand out its APK from a file on the test machine, so the app's own update can be tried end to end.
