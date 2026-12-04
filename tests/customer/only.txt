@@ -1,3 +1,1 @@
 # Checks to run this time, one per line (empty = all of them).
-02-order.yaml
-04-account.yaml
