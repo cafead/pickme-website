@@ -1,0 +1,47 @@
+Running on test
+ > Flow 06-cafe-later-cancel
+Launch app "np.com.pickmecafe.app" with clear state... COMPLETED
+Assert that "Continue as a guest" is visible... COMPLETED
+Tap on "Continue as a guest"... COMPLETED
+Assert that "Menu" is visible... COMPLETED
+Tap on "Menu"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Single Rs. 140.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Add to order.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*(View your|Your) order.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Continue.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "At the cafe"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Table 2"... COMPLETED
+Tap on "Later"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Tomorrow.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until "10:00 AM" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "10:00 AM"... COMPLETED
+Take screenshot f01-cafe-later... COMPLETED
+Scrolling DOWN until id: f-your-name is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-your-name... COMPLETED
+Erase 30 characters... COMPLETED
+Input text Cafe Guest... COMPLETED
+Tap on (Optional) "Ordering from abroad.*"... COMPLETED
+Scrolling DOWN until "Place order" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Place order"... COMPLETED
+Assert that "Received" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot f02-placed... COMPLETED
+Scrolling DOWN until "Cancel this order.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Cancel this order.*"... COMPLETED
+Tap on "(?i)cancel order"... COMPLETED
+Assert that ".*Cancelled.*" is visible... COMPLETED
+Take screenshot f03-cancelled... COMPLETED
+Tap on (Optional) "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Orders"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that ".*Cancelled.*" is visible... COMPLETED
+Take screenshot f04-orders-cancelled... COMPLETED

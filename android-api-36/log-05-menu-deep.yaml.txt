@@ -1,0 +1,56 @@
+Running on test
+ > Flow 05-menu-deep
+Launch app "np.com.pickmecafe.app" with clear state... COMPLETED
+Assert that "Continue as a guest" is visible... COMPLETED
+Tap on "Continue as a guest"... COMPLETED
+Assert that "Menu" is visible... COMPLETED
+Tap on "Menu"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: menu-search... COMPLETED
+Input text latte... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that ".*Cafe Latte.*" is visible... COMPLETED
+Take screenshot e01-search-latte... COMPLETED
+Erase 12 characters... COMPLETED
+Input text zzzz... COMPLETED
+Assert that "Nothing matches.*" is visible... COMPLETED
+Take screenshot e02-search-nothing... COMPLETED
+Erase 12 characters... COMPLETED
+Press Enter key... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Iced Coffee"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot e03-group-iced... COMPLETED
+Tap on "Hot Coffee"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Add to favourites: Espresso"... COMPLETED
+Assert that "Remove from favourites: Espresso" is visible... COMPLETED
+Take screenshot e04-favourite... COMPLETED
+Tap on ".*Double Rs. 200.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that "Add to order · Rs. 200" is visible... COMPLETED
+Tap on "Single(, Rs\. 140)?"... COMPLETED
+Assert that "Add to order · Rs. 140" is visible... COMPLETED
+Tap on "\+"... COMPLETED
+Tap on "\+"... COMPLETED
+Assert that "Add to order · Rs. 420" is visible... COMPLETED
+Tap on "−"... COMPLETED
+Assert that "Add to order · Rs. 280" is visible... COMPLETED
+Take screenshot e05-item-two... COMPLETED
+Tap on "Add to order.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*(View your|Your) order.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that ".*Espresso.*" is visible... COMPLETED
+Tap on "One more Espresso"... COMPLETED
+Take screenshot e06-cart-three... COMPLETED
+Tap on "One less Espresso"... COMPLETED
+Tap on "One less Espresso"... COMPLETED
+Tap on "One less Espresso"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that "Continue.*" is not visible... COMPLETED
+Take screenshot e07-cart-empty... COMPLETED
+Tap on (Optional) "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Remove from favourites: Espresso"... COMPLETED
+Assert that "Add to favourites: Espresso" is visible... COMPLETED

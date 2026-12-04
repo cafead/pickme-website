@@ -1,0 +1,54 @@
+Running on test
+ > Flow 03-cake-book
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Continue as a guest
+Assert that "Cakes" is visible... COMPLETED
+Tap on "Cakes"... COMPLETED
+Wait for animation to end... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot c01-cake-scrolled... COMPLETED
+Scrolling DOWN until "Continue.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Continue.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c02-cake-details... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot c03-cake-details-scrolled... COMPLETED
+Scrolling DOWN until id: f-name-or-words-on-the-cake is visible with speed 40, visibility percentage 100%, timeout 8000 ms, with centering disabled... COMPLETED
+Scrolling UP until id: f-name-or-words-on-the-cake is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-name-or-words-on-the-cake... COMPLETED
+Input text Happy Birthday Sita... COMPLETED
+Take screenshot c04-cake-words-keyboard-up... COMPLETED
+Tap on (Optional) "Cakes need at least.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Run flow when "Order details" is visible...
+Run flow when "Order details" is visible... SKIPPED
+Tap on "Book"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Tomorrow.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c05-book-day... COMPLETED
+Tap on "12:30 AM"... COMPLETED
+Scrolling DOWN until id: f-your-name is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-your-name... COMPLETED
+Erase 30 characters... COMPLETED
+Input text Anita... COMPLETED
+Take screenshot c06-book-name-keyboard-up... COMPLETED
+Scrolling DOWN until id: f-phone is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-phone... COMPLETED
+Erase 25 characters... COMPLETED
+Input text 9800000004... COMPLETED
+Take screenshot c07-book-phone-keyboard-up... COMPLETED
+Scrolling DOWN until id: f-anything-we-should-know is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-anything-we-should-know... COMPLETED
+Input text Window table please... COMPLETED
+Take screenshot c08-book-remarks-keyboard-up... COMPLETED
+Scrolling DOWN until id: b-request-booking is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: b-request-booking... COMPLETED
+Assert that ".*Requested.*" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c09-booked... COMPLETED

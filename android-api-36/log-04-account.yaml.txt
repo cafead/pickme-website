@@ -1,0 +1,51 @@
+Running on test
+ > Flow 04-account
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Continue as a guest
+Assert that "Me" is visible... COMPLETED
+Tap on "Me"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Sign in or create an account"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d01-signin-sheet... COMPLETED
+Tap on id: f-login-id-email-or-phone... COMPLETED
+Input text sita... COMPLETED
+Take screenshot d02-signin-id-keyboard-up... COMPLETED
+Scrolling DOWN until id: f-password is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-password... COMPLETED
+Input text pass1234... COMPLETED
+Take screenshot d03-signin-password-keyboard-up... COMPLETED
+Scrolling DOWN until id: b-sign-in is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: b-sign-in... COMPLETED
+Assert that "(My details: )?.*Sita.*" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d04-signed-in... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot d05-signed-in-scrolled... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot d06-signed-in-end... COMPLETED
+Scrolling UP until "Delivery addresses" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Delivery addresses"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d07-addresses... COMPLETED
+Tap on ".*Add an address.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: f-address... COMPLETED
+Input text Sigreni, Hetauda-12... COMPLETED
+Take screenshot d08-address-keyboard-up... COMPLETED
+Tap on (Optional) "(?i)address"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling UP until "Pick Me points" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*Pick Me points.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d09-points... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Orders"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d10-orders... COMPLETED
