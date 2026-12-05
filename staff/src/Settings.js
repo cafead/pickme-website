@@ -13,7 +13,7 @@ import { VERSION, ring, registerForPush, TONES, getTone, setTone, playTone, getL
 import { vibeOn, setVibe } from './press';
 import * as printer from './printer';
 import * as prefs from './prefs';
-import { checkUpdate, sweep } from './update';
+import { checkUpdate, sweep, fromPlay } from './update';
 import { logText } from './log';
 
 // The kinds of alerts a phone can switch off (the server's push kinds). Approvals, cash for Arpana and app updates
@@ -70,7 +70,7 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
   const flip = async (a, on) => { const next = on ? mute.filter((k) => !a.kinds.includes(k)) : [...new Set([...mute, ...a.kinds])]; await prefs.set('mute', next); sendPrefs(); };
   const chooseTone = async (id) => { setToneState(id); await setTone(id); playTone(id); };
   const battery = () => IntentLauncher.startActivityAsync('android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', { data: 'package:np.com.pickmecafe.staff' }).catch(() => IntentLauncher.startActivityAsync('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').catch(() => Linking.openSettings()));
-  const look = async () => { const v = await checkUpdate(); if (v) openUpdate(); else toast(android ? 'This is the newest version' : 'On an iPhone the app updates from the App Store or TestFlight'); };
+  const look = async () => { const v = await checkUpdate(); if (v) openUpdate(); else toast(fromPlay ? 'Google Play updates this app by itself' : android ? 'This is the newest version' : 'On an iPhone the app updates from the App Store or TestFlight'); };
   const clean = async () => { const n = await sweep(update ? update.build : 0); toast(n > 50000 ? `Cleared ${(n / 1048576).toFixed(1)} MB of old files` : 'Nothing old to clear'); };
   const savePw = async () => {
     if (!pw || !pw.cur || (pw.next || '').length < 6) return toast('The new password needs at least 6 characters', 'bad');

@@ -12,6 +12,16 @@
       "env": {
         "BUILD_NUMBER": "23"
       }
+    },
+    "play": {
+      "extends": "production",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "BUILD_NUMBER": "23",
+        "PLAY_STORE": "1"
+      }
     }
   },
   "submit": {
