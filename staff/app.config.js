@@ -20,6 +20,14 @@ const label = (b) => names[String(b)] || (b >= v2From ? `2.${b - v2From}` : `1.$
 module.exports = ({ config }) => {
   const build = Number(process.env.BUILD_NUMBER) || 0;
   const test = /^http:\/\//.test(process.env.EXPO_PUBLIC_PM_SERVER || '');
+  // Google Play build (owner, 5 Dec 2026: staff app on Play internal testing). Play updates the app itself, and Play does
+  // not allow an app to install other APKs: no install permissions, and the app's own updater stays quiet (dist 'play').
+  const play = process.env.PLAY_STORE === '1';
+  const noInstall = ['REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION'];
+  const playAndroid = play ? {
+    permissions: ((config.android || {}).permissions || []).filter((x) => !noInstall.includes(String(x).replace('android.permission.', ''))),
+    blockedPermissions: [...(((config.android || {}).blockedPermissions) || []), ...noInstall.map((x) => `android.permission.${x}`)],
+  } : {};
   return {
     ...config,
     // The number staff see (More > App) and the owner tracks: 1.<build> before version 2.0, then 2.<build - v2From>.
@@ -27,8 +35,8 @@ module.exports = ({ config }) => {
     version: build ? (label(build).split('.').length >= 3 ? label(build) : `${label(build)}.0`) : '1.0.0',
     // Test builds for the iPhone simulator talk to a plain-http test server on the test machine; real builds never get this.
     ios: { ...config.ios, ...(test ? { infoPlist: { ...((config.ios || {}).infoPlist || {}), NSAppTransportSecurity: { NSAllowsArbitraryLoads: true, NSAllowsLocalNetworking: true } } } : {}) },
-    android: { ...config.android, ...(build ? { versionCode: build } : {}), ...(googleServices ? { googleServicesFile: googleServices } : {}) },
-    extra: { ...(config.extra || {}), build },
+    android: { ...config.android, ...(build ? { versionCode: build } : {}), ...(googleServices ? { googleServicesFile: googleServices } : {}), ...playAndroid },
+    extra: { ...(config.extra || {}), build, ...(play ? { dist: 'play' } : {}) },
     ...(test ? { plugins: [...(config.plugins || []), withCleartext] } : {}),
   };
 };

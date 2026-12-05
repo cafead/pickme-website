@@ -12,12 +12,16 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Device from 'expo-device';
 import { version } from './api';
+import Constants from 'expo-constants';
 import { BUILD } from './notify';
+
+// The Google Play build (extra.dist 'play') is updated by Google Play itself: no APK download or install from here.
+export const fromPlay = ((Constants.expoConfig && Constants.expoConfig.extra) || {}).dist === 'play';
 
 // One line in the phone's log for each step of an update (read when something does not work on a phone).
 const say = (text) => { try { console.log(`[update] ${text}`); } catch (e) { /* no log */ } };
 let Self = null;
-try { Self = Platform.OS === 'android' ? require('expo').requireOptionalNativeModule('PmSelfUpdate') : null; } catch (e) { Self = null; } // eslint-disable-line global-require
+try { Self = Platform.OS === 'android' && ((Constants.expoConfig && Constants.expoConfig.extra) || {}).dist !== 'play' ? require('expo').requireOptionalNativeModule('PmSelfUpdate') : null; } catch (e) { Self = null; } // eslint-disable-line global-require
 export const canSilent = () => { try { return Boolean(Self && Self.canSilent()); } catch (e) { return false; } };
 // "By itself" is switched off on a phone where Android asked for a tap after all or refused (until the next version).
 let autoOff = false;
@@ -55,7 +59,7 @@ async function thisPhone() {
 export async function checkUpdate() {
   try {
     const v = await version(await thisPhone());
-    if (Platform.OS !== 'android') return null; // iPhone updates come from TestFlight
+    if (Platform.OS !== 'android' || fromPlay) return null; // iPhone: TestFlight / App Store; Play build: Google Play
     return v && v.build > BUILD && BUILD > 0 && v.url ? v : null;
   } catch (e) { return null; }
 }
