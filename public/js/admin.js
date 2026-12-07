@@ -242,10 +242,10 @@
       f('features.cod', 'Cash on delivery (with change for one note)', 'toggle'),
       f('features.mapPin', 'Customers choose the delivery spot on a map', 'toggle'),
       f('features.googleMap', 'Use the Google map (with satellite and place search) when it is set up; off = the free OpenStreetMap map', 'toggle'),
-      f('features.driverTracking', 'Customers see the driver on a map while he is on the way', 'toggle'),
+      f('features.driverTracking', 'Customers see the rider on a map while he is on the way', 'toggle'),
     ] },
-    { title: 'Delivery area and drivers', scroll: 'visit', note: 'Map pins outside this circle are refused (Hetauda only). The centre is the cafe. Find the numbers in Google Maps: press and hold on the cafe, the first line is latitude, longitude. Add driver logins in Security (role: Delivery driver). Drivers use yourwebsite/driver on their phone, or the app once it is updated.', fields: [
-      f('delivery.on', 'Delivery is available (off = customers cannot choose delivery; the driver can also set himself on leave in the staff app)', 'toggle'),
+    { title: 'Delivery area and riders', scroll: 'visit', note: 'Map pins outside this circle are refused (Hetauda only). The centre is the cafe. Find the numbers in Google Maps: press and hold on the cafe, the first line is latitude, longitude. Add driver logins in Security (role: Delivery driver). Drivers use yourwebsite/driver on their phone, or the app once it is updated.', fields: [
+      f('delivery.on', 'Delivery is available (off = customers cannot choose delivery; the rider can also set himself on leave in the staff app)', 'toggle'),
       f('delivery.lat', 'Cafe latitude', 'number', { step: 0.000001 }), f('delivery.lng', 'Cafe longitude', 'number', { step: 0.000001 }),
       f('delivery.radiusKm', 'Delivers up to how many km', 'number', { step: 0.5 }), f('payment.deliveryFee', 'Delivery charge in NPR', 'number'),
       f('payment.farFee', 'Delivery charge further away, in NPR', 'number'), f('payment.farKm', 'Further away = more than how many km by road from the cafe', 'number', { step: 0.5 }),
@@ -466,13 +466,8 @@
         h('button', { type: 'button', class: 'pk-btn pk-btn--main', onclick: () => useSeed(true) }, 'Use the backup'),
         h('button', { type: 'button', class: 'pk-btn pk-btn--quiet', onclick: () => useSeed(false) }, 'No, keep the website as it is')));
     }
-    const waiting = [...((A.content.extras || {}).groups || []).flatMap((g) => g.options || []), ...((A.content.cake || {}).options || [])].filter((o) => o.show === false && Number(o.price) > 0);
-    if (waiting.length && !dismissed('v5-prices')) {
-      box.append(h('div', { class: 'pk-remind' },
-        h('span', {}, `New: customers can add extras to drinks and choose cake options. ${waiting.map((o) => o.name).join(', ')} are switched off until you check their prices.`),
-        h('button', { type: 'button', class: 'pk-btn pk-btn--main', onclick: () => { show('edit'); setTimeout(() => { const d = Array.from(document.querySelectorAll('.pk-group > summary')).find((x) => /Drink extras/.test(x.textContent)); if (d) { d.parentElement.open = true; d.scrollIntoView({ block: 'start' }); } }, 50); } }, 'Check the prices'),
-        h('button', { type: 'button', class: 'pk-btn pk-btn--quiet', onclick: () => { dismiss('v5-prices'); drawReminders(); } }, 'Later')));
-    }
+    // Test round 7 Dec 2026: the "check the prices" banner is gone. The owner checked the prices on 7 Dec; Sugar-free and
+    // Photo printed on top stay off on purpose.
     for (const r of reminders()) {
       box.append(h('div', { class: 'pk-remind' },
         h('span', {}, `${r.t.name} is on ${niceDate(r.d)}, ${r.left === 0 ? 'today' : r.left === 1 ? 'tomorrow' : `in ${r.left} days`}. Themed cakes sell well; publish them about ${Number(r.t.before) || 7} days before.`),
@@ -990,7 +985,7 @@
       ${line('Address', o.address)}
       <ul>${o.lines.map((l) => `<li>${l.qty} × ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.extras && l.extras.length ? ` <em>+ ${esc(l.extras.join(', '))}</em>` : ''} <span>${rs(l.qty * l.price)}</span></li>`).join('')}${o.deliveryFee ? `<li>Delivery <span>${rs(o.deliveryFee)}</span></li>` : ''}</ul>
       <p><b>Payment:</b> ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? `pay on delivery (cash or QR)${o.payment.change ? `, bring change for Rs. ${o.payment.change}` : ''}` : esc(o.payment.method)}${o.payment.txn ? `, code ${esc(o.payment.txn)}` : ''}</p>
-      ${o.location ? `<p><a href="https://www.google.com/maps?q=${o.location.lat},${o.location.lng}" target="_blank" rel="noopener">Delivery pin on the map</a></p>` : ''}${o.driver ? `<p><b>Driver:</b> ${esc(o.driver.name)}${o.delivery && o.delivery.status ? ` · ${esc(o.delivery.status)}` : ''}</p>` : ''}
+      ${o.location ? `<p><a href="https://www.google.com/maps?q=${o.location.lat},${o.location.lng}" target="_blank" rel="noopener">Delivery pin on the map</a></p>` : ''}${o.driver ? `<p><b>Rider:</b> ${esc(o.driver.name)}${o.delivery && o.delivery.status ? ` · ${esc(o.delivery.status)}` : ''}</p>` : ''}
       ${line('On the cake', o.cakeMessage)}${line('Occasion', o.occasion)}${line('Notes', o.notes)}
       <footer>
         ${quick('acknowledged', 'Acknowledge')}${quick('done', 'Mark done')}
@@ -1249,8 +1244,8 @@
         </div>
         <div class="pk-card">
           <header><strong>Staff logins for the counter screen</strong><a class="pk-btn pk-btn--quiet" href="/counter" target="_blank" rel="noopener">Open counter screen</a></header>
-          <p class="pk-note">Counter staff see and update orders and bookings at /counter. Delivery drivers see only the deliveries given to them, at /driver (or in the app once it is updated). Nobody but you can edit the website.</p>
-          ${A.staff.length ? `<ul class="pk-staff">${A.staff.map((s) => `<li><span><b>${esc(s.name)}</b> · ${s.role === 'driver' ? '<span class="pk-tag">Delivery driver</span>' : 'Counter staff'} · login ID ${esc(s.username)}${s.phone ? ` · ${esc(s.phone)}` : ''}${s.active ? '' : ' · switched off'}${s.lastLoginAt ? ` · last login ${when(s.lastLoginAt)}` : ''}</span>
+          <p class="pk-note">Counter staff see and update orders and bookings in the Pick Me Cafe Staff app (or at /counter in a browser). The delivery rider sees only the deliveries given to him, in the staff app. Nobody but you can edit the website.</p>
+          ${A.staff.length ? `<ul class="pk-staff">${A.staff.map((s) => `<li><span><b>${esc(s.name)}</b> · ${s.role === 'driver' ? '<span class="pk-tag">Delivery rider</span>' : 'Counter staff'} · login ID ${esc(s.username)}${s.phone ? ` · ${esc(s.phone)}` : ''}${s.active ? '' : ' · switched off'}${s.lastLoginAt ? ` · last login ${when(s.lastLoginAt)}` : ''}</span>
             <span class="pk-row"><button type="button" class="pk-btn pk-btn--quiet" data-staff="reset" data-id="${esc(s.id)}">New password</button>
             <button type="button" class="pk-btn pk-btn--quiet" data-staff="toggle" data-id="${esc(s.id)}" data-on="${s.active}">${s.active ? 'Switch off' : 'Switch on'}</button>
             <button type="button" class="pk-btn pk-btn--quiet" data-staff="remove" data-id="${esc(s.id)}">Remove</button></span></li>`).join('')}</ul>` : '<p class="pk-empty">No staff logins yet.</p>'}
@@ -1259,8 +1254,8 @@
               <label>Name<input name="name" required maxlength="80"></label>
               <label>Login ID<input name="username" required maxlength="30" autocapitalize="none" placeholder="e.g. sita"></label>
               <label>Password (6 or more)<input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
-              <label>Role<select name="role"><option value="staff">Counter staff (orders, bookings)</option><option value="driver">Delivery driver (only his deliveries)</option></select></label>
-              <label>Phone (drivers: customers can call it)<input name="phone" type="tel" maxlength="20"></label>
+              <label>Role<select name="role"><option value="staff">Counter staff (orders, bookings)</option><option value="driver">Delivery rider (only his deliveries)</option></select></label>
+              <label>Phone (rider: customers can call it)<input name="phone" type="tel" maxlength="20"></label>
             </div>
             <footer><button class="pk-btn" type="submit">Add staff login</button></footer>
           </form>
@@ -1324,7 +1319,7 @@
     ['tables', '🔳', 'Table QR codes', 'Print a QR code for every table'],
   ];
   const OWNER_TILES = [
-    ['security', '👥', 'Staff and security', 'Staff logins, drivers, your password'],
+    ['security', '👥', 'Staff and security', 'Staff logins, riders, your password'],
     ['history', '🗂️', 'History and backup', 'Older versions, backups, activity log'],
   ];
   const TITLE = Object.fromEntries(TILES.concat(OWNER_TILES).map((t) => [t[0], t[2]]));
