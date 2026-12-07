@@ -8,8 +8,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, FlatList, TextInput, Keyboard, ScrollView, PanResponder, Share, Platform } from 'react-native';
 import * as api from './api';
 import { C, clock, themed } from './theme';
-import { Press, Empty, KeyboardLift, useToast } from './ui';
-import { Bubble, ReplyBar, HoldSheet, WhoSheet, InfoSheet, ForwardSheet, AttachSheet, PhotoViewer } from './ChatBits';
+import { Press, Empty, KeyboardLift, useToast, Btn } from './ui';
+import { Bubble, ReplyBar, HoldSheet, WhoSheet, InfoSheet, ForwardSheet, AttachSheet, PhotoViewer, SkeletonChat } from './ChatBits';
 import * as K from './chatkit';
 
 const NP_DAY = (iso) => new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(0, 10);
@@ -90,7 +90,9 @@ export default function ChatRoom(props) {
       firstLoad.current = false;
       const others = view.msgs.filter((m) => !isMine(m));
       if (unread > 0 && others.length >= unread) setNewLine(others[others.length - unread].id);
-      pendingEnd.current = true; setTimeout(() => scrollEnd(false), 80);
+      pendingEnd.current = true;
+      // The list draws in parts and photos load late: go to the newest a few times until the user scrolls himself.
+      [80, 300, 700, 1300].forEach((ms) => setTimeout(() => { if (pendingEnd.current) scrollEnd(false); }, ms));
     }
     if (unread && seen) seen().catch(() => {});
   }, [active, view, unread]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -221,16 +223,16 @@ export default function ChatRoom(props) {
           {find != null ? (
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <TextInput testID="chat-find" autoFocus value={find} onChangeText={setFind} placeholder="Search in this chat" placeholderTextColor={C.muted} style={s.find} />
-              <Text style={{ color: C.muted, fontSize: 12, minWidth: 30, textAlign: 'center' }}>{hits.length ? `${findAt + 1}/${hits.length}` : find.trim().length >= 2 ? '0' : ''}</Text>
-              <Press onPress={() => stepFind(-1)} style={s.icon}><Text style={s.iconT}>▲</Text></Press>
-              <Press onPress={() => stepFind(1)} style={s.icon}><Text style={s.iconT}>▼</Text></Press>
-              <Press onPress={() => setFind(null)} style={s.icon}><Text style={s.iconT}>✕</Text></Press>
+              <Text style={{ color: C.muted, fontSize: 12, minWidth: 30, textAlign: 'center' }} accessibilityLiveRegion="polite">{hits.length ? `${findAt + 1}/${hits.length}` : find.trim().length >= 2 ? 'None' : ''}</Text>
+              <Press onPress={() => stepFind(-1)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Earlier match"><Text style={s.iconT}>▲</Text></Press>
+              <Press onPress={() => stepFind(1)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Later match"><Text style={s.iconT}>▼</Text></Press>
+              <Press onPress={() => setFind(null)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close the search"><Text style={s.iconT}>✕</Text></Press>
             </View>
           ) : (
             <>
               <Text style={{ flex: 1, color: typingNow ? C.ok : C.muted, fontSize: 13, fontWeight: typingNow ? '700' : '500' }} numberOfLines={1}>{status}</Text>
-              <Press testID="chat-search" onPress={() => setFind('')} style={s.icon}><Text style={s.iconT}>🔍</Text></Press>
-              {mute ? <Press testID="chat-mute" onPress={async () => { try { await mute(!(view && view.muted)); refresh(); toast(view && view.muted ? 'Sound on for this chat' : 'Muted: no ring for this chat'); } catch (e) { toast(e.message, 'bad'); } }} style={s.icon}><Text style={s.iconT}>{view && view.muted ? '🔕' : '🔔'}</Text></Press> : null}
+              <Press testID="chat-search" onPress={() => setFind('')} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Search in this chat"><Text style={s.iconT}>🔍</Text></Press>
+              {mute ? <Press testID="chat-mute" onPress={async () => { try { await mute(!(view && view.muted)); refresh(); toast(view && view.muted ? 'Sound on for this chat' : 'Muted: no ring for this chat'); } catch (e) { toast(e.message, 'bad'); } }} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel={view && view.muted ? 'Turn the sound on for this chat' : 'Mute this chat'}><Text style={s.iconT}>{view && view.muted ? '🔕' : '🔔'}</Text></Press> : null}
             </>
           )}
         </View>
@@ -248,7 +250,12 @@ export default function ChatRoom(props) {
           onContentSizeChange={() => { if (pendingEnd.current) { try { list.current.scrollToEnd({ animated: false }); } catch (e) { /* not yet */ } } }}
           onScrollBeginDrag={() => { pendingEnd.current = false; }}
           onScrollToIndexFailed={(e) => setTimeout(() => { try { list.current.scrollToIndex({ index: e.index, animated: true, viewPosition: 0.3 }); } catch (er) { /* give up */ } }, 250)}
-          ListEmptyComponent={view ? <Empty icon={empty.icon} title="No messages yet" text={empty.text} /> : null}
+          ListEmptyComponent={view ? (
+            <View>
+              <Empty icon={empty.icon} title="No messages yet" text={empty.text} />
+              <Btn small kind="line" title="Write the first message" style={{ alignSelf: 'center', marginTop: 4 }} onPress={() => input.current && input.current.focus()} />
+            </View>
+          ) : <SkeletonChat />}
           renderItem={({ item: m, index }) => {
             const prev = msgs[index - 1];
             const newDay = !prev || NP_DAY(prev.at) !== NP_DAY(m.at);
@@ -266,7 +273,7 @@ export default function ChatRoom(props) {
             );
           }} />
         {down.show ? (
-          <Press testID="chat-down" onPress={() => scrollEnd(true)} style={[s.down, { bottom: 120 + pad }]}>
+          <Press testID="chat-down" onPress={() => scrollEnd(true)} style={[s.down, { bottom: 120 + pad }]} accessibilityRole="button" accessibilityLabel={down.n ? `Go to the newest message, ${down.n} new` : 'Go to the newest message'}>
             <Text style={{ color: C.ink, fontSize: 18, fontWeight: '800' }}>⌄</Text>
             {down.n ? <View style={s.downN}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{down.n}</Text></View> : null}
           </Press>
@@ -297,12 +304,12 @@ export default function ChatRoom(props) {
           </View>
         ) : (
           <View style={[s.form, { paddingBottom: pad + 10 }]}>
-            {!editing ? <Press testID="chat-attach" onPress={() => { Keyboard.dismiss(); setAttach(true); }} style={s.plus}><Text style={{ color: C.goldDark, fontSize: 24, fontWeight: '700' }}>＋</Text></Press> : null}
+            {!editing ? <Press testID="chat-attach" onPress={() => { Keyboard.dismiss(); setAttach(true); }} style={s.plus} accessibilityRole="button" accessibilityLabel="Send a photo, a file or your location"><Text style={{ color: C.goldDark, fontSize: 24, fontWeight: '700' }}>＋</Text></Press> : null}
             <TextInput ref={input} testID={inputId} value={text} onChangeText={onType} placeholder={editing ? 'Change the message' : placeholder} placeholderTextColor="#B3A794" style={s.input} multiline maxLength={2000} textBreakStrategy="simple" />
             {text.trim() || editing ? (
-              <Press testID={sendId} onPress={() => send()} style={[s.send, { backgroundColor: mineColor || C.dark }]}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>{editing ? '✓' : '➤'}</Text></Press>
+              <Press testID={sendId} onPress={() => send()} style={[s.send, { backgroundColor: mineColor || C.dark }]} accessibilityRole="button" accessibilityLabel={editing ? 'Save the change' : 'Send'}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>{editing ? '✓' : '➤'}</Text></Press>
             ) : (
-              <View testID="chat-mic" {...holdMic.panHandlers} style={[s.send, { backgroundColor: mineColor || C.dark }]} accessibilityLabel="Hold to record a voice message"><Text style={{ color: '#fff', fontSize: 19 }}>🎤</Text></View>
+              <View testID="chat-mic" {...holdMic.panHandlers} style={[s.send, { backgroundColor: mineColor || C.dark }]} accessible accessibilityRole="button" accessibilityLabel="Voice message" accessibilityHint="Hold to record, let go to send, slide left to cancel"><Text style={{ color: '#fff', fontSize: 19 }}>🎤</Text></View>
             )}
           </View>
         )}

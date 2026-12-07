@@ -1,14 +1,12 @@
-- A second owner login (Dipendra): same powers, his own login ID and password, his own name in chats; staff private messages reach both owners
-- The phone's Back button closes an open sheet (notifications, order details) instead of closing the app
-- On iPhone and iPad: Arpana's greeting shows again after logging in (it was invisible and took the first tap)
-- Billing opens on its home page (the orders list) every time, not on the page left last time
-- After the payment QR closes, and when you come back to the app, the screen follows the phone's own brightness again
-- The quick answers in customer chats show their words again on phones with large text
-- Phone and WhatsApp deliveries: New order > Delivery, search the place or pin it on the map, the fee follows the distance (Rs 150 / Rs 250 over 7 km), then "Send to the rider"
-- Every delivery has a tracking link: send it by WhatsApp, Viber or SMS and the customer follows the order and the rider in any browser
-- QR button on the Counter: the cafe's Fonepay QR full screen, for any payment
-- Private chats: the owner can message each staff member and the rider; staff can message only the owner privately
-- Reply with a quote and react with an emoji in the team chat, private chats and customer chats
-- eSewa is hidden for now (the owner can switch it back on in Edit website > Payment)
-- Tap Counter again to go back to the top of the list
-- Works on iPad too
+- Chats like WhatsApp: send photos (several at once, with a caption), take a photo, send a file (PDF, Word, Excel) or your location
+- Voice messages: hold the microphone to record, let go to send, slide left to cancel; play at 1x, 1.5x or 2x
+- Hold a message: react, reply, copy, forward to another chat, edit (15 minutes), pin, info, delete for you or for everyone
+- Ticks on your messages: ✓ sent, ✓✓ delivered, blue ✓✓ seen; Info shows who has read it in the team chat
+- See who is typing and who is online in the team chat and private chats
+- Type @ in the team chat to mention someone: their phone rings even when the chat is muted
+- Search inside a chat, pinned messages on top, a button down to the newest message, day lines and "New messages"
+- Mute a chat with the bell; links and phone numbers can be tapped; double-tap a message for a heart
+- Messages written without internet wait with a clock and go by themselves when the internet is back
+- Reply straight from the notification of a chat message
+- Short messages no longer show as thin bars; the quick answers always show their words
+- Every delivery card has Chat: it opens that customer's chat about the order

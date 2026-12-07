@@ -14,7 +14,7 @@
 // Only JavaScript (no new parts inside the app): recording voice messages and sending files need a new app build
 // (the website's chat can do both).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, FlatList, Image, Linking, Modal, KeyboardAvoidingView, Platform, Animated, PanResponder, Share, Keyboard, ScrollView, Dimensions, StatusBar } from 'react-native';
+import { View, Text, TextInput, StyleSheet, FlatList, Image, Linking, Modal, KeyboardAvoidingView, Platform, Animated, PanResponder, Share, Keyboard, Dimensions, StatusBar, Easing, AccessibilityInfo } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
@@ -100,6 +100,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
     setView(null); setText(''); setReply(null); setEditing(null); setFind(null); setErr(''); pendingEnd.current = true; count.current = 0;
     readBox().then((b) => setBox(b.filter((v) => v.chat === id)));
     load(); flush();
+    [300, 800, 1500].forEach((ms) => setTimeout(() => { if (pendingEnd.current) end(false); }, ms));
     const t = setInterval(load, 4000);
     const t2 = setInterval(flush, 8000);
     return () => { clearInterval(t); clearInterval(t2); };
@@ -144,7 +145,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
     atBottom.current = true; pendingEnd.current = true;
     await flush();
     const left = (await readBox()).find((v) => v.cid === item.cid);
-    if (left && left.state === 'failed') { setErr(left.error || 'Not sent.'); await writeBox((await readBox()).filter((v) => v.cid !== item.cid)); setBox((x) => x.filter((v) => v.cid !== item.cid)); if (t) setText(t); }
+    if (left && left.state === 'failed') { setErr(`${left.error || 'That message was not sent.'} Your text is back in the box: try again.`); await writeBox((await readBox()).filter((v) => v.cid !== item.cid)); setBox((x) => x.filter((v) => v.cid !== item.cid)); if (t) setText(t); }
   }
   const pick = async (k) => {
     setAttach(false);
@@ -211,9 +212,9 @@ export function ChatSheet({ chat, onClose, name, phone }) {
         {find != null ? (
           <View style={st.findRow}>
             <TextInput autoFocus value={find} onChangeText={setFind} placeholder="Search in this chat" placeholderTextColor={C.muted} style={st.find} accessibilityLabel="Search in this chat" />
-            <Text style={{ color: C.muted, fontSize: 12, minWidth: 34, textAlign: 'center' }}>{hits.length ? `${findAt + 1}/${hits.length}` : ''}</Text>
-            <Pressable onPress={() => step(-1)} style={st.small} accessibilityLabel="Earlier match"><Text>▲</Text></Pressable>
-            <Pressable onPress={() => step(1)} style={st.small} accessibilityLabel="Later match"><Text>▼</Text></Pressable>
+            <Text style={{ color: C.muted, fontSize: 12, minWidth: 34, textAlign: 'center' }} accessibilityLiveRegion="polite">{hits.length ? `${findAt + 1}/${hits.length}` : find.trim().length >= 2 ? 'None' : ''}</Text>
+            <Pressable onPress={() => step(-1)} style={st.small} hitSlop={4} accessibilityRole="button" accessibilityLabel="Earlier match"><Text>▲</Text></Pressable>
+            <Pressable onPress={() => step(1)} style={st.small} hitSlop={4} accessibilityRole="button" accessibilityLabel="Later match"><Text>▼</Text></Pressable>
           </View>
         ) : null}
         {pin ? (
@@ -233,8 +234,14 @@ export function ChatSheet({ chat, onClose, name, phone }) {
               <Text style={{ fontSize: 36 }}>💬</Text>
               <Text style={st.emptyTitle}>Ask us anything</Text>
               <Text style={st.emptyText}>Write to our staff here: a cake style (send a photo), your order, a table. We answer during opening hours. For something urgent, please call the cafe.</Text>
+              <Pressable onPress={() => pick('photos')} style={st.cta} accessibilityRole="button" testID="chat-first-photo"><Text style={{ color: '#fff', fontWeight: '700' }}>📷  Send a photo</Text></Pressable>
             </View>
-          ) : <View style={st.empty}><Text style={st.emptyText}>Loading…</Text></View>}
+          ) : (
+            // Loading the first time: grey bubbles where the messages will be (no spinner).
+            <View style={{ gap: 10, paddingTop: 6 }} accessibilityLabel="Loading the messages">
+              {[[0, 180], [1, 130], [0, 220], [1, 150]].map(([me, w], i) => <View key={i} style={{ alignSelf: me ? 'flex-end' : 'flex-start', width: w, height: 44, borderRadius: 18, backgroundColor: '#EFE8DC' }} />)}
+            </View>
+          )}
           renderItem={({ item: m, index }) => {
             const prev = msgs[index - 1];
             return (
@@ -277,6 +284,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
               <Pressable key={k} onPress={() => pick(k)} style={st.attach} accessibilityRole="button" accessibilityLabel={l} testID={`attach-${k}`}><Text style={{ fontSize: 28 }}>{i}</Text><Text style={{ color: C.ink, fontWeight: '600' }}>{l}</Text></Pressable>
             ))}
           </View>
+          <Row label="Cancel" onPress={() => setAttach(false)} />
         </View>
       </Modal>
 
@@ -306,6 +314,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
                 {!menu.deleted ? <Row icon="📌" label={menu.pinned ? 'Unpin' : 'Pin'} onPress={() => doAct(menu, 'pin', { on: !menu.pinned })} /> : null}
                 {!menu.deleted ? <Row icon="ⓘ" label="Info" onPress={() => { const m = menu; setMenu(null); setInfo(m); }} /> : null}
                 <Row icon="🗑" label="Delete" bad onPress={() => setDel(true)} />
+                <Row label="Cancel" onPress={() => setMenu(null)} />
               </View>
             )}
           </View>
@@ -339,6 +348,10 @@ function Row({ icon, label, onPress, bad }) {
   );
 }
 
+// "Reduce motion" (the phone's accessibility setting): a swiped message snaps back without moving.
+let reduce = false;
+AccessibilityInfo.isReduceMotionEnabled().then((v) => { reduce = Boolean(v); }).catch(() => {});
+const back = (x) => { if (reduce) x.setValue(0); else Animated.timing(x, { toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); };
 // One message: swipe right to reply, hold for the menu, tap twice for a heart.
 function Bubble({ m, mine, hit, onHold, onReply, onHeart, onQuote, onPhotos }) {
   const x = useRef(new Animated.Value(0)).current;
@@ -346,15 +359,16 @@ function Bubble({ m, mine, hit, onHold, onReply, onHeart, onQuote, onPhotos }) {
   const lastTap = useRef(0);
   const pan = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (e, g) => g.dx > 12 && Math.abs(g.dy) < 10,
-    onPanResponderMove: (e, g) => { const v = Math.max(0, Math.min(g.dx, 90)); x.setValue(v); fired.current = v >= 64; },
-    onPanResponderRelease: () => { if (fired.current && !m.deleted && !m.out) onReply(m); fired.current = false; Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(); },
-    onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
+    // One buzz when the swipe is far enough to reply; back into place in 200 ms, easing out, no bounce.
+    onPanResponderMove: (e, g) => { const v = Math.max(0, Math.min(g.dx, 90)); x.setValue(v); if (v >= 64 && !fired.current) { fired.current = true; tap(); } else if (v < 64) fired.current = false; },
+    onPanResponderRelease: () => { if (fired.current && !m.deleted && !m.out) onReply(m); fired.current = false; back(x); },
+    onPanResponderTerminate: () => back(x),
   })).current;
   const big = !m.deleted && !(m.photos || m.photo || m.file || m.voice || m.loc) ? bigEmoji(m.text) : 0;
   const pics = m.photos || (m.photo ? [{ url: m.photo }] : null);
   const fg = mine ? '#fff' : C.brown;
   const sub = mine ? 'rgba(255,255,255,0.8)' : C.muted;
-  const tapIt = () => { const t = Date.now(); if (t - lastTap.current < 300) { lastTap.current = 0; if (!m.deleted && !m.out) onHeart(m); } else lastTap.current = t; };
+  const tapIt = () => { const t = Date.now(); if (t - lastTap.current < 300) { lastTap.current = 0; if (!m.deleted && !m.out) { tap(); onHeart(m); } } else lastTap.current = t; };
   const tick = m.tick === 'seen' ? '✓✓' : m.tick === 'got' ? '✓✓' : m.tick === 'sent' ? '✓' : m.tick === 'failed' ? '⚠︎' : m.tick ? '🕓' : '';
   return (
     <View style={{ flexDirection: 'row', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
@@ -543,5 +557,6 @@ const st = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 50, paddingHorizontal: 24, gap: 8 },
   emptyTitle: { fontFamily: SERIF, fontSize: 20, color: C.brown, fontWeight: '700' },
   emptyText: { color: C.muted, textAlign: 'center', lineHeight: 20 },
+  cta: { marginTop: 8, minHeight: 46, paddingHorizontal: 20, borderRadius: 23, backgroundColor: C.goldDark, alignItems: 'center', justifyContent: 'center' },
   viewerBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
 });

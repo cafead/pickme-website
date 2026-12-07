@@ -3051,7 +3051,8 @@
     const grew = msgs.length > CHAT.count && CHAT.count >= 0;
     CHAT.count = msgs.length; CHAT.sig = sig; CHAT.msgs = msgs;
     list.innerHTML = msgs.length ? msgs.map((m, i) => msgHtml(m, msgs[i - 1])).join('')
-      : '<div class="chat-empty"><span>💬</span><b>Ask us anything</b><p class="hint">A cake style (send a photo), your order, a table. We answer during opening hours. For something urgent, please call us.</p></div>';
+      : !CHAT.view ? '<div class="chat-skel" aria-label="Loading the messages"><i></i><i class="me"></i><i></i><i class="me"></i></div>'
+        : '<div class="chat-empty"><span>💬</span><b>Ask us anything</b><p class="hint">A cake style (send a photo), your order, a table. We answer during opening hours. For something urgent, please call us.</p><button type="button" class="btn btn--gold btn--small" data-act="chatplus">📷 Send a photo</button></div>';
     msgs.forEach((m) => { if (m.text && !m.deleted && /https?:\/\//.test(m.text)) linkPrev(m.id, m.text); });
     const pins = r.pins || [];
     const pinBar = $('#chat-pins');
@@ -3144,17 +3145,17 @@
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Help: chat with Pick Me Cafe');
     box.innerHTML = `<div class="chat-in">
-        <header><div><strong>Help (Chat with us)</strong><small class="chat-note">${o ? `Order ${esc(o.id)} · ` : ''}Cafe usually replies in a few minutes</small></div><button type="button" class="icon-btn" data-act="chatfind" aria-label="Search in this chat" title="Search">🔍</button><a class="btn btn--ghost btn--small" href="tel:${esc(S.c.brand.phone || '')}">Call</a><button type="button" class="icon-btn" data-act="chatclose" aria-label="Close">${ICON.x}</button></header>
-        <div id="chat-findbar" class="chat-findbar" hidden><input id="chat-find" placeholder="Search in this chat" aria-label="Search in this chat" autocomplete="off"><span id="chat-findn"></span><button type="button" class="icon-btn" data-act="chatfindstep" data-d="-1" aria-label="Earlier match">▲</button><button type="button" class="icon-btn" data-act="chatfindstep" data-d="1" aria-label="Later match">▼</button></div>
+        <header><div><strong>Help (Chat with us)</strong><small class="chat-note">${o ? `Order ${esc(o.id)} · ` : ''}Cafe usually replies in a few minutes</small></div><button type="button" class="icon-btn" data-act="chatfind" aria-label="Search in this chat" data-tip="Search in this chat">🔍</button><a class="btn btn--ghost btn--small" href="tel:${esc(S.c.brand.phone || '')}">Call</a><button type="button" class="icon-btn" data-act="chatclose" aria-label="Close the chat" data-tip="Close the chat">${ICON.x}</button></header>
+        <div id="chat-findbar" class="chat-findbar" hidden><input id="chat-find" placeholder="Search in this chat" aria-label="Search in this chat" autocomplete="off"><span id="chat-findn"></span><button type="button" class="icon-btn" data-act="chatfindstep" data-d="-1" aria-label="Earlier match" data-tip="Earlier match">▲</button><button type="button" class="icon-btn" data-act="chatfindstep" data-d="1" aria-label="Later match" data-tip="Later match">▼</button></div>
         <div id="chat-pins" class="chat-pins" hidden></div>
-        <div class="chat-mid"><div id="chat-list" class="cchat-list" aria-live="polite"></div><button type="button" id="chat-down" class="chat-down" data-act="chatdown" hidden aria-label="Go to the newest message">⌄<b></b></button></div>
+        <div class="chat-mid"><div id="chat-list" class="cchat-list" aria-live="polite"></div><button type="button" id="chat-down" class="chat-down" data-act="chatdown" hidden aria-label="Go to the newest message" data-tip="Go to the newest message">⌄<b></b></button></div>
         <div id="chat-reply" class="chat-reply" hidden></div>
         <div id="chat-attach" class="chat-attach" hidden>
           <label>🖼<span>Photos</span><input type="file" id="chat-photo" accept="image/*" multiple hidden></label>
           <label>📄<span>File</span><input type="file" id="chat-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,application/pdf" hidden></label>
           <button type="button" data-act="chatloc">📍<span>My location</span></button>
         </div>
-        <form id="chat-form" class="chat-form"><button type="button" class="icon-btn chat-plus" data-act="chatplus" aria-label="Send photos, a file or your location" title="Photos, a file or your location">＋</button><textarea id="chat-text" rows="1" maxlength="2000" placeholder="Type a message" autocomplete="off" aria-label="Your message"></textarea><button type="button" class="icon-btn chat-mic" id="chat-mic" aria-label="Hold to record a voice message" title="Hold to record a voice message">🎤</button><button class="btn btn--gold chat-send" type="submit" aria-label="Send">➤</button></form>
+        <form id="chat-form" class="chat-form"><button type="button" class="icon-btn chat-plus" data-act="chatplus" aria-label="Send photos, a file or your location" data-tip="Send photos, a file or your location">＋</button><textarea id="chat-text" rows="1" maxlength="2000" placeholder="Type a message" autocomplete="off" aria-label="Your message"></textarea><button type="button" class="icon-btn chat-mic" id="chat-mic" aria-label="Record a voice message (hold)" data-tip="Hold to record · let go to send · Esc to cancel">🎤</button><button class="btn btn--gold chat-send" type="submit" aria-label="Send" data-tip="Send · Enter">➤</button></form>
       </div>`;
     document.body.appendChild(box);
     navPush('chat', closeChatRaw);
@@ -3182,7 +3183,7 @@
       if (f.size > 10e6) { toast('That file is too big (10 MB at most).'); return; }
       await sendChat('', null, { file: f });
     });
-    $('#chat-find').addEventListener('input', (e) => { CHAT.find = e.target.value; const n = searchHits().length; CHAT.findAt = Math.max(0, n - 1); $('#chat-findn').textContent = n ? `${CHAT.findAt + 1}/${n}` : ''; paintChat(false); });
+    $('#chat-find').addEventListener('input', (e) => { CHAT.find = e.target.value; const n = searchHits().length; CHAT.findAt = Math.max(0, n - 1); $('#chat-findn').textContent = n ? `${CHAT.findAt + 1}/${n}` : CHAT.find.trim().length >= 2 ? 'None' : ''; paintChat(false); });
     // Hold the microphone to record; let go to send; slide left (or press Escape) to cancel. 4 minutes at most.
     const mic = $('#chat-mic');
     const stopRec = (send) => { const r = CHAT.rec; if (!r) return; CHAT.rec = null; r.send = send; clearInterval(r.timer); try { r.mr.stop(); } catch (er) { /* stopped */ } box.classList.remove('is-rec'); };
@@ -3218,6 +3219,7 @@
     $('#chat-list').addEventListener('scroll', () => { const l = $('#chat-list'); if (l.scrollHeight - l.scrollTop - l.clientHeight < 80) { const d = $('#chat-down'); if (d) { d.hidden = true; d.dataset.n = '0'; } } });
     // Tap twice on a message: a heart.
     $('#chat-list').addEventListener('dblclick', (e) => { const el = e.target.closest('.cm'); if (el && !el.classList.contains('cm--out')) { const m = $('#chat-menu'); if (m) m.remove(); ACT.chatreact({ dataset: { id: el.dataset.id, e: '❤️' } }); } });
+    paintChat(true); // the grey placeholders until the messages come
     loadChat(true);
     flushChat();
     CHAT.timer = setInterval(() => { if (!document.hidden) { loadChat(false); if (outbox().some((v) => v.chat === CHAT.id && v.state === 'wait')) flushChat(); } }, 4000);
@@ -3235,7 +3237,7 @@
     chatedit(el) { const m = chatMsg(el); closeMenu(); if (!m) return; CHAT.reply = null; CHAT.edit = m; paintReplyBar(); const i = $('#chat-text'); if (i) { i.value = m.text || ''; i.focus(); i.dispatchEvent(new Event('input')); } },
     async chatcopy(el) { const m = chatMsg(el); closeMenu(); try { await navigator.clipboard.writeText((m && m.text) || ''); toast('Copied'); } catch (err) { toast('Could not copy here.'); } },
     chatpin(el) { const m = chatMsg(el); if (m) chatAct(m.id, 'pin', { on: !m.pinned }); },
-    chatdel(el) { chatAct(el.dataset.id, 'delete', { everyone: false }); },
+    chatdel(el) { if (window.confirm('Delete this message for you? The cafe still sees it.')) chatAct(el.dataset.id, 'delete', { everyone: false }); },
     chatdelall(el) { if (window.confirm('Delete this message for everyone?')) chatAct(el.dataset.id, 'delete', { everyone: true }); },
     chatinfo(el) { const m = chatMsg(el); closeMenu(); if (!m) return; const own = m.from !== 'staff'; toast(`Sent ${cdayName(m.at)} at ${clockText(m.at)}${own ? ` · ${m.tick === 'seen' ? 'Seen by the cafe' : m.tick === 'got' ? 'Delivered to the cafe' : 'Sent'}` : ` by ${m.by || 'Pick Me Cafe'}`}${m.edited ? ` · edited ${clockText(m.edited)}` : ''}`); },
     chatjump(el) { const t = $(`#cm-${CSS.escape(el.dataset.id)}`); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('is-hit'); setTimeout(() => t.classList.remove('is-hit'), 1200); } else toast('That message is too old to show here.'); },

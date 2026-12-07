@@ -11,13 +11,18 @@
 // width it never goes under (enough for the name and the time on one line), the name and the time never wrap, and the
 // text uses Android's simple line breaking.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, Animated, PanResponder, Image, Modal, Linking, FlatList, Dimensions, Platform, StatusBar } from 'react-native';
+import { View, Text, TextInput, Animated, PanResponder, Image, Modal, Linking, FlatList, Dimensions, Platform, StatusBar, Easing, AccessibilityInfo } from 'react-native';
+import { tap } from './press';
 import { C, shadow, themed, clock } from './theme';
 import { Press, Sheet, Btn, Small, Avatar } from './ui';
 import * as api from './api';
 import { parts, firstUrl, preview, dur, mapUrl, fileIcon, size, bigEmoji } from './chatkit';
 
 export const QUICK_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+// "Reduce motion" (the phone's accessibility setting): messages snap back without moving.
+let reduce = false;
+AccessibilityInfo.isReduceMotionEnabled().then((v) => { reduce = Boolean(v); }).catch(() => {});
+AccessibilityInfo.addEventListener && AccessibilityInfo.addEventListener('reduceMotionChanged', (v) => { reduce = Boolean(v); });
 
 // A message that can be swiped to the right to reply, held for the menu, and tapped twice for a heart.
 export function Swipe({ onReply, onHold, onDouble, style, children }) {
@@ -28,12 +33,15 @@ export function Swipe({ onReply, onHold, onDouble, style, children }) {
     // Only a clear sideways swipe to the right: the list still scrolls up and down.
     onMoveShouldSetPanResponder: (e, g) => g.dx > 12 && Math.abs(g.dy) < 10,
     onPanResponderGrant: () => { fired.current = false; },
-    onPanResponderMove: (e, g) => { const v = Math.max(0, Math.min(g.dx, 90)); x.setValue(v); if (v >= 64) fired.current = true; },
-    onPanResponderRelease: () => { if (fired.current && onReply) onReply(); Animated.spring(x, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 6 }).start(); },
-    onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
+    // One buzz the moment the swipe is far enough to reply (with the ↩ fully shown), not on every move.
+    onPanResponderMove: (e, g) => { const v = Math.max(0, Math.min(g.dx, 90)); x.setValue(v); if (v >= 64 && !fired.current) { fired.current = true; tap(); } else if (v < 64) fired.current = false; },
+    onPanResponderRelease: () => { if (fired.current && onReply) onReply(); back(); },
+    onPanResponderTerminate: () => back(),
   })).current;
+  // Back into place: 200 ms, easing out, no bounce; at once when the phone asks for less motion.
+  function back() { if (reduce) { x.setValue(0); return; } Animated.timing(x, { toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }
   const hint = x.interpolate({ inputRange: [0, 64], outputRange: [0, 1], extrapolate: 'clamp' });
-  const tap = () => { const t = Date.now(); if (t - lastTap.current < 300) { lastTap.current = 0; if (onDouble) onDouble(); } else lastTap.current = t; };
+  const tapTwice = () => { const t = Date.now(); if (t - lastTap.current < 300) { lastTap.current = 0; if (onDouble) { tap(); onDouble(); } } else lastTap.current = t; };
   // `style` (where the message sits: its largest width, left or right) belongs to the outer box, whose own parent is the
   // full-width row: a width in % of a box that shrinks to its content is what made Android draw thin bars.
   const flat = Array.isArray(style) ? Object.assign({}, ...style) : style || {};
@@ -42,7 +50,7 @@ export function Swipe({ onReply, onHold, onDouble, style, children }) {
     <View style={outer}>
       <Animated.Text style={[s.replyHint, { opacity: hint }]}>↩</Animated.Text>
       <Animated.View {...pan.panHandlers} style={[{ alignItems: alignItems || 'flex-start' }, { transform: [{ translateX: x }] }]}>
-        <Press quiet scale={0.98} onPress={onDouble ? tap : undefined} onLongPress={onHold} delayLongPress={320}>{children}</Press>
+        <Press quiet scale={0.98} onPress={onDouble ? tapTwice : undefined} onLongPress={onHold ? () => { tap(); onHold(); } : undefined} delayLongPress={320}>{children}</Press>
       </Animated.View>
     </View>
   );
@@ -110,7 +118,7 @@ export function LinkCard({ text, dark }) {
   useEffect(() => { let live = true; if (u) preview(u).then((v) => { if (live) setP(v); }); return () => { live = false; }; }, [u]);
   if (!u || !p) return null;
   return (
-    <Press quiet scale={0.98} onPress={() => Linking.openURL(p.url)} style={[s.link, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: '#F6F0E4' }]}>
+    <Press quiet scale={0.98} onPress={() => Linking.openURL(p.url)} style={[s.link, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: C.soft2 }]}>
       {p.image ? <Image source={{ uri: p.image }} style={{ width: 52, height: 52, borderRadius: 8, backgroundColor: C.line }} /> : null}
       <View style={{ flex: 1 }}>
         <Text numberOfLines={2} style={{ color: dark ? '#fff' : C.ink, fontWeight: '800', fontSize: 13 }}>{p.title}</Text>
@@ -142,7 +150,7 @@ export function Photos({ list, onOpen }) {
 export function FileCard({ f, dark }) {
   const open = () => !f.gone && Linking.openURL(`${api.imageUrl(f.url)}?n=${encodeURIComponent(f.name || '')}`);
   return (
-    <Press quiet scale={0.98} onPress={open} style={[s.file, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: '#F6F0E4' }]}>
+    <Press quiet scale={0.98} onPress={open} style={[s.file, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: C.soft2 }]}>
       <Text style={{ fontSize: 28 }}>{fileIcon(f)}</Text>
       <View style={{ flex: 1 }}>
         <Text numberOfLines={2} style={{ color: dark ? '#fff' : C.ink, fontWeight: '800', fontSize: 14 }} textBreakStrategy="simple">{f.name}</Text>
@@ -153,7 +161,7 @@ export function FileCard({ f, dark }) {
 }
 export function LocCard({ loc, dark }) {
   return (
-    <Press quiet scale={0.98} onPress={() => Linking.openURL(mapUrl(loc))} style={[s.file, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: '#F6F0E4' }]}>
+    <Press quiet scale={0.98} onPress={() => Linking.openURL(mapUrl(loc))} style={[s.file, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: C.soft2 }]}>
       <Text style={{ fontSize: 28 }}>📍</Text>
       <View style={{ flex: 1 }}>
         <Text style={{ color: dark ? '#fff' : C.ink, fontWeight: '800', fontSize: 14 }}>{loc.label || 'Location'}</Text>
@@ -239,6 +247,16 @@ export function Bubble({ m, mine, head, name, avatar, dark, mineColor, names, hi
   );
 }
 
+// While a chat loads for the first time: grey bubbles where the messages will be (no spinner).
+export function SkeletonChat() {
+  const rows = [[0, 180], [1, 120], [0, 220], [1, 160], [0, 90]];
+  return (
+    <View style={{ padding: 14, gap: 10 }} accessibilityLabel="Loading the messages">
+      {rows.map(([me, w], i) => <View key={i} style={{ alignSelf: me ? 'flex-end' : 'flex-start', width: w, height: 44, borderRadius: 18, backgroundColor: C.soft2 }} />)}
+    </View>
+  );
+}
+
 // ---------- the long-press menu ----------
 // `msg` = { who, text, reacts, can: { edit, copy, forward, pin, pinned, info, del, delAll } }.
 export function HoldSheet({ msg, onClose, onReact, onReply, onCopy, onForward, onEdit, onPin, onInfo, onDelete }) {
@@ -282,6 +300,7 @@ export function HoldSheet({ msg, onClose, onReact, onReply, onCopy, onForward, o
               {can.pin ? <Item testID="m-pin" icon="📌" label={can.pinned ? 'Unpin' : 'Pin'} onPress={act(onPin)} /> : null}
               {can.info ? <Item testID="m-info" icon="ⓘ" label="Info" onPress={act(onInfo)} /> : null}
               <Item testID="m-delete" icon="🗑" label="Delete" bad onPress={() => setDel(true)} />
+              <Item testID="m-cancel" icon="✕" label="Cancel" onPress={close} />
             </View>
           </View>
         )
@@ -437,7 +456,7 @@ function ZoomImage({ uri, width, height, onZoom }) {
 const s = themed(() => ({
   quote: { borderLeftWidth: 3, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 6 },
   quoteDark: { backgroundColor: 'rgba(255,255,255,0.14)', borderLeftColor: '#F3DFAE' },
-  quoteLight: { backgroundColor: '#F6F0E4', borderLeftColor: C.gold },
+  quoteLight: { backgroundColor: C.soft2, borderLeftColor: C.gold },
   quoteName: { color: C.goldDark, fontWeight: '800', fontSize: 12.5 },
   reacts: { flexDirection: 'row', gap: 6, marginTop: -6, backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: C.line, ...shadow },
   replyHint: { position: 'absolute', left: 4, top: '40%', fontSize: 18, color: C.muted },
