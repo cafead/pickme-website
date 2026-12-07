@@ -27,7 +27,9 @@ async function request(path, options = {}) {
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders(), ...(options.headers || {}) },
     });
   } catch (e) {
-    throw new Error('No internet connection. Please check it and try again.');
+    const err = new Error('No internet connection. Please check it and try again.');
+    err.offline = true;
+    throw err;
   }
   let data = {};
   try { data = await res.json(); } catch (e) { /* not JSON */ }
@@ -121,5 +123,20 @@ export async function chatPhoto(id, key, uri, name, phone) {
   try { res = await fetch(`${BASE}/api/chat/${encodeURIComponent(id)}/photo?${q}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob }); } catch (e) { throw new Error('No internet connection. Please check it and try again.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'The photo could not be sent. Please try again.');
+  return data;
+}
+
+// Next build (owner, 5 Dec 2026: chats like WhatsApp): a message is { text, photos, loc, cid, replyTo } (the phone's
+// own id `cid` keeps a message sent twice once); edit / delete (for me, for everyone) / pin; photos go up first.
+export const chatPost = (id, key, body) => post(`/api/chat/${encodeURIComponent(id)}`, { key, ...body });
+export const chatAct = (id, key, msg, act, body) => post(`/api/chat/${encodeURIComponent(id)}/${encodeURIComponent(msg)}/${act}`, { key, ...(body || {}) });
+export const linkPreview = (u) => request(`/api/link-preview?u=${encodeURIComponent(u)}`);
+export async function chatMedia(id, key, f) {
+  let blob;
+  try { blob = await (await fetch(f.uri)).blob(); } catch (e) { throw new Error('That photo could not be read. Please choose another.'); }
+  let res;
+  try { res = await fetch(`${BASE}/api/chat/${encodeURIComponent(id)}/media?key=${encodeURIComponent(key)}&name=${encodeURIComponent(f.name || 'photo.jpg')}`, { method: 'POST', headers: { 'Content-Type': f.mime || 'image/jpeg' }, body: blob }); } catch (e) { const err = new Error('No internet connection. Please check it and try again.'); err.offline = true; throw err; }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const err = new Error(data.error || 'The photo could not be sent. Please try again.'); err.status = res.status; throw err; }
   return data;
 }

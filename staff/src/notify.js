@@ -7,7 +7,7 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { registerPush, pushWorking, pushUnregister, pushState } from './api';
+import { registerPush, pushWorking, pushUnregister, pushState, chatPost, teamPost, dmPost } from './api';
 import * as prefs from './prefs';
 
 export const BUILD = Number((Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.build) || 0);
@@ -58,8 +58,17 @@ export async function setupNotifications() {
     // Where the scooter is, as one line that keeps being replaced; shown on the lock screen, without a sound.
     await Notifications.setNotificationChannelAsync('ride', { name: 'Delivery on the way (a line with the scooter)', importance: A.LOW, sound: null, vibrationPattern: null, lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC });
     await Notifications.setNotificationChannelAsync('orders', { name: 'Order updates', importance: A.DEFAULT, lightColor: '#B8913E' });
+    // Next build (owner, 5 Dec 2026: "quick Reply from the notification"): a chat notification has a Reply box. What is
+    // typed there is sent to that chat; the app opens on it.
+    try {
+      await Notifications.setNotificationCategoryAsync('chat-reply', [
+        { identifier: 'reply', buttonTitle: 'Reply', textInput: { submitButtonTitle: 'Send', placeholder: 'Write a reply' }, options: { opensAppToForeground: true } },
+      ]);
+      canReply = true;
+    } catch (e) { canReply = false; }
     Notifications.addNotificationResponseReceivedListener((r) => {
       const data = (r && r.notification && r.notification.request && r.notification.request.content && r.notification.request.content.data) || {};
+      if (r && r.actionIdentifier === 'reply' && r.userText && r.userText.trim()) { quickReply(data, r.userText.trim()); return; }
       tapped.forEach((fn) => fn(data));
     });
     ready = true;
@@ -101,7 +110,10 @@ export async function setLoud(on) {
 export const quiet = () => { Vibration.cancel(); Notifications.dismissAllNotificationsAsync().catch(() => {}); };
 // Version 2.0: what this phone tells the server besides its ring: the kinds of alerts it does not want, and the
 // softer sound for chats.
-const extra = () => ({ mute: prefs.get('mute') || [], softChat: prefs.get('softChat') !== false });
+// `reply`: this app answers chat messages from the notification (next build): the server sends chat pushes with the
+// Reply box then.
+const extra = () => ({ mute: prefs.get('mute') || [], softChat: prefs.get('softChat') !== false, reply: canReply });
+let canReply = false;
 export async function sendPrefs() { if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud, extra()).catch(() => {}); }
 // The server may switch "Working at the cafe" (off at closing time, the cafe phone on at opening): the phone follows.
 export async function syncWorking() {
@@ -152,3 +164,14 @@ export async function registerForPush() {
   } catch (e) { return String((e && e.message) || 'Notifications could not be set up.'); }
 }
 export async function forgetPush() { if (pushToken) await pushUnregister(pushToken).catch(() => {}); }
+
+// An answer typed in a notification's Reply box. Sent with its own id, so it is kept once even when sent twice.
+async function quickReply(d, text) {
+  const body = { text, cid: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}` };
+  try {
+    if (d.kind === 'chat' && d.id) await chatPost(d.id, body);
+    else if (d.kind === 'dm') await dmPost(d.id || 'owner', body);
+    else await teamPost(body);
+  } catch (e) { /* not sent: the chat opens below, so it can be written there */ }
+  tapped.forEach((fn) => fn(d)); // the app opens on that chat (the answer shows in it)
+}

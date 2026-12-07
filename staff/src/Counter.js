@@ -93,7 +93,7 @@ function MoneyLines({ o, act }) {
 async function shareLink(id) {
   try { const r = await api.orderLink(id); await Share.share({ message: r.text }); } catch (e) { /* closed, or no internet */ }
 }
-function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, act, onPrint, canStart }) {
+function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, act, onPrint, canStart, onChat }) {
   const st = STATUS[o.status] || STATUS.pending;
   const plan = planLine(o, rides);
   const fresh = o.status === 'pending';
@@ -122,7 +122,13 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
         {act ? <MoneyLines o={o} act={act} /> : null}
         {toCheck ? <Text style={[s.plan, { color: C.purple }]}>Online payment to check: call {o.phone}</Text> : null}
         {/* 2.0.1: the customer's tracking link (steps and the rider), to send in WhatsApp, Viber, SMS... */}
-        {o.type === 'delivery' && !['done', 'cancelled'].includes(o.status) ? <Btn small kind="soft" icon="🔗" title="Send the tracking link" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => shareLink(o.id)} /> : null}
+        {/* Next build (owner, 5 Dec 2026): every delivery card has Chat, which opens that customer's chat (about this order). */}
+        {o.type === 'delivery' && !['done', 'cancelled'].includes(o.status) ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <Btn small kind="soft" icon="🔗" title="Send the tracking link" onPress={() => shareLink(o.id)} />
+            {onChat ? <Btn testID={`order-chat-${o.id}`} small kind="soft" icon="💬" title={o.chat && o.chat.unread ? `Chat (${o.chat.unread})` : 'Chat'} onPress={() => onChat(o.id)} /> : null}
+          </View>
+        ) : null}
         {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Received by {o.ack.name}</Small> : null}
         {/* Next build (owner, 5 Dec 2026): right after Receive, the bill in one tap (Android prints; iPhone cannot). */}
         {onPrint && !fresh && !o.billNo && ['delivery', 'pickup'].includes(o.type) && !['done', 'cancelled'].includes(o.status) ? <Btn kind="dark" icon="🖨" title="Print bill" testID="print-bill" style={{ marginTop: 10 }} onPress={() => onPrint(o)} /> : null}
@@ -372,9 +378,9 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
           </Card></Rise>
         ) : null}
         {loaded && view === 'live' ? backs.map((r) => <Card key={r.order} style={{ backgroundColor: C.blueSoft }}><H2>🛵 {r.driver} is coming back</H2><RideBar back progress={r.progress} /></Card>) : null}
-        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} onPrint={onPrint} canStart={canStart} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} onPrint={onPrint} canStart={canStart} onChat={openChat} />) : null}
         {loaded && view === 'live' ? cafes.map((t, n) => <CafeCard key={t.id} t={t} n={n} onOpen={openCafe} onAdd={addCafe} onCancel={askCancel} />) : null}
-        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} onPrint={onPrint} canStart={canStart} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} onPrint={onPrint} canStart={canStart} onChat={openChat} />) : null}
         {loaded && view === 'live' && !live.length && !cafes.length ? <Empty icon="☕" title="All quiet" text="Online orders show here and this phone rings." /> : null}
         {loaded && view === 'done' ? (
           <>

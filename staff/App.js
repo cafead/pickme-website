@@ -182,7 +182,7 @@ function Shell() {
     quiet();
     if (!d) return;
     if (d.kind === 'chat' && d.id) { setThread(String(d.id)); setSide('cust'); setTab('chat'); }
-    else if (d.kind === 'team') { setSide('team'); setRoom('team'); setTab('chat'); }
+    else if (d.kind === 'team' || d.kind === 'mention') { setSide('team'); setRoom('team'); setTab('chat'); } // 'mention': @name in the team room (next build)
     else if (d.kind === 'dm') { setSide('team'); setRoom(String(d.id || 'owner')); setTab('chat'); } // a private message (2.0.1)
     else if (d.kind === 'update' && d.page === 'phones') openWeb('/bill#phones', 'Phones and versions'); // the owner: a version waits for her test and her "Release to everyone"
     else if (d.kind === 'update') { setOwnerOpen(false); setTab('more'); }
@@ -227,7 +227,7 @@ function Shell() {
   if (!session) return <Login />;
   const fresh = data.orders.filter((o) => o.status === 'pending').length + data.calls.length;
   const openTabs = data.tabs.filter((t) => !t.paid).length;
-  const teamNew = ((data.team || {}).unread || 0) + ((((data.team || {}).dms) || {}).unread || 0); // the team room + private chats
+  const teamNew = ((data.team || {}).muted ? 0 : ((data.team || {}).unread || 0)) + ((((data.team || {}).dms) || {}).unread || 0); // the team room + private chats (a muted room adds nothing)
   const custNew = (data.chats || {}).unread || 0;
   const owner = session.role === 'admin';
   const tabs = driver

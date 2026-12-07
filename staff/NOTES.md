@@ -4,3 +4,15 @@
 - The ride starts by itself when the rider leaves the cafe with a prepared order; the counter can also start it for him
 - Rider: "I am at the address" tells the customer the rider has arrived
 - Cash from the rider: take all of it at once; each order closes when its cash is taken
+- Chats like WhatsApp: send photos (several at once, with a caption), take a photo, send a file (PDF, Word, Excel) or your location
+- Voice messages: hold the microphone to record, let go to send, slide left to cancel; play at 1x, 1.5x or 2x
+- Hold a message: react, reply, copy, forward to another chat, edit (15 minutes), pin, info, delete for you or for everyone
+- Ticks on your messages: ✓ sent, ✓✓ delivered, blue ✓✓ seen; Info shows who has read it in the team chat
+- See who is typing and who is online in the team chat and private chats
+- Type @ in the team chat to mention someone: their phone rings even when the chat is muted
+- Search inside a chat, pinned messages on top, a button down to the newest message, day lines and "New messages"
+- Mute a chat with the bell; links and phone numbers can be tapped; double-tap a message for a heart
+- Messages written without internet wait with a clock and go by themselves when the internet is back
+- Reply straight from the notification of a chat message
+- Short messages no longer show as thin bars; the quick answers always show their words
+- Every delivery card has Chat: it opens that customer's chat about the order

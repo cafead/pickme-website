@@ -95,6 +95,30 @@ export const chats = () => get('/api/desk/chats');
 export const chat = (t) => get(`/api/desk/chats/${id(t)}`);
 export const chatSend = (t, text, replyTo) => post(`/api/desk/chats/${id(t)}`, { text, ...(replyTo ? { replyTo } : {}) });
 export const chatReact = (t, msg, emoji) => post(`/api/desk/chats/${id(t)}/${id(msg)}/react`, { emoji }); // 2.0.1
+// Next build (owner, 5 Dec 2026: chats like WhatsApp): a message is an object { text, photos, file, voice, loc, cid,
+// replyTo }; edit / delete / pin / info; files go up first (raw body) and are sent as links; typing, mute, forward.
+export const teamPost = (body) => post('/api/team/chat', body);
+export const dmPost = (who, body) => post(`/api/team/dm/${id(who)}`, body);
+export const chatPost = (t, body) => post(`/api/desk/chats/${id(t)}`, body);
+export const teamAct = (msg, act, body) => post(`/api/team/chat/${id(msg)}/${act}`, body || {});
+export const dmAct = (who, msg, act, body) => post(`/api/team/dm/${id(who)}/${id(msg)}/${act}`, body || {});
+export const chatAct = (t, msg, act, body) => post(`/api/desk/chats/${id(t)}/${id(msg)}/${act}`, body || {});
+export const teamTyping = (room, on) => post('/api/team/typing', { room, on: on !== false });
+export const teamMute = (room, on) => post('/api/team/mute', { room, on });
+export const chatMute = (t, on) => post(`/api/desk/chats/${id(t)}/mute`, { on });
+export const places = () => get('/api/team/places');
+export const forward = (from, msg, to) => post('/api/team/forward', { from, msg, to });
+export const linkPreview = (u) => get(`/api/link-preview?u=${encodeURIComponent(u)}`);
+// A file for a chat: the team's chats ('team') or a customer's chat ('cust'). `f` = { uri, name, mime }.
+export async function uploadMedia(where, f) {
+  let blob;
+  try { blob = await (await fetch(f.uri)).blob(); } catch (e) { throw new Error('That file could not be read on this phone.'); }
+  let r;
+  try { r = await fetch(`${BASE}${where === 'cust' ? '/api/desk/chat-media' : '/api/team/media'}?name=${encodeURIComponent(f.name || '')}`, { method: 'POST', headers: { 'Content-Type': f.mime || blob.type || 'application/octet-stream', 'X-PM-Auth': token }, body: blob }); } catch (e) { const err = new Error('No internet connection. Please check it and try again.'); err.offline = true; throw err; }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const err = new Error(data.error || 'The file could not be sent. Please try again.'); err.status = r.status; throw err; }
+  return data;
+}
 
 // driver
 export const driverOrders = () => get('/api/driver/orders');
