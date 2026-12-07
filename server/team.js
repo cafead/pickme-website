@@ -607,7 +607,8 @@ module.exports = function team(x) {
     }
     const rider = Boolean(o.driver && d.eta);
     const atCafe = Boolean(rider && spot && cafe() && flat(spot, cafe()) < 0.15);
-    if (o.status === 'pending') return { key: 'placed', text: 'Order placed · waiting for the cafe' };
+    // Test round 7 Dec 2026: the rider may answer before the cafe receives the order; say so (still honest: placed).
+    if (o.status === 'pending') return rider ? { key: 'placed', text: 'Order placed · the rider is on his way to the cafe' } : { key: 'placed', text: 'Order placed · waiting for the cafe' };
     if (o.status === 'ready') return atCafe ? { key: 'pickup', text: 'Ready · the rider is picking it up' } : { key: 'ready', text: 'Ready, waiting for the rider' };
     if (atCafe) return { key: 'atCafe', text: 'The rider is at the cafe · your order is still being prepared' };
     const base = o.status === 'preparing' ? 'Being prepared' : 'Order received, being prepared';
@@ -1311,12 +1312,17 @@ module.exports = function team(x) {
   function trackExtra(o, track) {
     if (!track) return track;
     const d = o.delivery || {};
+    // Test round 7 Dec 2026 (W1): the customer is told only what has really happened, so the rider's name and Call
+    // show once he has answered (his minutes to the cafe) or has the food, not the moment the order is given to him.
+    if (track.driver && !d.eta && !['picked', 'onway', 'delivered', 'returned'].includes(d.status)) { delete track.driver; track.status = 'waiting'; }
     if (d.eta && !['picked', 'onway', 'delivered', 'returned'].includes(d.status)) track.toCafe = { min: d.eta.min, at: d.eta.at };
     if (d.unreach) track.unreach = { at: d.unreach.at, until: new Date(ms(d.unreach.at) + 10 * 60e3).toISOString() };
     const a = arrive.get(o.id);
     if (['picked', 'onway'].includes(d.status) && a && a.min !== null && Date.now() - a.at < 5 * 60e3) {
-      track.etaMin = a.min;
-      track.arriveAt = new Date(a.at + a.min * 60e3).toISOString();
+      // W2: the minutes LEFT (the estimate may be a few minutes old), so "about N min" and "around HH:MM" agree.
+      const at = a.at + a.min * 60e3;
+      track.etaMin = Math.max(1, Math.round((at - Date.now()) / 60e3));
+      track.arriveAt = new Date(at).toISOString();
     }
     if (d.status === 'picked' || d.status === 'onway') {
       track.startedAt = d.pickedAt || d.onwayAt || '';

@@ -957,7 +957,7 @@
       <div class="modal modal--sheet" role="dialog" aria-label="Contact us">
         <header><h2>Talk to us</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>
         <div class="chat-list">
-          <button type="button" class="chat-row" data-act="cafechat">${ICON.chat}<span><strong>Chat with our staff here</strong><small>We answer during opening hours</small></span></button>
+          <button type="button" class="chat-row" data-act="cafechat">${ICON.chat}<span><strong>Help (Chat with us)</strong><small>Cafe usually replies in a few minutes</small></span></button>
           <a class="chat-row chat-row--whatsapp" href="${esc(waLink(c, 'Hello ' + c.brand.name))}" target="_blank" rel="noopener">${ICON.whatsapp}<span><strong>WhatsApp</strong><small>${esc(c.brand.phone)}</small></span></a>
           <a class="chat-row" href="tel:${esc(digits(c.brand.phone))}">${ICON.phone}<span><strong>Call us</strong><small>${esc(c.brand.hoursText)}</small></span></a>
           ${links.map((x) => `<a class="chat-row chat-row--${esc(x.type)}" href="${esc(x.url)}" target="_blank" rel="noopener">${ICON[x.type] || ICON.link}<span><strong>${esc(SOCIAL_NAMES[x.type] || x.type)}</strong></span></a>`).join('')}
@@ -1440,18 +1440,19 @@
         <header><h2>Your order</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>
         <form class="form" data-form="checkout" novalidate>
           <div class="f--wide" id="co-sum">${sumHtml(type)}</div>
-          <fieldset class="f f--wide seg"><legend>How would you like it?</legend>
+          <fieldset class="f f--wide seg" id="co-type"><legend>How would you like it?</legend>
             <input type="radio" name="type" id="co-dinein" value="dinein"${type === 'dinein' ? ' checked' : ''}><label for="co-dinein">At the cafe</label>
             <input type="radio" name="type" id="co-pickup" value="pickup"${type === 'pickup' ? ' checked' : ''}><label for="co-pickup">Pickup</label>
             ${c.deliveryOff ? '' : `<input type="radio" name="type" id="co-delivery" value="delivery"${type === 'delivery' ? ' checked' : ''}><label for="co-delivery" id="co-delivery-l">Delivery +${rs(feeNow())}</label>`}
           </fieldset>
+          <p class="field-err f--wide" id="co-type-err" role="alert" hidden>Please choose one: At the cafe, Pickup or Delivery.</p>
           ${c.deliveryOff ? '<p class="hint f--wide">Delivery is not available right now. You can order for pickup or at the cafe.</p>' : ''}
           <p class="deliv-note f--wide" id="co-deliv-note" hidden></p>
           <label class="f" id="co-table"${type === 'dinein' ? '' : ' hidden'}><span>${TABLE ? 'Table number <small>(from the QR on your table)</small>' : 'Table number (optional)'}</span>${TABLE ? `<input name="tableNo" id="co-tableno" maxlength="20" value="${esc(TABLE)}" inputmode="numeric" class="is-table">` : `<select name="tableNo" id="co-tableno"><option value="">Choose your table</option>${Array.from({ length: Number(c.tables) || 5 }, (_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join('')}</select>`}</label>
           <p class="hint f--wide">Ordering from abroad? Enter the name and phone of the person collecting.</p>
           <label class="f"><span id="co-phone-label">${phoneNeeded ? 'Phone' : 'Phone (optional)'}</span><input name="phone" id="co-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX"${phoneNeeded ? ' required' : ''}></label>
           <label class="f"><span>Your name (optional)</span><input name="name" id="co-name" autocomplete="name" maxlength="80"></label>
-          <label class="f f--wide" id="co-addr"${type === 'delivery' ? '' : ' hidden'}><span>Delivery address (optional, we will call if it is missing)</span><textarea name="address" id="co-address" rows="2" maxlength="300" placeholder="Tole, landmark, ward"></textarea><small class="hint">${esc(c.payment.deliveryNote)}</small></label>
+          <label class="f f--wide" id="co-addr"${type === 'delivery' ? '' : ' hidden'}><span>Delivery address (optional, we will call if it is missing)</span><textarea name="address" id="co-address" rows="2" maxlength="300" placeholder="Tole, landmark, ward"></textarea></label>
           <div class="f f--wide" id="co-pin-wrap"${type === 'delivery' ? '' : ' hidden'}><p class="deliv-fee">${ICON.pin}<span><b id="co-fee-rule">Delivery charge ${feeRule()}</b>, added to your total. ${esc(c.payment.deliveryNote || 'Inside Hetauda only.')}</span></p><div id="co-pin"></div></div>
           <fieldset class="f f--wide seg"><legend>When?</legend>
             ${hasWhole ? '' : `<input type="radio" name="when" id="co-now" value="now"${later ? '' : ' checked'}><label for="co-now">Now</label>`}
@@ -1530,10 +1531,12 @@
   const callLine = () => `<a href="tel:${esc(digits((S.c.brand || {}).phone))}">call the cafe</a>`;
   function cancelBoxHtml(id, key, left) {
     const until = Date.now() + Math.max(0, left) * 1000;
-    return `<div class="cancelbox" data-cancel-until="${until}" data-id="${esc(id)}" data-key="${esc(key)}">
-      <button type="button" class="btn btn--ghost btn--small" data-act="cancelorder" data-id="${esc(id)}" data-key="${esc(key)}"><span>Cancel this order (<b class="cl">${Math.max(0, Math.ceil(left))}</b>s)</span></button>
+    const asking = A.cancelAsk === id;
+    return `<div class="cancelbox${asking ? ' is-asking' : ''}" data-cancel-until="${until}" data-id="${esc(id)}" data-key="${esc(key)}">
+      ${asking ? cancelAskHtml(id, key) : ''}<button type="button" class="btn btn--ghost btn--small" data-act="cancelorder" data-id="${esc(id)}" data-key="${esc(key)}"${asking ? ' hidden' : ''}><span>Cancel this order (<b class="cl">${Math.max(0, Math.ceil(left))}</b>s)</span></button>
       <small class="hint">You can cancel by yourself for 1 minute. After that, please ${callLine()} and our staff will help.</small></div>`;
   }
+  const cancelAskHtml = (id, key) => `<div class="cancel-ask" role="group" aria-label="Cancel this order?"><b>Cancel this order?</b><div class="row"><button type="button" class="btn btn--small btn--bad" data-act="cancelyes" data-id="${esc(id)}" data-key="${esc(key)}"><span>Yes, cancel it</span></button><button type="button" class="btn btn--small btn--ghost" data-act="cancelkeep"><span>Keep my order</span></button></div></div>`;
   const lateHtml = () => `<p class="hint cancelbox cancelbox--late">To cancel this order, please ${callLine()} and our staff will help.</p>`;
   function tickCancel() {
     $$('[data-cancel-until]').forEach((el) => {
@@ -1550,7 +1553,7 @@
         ${lines.filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join('')}
         ${cancel ? cancelBoxHtml(cancel.id, cancel.key, 60) : ''}
         ${myOrders().length && FEATURE('liveStatus') && !PREVIEW ? `<button type="button" class="btn" data-act="account" data-id="orders"><span>Follow my order</span>${ICON.arrow}</button>` : ''}
-        ${text ? `<a class="btn" href="${esc(waLink(S.c, text))}" target="_blank" rel="noopener">${ICON.whatsapp}<span>Also send it to us on WhatsApp</span></a>` : ''}
+        ${text ? `<a class="btn btn--ghost" href="${esc(waLink(S.c, text))}" target="_blank" rel="noopener">${ICON.whatsapp}<span>Also send it to us on WhatsApp</span></a>` : ''}
         <button type="button" class="btn btn--ghost" data-act="close"><span>Close</span></button>
       </div>`;
   }
@@ -1618,7 +1621,13 @@
     async checkout(d, form) {
       const payNow = d.method && !['later', 'cod'].includes(d.method);
       const file = payNow ? form.elements.proof.files[0] : null;
-      if (!d.type) throw new Error('Please choose how you would like it: At the cafe, Pickup or Delivery.');
+      if (!d.type) {
+        // W10: say it where the choice is, mark the choices and bring them into view.
+        const fs = $('#co-type', form); const er = $('#co-type-err', form);
+        if (fs) { fs.classList.add('is-missing'); fs.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+        if (er) er.hidden = false;
+        throw new Error('Please choose how you would like it: At the cafe, Pickup or Delivery.');
+      }
       if (d.type !== 'dinein' && !String(d.phone || '').trim()) throw new Error('Please enter your phone number so we can reach you.');
       if (payNow && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number: we call you to confirm the payment.'); }
       if (d.when === 'later' && (!d.date || !d.time)) throw new Error('Please choose a date and time.');
@@ -1654,7 +1663,7 @@
         `Your order number is ${res.id}. Total ${rs(res.total)}.`,
         res.points && res.points.asked && !res.points.used ? `Staff will take your ${res.points.asked} points off at the counter.` : '',
         earn > 0 ? `You get ${earn} points when it is done.` : '',
-        payNow ? `We will call you on ${d.phone} to confirm your payment, then ${atCafe ? 'bring your order to you' : 'start your order'}.` : (atCafe ? 'We are preparing it and will bring it to you.' : 'We will call you if anything is unclear. You can pay later.'),
+        payNow ? `We will call you on ${d.phone} to confirm your payment, then ${atCafe ? 'bring your order to you' : 'start your order'}.` : (atCafe ? 'We are preparing it and will bring it to you.' : `We will call you if anything is unclear. ${d.type === 'delivery' ? 'Pay the rider at your door, in cash or by QR.' : d.type === 'pickup' ? 'Pay when you pick it up.' : 'You can pay later.'}`),
       ], atCafe ? '' : res.text, payNow && (proof || d.txn) ? null : { id: res.id, key: res.key }), { reset: true });
     },
   };
@@ -1686,6 +1695,9 @@
     if (!form) return;
     if (e.target.name === 'type') {
       const t = e.target.value;
+      const fs = $('#co-type', form); if (fs) fs.classList.remove('is-missing');
+      const er = $('#co-type-err', form); if (er) er.hidden = true;
+      const bottom = $('.form-msg', form); if (bottom && /choose how you would like it/.test(bottom.textContent)) bottom.textContent = '';
       $('#co-sum').innerHTML = sumHtml(t);
       $('#co-addr').hidden = t !== 'delivery';
       $('#co-table').hidden = t !== 'dinein';
@@ -2089,9 +2101,22 @@
   }
 
   /* order status, live */
-  const STEP_TEXT = { pending: 'Placed', acknowledged: 'Received', preparing: 'Being made', ready: 'Ready', done: 'Done', cancelled: 'Cancelled' };
+  const STEP_TEXT = { pending: 'Placed', acknowledged: 'Received', preparing: 'Preparing', ready: 'Ready', done: 'Done', cancelled: 'Cancelled' };
   const FLOW = ['pending', 'acknowledged', 'preparing', 'ready', 'done'];
   const finished = (s) => s === 'done' || s === 'cancelled';
+  // Test round 7 Dec 2026 (W4): a delivery has its own steps, with "On the way" between Ready and Delivered, and the
+  // pill follows the server's stage (near, arrived) instead of staying on "Ready".
+  const DFLOW = ['pending', 'acknowledged', 'preparing', 'ready', 'onway', 'done'];
+  const DSTEP_TEXT = Object.assign({}, STEP_TEXT, { onway: 'On the way', done: 'Delivered' });
+  const STAGE_SHORT = { placed: 'Placed', received: 'Received', preparing: 'Preparing', toCafe: 'Preparing', atCafe: 'Preparing', ready: 'Ready', pickup: 'Ready', onway: 'On the way', near: 'Rider is near', arrived: 'Rider has arrived', delivered: 'Delivered' };
+  const flowOf = (o) => (o.type === 'delivery' ? DFLOW : FLOW);
+  const stepTextOf = (o) => (o.type === 'delivery' ? DSTEP_TEXT : STEP_TEXT);
+  const stepNow = (o) => (o.type === 'delivery' && !finished(o.status) && o.delivery && ['picked', 'onway'].includes(o.delivery.status) ? 'onway' : o.status);
+  function stepLabel(o) {
+    const st = o.type === 'delivery' && o.delivery && o.delivery.stage;
+    if (st && STAGE_SHORT[st.key] && !finished(o.status)) return STAGE_SHORT[st.key] + (st.key === 'onway' && o.delivery.etaMin != null ? ` · about ${Math.max(1, o.delivery.etaMin)} min` : '');
+    return stepTextOf(o)[stepNow(o)] || o.status;
+  }
   async function refreshLive() {
     const list = myOrders().slice(0, 12);
     await Promise.all(list.map(async (o) => {
@@ -2110,7 +2135,7 @@
   }
   function statusChanged(s) {
     if (s.status === 'ready') toast(`Your order ${s.id} is ready${s.type === 'dinein' ? '' : ' for you'}.`);
-    else if (s.status === 'acknowledged' || s.status === 'preparing') toast(`Order ${s.id}: ${STEP_TEXT[s.status].toLowerCase()}.`);
+    else if (s.status === 'acknowledged' || s.status === 'preparing') toast(`Order ${s.id}: ${(s.status === 'acknowledged' ? 'received' : 'being prepared')}.`);
     if (s.status === 'done' && FEATURE('liveStatus')) {
       if (s.pointsEarned) toast(`${s.pointsEarned} points added to your phone number. Thank you!`);
       showGoogleAsk();
@@ -2124,9 +2149,10 @@
     if (!FEATURE('liveStatus') || !live.length || PREVIEW) { if (pill) pill.remove(); return; }
     if (!pill) { pill = document.createElement('button'); pill.type = 'button'; pill.id = 'os-pill'; pill.className = 'os-pill'; pill.dataset.act = 'account'; pill.dataset.id = 'orders'; document.body.appendChild(pill); }
     const s = live[0];
-    const i = Math.max(0, FLOW.indexOf(s.status));
-    const dl = s.delivery && ['picked', 'onway'].includes(s.delivery.status) ? ' · 🛵 on the way' : '';
-    pill.innerHTML = `<span class="os-dots" aria-hidden="true">${FLOW.slice(0, 4).map((x, n) => `<i class="${n <= i ? 'on' : ''}"></i>`).join('')}</span><span>Order ${esc(s.id)}: <b>${esc(STEP_TEXT[s.status] || s.status)}</b>${dl}${live.length > 1 ? ` · +${live.length - 1} more` : ''}</span>`;
+    const flow = flowOf(s);
+    const i = Math.max(0, flow.indexOf(stepNow(s)));
+    const dl = s.type === 'delivery' && s.delivery && ['picked', 'onway'].includes(s.delivery.status) ? '🛵 ' : '';
+    pill.innerHTML = `<span class="os-dots" aria-hidden="true">${flow.slice(0, -1).map((x, n) => `<i class="${n <= i ? 'on' : ''}"></i>`).join('')}</span><span>Order ${esc(s.id)}: <b>${dl}${esc(stepLabel(s))}</b>${live.length > 1 ? ` · +${live.length - 1} more` : ''}</span>`;
   }
   function startLive() {
     clearInterval(A.timer);
@@ -2171,13 +2197,15 @@
     return left > 0 ? cancelBoxHtml(o.id, o.key, left) : lateHtml();
   }
   function orderCardHtml(o) {
-    const i = FLOW.indexOf(o.status);
+    const flow = flowOf(o);
+    const words = stepTextOf(o);
+    const i = flow.indexOf(stepNow(o));
     const again = FEATURE('orderAgain') && (o.lines || []).some((l) => l.itemId && !l.whole);
     const pts = o.points && o.points.used ? `<p class="hint">${o.points.used} points used (${rs(o.points.used * (Number(LY().rupeesPerPoint) || 1))} off)</p>` : o.points && o.points.asked && o.points.approved === null ? `<p class="hint">${o.points.asked} points to be taken off at the counter</p>` : '';
     return `<article class="ocard${finished(o.status) ? ' is-old' : ''}">
       <header><strong>${esc(o.id)}</strong><span>${esc(dateText(o.createdAt))}</span><b>${rs(o.total)}</b></header>
       <p class="ocard-type">${esc(TYPE_TEXT[o.type] || '')}${o.tableNo ? ` · table ${esc(o.tableNo)}` : ''}${o.paid ? ' · paid' : ''}</p>
-      ${o.status === 'cancelled' ? '<p class="ocard-step is-cancel">Cancelled</p>' : `<ol class="steps" aria-label="Order status: ${esc(STEP_TEXT[o.status] || o.status)}">${FLOW.map((x, n) => `<li class="${n < i ? 'was' : n === i ? 'now' : ''}"><i></i><span>${STEP_TEXT[x]}</span></li>`).join('')}</ol>`}
+      ${o.status === 'cancelled' ? '<p class="ocard-step is-cancel">Cancelled</p>' : `<ol class="steps${flow.length > 5 ? ' steps--6' : ''}" aria-label="Order status: ${esc(stepLabel(o))}">${flow.map((x, n) => `<li class="${n < i ? 'was' : n === i ? 'now' : ''}"><i></i><span>${words[x]}</span></li>`).join('')}</ol>`}
       ${timeHtml(o)}
       ${trackHtml(o)}
       ${chatBtnHtml(o)}
@@ -2286,7 +2314,11 @@
     const how = `<h3 class="pts-h">How points work</h3><ul class="pts-how">${rules.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
     const hist = p && Array.isArray(p.history) && p.history.length ? `<h3 class="pts-h">History</h3><ul class="pts-hist">${p.history.map((l) => `<li><span><b>${esc(l.what)}</b>${l.order ? ` <small>${esc(l.order)}</small>` : ''}<small>${esc(new Date(l.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}${l.note ? ` · ${esc(l.note)}` : ''}</small></span><b class="${l.amount < 0 ? 'neg' : 'pos'}">${l.amount > 0 ? '+' : ''}${l.amount}</b></li>`).join('')}</ul>` : '';
     const note = signedIn() && A.me.me.phone && !A.me.canSpend ? `<p class="hint acct-warn">Show this screen at the counter once so staff can confirm your phone number ${esc(A.me.me.phone)}. After that you can use your points straight from checkout.</p>` : signedIn() && !A.me.me.phone ? '<p class="hint acct-warn">Add your phone number in Settings: points are kept by phone number.</p>' : '';
-    return `${pointsCardHtml(p, signedIn() && A.me.canSpend)}${note}${!signedIn() && !p ? '<p class="hint">Type your phone number under Orders to see its points.</p>' : ''}${hist}${how}${accountCta()}`;
+    // Test round 7 Dec 2026 (W6): an account whose phone is not confirmed yet sees why there is no total, and how to fix it.
+    const wait = signedIn() && !p && A.me.me.phone ? `<div class="pts-card pts-card--wait"><span class="pts-ic">${ICON.gift}</span><div><p class="pts-t">${esc(L.title || 'Pick Me points')}</p>
+      <p class="hint">Your points and their history show here once your phone number ${esc(A.me.me.phone)} is confirmed.</p>
+      ${A.cfg && A.cfg.sms ? '<button type="button" class="btn btn--small btn--ghost" data-act="account" data-id="settings"><span>Confirm my phone by SMS</span></button>' : '<p class="hint">Show this screen at the counter once and staff will confirm it.</p>'}</div></div>` : '';
+    return `${wait || pointsCardHtml(p, signedIn() && A.me.canSpend)}${wait ? '' : note}${!signedIn() && !p ? '<p class="hint">Type your phone number under Orders to see its points.</p>' : ''}${hist}${how}${accountCta()}`;
   }
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function settingsHtml() {
@@ -2322,7 +2354,7 @@
         <p class="form-msg" role="alert"></p><button class="btn" type="submit"><span>Save my details</span></button></form>
       ${A.cfg && A.cfg.sms && me.phone && !me.phoneVerified ? `<form class="form set-group" data-form="confirmphone" novalidate><h3>Confirm my phone number</h3>
         <p class="hint">We send a code by SMS to <b>${esc(me.phone)}</b>. With a confirmed phone you can use your points straight from checkout.</p>
-        ${A.su.phone ? `<label class="f"><span>The code we sent to ${esc(A.su.phone)}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>` : ''}
+        ${A.su.phone ? `<label class="f"><span>The code we sent to <span class="keepcase">${esc(A.su.phone)}</span></span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>` : ''}
         <p class="form-msg" role="alert"></p><button class="btn btn--ghost" type="submit"><span>${A.su.phone ? 'Confirm my phone' : 'Send me a code'}</span></button></form>` : ''}
       <form class="form set-group" data-form="password" novalidate><h3>Account and security: password</h3>
         ${me.hasPassword ? '<label class="f"><span>Current password</span><input name="current" type="password" autocomplete="current-password" required></label>' : ''}
@@ -2369,8 +2401,10 @@
     const st = A.su[kind] || {};
     if (!st.to) return `<label class="f f--wide"><span>${toLabel()}</span><input name="to" ${A.cfg && A.cfg.sms ? 'inputmode="email"' : 'type="email"'} autocomplete="email" autocapitalize="off" maxlength="120" required autofocus></label>
       <p class="hint f--wide">We send you a 6-digit code.</p>`;
-    if (!st.ticket) return `<label class="f f--wide"><span>The code we sent to ${esc(st.to)}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus></label>
-      <p class="hint f--wide">Not there? Check your spam folder, or <button type="button" class="link-btn" data-act="restart" data-id="${kind}"><span>use another address</span></button>.</p>`;
+    // W9: the address keeps its own letters (labels are in capitals), and an SMS code gets SMS words.
+    const bySms = /^[+0-9\s-]+$/.test(String(st.to || ''));
+    if (!st.ticket) return `<label class="f f--wide"><span>The code we sent to <span class="keepcase">${esc(st.to)}</span></span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus></label>
+      <p class="hint f--wide">${bySms ? 'No SMS after a minute? ' : 'Not there? Check your spam folder, or '}<button type="button" class="link-btn" data-act="restart" data-id="${kind}"><span>${bySms ? 'use another number' : 'use another address'}</span></button>.</p>`;
     return '';
   }
   function signupHtml() {
@@ -2542,8 +2576,25 @@
       if (!window.confirm('Delete your account? Your login, details and points are removed. This cannot be undone.')) return;
       try { await call('DELETE', '/api/account/me'); A.me = null; paintAccountBtn(); A.view = 'orders'; paintAccount(); toast('Your account is deleted.'); } catch (e) { toast(e.message); }
     },
-    async cancelorder(el) {
-      if (!window.confirm('Cancel this order?')) return;
+    // W13: ask in the page's own words and look (the browser's grey confirm box looked out of place).
+    cancelorder(el) {
+      const box = el.closest('.cancelbox');
+      if (!box) return ACT.cancelyes(el);
+      A.cancelAsk = el.dataset.id;
+      box.classList.add('is-asking');
+      el.hidden = true;
+      if (!$('.cancel-ask', box)) box.insertAdjacentHTML('afterbegin', cancelAskHtml(el.dataset.id, el.dataset.key));
+      const yes = $('[data-act="cancelyes"]', box); if (yes) yes.focus();
+    },
+    cancelkeep(el) {
+      A.cancelAsk = '';
+      const box = el.closest('.cancelbox');
+      if (!box) return;
+      const ask = $('.cancel-ask', box); if (ask) ask.remove();
+      const b = $('[data-act="cancelorder"]', box); if (b) b.hidden = false;
+      box.classList.remove('is-asking');
+    },
+    async cancelyes(el) {
       el.disabled = true;
       try {
         await post(`/api/orders/${encodeURIComponent(el.dataset.id)}/cancel`, { key: el.dataset.key });
@@ -2781,7 +2832,7 @@
     box.innerHTML = `<div class="mp-top"><strong>Where should we deliver?</strong><span>Search a place, or move the map so the pin sits on your door. Satellite shows the houses.</span></div>
       <div id="mp-map"></div>
       <div class="mp-foot"><p class="hint" id="mp-info"></p>
-        <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps">${ICON.pin}<span>Use my location</span></button>
+        <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps" aria-label="Use my location">${ICON.pin}<span>My location</span></button>
         <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
         <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
     document.body.appendChild(box);
@@ -2825,7 +2876,7 @@
     box.innerHTML = `<div class="mp-top"><strong>Where should we deliver?</strong><span>Drag the map so the pin sits on your door, or use your location.</span></div>
       <div id="mp-map"></div>
       <div class="mp-foot"><p class="hint" id="mp-info"></p>
-        <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps">${ICON.pin}<span>Use my location</span></button>
+        <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps" aria-label="Use my location">${ICON.pin}<span>My location</span></button>
         <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
         <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
     document.body.appendChild(box);
@@ -2880,7 +2931,7 @@
     const area = AREA();
     box.innerHTML = S.coLoc
       ? `<p class="pin-set">${ICON.pin}<span>Delivery spot set on the map · ${kmText(S.coLoc)} from the cafe</span></p><button type="button" class="btn btn--ghost btn--small" data-act="mp-open"><span>Change the spot</span></button>`
-      : `<button type="button" class="btn btn--ghost" data-act="mp-open">${ICON.pin}<span>Choose the delivery spot on the map</span></button><p class="hint">Helps our driver find you. You can also just write the address.</p>`;
+      : `<button type="button" class="btn btn--ghost" data-act="mp-open">${ICON.pin}<span>Choose the delivery spot on the map</span></button><p class="hint">Helps our rider find you. You can also just write the address.</p>`;
   }
   // Cash on delivery for deliveries (with change for one note); "Pay later" for the cafe and pickup.
   function paintPay(form) {
@@ -2958,9 +3009,17 @@
 
   /* live delivery on the customer's order: driver on a map */
   const liveMaps = new Map();
-  async function paintTracks() {
+  // One paint at a time (the sheet can repaint while Leaflet is still loading): a second call waits for the first.
+  let tracksRun = null; let tracksAgain = false;
+  function paintTracks() {
+    if (tracksRun) { tracksAgain = true; return tracksRun; }
+    tracksRun = paintTracksNow().catch(() => {}).then(() => { tracksRun = null; if (tracksAgain) { tracksAgain = false; return paintTracks(); } return null; });
+    return tracksRun;
+  }
+  async function paintTracksNow() {
     const boxes = $$('.track-map');
-    if (!boxes.length) { liveMaps.forEach((m) => m.map.remove()); liveMaps.clear(); return; }
+    const drop = (m) => { try { m.map.stop(); m.map.remove(); } catch (e) { /* already gone */ } };
+    if (!boxes.length) { liveMaps.forEach(drop); liveMaps.clear(); return; }
     let L;
     try { L = await loadLeaflet(); } catch (e) { return; }
     for (const el of boxes) {
@@ -2968,7 +3027,7 @@
       if (!o || !o.delivery) continue;
       const d = o.delivery;
       let m = liveMaps.get(o.id);
-      if (m && m.el !== el) { m.map.remove(); liveMaps.delete(o.id); m = null; }
+      if (m && m.el !== el) { drop(m); liveMaps.delete(o.id); m = null; }
       if (!m) {
         const map = L.map(el, { zoomControl: false, attributionControl: true, dragging: true, scrollWheelZoom: false });
         tiles(L).addTo(map);
@@ -2980,13 +3039,16 @@
         if (!m.driver) m.driver = L.marker([d.where.lat, d.where.lng], { icon: pinIcon(L, 'bike', '🛵') }).addTo(m.map);
         else m.driver.setLatLng([d.where.lat, d.where.lng]);
       }
+      // Test round 7 Dec 2026 (W3): no animated moves. The order sheet repaints every 10 s; an animation still running
+      // on a map that was just removed threw "_leaflet_pos" errors.
       const pts = [d.where, d.destination].filter(Boolean).map((p) => [p.lat, p.lng]);
-      if (pts.length > 1) m.map.fitBounds(pts, { padding: [36, 36], maxZoom: 17 });
-      else if (pts.length) m.map.setView(pts[0], 16);
-      else if (d.cafe && d.cafe.lat) m.map.setView([d.cafe.lat, d.cafe.lng], 14);
-      setTimeout(() => m.map.invalidateSize(), 30);
+      if (pts.length > 1) m.map.fitBounds(pts, { padding: [36, 36], maxZoom: 17, animate: false });
+      else if (pts.length) m.map.setView(pts[0], 16, { animate: false });
+      else if (d.cafe && d.cafe.lat) m.map.setView([d.cafe.lat, d.cafe.lng], 14, { animate: false });
+      const mm = m;
+      setTimeout(() => { if (liveMaps.get(o.id) === mm && document.body.contains(mm.el)) mm.map.invalidateSize({ animate: false }); }, 30);
     }
-    for (const [id, m] of liveMaps) if (!document.body.contains(m.el)) { m.map.remove(); liveMaps.delete(id); }
+    for (const [id, m] of liveMaps) if (!document.body.contains(m.el)) { drop(m); liveMaps.delete(id); }
   }
   /* Version 14: times on the order card, and chat with the cafe's staff */
   const clockText = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kathmandu', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\b(am|pm)\b/, (x) => x.toUpperCase());
@@ -3199,7 +3261,7 @@
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Help: chat with Pick Me Cafe');
     box.innerHTML = `<div class="chat-in">
-        <header><div><strong>Help (Chat with us)</strong><small class="chat-note">${o ? `Order ${esc(o.id)} · ` : ''}Cafe usually replies in a few minutes</small></div><button type="button" class="icon-btn" data-act="chatfind" aria-label="Search in this chat" data-tip="Search in this chat">🔍</button><a class="btn btn--ghost btn--small" href="tel:${esc(S.c.brand.phone || '')}">Call</a><button type="button" class="icon-btn" data-act="chatclose" aria-label="Close the chat" data-tip="Close the chat">${ICON.x}</button></header>
+        <header><div><strong>Help (Chat with us)</strong><small class="chat-note">${o ? `Order ${esc(o.id)} · ` : ''}Cafe usually replies in a few minutes</small></div><button type="button" class="icon-btn" data-act="chatfind" aria-label="Search in this chat" data-tip="Search in this chat">🔍</button><a class="icon-btn" href="tel:${esc(S.c.brand.phone || '')}" aria-label="Call the cafe" data-tip="Call the cafe">${ICON.phone}</a><button type="button" class="icon-btn" data-act="chatclose" aria-label="Close the chat" data-tip="Close the chat">${ICON.x}</button></header>
         <div id="chat-findbar" class="chat-findbar" hidden><input id="chat-find" placeholder="Search in this chat" aria-label="Search in this chat" autocomplete="off"><span id="chat-findn"></span><button type="button" class="icon-btn" data-act="chatfindstep" data-d="-1" aria-label="Earlier match" data-tip="Earlier match">▲</button><button type="button" class="icon-btn" data-act="chatfindstep" data-d="1" aria-label="Later match" data-tip="Later match">▼</button></div>
         <div id="chat-pins" class="chat-pins" hidden></div>
         <div class="chat-mid"><div id="chat-list" class="cchat-list" aria-live="polite"></div><button type="button" id="chat-down" class="chat-down" data-act="chatdown" hidden aria-label="Go to the newest message" data-tip="Go to the newest message">⌄<b></b></button></div>
@@ -3331,10 +3393,10 @@
     try {
       const q = S.coLoc ? `?lat=${S.coLoc.lat}&lng=${S.coLoc.lng}` : '';
       const r = await call('GET', `/api/delivery/estimate${q}`);
-      if (r.off || r.busy) { box.hidden = false; box.innerHTML = `<span>${esc(r.text)}</span>${r.busy ? ' <button type="button" class="btn btn--ghost btn--small" data-act="cafechat">💬 Chat with our staff</button>' : ''}`; } else box.hidden = true;
+      if (r.off || r.busy) { box.hidden = false; box.innerHTML = `<span>${esc(r.text)}</span>${r.busy ? ' <button type="button" class="btn btn--ghost btn--small" data-act="cafechat">💬 Help (Chat with us)</button>' : ''}`; } else box.hidden = true;
     } catch (e) { box.hidden = true; }
   }
-  const DSTEP = { returned: 'Not delivered', waiting: 'Waiting for a driver', assigned: 'A driver has your order', picked: 'Picked up from the cafe', onway: 'On the way to you', delivered: 'Delivered' };
+  const DSTEP = { returned: 'Not delivered', waiting: 'Waiting for a rider', assigned: 'A rider has your order', picked: 'Picked up from the cafe', onway: 'On the way to you', delivered: 'Delivered' };
   function trackHtml(o) {
     const d = o.delivery;
     if (!d || o.type !== 'delivery' || ['done', 'cancelled'].includes(o.status)) return '';
@@ -3343,11 +3405,11 @@
     // being prepared · the rider is on his way to the cafe", "On the way, about 8 min", "Your rider is near".
     const st = d.stage && d.stage.text ? d.stage : null;
     const eta = st ? '' : moving && d.etaMin != null ? `<p class="track-eta">Arriving in about <b>${d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</b>${d.arriveAt ? ` (around ${esc(clockText(d.arriveAt))})` : ''}</p>` : '';
-    const knock = d.unreach ? `<p class="track-knock">Our driver is at your address and cannot reach you. Please answer your phone or come to the door. He waits until ${esc(clockText(d.unreach.until))}.</p>` : '';
+    const knock = d.unreach ? `<p class="track-knock">Our rider is at your address and cannot reach you. Please answer your phone or come to the door. He waits until ${esc(clockText(d.unreach.until))}.</p>` : '';
     const bar = moving ? `<div class="ridebar" role="img" aria-label="Your delivery is ${Math.round((d.progress || 0) * 100)} percent of the way"><span class="rb-end">☕</span><div class="rb-line"><i style="width:${Math.round((d.progress || 0) * 100)}%"></i><b style="left:${Math.round((d.progress || 0) * 100)}%">🛵</b></div><span class="rb-end">🏠</span></div>` : '';
     const head = st ? `${esc(st.text)}${moving && d.arriveAt && !['near', 'arrived'].includes(st.key) ? ` <span class="hint">(around ${esc(clockText(d.arriveAt))})</span>` : ''}` : esc(DSTEP[d.status] || '');
-    return `<div class="track">${knock}<p class="track-line" data-stage="${esc(st ? st.key : '')}">🛵 <b>${head}</b>${d.driver ? ` · ${esc(d.driver.name)}` : ''}${d.driver && d.driver.phone ? ` · <a href="tel:${esc(d.driver.phone)}">Call the driver</a>` : ''}</p>${bar}${eta}
-      ${moving && FEATURE('driverTracking') ? `<div class="track-map" data-id="${esc(o.id)}" aria-label="Map showing your delivery"></div>${d.where ? `<p class="hint">Updated ${Math.max(0, Math.round((Date.now() - Date.parse(d.where.at)) / 1000))} seconds ago</p>` : '<p class="hint">The driver\'s location shows here once his phone shares it.</p>'}` : ''}</div>`;
+    return `<div class="track">${knock}<p class="track-line" data-stage="${esc(st ? st.key : '')}">🛵 <b>${head}</b>${d.driver ? ` · ${esc(d.driver.name)}` : ''}${d.driver && d.driver.phone ? ` · <a href="tel:${esc(d.driver.phone)}">Call the rider</a>` : ''}</p>${bar}${eta}
+      ${moving && FEATURE('driverTracking') ? `<div class="track-map" data-id="${esc(o.id)}" aria-label="Map showing your delivery"></div>${d.where ? `<p class="hint">Updated ${Math.max(0, Math.round((Date.now() - Date.parse(d.where.at)) / 1000))} seconds ago</p>` : '<p class="hint">The rider\'s location shows here once his phone shares it.</p>'}` : ''}</div>`;
   }
 
   /* Sign in with Google (Google Identity Services: Google's own button and sign-in window) */
