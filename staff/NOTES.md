@@ -1,6 +1,6 @@
 - New delivery steps: the barista taps "Receive and start preparing", the rider answers "Received, going to the cafe" with 5 / 10 / 15 / 20 minutes, and the customer is told only what has really happened
 - Print bill in one tap right after Receive (Android)
 - Rider: Start ride (with "I am leaving the cafe with the order" under it) works only with location on and "Allow all the time"; if location goes off during a ride, the phone rings and the counter is told
-- The ride starts by itself when the rider leaves the cafe with a prepared order; the owner can also start it for him
+- The ride starts by itself when the rider leaves the cafe with a prepared order; the counter can also start it for him
 - Rider: "I am at the address" tells the customer the rider has arrived
 - Cash from the rider: take all of it at once; each order closes when its cash is taken

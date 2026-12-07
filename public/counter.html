@@ -379,7 +379,7 @@
     if (live && d.stage && d.stage.text) bits.push(`Customer sees: <b>${esc(d.stage.text)}</b>`);
     if (live && d.locOff && ['picked', 'onway'].includes(d.status)) bits.push(`<b class="warn">${esc(o.driver ? o.driver.name : 'The rider')}'s location is OFF: the customer cannot see him. Call him.</b>`);
     if (live && d.arrivedAt && ['picked', 'onway'].includes(d.status)) bits.push(`<b>${esc(o.driver ? o.driver.name : 'The rider')} is at the customer's address</b>`);
-    const startBtn = live && o.type === 'delivery' && o.driver && ['acknowledged', 'preparing', 'ready'].includes(o.status) && !['picked', 'onway', 'delivered', 'returned'].includes(d.status) && (S.role === 'admin' || ['esewa', 'fonepay'].includes((o.payment || {}).method))
+    const startBtn = live && o.type === 'delivery' && o.driver && ['acknowledged', 'preparing', 'ready'].includes(o.status) && !['picked', 'onway', 'delivered', 'returned'].includes(d.status)
       ? `<p class="held"><button type="button" class="main" data-startride="${esc(o.id)}" style="flex-direction:column;height:auto;padding:8px 14px;white-space:normal">🛵 Start the ride for ${esc(String(o.driver.name).split(' ')[0])}<small style="font-weight:400">(he is leaving the cafe with the order)</small></button></p>` : '';
     if (live && o.prep && o.prep.readyAt) bits.push(o.status === 'acknowledged' && !o.prep.rang ? `<b class="warn">Start making at ${clock(o.prep.startAt)}</b>, ready ${clock(o.prep.readyAt)}` : `Ready about <b>${clock(o.prep.readyAt)}</b>`);
     if (live && d.eta && !['picked', 'onway', 'delivered'].includes(d.status)) bits.push(`Driver at the cafe about <b>${clock(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString())}</b> (said ${d.eta.min} min)`);

@@ -532,7 +532,7 @@ module.exports = function team(x) {
 
   /* ---------- next build (owner, 5 Dec 2026): the delivery flow ---------- */
   // Start the ride: the rider has the food. It also marks the order prepared (he would not leave without it).
-  // Used by the counter's "Start the ride for him" (owner; staff only for orders paid online) and by the server itself
+  // Used by the counter's "Start the ride for him" (owner and counter staff) and by the server itself
   // when the rider's phone leaves the cafe (about 150 m) with a prepared order.
   async function startRide(o, by, how) {
     const t = now();
@@ -550,7 +550,8 @@ module.exports = function team(x) {
     const list = orders.get();
     const o = list.find((y) => y.id === req.params.id);
     if (!o || o.type !== 'delivery' || !o.driver || !open(o)) return res.sendStatus(404);
-    if (x.riderOnly && x.riderOnly(o, req)) return res.status(403).json({ error: 'Only the owner can start the ride for the rider. It also starts by itself when his phone leaves the cafe.', code: 'rider' });
+    // Owner, 7 Dec 2026 22:28: counter staff may start the ride for the rider too, also on pay-on-delivery orders
+    // (starting the ride moves no money; taking the payment and closing stay with the rider and the owner).
     if (['picked', 'onway', 'delivered', 'returned'].includes((o.delivery || {}).status)) return res.json(o);
     await startRide(o, who(req), 'counter');
     await orders.set(list);

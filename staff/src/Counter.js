@@ -126,7 +126,7 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
         {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Received by {o.ack.name}</Small> : null}
         {/* Next build (owner, 5 Dec 2026): right after Receive, the bill in one tap (Android prints; iPhone cannot). */}
         {onPrint && !fresh && !o.billNo && ['delivery', 'pickup'].includes(o.type) && !['done', 'cancelled'].includes(o.status) ? <Btn kind="dark" icon="🖨" title="Print bill" testID="print-bill" style={{ marginTop: 10 }} onPress={() => onPrint(o)} /> : null}
-        {/* The owner can start the ride for the rider (it also starts by itself when his phone leaves the cafe). */}
+        {/* Owner and counter staff can start the ride for the rider (it also starts by itself when his phone leaves the cafe). */}
         {act && canStart && canStart(o) ? <Btn kind="ok" icon="🛵" title={`Start the ride for ${String(o.driver.name).split(' ')[0]}`} sub="(he is leaving the cafe with the order)" testID="start-ride-counter" style={{ marginTop: 10 }} onPress={() => act(() => api.startRide(o.id), 'Ride started: the customer sees it on the way')} /> : null}
         {fresh ? (
           <View style={{ marginTop: 12 }}>
@@ -290,7 +290,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
   const admin = session.role === 'admin';
   // Next build: one-tap bill (Android only: iPhones cannot print over classic Bluetooth) and the owner's "Start the ride".
   const onPrint = Platform.OS === 'android' ? (o) => openWeb(`/bill#print=${encodeURIComponent(o.id)}`, `Bill for ${o.id}`) : null;
-  const canStart = (o) => o.type === 'delivery' && o.driver && !['picked', 'onway', 'delivered', 'returned'].includes((o.delivery || {}).status) && ['acknowledged', 'preparing', 'ready'].includes(o.status) && (admin || ['esewa', 'fonepay'].includes((o.payment || {}).method));
+  const canStart = (o) => o.type === 'delivery' && o.driver && !['picked', 'onway', 'delivered', 'returned'].includes((o.delivery || {}).status) && ['acknowledged', 'preparing', 'ready'].includes(o.status); // owner and counter staff (owner, 7 Dec 22:28)
   const riders = useMemo(() => { const m = new Map(); for (const r of data.cash.rows || []) { const k = r.driverId || r.driver; const g = m.get(k) || { id: r.driverId, name: r.driver, total: 0, rows: [] }; g.total += r.total; g.rows.push(r); m.set(k, g); } return [...m.values()]; }, [data.cash.rows]);
   const bills = data.bills || [];
   const goodBills = bills.filter((b) => !b.cancelled && !b.unpaid);
