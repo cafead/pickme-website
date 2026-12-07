@@ -203,7 +203,7 @@ module.exports = {
         ['Iced Mocha', two(240, 290)],
         ['Pick Me Double Shot on Ice', two(230, 270), { badge: 'House special' }],
       ]),
-      cat('Cheesecake', 'Whole cheesecakes need 8 hours notice.', [
+      cat('Cheesecake', 'Whole cheesecakes need 4 hours notice.', [
         ['Blueberry Cheese Cake', cheese(270, 2600)],
         ['Strawberry Cheese Cake', cheese(270, 2600)],
         ['Chocolate Cheese Cake', cheese(280, 2600)],
@@ -220,7 +220,7 @@ module.exports = {
         ['Virgin Margarita', one(550)],
         ['Blue Lagoon', one(400)],
       ]),
-      cat('Cakes & Pastries', 'Whole cakes need 8 hours notice.', [
+      cat('Cakes & Pastries', 'Whole cakes need 4 hours notice.', [
         ['Coconut Cream Cake', cake(170, 1700)],
         ['Dark Chocolate Truffle Cake', cake(195, 1600)],
         ['Black Forest Cake', cake(120, 900, 650)],
@@ -289,7 +289,7 @@ module.exports = {
     title: 'Order a cake for later',
     text: 'Birthday, anniversary or a surprise. Pick the cake, tell us the name to write on it, and choose when you want it.',
     image: photo('1464349095431-e9a21285b5f3', 1200),
-    noticeHours: 8,
+    noticeHours: 4,
     button: 'Continue',
     // How many people one pound of cake serves, for the guide next to each size.
     // A photo for each cake (menu item id: photo). Empty means the cake's menu photo is used.

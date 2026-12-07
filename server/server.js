@@ -344,6 +344,19 @@ function hours8pm(data) {
   return true;
 }
 if (hours8pm(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// Test round 7 Dec 2026 (W5): whole cakes need 4 hours' notice (owner's FAQ, 5 Dec 2026), not the old default 8. Changed
+// once, only where it is still the old default value or the old default words (the owner may have set her own).
+function cake4h(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.cake4h) return false;
+  if (data.cake && Number(data.cake.noticeHours) === 8) data.cake.noticeHours = 4;
+  for (const g of (data.menu && data.menu.categories) || []) {
+    if (g && typeof g.note === 'string') g.note = g.note.replace(/^Whole (cheese)?cakes need 8 hours notice\.$/, (x) => x.replace('8 hours', '4 hours'));
+  }
+  data.fixes.cake4h = true;
+  return true;
+}
+if (cake4h(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
