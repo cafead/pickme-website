@@ -13,6 +13,10 @@ on:
         description: 'Small iPhone, big iPhone and iPad (before a release). Otherwise one small iPhone only.'
         type: boolean
         default: false
+      staff:
+        description: 'Also test the staff app (owner, 4 and 7 Dec 2026: normally the customers app only, newest iPhone only).'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -46,12 +50,13 @@ jobs:
           xcrun simctl list devices available | grep -iE 'iphone|ipad' | head -60
       # The simulator app is only rebuilt when the app itself changed (a change to the test steps reuses it).
       - id: app
+        if: inputs.staff == true
         uses: actions/cache@v4
         with:
           path: sim-app
           key: staff-test-ios-app-${{ matrix.runner }}-${{ hashFiles('staff/**') }}
       - name: Build the app for the iPhone simulator
-        if: steps.app.outputs.cache-hit != 'true'
+        if: inputs.staff == true && steps.app.outputs.cache-hit != 'true'
         working-directory: staff
         env:
           BUILD_NUMBER: 900
@@ -101,6 +106,7 @@ jobs:
         env:
           OUT: ${{ github.workspace }}/out
           FULL: ${{ inputs.full }}
+          STAFF: ${{ inputs.staff }}
           MSG: ${{ github.event.head_commit.message }}
         run: |
           npm ci --omit=dev
@@ -112,9 +118,17 @@ jobs:
           [ -z "$IPAD" ] && IPAD=$(xcrun simctl list devices available | grep -E "^ +iPad" | grep -v mini | head -1 | sed -E 's/ \([0-9A-F-]{36}\).*//' | xargs)
           echo "phones: [$SMALL] [$MID] [$BIG] iPad: [$IPAD]"
           # Owner, 3 Dec 2026 (faster rounds): a normal round is one small iPhone; "full" (or [full] in the commit) adds the big one and the iPad.
-          if [ "$FULL" != "true" ] && ! printf '%s' "$MSG" | grep -q "\[full\]"; then BIG=""; IPAD=""; fi
-          bash tests/staff/run-ios.sh "$PWD/sim-app/Staff.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"} ${IPAD:+"$IPAD"}
-          bash tests/customer/run-ios.sh "$PWD/sim-capp/Customer.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"} ${IPAD:+"$IPAD"}
+          if [ "$STAFF" = "true" ]; then
+            if [ "$FULL" != "true" ] && ! printf '%s' "$MSG" | grep -q "\[full\]"; then BIG=""; IPAD=""; fi
+            bash tests/staff/run-ios.sh "$PWD/sim-app/Staff.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"} ${IPAD:+"$IPAD"}
+            bash tests/customer/run-ios.sh "$PWD/sim-capp/Customer.app" ${SMALL:+"$SMALL"} ${BIG:+"$BIG"} ${IPAD:+"$IPAD"}
+          else
+            # Owner, 4 and 7 Dec 2026: the customers' app only, on the newest iPhone only (no staff app, no iPad).
+            NEWEST=$(xcrun simctl list devices available | grep -oE "iPhone [0-9]+ Pro Max" | sort -t' ' -k2 -n | tail -1)
+            [ -z "$NEWEST" ] && NEWEST="$BIG"; [ -z "$NEWEST" ] && NEWEST="$MID"; [ -z "$NEWEST" ] && NEWEST="$SMALL"
+            echo "customers' app only, on: [$NEWEST]"
+            bash tests/customer/run-ios.sh "$PWD/sim-capp/Customer.app" "$NEWEST"
+          fi
       - name: Make the pictures smaller and put them on the branch staff-test-ios-shots
         if: always()
         run: |
