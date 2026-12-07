@@ -62,7 +62,7 @@ export default function Account({ go, openChat }) {
   }).filter(Boolean);
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <Title style={{ marginBottom: 12 }}>{me ? 'Profile' : 'Me'}</Title>
+      <Title style={{ marginBottom: 12 }}>Me</Title>
       {on && me ? <SignedIn go={go} openChat={openChat} refresh={refreshAccount} bio={bio} setBio={setBio} open={open} setOpen={setOpen} /> : null}
       {on && !me ? (
         <Card style={{ marginBottom: 14 }}>

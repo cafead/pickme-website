@@ -999,6 +999,8 @@ html.anim .os-dots i.on:last-of-type { animation: pulse 1.6s ease-in-out infinit
 .modal--done .cancelbox { justify-items: center; text-align: center; }
 .cancelbox .cl { font-variant-numeric: tabular-nums; }
 .cancelbox small, .cancelbox--late { font-size: .8rem; color: var(--muted); }
+/* The late note is one sentence with a link in it: a block, not the box's grid (the link sat on its own line). */
+.cancelbox--late { display: block; }
 .cancelbox a { text-decoration: underline; }
 
 /* Version 14: order times, chat with the cafe, delivery notes */

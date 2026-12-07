@@ -2089,7 +2089,7 @@
   }
 
   /* order status, live */
-  const STEP_TEXT = { pending: 'Received', acknowledged: 'Seen by our staff', preparing: 'Being made', ready: 'Ready', done: 'Done', cancelled: 'Cancelled' };
+  const STEP_TEXT = { pending: 'Placed', acknowledged: 'Received', preparing: 'Being made', ready: 'Ready', done: 'Done', cancelled: 'Cancelled' };
   const FLOW = ['pending', 'acknowledged', 'preparing', 'ready', 'done'];
   const finished = (s) => s === 'done' || s === 'cancelled';
   async function refreshLive() {

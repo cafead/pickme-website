@@ -78,12 +78,13 @@ export function OrderSheet({ id, onClose, openChat }) {
   const o = orders.find((x) => x.id === id);
   useEffect(() => { if (id) checkOrders(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!o) return null;
-  const info = statusOf(o);
-  const steps = ['Received', 'Accepted', 'Preparing', 'Ready'];
+  const base = statusOf(o);
+  const stage = o.type === 'delivery' && o.delivery && o.delivery.stage && o.delivery.stage.text && !finished(o) ? o.delivery.stage.text : '';
+  const info = stage ? { ...base, text: stage } : base;
+  const steps = ['Placed', 'Received', 'Preparing', 'Ready'];
   const at = o.kind === 'booking' ? -2 : (STATUS[o.status] || {}).step;
   const phone = (c.brand || {}).phone;
   const d = o.delivery;
-  const DSTEP = { waiting: 'Waiting for a driver', assigned: 'A driver has your order', picked: 'Picked up from the cafe', onway: 'On the way to you', delivered: 'Delivered' };
   const moving = d && ['picked', 'onway'].includes(d.status);
   const unread = o.chat ? o.chat.unread : 0;
   const tableOn = ((c.features || {}).tableButtons !== false) && o.kind !== 'booking' && o.type === 'dinein' && o.tableNo && !finished(o);
@@ -111,12 +112,12 @@ export function OrderSheet({ id, onClose, openChat }) {
       {o.type === 'delivery' && d && !finished(o) ? (
         <Card style={{ marginTop: 14 }}>
           {/* Next build (5 Dec 2026): the server's one line of what has really happened (d.stage). */}
-          <Text style={s.id}>🛵 {d.stage && d.stage.text ? d.stage.text : DSTEP[d.status] || 'Delivery'}{d.driver ? ` · ${d.driver.name}` : ''}</Text>
+          <Text style={s.id}>🛵 {d.driver ? `Your rider: ${d.driver.name}` : 'Waiting for a rider'}</Text>
           {moving ? <RideBar progress={d.progress || 0} /> : null}
           {moving && d.etaMin != null && !d.unreach && !(d.stage && d.stage.text) ? <Body style={{ marginTop: 8 }}>Arriving in about <Text style={{ fontWeight: '700' }}>{d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</Text>{d.arriveAt ? ` (around ${clock(d.arriveAt)})` : ''}</Body> : null}
           {moving && d.arriveAt && d.stage && d.stage.key === 'onway' && !d.unreach ? <Small style={{ marginTop: 6 }}>Around {clock(d.arriveAt)}</Small> : null}
-          {!moving && d.toCafe && d.status !== 'delivered' ? <Small style={{ marginTop: 6 }}>Our driver reaches the cafe in about {d.toCafe.min} minutes to pick it up.</Small> : null}
-          {d.unreach ? <View style={{ marginTop: 10 }}><Note kind="bad">Our driver is at your address and cannot reach you. Please answer your phone or come to the door. He waits until {clock(d.unreach.until)}.</Note></View> : null}
+          {!moving && d.toCafe && d.status !== 'delivered' ? <Small style={{ marginTop: 6 }}>Your rider reaches the cafe in about {d.toCafe.min} minutes to pick it up.</Small> : null}
+          {d.unreach ? <View style={{ marginTop: 10 }}><Note kind="bad">Your rider is at your address and cannot reach you. Please answer your phone or come to the door. He waits until {clock(d.unreach.until)}.</Note></View> : null}
           {d.driver && d.driver.phone ? <Button kind="soft" title={`Call ${d.driver.name}`} style={{ marginTop: 10 }} onPress={() => Linking.openURL(`tel:${d.driver.phone}`)} /> : null}
         </Card>
       ) : null}
@@ -151,7 +152,7 @@ function RideBar({ progress }) {
   const [w, setW] = useState(0);
   useEffect(() => { Animated.timing(v, { toValue: Math.max(0, Math.min(1, progress)), duration: 1200, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start(); }, [v, progress]);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26 }} accessibilityLabel={`The driver is ${Math.round(progress * 100)} percent of the way to you`}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26 }} accessibilityLabel={`Your rider is ${Math.round(progress * 100)} percent of the way to you`}>
       <Text style={{ fontSize: 18 }}>☕</Text>
       <View style={{ flex: 1, height: 8, borderRadius: 8, backgroundColor: '#E9DFCB' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         <Animated.View style={{ height: 8, borderRadius: 8, backgroundColor: C.ok, width: v.interpolate({ inputRange: [0, 1], outputRange: [0, w] }) }} />

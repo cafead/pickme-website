@@ -108,15 +108,15 @@ appId: np.com.pickmecafe.app
     optional: true
 - tapOn: "Place order"
 - extendedWaitUntil:
-    visible: ".*Chat with the cafe.*"
+    visible: ".*Help \\(Chat with us\\).*"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: b11-placed
 - scroll
 - takeScreenshot: b12-order-scrolled
-- tapOn: ".*Chat with the cafe.*"
+- tapOn: ".*Help \\(Chat with us\\).*"
 - extendedWaitUntil:
-    visible: "Chat · Order.*"
+    visible: "Help · PM-.*"
     timeout: 10000
 - waitForAnimationToEnd
 # by its test name: an iPhone reads this box by its label ("Your message"), not its grey hint (4 Dec run)

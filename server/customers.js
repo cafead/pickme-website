@@ -426,7 +426,7 @@ module.exports = function customers(x) {
     }).slice(0, 100);
   }
   // Points page (next build, 7 Dec 2026): the newest 40 ledger lines as history (kind, amount, date, order).
-  const HIST = { earn: 'Order', spend: 'Used on an order', refund: 'Given back (order cancelled)', reverse: 'Taken back (order cancelled)', adjust: 'Changed by the cafe', birthday: 'Birthday gift', closed: 'Closed', referral: 'Friend you referred', expire: 'Ran out' };
+  const HIST = { earn: 'Order', spend: 'Used on an order', refund: 'Given back (order cancelled)', reverse: 'Taken back (order cancelled)', adjust: 'From the cafe', birthday: 'Birthday gift', closed: 'Closed', referral: 'Friend you referred', expire: 'Ran out' };
   const historyOf = (phone) => {
     const p = normPhone(phone);
     return points.get().filter((l) => l.phone === p).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40)

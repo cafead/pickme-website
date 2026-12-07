@@ -302,7 +302,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         {type === 'delivery' && address.trim().length >= 5 && !addresses.some((a) => a.text === address.trim()) && addresses.length < 10 ? (
           <Chip text="Save this address for next time" on={saveAddr} onPress={() => setSaveAddr(!saveAddr)} style={{ alignSelf: 'flex-start', marginBottom: 12 }} />
         ) : null}
-        <Field label="Note for the cafe (optional)" value={notes} onChangeText={setNotes} placeholder="Less spicy, extra napkins…" multiline maxLength={500} />
+        <Field label="Note for the cafe (optional)" value={notes} onChangeText={setNotes} placeholder="Less sweet, no ice, extra napkins…" multiline maxLength={500} />
       </View>
 
       <Text style={s.h}>Payment</Text>

@@ -113,7 +113,7 @@ function Shell() {
 
   const go = useCallback((t, id) => { setTab(t); if (t === 'cake' && id) setCakeId(id); }, [setTab]);
   // Chat with the cafe's staff: about an order, or before ordering (kept by this phone's id).
-  const openChat = useCallback((o) => setChat(o && o.id ? { id: o.id, key: o.key, title: `Order ${o.id}` } : { id: `g-${device}`, key: device, title: '' }), [device]);
+  const openChat = useCallback((o) => setChat(o && o.id ? { id: o.id, key: o.key, title: o.id } : { id: `g-${device}`, key: device, title: '' }), [device]);
   const say = useCallback((text) => {
     setToast(text);
     Animated.sequence([Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }), Animated.delay(1600), Animated.timing(fade, { toValue: 0, duration: 250, useNativeDriver: true })]).start();

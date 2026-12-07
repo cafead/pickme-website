@@ -141,8 +141,8 @@ export function timeChoices(c, date, leadHours) {
 }
 
 export const STATUS = {
-  pending: { label: 'Received', text: 'We have your order and will look at it in a moment.', step: 0 },
-  acknowledged: { label: 'Accepted', text: 'The cafe has accepted your order.', step: 1 },
+  pending: { label: 'Placed', text: 'We have your order. The cafe will see it in a moment.', step: 0 },
+  acknowledged: { label: 'Received', text: 'The cafe has your order and is getting it ready.', step: 1 },
   preparing: { label: 'Preparing', text: 'Your order is being prepared.', step: 2 },
   ready: { label: 'Ready', text: 'Your order is ready!', step: 3 },
   done: { label: 'Completed', text: 'Enjoy! Thank you for choosing Pick Me Cafe.', step: 4 },
