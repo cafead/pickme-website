@@ -1464,6 +1464,11 @@ module.exports = function team(x) {
     // Written at most every 10 minutes for one phone, or at once when something changed.
     if (was.id === row.id && was.build === row.build && was.auto === row.auto && was.os === row.os && ms(row.at) - ms(was.at) < 10 * 60e3) return;
     s.phones[device] = row;
+    // One phone, one line (owner, 8 Dec 2026: "a single phone is showing multiple times"): reinstalling the app (the move
+    // from the GitHub APK to Google Play, or clearing its data) gives the phone a new random id, so older lines of the
+    // same login on the same phone model are removed.
+    const same = (v) => v.id === row.id && v.platform === row.platform && v.maker === row.maker && v.model === row.model && (row.model || row.maker);
+    for (const [k, v] of Object.entries(s.phones)) if (k !== device && same(v)) delete s.phones[k];
     const keep = Object.entries(s.phones).filter(([, v]) => ms(now()) - ms(v.at) < 90 * 86400e3).sort((p1, p2) => ms(p2[1].at) - ms(p1[1].at)).slice(0, 80);
     s.phones = Object.fromEntries(keep);
     await state.set(s);
@@ -1473,7 +1478,15 @@ module.exports = function team(x) {
     const name = names();
     const rel = releasedOf(s);
     const t = testers();
-    const rows = Object.values(s.phones || {}).map((v) => ({ login: name(v.id), id: v.id, role: v.role === 'admin' ? 'owner' : v.role, platform: v.platform, phone: [v.maker, v.model].filter(Boolean).join(' ').replace(/^(\w+) \1\b/i, '$1'), os: v.os, build: v.build, auto: v.auto, why: v.why, at: v.at }));
+    // Newest line first, then drop older lines of the same login on the same phone model (lines saved before 8 Dec).
+    const one = new Set();
+    const rows = Object.values(s.phones || {}).sort((p1, p2) => ms(p2.at) - ms(p1.at)).filter((v) => {
+      const key = (v.model || v.maker) ? `${v.id}|${v.platform}|${v.maker}|${v.model}` : '';
+      if (!key) return true;
+      if (one.has(key)) return false;
+      one.add(key);
+      return true;
+    }).map((v) => ({ login: name(v.id), id: v.id, role: v.role === 'admin' ? 'owner' : v.role, platform: v.platform, phone: [v.maker, v.model].filter(Boolean).join(' ').replace(/^(\w+) \1\b/i, '$1'), os: v.os, build: v.build, auto: v.auto, why: v.why, at: v.at }));
     const told = new Set(rows.map((r) => r.id));
     // Older apps, known only from their alert registration: one line per login and platform, the newest.
     const seen = new Set();
