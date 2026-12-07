@@ -204,7 +204,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
         <View style={[st.head, { paddingTop: inset.top + 8 }]}>
           <Pressable onPress={onClose} style={st.headBtn} accessibilityRole="button" accessibilityLabel="Close the chat" testID="chat-close"><Text style={{ fontSize: 22, color: C.brown }}>‹</Text></Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={st.title} numberOfLines={1}>{title}</Text>
+            <Text style={st.title} numberOfLines={1} testID="chat-title">{title}</Text>
             <Text style={st.sub} numberOfLines={1}>{(view && view.note) || 'Cafe usually replies in a few minutes'}</Text>
           </View>
           <Pressable onPress={() => setFind(find == null ? '' : null)} style={st.headBtn} accessibilityRole="button" accessibilityLabel="Search in this chat" testID="chat-search"><Text style={{ fontSize: 17 }}>🔍</Text></Pressable>

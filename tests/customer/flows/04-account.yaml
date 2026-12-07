@@ -7,7 +7,7 @@ appId: np.com.pickmecafe.app
     optional: true
 - extendedWaitUntil:
     visible: "Me"
-    timeout: 90000
+    timeout: 180000
 - tapOn: "Me"
 - waitForAnimationToEnd
 - tapOn: "Sign in or create an account"

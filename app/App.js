@@ -211,7 +211,7 @@ function Shell() {
       </View>
 
       {count && !kb ? (
-        <Pressable onPress={() => { setCartStep('cart'); setCartOpen(true); }} style={[st.cartBar, { bottom: 72 + Math.max(inset.bottom, 8) }]} accessibilityRole="button" accessibilityLabel={`Your order, ${count} items, ${rs(total)}`}>
+        <Pressable onPress={() => { setCartStep('cart'); setCartOpen(true); }} style={[st.cartBar, { bottom: 72 + Math.max(inset.bottom, 8) }]} accessibilityRole="button" accessibilityLabel={`View your order, ${count} ${count === 1 ? 'item' : 'items'}, ${rs(total)}`} testID="view-order">
           <View style={st.cartCount}><Text style={{ color: C.gold, fontWeight: '700' }}>{count}</Text></View>
           <Text style={st.cartText}>View your order</Text>
           <Text style={[st.cartText, { flex: 0, flexShrink: 0 }]} numberOfLines={1}>{rs(total)}</Text>

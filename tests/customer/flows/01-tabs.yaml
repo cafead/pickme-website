@@ -6,7 +6,7 @@ appId: np.com.pickmecafe.app
 # version 2.0: the welcome screen on first open
 - extendedWaitUntil:
     visible: "Continue as a guest"
-    timeout: 120000
+    timeout: 300000
 - takeScreenshot: a00-welcome
 - tapOn: "Create an account"
 - waitForAnimationToEnd

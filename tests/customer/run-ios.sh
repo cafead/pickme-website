@@ -24,6 +24,10 @@ for NAME in "$@"; do
   ( cd "$OUT" && maestro --device "$UDID" hierarchy > "$OUT/warm-up.txt" 2>&1 ) & wp=$!
   ( sleep 600; kill $wp 2>/dev/null ) & ww=$!
   if wait $wp; then echo "Maestro ready $(date +%T)"; else echo "Maestro warm-up did not finish $(date +%T)"; fi; kill $ww 2>/dev/null
+  # Test round 7 Dec 2026: the very first launch stayed a white screen for minutes on the Intel Mac, so flow 01 failed
+  # waiting for the welcome screen. Open the app once here (and close it) so the flows start on a warm app.
+  xcrun simctl launch "$UDID" np.com.pickmecafe.app > /dev/null 2>&1 && sleep 90
+  xcrun simctl terminate "$UDID" np.com.pickmecafe.app > /dev/null 2>&1; echo "app warmed up $(date +%T)"
   shot() { xcrun simctl io "$UDID" screenshot "$OUT/$1.png" > /dev/null 2>&1 || true; }
   gather() { find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done; }
   # tests/customer/only.txt, when it lists checks, runs just those (owner: re-test only what a fix touches)

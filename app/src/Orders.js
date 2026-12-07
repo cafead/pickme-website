@@ -15,6 +15,21 @@ const statusOf = (o) => {
   if (o.kind !== 'booking' && o.type === 'delivery' && o.status === 'ready' && o.delivery && ['picked', 'onway'].includes(o.delivery.status)) return { label: 'On the way', text: 'Your order has left the cafe.' };
   return (o.kind === 'booking' ? BOOKING_STATUS : STATUS)[o.status] || { label: o.status || 'Sent', text: '' };
 };
+// Test round 7 Dec 2026 (W1, W2, W4, W8): a delivery follows the server's stage line (delivery.stage) for its words
+// and its one arrival time; the rider is named only once he has answered (his minutes to the cafe, or the ride);
+// the pill and the steps say "On the way" once he has left the cafe.
+const STAGE_LABEL = { onway: 'On the way', near: 'Almost there', arrived: 'Rider is here' };
+const ANSWERED = ['toCafe', 'atCafe', 'pickup', 'onway', 'near', 'arrived', 'delivered'];
+const riderAnswered = (d) => Boolean(d && (d.toCafe || ['picked', 'onway', 'delivered', 'returned'].includes(d.status) || (d.stage && ANSWERED.includes(d.stage.key))));
+const onRide = (o) => o.type === 'delivery' && o.delivery && ['picked', 'onway'].includes(o.delivery.status);
+function labelOf(o) {
+  const info = statusOf(o);
+  if (finished(o) || o.type !== 'delivery' || !o.delivery) return info;
+  const st = o.delivery.stage;
+  if (st && STAGE_LABEL[st.key]) return { ...info, label: STAGE_LABEL[st.key] };
+  return onRide(o) ? { ...info, label: 'On the way' } : info;
+}
+
 const color = (o) => (['cancelled', 'declined'].includes(o.status) ? C.bad : ['ready', 'confirmed', 'done', 'seated'].includes(o.status) ? C.ok : C.goldDark);
 
 // Removing past orders asks first: they leave this list (and the account's list), the cafe keeps its own record.
@@ -42,7 +57,7 @@ export default function Orders({ openOrder, go, openChat }) {
         </Card>
       ) : null}
       {orders.map((o) => {
-        const info = statusOf(o);
+        const info = labelOf(o);
         return (
           <Pressable key={o.id} onPress={() => openOrder(o.id)} onLongPress={finished(o) ? () => askRemove([o.id], () => removeOrder(o.id)) : undefined} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]} accessibilityRole="button">
             <View style={{ flex: 1 }}>
@@ -78,11 +93,13 @@ export function OrderSheet({ id, onClose, openChat }) {
   const o = orders.find((x) => x.id === id);
   useEffect(() => { if (id) checkOrders(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!o) return null;
-  const base = statusOf(o);
+  const base = labelOf(o);
   const stage = o.type === 'delivery' && o.delivery && o.delivery.stage && o.delivery.stage.text && !finished(o) ? o.delivery.stage.text : '';
   const info = stage ? { ...base, text: stage } : base;
-  const steps = ['Placed', 'Received', 'Preparing', 'Ready'];
-  const at = o.kind === 'booking' ? -2 : (STATUS[o.status] || {}).step;
+  const isDelivery = o.kind !== 'booking' && o.type === 'delivery';
+  const steps = isDelivery ? ['Placed', 'Received', 'Preparing', 'On the way'] : ['Placed', 'Received', 'Preparing', 'Ready'];
+  let at = o.kind === 'booking' ? -2 : (STATUS[o.status] || {}).step;
+  if (isDelivery && at >= 0) at = o.status === 'done' || (o.delivery && o.delivery.status === 'delivered') ? 4 : onRide(o) ? 3 : Math.min(at, 2);
   const phone = (c.brand || {}).phone;
   const d = o.delivery;
   const moving = d && ['picked', 'onway'].includes(d.status);
@@ -109,10 +126,10 @@ export function OrderSheet({ id, onClose, openChat }) {
           ))}
         </View>
       ) : null}
-      {o.type === 'delivery' && d && !finished(o) ? (
+      {o.type === 'delivery' && d && !finished(o) && (riderAnswered(d) || d.unreach) ? (
         <Card style={{ marginTop: 14 }}>
           {/* Next build (5 Dec 2026): the server's one line of what has really happened (d.stage). */}
-          <Text style={s.id}>🛵 {d.driver ? `Your rider: ${d.driver.name}` : 'Waiting for a rider'}</Text>
+          <Text style={s.id}>🛵 {d.driver ? `Your rider: ${d.driver.name}` : 'Your rider'}</Text>
           {moving ? <RideBar progress={d.progress || 0} /> : null}
           {moving && d.etaMin != null && !d.unreach && !(d.stage && d.stage.text) ? <Body style={{ marginTop: 8 }}>Arriving in about <Text style={{ fontWeight: '700' }}>{d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</Text>{d.arriveAt ? ` (around ${clock(d.arriveAt)})` : ''}</Body> : null}
           {moving && d.arriveAt && d.stage && d.stage.key === 'onway' && !d.unreach ? <Small style={{ marginTop: 6 }}>Around {clock(d.arriveAt)}</Small> : null}

@@ -219,7 +219,7 @@ function AppSettings({ onUpdates }) {
     <View style={[s.list, { marginTop: 2 }]}>
       <VibeRow />
       <OffersRow />
-      {Platform.OS !== 'web' ? <Row icon="🔔" title="Order updates" sub="When your order is seen, ready or on the way" right={<Switch accessibilityLabel="Order updates" value={updates} onValueChange={flipUpdates} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} /> : null}
+      {Platform.OS !== 'web' ? <Row icon="🔔" title="Order updates" sub="When your order is received, ready or on the way" right={<Switch accessibilityLabel="Order updates" value={updates} onValueChange={flipUpdates} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} /> : null}
       <Row icon="🔠" title="Text size" sub="Follows your phone's text size" onPress={textSize} />
       <Row icon="⬇️" title="Check for updates" onPress={onUpdates} last />
     </View>
@@ -245,7 +245,15 @@ function Security({ bio, setBio, onDone }) {
     if (Platform.OS === 'web') { if (window.confirm(`Delete my account? ${text}`)) go2(); return; } // eslint-disable-line no-alert
     Alert.alert('Delete my account?', text, [{ text: 'Keep it', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: go2 }]);
   };
-  const back = <Link title="‹ Account and security" onPress={() => { setPage(''); setErr(''); }} style={{ marginBottom: 4 }} />;
+  // Test round 7 Dec 2026: the sheet is already titled "Account and security", so the way back says "‹ Back" and the
+  // page names itself underneath (it used to say "Account and security" twice).
+  const PAGE = { password: me.hasPassword ? 'Change password' : 'Set a password', forgot: 'Forgot password', phone: 'Confirm my phone number' };
+  const back = (
+    <>
+      <Link title="‹ Back" onPress={() => { setPage(''); setErr(''); }} style={{ marginBottom: 2 }} />
+      <Text style={[s.rowText, { fontSize: 18, fontWeight: '700', marginBottom: 10 }]} accessibilityRole="header">{PAGE[page]}</Text>
+    </>
+  );
   if (page === 'password') return <>{back}<Password onDone={() => setPage('')} /></>;
   if (page === 'forgot') return <>{back}<SignedOut bare start="reset" prefill={me.email || (cfg && cfg.sms ? me.phone : '') || ''} onDone={() => setPage('')} /></>;
   if (page === 'phone') return <>{back}<ConfirmPhone onDone={async () => { await refreshAccount(device); setPage(''); }} /></>;

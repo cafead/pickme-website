@@ -6,7 +6,7 @@ appId: np.com.pickmecafe.app
     optional: true
 - extendedWaitUntil:
     visible: "Cakes"
-    timeout: 90000
+    timeout: 180000
 - tapOn: "Cakes"
 - waitForAnimationToEnd
 - scroll

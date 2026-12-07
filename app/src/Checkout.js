@@ -241,7 +241,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         <View style={{ marginTop: 10 }}>
           {loc ? <Note kind="ok">📍 Delivery spot set on the map{loc.km ? ` · ${loc.km} km${loc.road ? ' by road' : ''} from the cafe` : ''}</Note> : null}
           <Button kind="soft" icon="📍" title={loc ? 'Change the spot' : 'Choose the delivery spot on the map'} onPress={() => setMapOpen(true)} style={{ marginTop: loc ? 8 : 0 }} />
-          {!loc ? <Small style={{ marginTop: 6 }}>Helps our driver find you. You can also just write the address.</Small> : null}
+          {!loc ? <Small style={{ marginTop: 6 }}>Helps our rider find you. You can also just write the address.</Small> : null}
         </View>
       ) : null}
       {type === 'dinein' ? (
@@ -314,7 +314,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       </View>
       {method === 'cod' ? (
         <View style={{ marginTop: 12 }}>
-          <Small style={{ marginBottom: 6 }}>Need change? The driver brings change for one note:</Small>
+          <Small style={{ marginBottom: 6 }}>Need change? The rider brings change for one note:</Small>
           <View style={s.wrap}>
             {[[0, 'No change needed'], [500, 'Rs. 500 note'], [1000, 'Rs. 1000 note']].map(([v, t]) => <Chip key={v} text={t} on={change === v} onPress={() => setChange(v)} />)}
           </View>

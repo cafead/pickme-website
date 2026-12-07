@@ -8,7 +8,7 @@ appId: np.com.pickmecafe.app
     optional: true
 - extendedWaitUntil:
     visible: "Menu"
-    timeout: 90000
+    timeout: 180000
 - tapOn: "Menu"
 - waitForAnimationToEnd
 # on iPhone the button reads "Add Espresso Single Rs. 140"
@@ -19,8 +19,14 @@ appId: np.com.pickmecafe.app
 - tapOn: "Add to order.*"
 - waitForAnimationToEnd
 - takeScreenshot: b02-added
-# an iPhone reads the bar by its accessibility label ("Your order, 1 items, ..."); Android reads "View your order"
-- tapOn: ".*(View your|Your) order.*"
+# the order bar by its test name (test round 7 Dec 2026: on iPhone the tap came while the item sheet was still
+# closing and the bar was not found; wait for it first)
+- extendedWaitUntil:
+    visible:
+      id: "view-order"
+    timeout: 30000
+- tapOn:
+    id: "view-order"
 - waitForAnimationToEnd
 - takeScreenshot: b03-cart
 - tapOn: "Continue.*"
@@ -115,9 +121,11 @@ appId: np.com.pickmecafe.app
 - scroll
 - takeScreenshot: b12-order-scrolled
 - tapOn: ".*Help \\(Chat with us\\).*"
+# the chat's title by its test name (an iPhone may read the header as one element)
 - extendedWaitUntil:
-    visible: "Help · PM-.*"
-    timeout: 10000
+    visible:
+      id: "chat-title"
+    timeout: 20000
 - waitForAnimationToEnd
 # by its test name: an iPhone reads this box by its label ("Your message"), not its grey hint (4 Dec run)
 - tapOn:

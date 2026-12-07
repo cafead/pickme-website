@@ -7,7 +7,7 @@ appId: np.com.pickmecafe.app
     permissions: { all: allow }
 - extendedWaitUntil:
     visible: "Continue as a guest"
-    timeout: 120000
+    timeout: 300000
 - tapOn: "Continue as a guest"
 - extendedWaitUntil:
     visible: "Menu"
@@ -18,7 +18,12 @@ appId: np.com.pickmecafe.app
 - waitForAnimationToEnd
 - tapOn: "Add to order.*"
 - waitForAnimationToEnd
-- tapOn: ".*(View your|Your) order.*"
+- extendedWaitUntil:
+    visible:
+      id: "view-order"
+    timeout: 30000
+- tapOn:
+    id: "view-order"
 - waitForAnimationToEnd
 - tapOn: "Continue.*"
 - waitForAnimationToEnd
