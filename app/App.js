@@ -190,7 +190,7 @@ function Shell() {
         {tab === 'menu' ? <Menu go={go} pickItem={pickItem} /> : null}
         {tab === 'cake' ? <Cake preselect={cakeId} startCheckout={(line) => { addToCart(line); setCartStep('details'); setCartOpen(true); }} /> : null}
         {tab === 'book' ? <Book openOrder={(id) => { setTab('orders'); setOrderId(id); }} /> : null}
-        {tab === 'orders' ? <Orders go={go} openOrder={setOrderId} /> : null}
+        {tab === 'orders' ? <Orders go={go} openOrder={setOrderId} openChat={openChat} /> : null}
         {tab === 'me' ? <Account go={go} openChat={openChat} /> : null}
       </View>
 

@@ -26,7 +26,7 @@ export function askRemove(ids, onYes) {
   Alert.alert(title, text, [{ text: 'Keep', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: onYes }]);
 }
 
-export default function Orders({ openOrder, go }) {
+export default function Orders({ openOrder, go, openChat }) {
   const { orders, checkOrders, removeOrder } = useApp();
   const [busy, setBusy] = useState(false);
   const past = orders.filter(finished).map((o) => o.id);
@@ -50,7 +50,15 @@ export default function Orders({ openOrder, go }) {
               <Small>{o.kind === 'booking' ? `${o.bs || o.date} at ${t12(o.time)}` : `${(o.lines || []).map((l) => `${l.qty}× ${l.name}`).join(', ').slice(0, 70)}`}</Small>
               {o.kind !== 'booking' ? <Text style={s.money}>{rs(o.total)}</Text> : null}
             </View>
-            <View style={[s.pill, { borderColor: color(o) }]}><Text style={[s.pillText, { color: color(o) }]}>{info.label}</Text></View>
+            <View style={{ alignItems: 'flex-end', gap: 8 }}>
+              <View style={[s.pill, { borderColor: color(o) }]}><Text style={[s.pillText, { color: color(o) }]}>{info.label}</Text></View>
+              {/* Next build (owner, 5 Dec 2026): every order has its own chat with the cafe, about that order. */}
+              {o.kind !== 'booking' && o.key && openChat ? (
+                <Pressable onPress={() => openChat(o)} style={({ pressed }) => [s.help, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`Help (Chat with us) about order ${o.id}`} testID={`help-${o.id}`} hitSlop={6}>
+                  <Text style={s.helpText}>💬 Help{o.chat && o.chat.unread ? ` · ${o.chat.unread}` : ''}</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </Pressable>
         );
       })}
@@ -114,7 +122,7 @@ export function OrderSheet({ id, onClose, openChat }) {
         <View style={s.time}><Text style={{ color: C.brown, fontSize: 15 }}>{o.type === 'delivery' ? 'Leaves the cafe' : 'Ready'} about <Text style={{ fontWeight: '700' }}>{clock(o.prep.readyAt)}</Text></Text></View>
       ) : null}
       {o.kind !== 'booking' && o.status === 'cancelled' && o.cancelReason ? <View style={{ marginTop: 12 }}><Note kind="bad">Reason: {o.cancelReason}. Questions? Please call the cafe.</Note></View> : null}
-      {o.kind !== 'booking' && o.key ? <Button kind="soft" icon="💬" title={unread ? `Chat with the cafe · ${unread} new` : 'Chat with the cafe'} style={{ marginTop: 12 }} onPress={() => openChat(o)} /> : null}
+      {o.kind !== 'booking' && o.key ? <Button kind="soft" icon="💬" title={unread ? `Help (Chat with us) · ${unread} new` : 'Help (Chat with us)'} style={{ marginTop: 12 }} onPress={() => openChat(o)} /> : null}
       {o.kind !== 'booking' ? <CancelBox o={o} /> : null}
       {tableOn ? <TableButtons table={o.tableNo} /> : null}
       {o.kind === 'booking' ? (
@@ -202,6 +210,8 @@ function TableButtons({ table }) {
 }
 
 const s = StyleSheet.create({
+  help: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: C.goldSoft, borderWidth: 1, borderColor: C.gold, justifyContent: 'center' },
+  helpText: { color: C.goldDark, fontWeight: '700', fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 14, marginBottom: 10, gap: 10 },
   id: { color: C.brown, fontWeight: '600', fontSize: 15, marginBottom: 2 },
   money: { color: C.goldDark, fontWeight: '600', marginTop: 4 },
