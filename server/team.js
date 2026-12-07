@@ -968,7 +968,7 @@ module.exports = function team(x) {
     const act = req.params.act;
     if (act === 'info') {
       const r = receipts(t, m, who);
-      res.json({ at: m.at, edited: m.edited || '', by: m.name, mine: mineMsg, tick: r.tick, people: mineMsg ? r.list : [] });
+      res.json({ at: m.at, edited: m.edited || '', by: m.name, mine: mineMsg, tick: mineMsg ? r.tick : '', people: mineMsg ? r.list : [] });
       return false;
     }
     if (act === 'edit') { const err = CK.edit(m, req.body.text, mineMsg); if (err) { bad(res, err); return false; } }

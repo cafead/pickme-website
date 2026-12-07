@@ -76,11 +76,18 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Choose a photo for your profile picture.",
-          "cameraPermission": false,
+          "photosPermission": "Choose a photo for your profile picture or to send in a chat.",
+          "cameraPermission": "Take a photo to send in a chat.",
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record voice messages for the team's and customers' chats."
+        }
+      ],
+      "expo-document-picker"
     ],
     "owner": "pick-me-cafe",
     "ios": {
@@ -90,11 +97,13 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Only while you deliver: customers and the cafe see where the delivery is.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Only while you deliver: customers and the cafe see where the delivery is, also with the screen off.",
-        "NSPhotoLibraryUsageDescription": "Choose a photo for your profile picture.",
+        "NSPhotoLibraryUsageDescription": "Choose a photo for your profile picture or to send in a chat.",
         "UIBackgroundModes": [
           "location",
           "remote-notification"
-        ]
+        ],
+        "NSCameraUsageDescription": "Take a photo to send in a chat.",
+        "NSMicrophoneUsageDescription": "Record voice messages for the team's and customers' chats."
       },
       "config": {
         "usesNonExemptEncryption": false

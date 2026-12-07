@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useRef, useState, useCallb
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as api from './api';
+import { lineOf } from './chatkit';
 import { ring, isWorking, setWorking as saveWorking, registerForPush, forgetPush, syncWorking } from './notify';
 import { SESSION_KEY, stopSharing } from './driverTask';
 import { TYPE, rs } from './theme';
@@ -53,7 +54,7 @@ export function Provider({ children }) {
     const rows = ((team && team.dms) || {}).rows || [];
     let first = null;
     for (const r of rows) {
-      if (!r.unread || !r.last || r.last.mine) continue;
+      if (!r.unread || !r.last || r.last.mine || r.muted) continue; // next build: a muted chat does not ring
       const k = `dm-${r.id}-${r.last.at}`;
       ids.add(k);
       if (seen.current && !seen.current.has(k) && !first) first = r;
@@ -70,12 +71,12 @@ export function Provider({ children }) {
         next = { ...EMPTY, mine, state, cash, team };
         const ids = new Set(mine.active.map((o) => o.id));
         const lastT = team.msgs[team.msgs.length - 1];
-        if (team.unread && lastT && !lastT.mine) ids.add(`team-${lastT.id}`);
+        if (team.unread && lastT && !lastT.mine && !(team.muted && !(lastT.mentions || []).length)) ids.add(`team-${lastT.id}`); // a muted room rings only for an @mention
         dmRing(team, ids);
         if (seen.current) {
           const fresh = mine.active.filter((o) => !seen.current.has(o.id));
           if (fresh.length && workRef.current) ring(`New delivery ${fresh[0].id}`, `${fresh[0].address || 'See the map'} · ${rs(fresh[0].total)}. Say when you can be at the cafe.`);
-          else if (lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`)) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
+          else if (lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`)) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lineOf(lastT), 'chat');
         }
         seen.current = ids;
       } else {
@@ -85,11 +86,11 @@ export function Provider({ children }) {
         const lastT = team.msgs[team.msgs.length - 1];
         next = { ...EMPTY, team, duties, bills: billDay.bills || [], approvals: asks.filter((a) => a.status === 'waiting'), tabs, tables: Number(setup.tables) || 5, orders, bookings, calls, drivers, rides, riderSt, chats, cash, state };
         // Version 18: an order the cafe phone has first ("hush") does not ring here yet; it counts as new when the wait is over.
-        const ids = new Set([...orders.filter((o) => o.status === 'pending' && !o.hush).map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`), ...asks.filter((a) => a.status === 'waiting').map((a) => `ask-${a.id}`)]);
-        if (team.unread && lastT && !lastT.mine) ids.add(`team-${lastT.id}`);
+        const ids = new Set([...orders.filter((o) => o.status === 'pending' && !o.hush).map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread && !t.muted).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`), ...asks.filter((a) => a.status === 'waiting').map((a) => `ask-${a.id}`)]);
+        if (team.unread && lastT && !lastT.mine && !(team.muted && !(lastT.mentions || []).length)) ids.add(`team-${lastT.id}`); // a muted room rings only for an @mention
         dmRing(team, ids);
         // A message in the team chat pings also when this phone is off duty (it is a chat, not an order).
-        if (seen.current && !workRef.current && lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`) && !(prefs.get('mute') || []).includes('team')) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
+        if (seen.current && !workRef.current && lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`) && !(prefs.get('mute') || []).includes('team')) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lineOf(lastT), 'chat');
         if (seen.current && workRef.current) {
           const fresh = [...ids].filter((k) => !seen.current.has(k));
           const ord = orders.find((o) => fresh.includes(o.id));
@@ -104,7 +105,7 @@ export function Provider({ children }) {
           else if (call && !off('call')) ring(`Table ${call.table}: ${call.label}`, 'Tap Done when it is sorted.');
           else if (fresh.some((k) => bookings.some((b) => b.id === k))) ring('New table booking', 'Open the app to confirm it.');
           else if (msg && !off('chat')) ring(`Message${msg.name ? ` from ${msg.name}` : ''}`, msg.last ? msg.last.text : '', 'chat');
-          else if (lastT && fresh.includes(`team-${lastT.id}`) && !off('team')) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lastT.text, 'chat');
+          else if (lastT && fresh.includes(`team-${lastT.id}`) && !off('team')) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lineOf(lastT), 'chat');
         }
         seen.current = ids;
         // Version 2.0 "Ring until answered" (Settings): a new order nobody has opened rings again every 25 seconds.
