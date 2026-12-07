@@ -821,7 +821,7 @@ module.exports = function team(x) {
     await chats.set(all);
     res.json({ ok: true, closed: t.closed || null });
   });
-  const unreadOf = (t) => t.msgs.filter((m) => m.from === 'customer' && m.at > (t.seenStaff || '')).length;
+  const unreadOf = (t) => t.msgs.filter((m) => m.from === 'customer' && !m.deleted && m.at > (t.seenStaff || '')).length;
   app.get('/api/desk/chats', deskGuard, async (req, res) => {
     const past = req.query.past === '1';
     const since = Date.now() - (past ? 14 : 3) * 86400e3;

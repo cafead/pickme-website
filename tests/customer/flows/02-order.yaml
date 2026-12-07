@@ -34,7 +34,8 @@ appId: np.com.pickmecafe.app
 - takeScreenshot: b04-details
 - tapOn: "Place order"
 - takeScreenshot: b05-nothing-chosen-message
-- tapOn: "Delivery"
+- tapOn:
+    id: "how-delivery"
 - waitForAnimationToEnd
 - takeScreenshot: b06-delivery
 - scrollUntilVisible:
@@ -100,12 +101,17 @@ appId: np.com.pickmecafe.app
 - tapOn:
     text: "(?i)payment"
     optional: true
+# Round 2 (8 Dec 2026): on iPhone "scroll until centred" failed with Pickup already on screen (the sheet cannot scroll
+# further up), so: scroll up by its test name without centring, then tap it by that name.
 - scrollUntilVisible:
-    element: "Pickup"
+    element:
+      id: "how-pickup"
     direction: UP
-    centerElement: true
+    visibilityPercentage: 50
+    timeout: 20000
 - waitForAnimationToEnd
-- tapOn: "Pickup"
+- tapOn:
+    id: "how-pickup"
 - waitForAnimationToEnd
 - takeScreenshot: b10-pickup
 # a tap on plain text closes the keyboard (hideKeyboard acts as Back on Android and would close the sheet)

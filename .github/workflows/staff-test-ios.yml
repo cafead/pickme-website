@@ -127,6 +127,8 @@ jobs:
             NEWEST=$(xcrun simctl list devices available | grep -oE "iPhone [0-9]+ Pro Max" | sort -t' ' -k2 -n | tail -1)
             [ -z "$NEWEST" ] && NEWEST="$BIG"; [ -z "$NEWEST" ] && NEWEST="$MID"; [ -z "$NEWEST" ] && NEWEST="$SMALL"
             echo "customers' app only, on: [$NEWEST]"
+            # "[only:02,03]" in the commit message runs only those flows (owner: re-test only what a fix touches)
+            export ONLY=$(printf '%s' "$MSG" | grep -oE '\[only:[0-9, ]+\]' | head -1 | sed -E 's/\[only:|\]| //g'); echo "only: ${ONLY:-all}"
             bash tests/customer/run-ios.sh "$PWD/sim-capp/Customer.app" "$NEWEST"
           fi
       - name: Make the pictures smaller and put them on the branch staff-test-ios-shots

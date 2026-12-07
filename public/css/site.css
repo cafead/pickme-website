@@ -1242,3 +1242,26 @@ button.chat-row { width: 100%; font: inherit; text-align: left; cursor: pointer;
 .steps--6 li.now { font-weight: 500; }
 @media (max-width: 370px) { .steps--6 li { font-size: .56rem; letter-spacing: -.02em; } }
 @media (max-width: 400px) { .acct-tabs button { padding: 0 9px; font-size: .9rem; } }
+
+/* Round 2 (8 Dec 2026): on computers the chat has its own button in the top bar (phones use the Chat button in the
+   bottom bar); the chat opens as its own layer, so a sheet under it is hidden until the chat closes; the
+   microphone's "Hold to record" tip is hidden from the first press until the mouse leaves the button. */
+.help-btn { display: none; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: .9rem; font-weight: 500; cursor: pointer; white-space: nowrap; flex: none; }
+.help-btn svg { width: 18px; height: 18px; color: var(--accent); }
+.help-btn:hover { border-color: var(--accent); }
+.help-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 821px) { .help-btn { display: inline-flex; } }
+@media (min-width: 821px) and (max-width: 1100px) { .help-btn span { display: none; } .help-btn { padding: 0; width: 44px; justify-content: center; border-radius: 50%; } }
+body.chat-open #layer { visibility: hidden; }
+#chatbox [data-tip].tip-off::after { opacity: 0 !important; transform: translateY(4px) !important; }
+/* Round 2: the site's own field notes (showInvalid in app.js) and the in-page yes/no questions (askSure). */
+.field-err.is-auto { margin: 6px 0 0; font-size: .88rem; font-weight: 500; }
+.form [aria-invalid="true"] { border-color: #B3412F !important; box-shadow: 0 0 0 3px rgba(179, 65, 47, .14); }
+.sure-ask { margin: 10px 0; padding: 12px 14px; border: 1px solid rgba(179, 65, 47, .35); border-radius: 14px; background: #FBEFEA; justify-items: start; }
+.sure-ask b { font-weight: 600; color: #7A2A1E; }
+.sure-ask .row { justify-content: flex-start; }
+#chat-menu .sure-ask { margin: 0; }
+/* Round 2 (8 Dec 2026): the six delivery steps' words are readable (11 px at least, was about 9): each step takes the
+   room its word needs (flex), the bars still fill the whole width, and every word stays on one line at 360 px. */
+.steps.steps--6 { display: flex; gap: 3px; }
+.steps.steps--6 li { flex: 1 1 auto; min-width: 0; font-size: max(11px, .66rem); letter-spacing: -.015em; }

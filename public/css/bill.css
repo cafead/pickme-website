@@ -479,3 +479,7 @@ html, body { overflow-x: clip; }
 img, video, canvas, iframe { max-width: 100%; }
 /* digits keep their width, so totals and counts do not jump as they change */
 .cart, .dock, .ln, .money, .tot-days, .ir, .pays, .drawer { font-variant-numeric: tabular-nums; }
+
+/* Round 2 (8 Dec 2026): messages show at the top, so they never cover the main button at the bottom of a sheet. */
+.toast { top: calc(env(safe-area-inset-top, 0px) + 64px); bottom: auto; z-index: 80; width: max-content; max-width: min(92vw, 460px); text-align: center; box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .5); }
+html.inapp .toast { top: calc(env(safe-area-inset-top, 0px) + 12px); }

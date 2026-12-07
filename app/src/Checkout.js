@@ -231,7 +231,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
 
       <Text style={s.h}>How</Text>
       <View style={s.wrap}>
-        {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ...(noDelivery ? [] : [['delivery', 'Delivery']])].map(([k, t]) => <Chip key={k} text={t} on={type === k} onPress={() => { setType(k); setErr(''); }} />)}
+        {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ...(noDelivery ? [] : [['delivery', 'Delivery']])].map(([k, t]) => <Chip key={k} testID={`how-${k}`} text={t} on={type === k} onPress={() => { setType(k); setErr(''); }} />)}
       </View>
       {noDelivery ? <Small style={{ marginTop: 8 }}>Delivery is not available right now. You can order for pickup or at the cafe.</Small> : null}
       {type === 'delivery' && est && est.busy ? <View style={{ marginTop: 8 }}><Note kind="bad">{est.text}</Note></View> : null}

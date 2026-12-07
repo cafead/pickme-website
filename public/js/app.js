@@ -221,16 +221,42 @@
   const siteBorder = (c) => c.theme.border || 'none';
   const deco = (html, border, cls) => (border && border !== 'none' ? `<div class="deco deco--${esc(border)} ${cls || ''}">${html}</div>` : html);
   const t12 = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${m < 10 ? '0' : ''}${m} ${h < 12 ? 'AM' : 'PM'}`; };
-  function timeOptions(c, chosen) {
+  // Round 2 (8 Dec 2026): a time list never offers a time before `min` ({ date, time }, the earliest slot: now + the
+  // notice for a whole cake, half an hour for an order, an hour for a booking) on the date shown (`date`). The select
+  // carries data-min (minAttr) so a later date change (bs-change) shows or hides the early times again (limitTimes).
+  const tooEarly = (v, date, min) => Boolean(min && date && (date < min.date || (date === min.date && v < min.time)));
+  const minAttr = (min) => (min ? ` data-min="${esc(min.date)}T${esc(min.time)}"` : '');
+  function timeOptions(c, chosen, min, date) {
     const [oh, om] = c.brand.open.split(':').map(Number);
     const [ch, cm] = c.brand.close.split(':').map(Number);
+    const day = date || (min && min.date);
     let out = '<option value="">Choose a time</option>';
     for (let m = oh * 60 + om; m <= ch * 60 + cm; m += 30) {
       const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      out += `<option value="${v}"${v === chosen ? ' selected' : ''}>${t12(v)}</option>`;
+      const bad = tooEarly(v, day, min);
+      out += `<option value="${v}"${v === chosen && !bad ? ' selected' : ''}${bad ? ' hidden disabled' : ''}>${t12(v)}</option>`;
     }
     return out;
   }
+  function limitTimes(sel, date) {
+    if (!sel || !sel.dataset.min) return;
+    const [d, t] = sel.dataset.min.split('T');
+    const min = { date: d, time: t };
+    for (const o of sel.options) {
+      if (!o.value) continue;
+      const bad = tooEarly(o.value, date, min);
+      o.hidden = bad; o.disabled = bad;
+    }
+    const cur = sel.selectedOptions[0];
+    if (cur && cur.disabled) {
+      const first = Array.from(sel.options).find((o) => o.value && !o.disabled);
+      sel.value = first ? first.value : '';
+    }
+  }
+  document.addEventListener('bs-change', (e) => {
+    const form = e.target.closest && e.target.closest('form');
+    if (form) $$('select[data-min]', form).forEach((sel) => limitTimes(sel, e.detail));
+  });
   // The earliest time we can take something, at least `leadHours` from now and inside opening hours.
   function nextSlot(c, leadHours) {
     const [oh, om] = c.brand.open.split(':').map(Number);
@@ -677,6 +703,11 @@
     out.textContent = rs(each * qty);
     const base = Number(S.c.cake.noticeHours) || 0;
     const extra = picked.filter((o) => Number(o.notice) > base);
+    // Round 2: options that need more notice move the earliest time too.
+    const need = Math.max(base, ...picked.map((o) => Number(o.notice) || 0));
+    const earliest = nextSlot(S.c, need);
+    const tsel = $('#cake-time', form);
+    if (tsel) { tsel.dataset.min = `${earliest.date}T${earliest.time}`; limitTimes(tsel, ($('input[name=date]', form) || {}).value || earliest.date); }
     const hint = $('#cake-notice');
     if (hint) hint.textContent = extra.length ? `${extra.map((o) => o.name).join(' and ')} needs at least ${Math.max(...extra.map((o) => Number(o.notice)))} hours notice, so please choose a later date if needed.` : `We need at least ${base} hours to prepare a whole cake.`;
   }
@@ -725,7 +756,7 @@
           <label class="f f--wide"><span>Name or message on the cake (optional)</span><input name="cakeMessage" id="cake-msg" maxlength="120" placeholder="Happy Birthday Aarav"></label>
           <label class="f f--wide cake-ref"><span>Have a picture of the cake you want? (optional)</span><input type="file" id="cake-ref" accept="image/png,image/jpeg,image/webp"><small class="hint">A photo from the internet, or one made with AI. We will make a cake like it.</small><small id="cake-photo-state" class="hint" aria-live="polite"></small></label>
           <div class="f"><span>Date</span><div data-bsp="date" data-value="${slot.date}"></div></div>
-          <label class="f"><span>Time</span><select name="time" id="cake-time" required>${timeOptions(c, slot.time)}</select></label>
+          <label class="f"><span>Time</span><select name="time" id="cake-time" required${minAttr(slot)}>${timeOptions(c, slot.time, slot)}</select></label>
           <p class="hint f--wide" id="cake-notice">We need at least ${esc(k.noticeHours)} hours to prepare a whole cake.</p>
           <p class="sum sum--big f--wide"><span>Total</span><b id="cake-total"></b></p>
           <p class="form-msg f--wide" role="alert"></p>
@@ -747,7 +778,7 @@
           <label class="f"><span>Phone</span><input name="phone" id="bk-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX" required></label>
           <label class="f"><span>Your name (optional)</span><input name="name" id="bk-name" autocomplete="name" maxlength="80"></label>
           <div class="f"><span>Date</span><div data-bsp="date" data-value="${slot.date}"></div></div>
-          <label class="f"><span>Time</span><select name="time" id="bk-time" required>${timeOptions(c, slot.time)}</select></label>
+          <label class="f"><span>Time</span><select name="time" id="bk-time" required${minAttr(slot)}>${timeOptions(c, slot.time, slot)}</select></label>
           <label class="f"><span>Number of people</span><input name="people" id="bk-people" type="number" min="1" max="${esc(b.maxPeople)}" value="2" inputmode="numeric" required></label>
           ${seats.length ? `<label class="f"><span>Where would you like to sit?</span><select name="seating" id="bk-seat">${seats.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>` : ''}
           <label class="f f--wide"><span>Food or drinks to have ready (optional)</span><input name="food" id="bk-food" maxlength="600" placeholder="2 Iced Latte, 1 Blueberry Cheese Cake"></label>
@@ -910,6 +941,7 @@
       <a class="brand" href="${PAGE === 'home' ? '#hero' : '/'}" aria-label="${esc(c.brand.name)}, home">${logo(c)}<span${ed('brand.name')}>${esc(c.brand.name)}</span></a>
       <nav class="nav-links" id="nav-links" aria-label="Sections">${links}</nav>
       <div class="nav-right">
+        <button type="button" class="help-btn" data-act="cafechat" aria-label="Help (Chat with us)">${ICON.chat}<span>Help (Chat with us)</span></button>
         <button type="button" class="acct-btn" data-act="account" aria-label="Your orders, points and settings">${ICON.user}</button>
         <button type="button" class="cart-btn" data-act="cart" aria-label="Open cart">${ICON.bag}<span class="cart-count" hidden>0</span></button>
         <button type="button" class="nav-toggle" data-act="nav" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">${ICON.menu}</button>
@@ -1431,7 +1463,8 @@
     const later = hasWhole || (!TABLE && pre.when === 'later') || !isOpen(c);
     const notice = Math.max(Number(c.cake.noticeHours) || 0, ...lines.map((l) => l.notice || 0));
     const wantsPhoto = lines.some((l) => l.photo);
-    const slot = pre.date ? { date: pre.date, time: pre.time } : nextSlot(c, hasWhole ? notice : 0.5);
+    const earliest = nextSlot(c, hasWhole ? notice : 0.5);
+    const slot = pre.date ? { date: pre.date, time: pre.time } : earliest;
     // A pay-now choice shows only when it is switched on AND its QR picture is uploaded (27 Nov 2026).
     const methods = ['esewa', 'fonepay'].filter((m) => c.payment[m] && c.payment[m].enabled !== false && safeUrl(c.payment[m].qr));
     const phoneNeeded = type === 'pickup' || type === 'delivery';
@@ -1460,7 +1493,7 @@
           </fieldset>
           <div class="f--wide grid2" id="co-when"${later ? '' : ' hidden'}>
             <div class="f"><span>Date</span><div data-bsp="date" data-value="${slot.date}"></div></div>
-            <label class="f"><span>Time</span><select name="time" id="co-time">${timeOptions(c, slot.time)}</select></label>
+            <label class="f"><span>Time</span><select name="time" id="co-time"${minAttr(earliest)}>${timeOptions(c, slot.time, earliest, slot.date)}</select></label>
             ${hasWhole ? `<p class="hint f--wide">This cake needs at least ${notice} hours notice.</p>` : (!isOpen(c) ? `<p class="hint f--wide">We are closed right now, so please pick a time (${esc(c.brand.hoursText)}).</p>` : '')}
           </div>
           ${hasWhole ? `<label class="f"><span>Name or message on the cake (optional)</span><input name="cakeMessage" id="co-cake" maxlength="120" value="${esc(pre.cakeMessage || '')}"></label>
@@ -1667,6 +1700,48 @@
       ], atCafe ? '' : res.text, payNow && (proof || d.txn) ? null : { id: res.id, key: res.key }), { reset: true });
     },
   };
+  // Round 2 (8 Dec 2026): a missing or wrong field is said in the page's own words right under that field (the
+  // browser's own "Please fill out this field." bubble is never used); the note goes once the field is right.
+  function fieldMsg(el) {
+    const v = el.validity;
+    if (el.type === 'tel' || el.name === 'phone') return 'Please enter your phone number so we can reach you.';
+    if (v.valueMissing) return el.tagName === 'SELECT' ? 'Please choose one.' : (el.type === 'radio' || el.type === 'checkbox') ? 'Please choose one.' : 'Please fill this in.';
+    if (v.typeMismatch && el.type === 'email') return 'Please check this email address.';
+    if (v.rangeUnderflow || v.rangeOverflow) return `Please enter a number from ${el.min || 1} to ${el.max}.`;
+    if (v.tooShort) return `Please use at least ${el.minLength} characters.`;
+    return 'Please check this.';
+  }
+  function showInvalid(form) {
+    $$('.field-err.is-auto', form).forEach((x) => x.remove());
+    let first = null;
+    const seen = new Set();
+    for (const el of form.elements) {
+      if (!el.willValidate) continue;
+      if (el.validity.valid) { el.removeAttribute('aria-invalid'); continue; }
+      const box = el.closest('.f') || el.parentElement;
+      if (seen.has(box)) continue;
+      seen.add(box);
+      el.setAttribute('aria-invalid', 'true');
+      const note = document.createElement('p');
+      note.className = 'field-err is-auto';
+      note.setAttribute('role', 'alert');
+      note.textContent = fieldMsg(el);
+      box.appendChild(note);
+      if (!first) first = el;
+    }
+    if (first) {
+      first.focus({ preventScroll: true });
+      first.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  }
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (!el || !el.getAttribute || el.getAttribute('aria-invalid') !== 'true' || !el.validity || !el.validity.valid) return;
+    el.removeAttribute('aria-invalid');
+    const box = el.closest('.f') || el.parentElement;
+    const note = box && $('.field-err.is-auto', box);
+    if (note) note.remove();
+  });
   document.addEventListener('submit', async (e) => {
     const form = e.target.closest('form[data-form]');
     if (!form) return;
@@ -1674,7 +1749,7 @@
     const msg = $('.form-msg', form);
     const say = (text, ok) => { if (msg) { msg.textContent = text || ''; msg.classList.toggle('is-ok', Boolean(ok)); } };
     if (PREVIEW) return say('This is the preview. Forms work on the real website.');
-    if (!form.checkValidity()) { form.reportValidity(); return; }
+    if (!form.checkValidity()) { showInvalid(form); return; }
     const d = Object.fromEntries(Array.from(new FormData(form).entries()).filter(([, v]) => typeof v === 'string'));
     const button = $('button[type=submit]', form);
     button.disabled = true;
@@ -1738,7 +1813,25 @@
   });
 
   /* ---------- clicks ---------- */
+  // Round 2 (8 Dec 2026): questions in the page's own words and look, never the browser's grey box (window.confirm).
+  // askSure(element, question, yes label, on yes, no label) puts the question right under `element`.
+  const SURE = {};
+  function askSure(after, q, yes, fn, no) {
+    $$('.sure-ask').forEach((x) => x.remove());
+    const id = `s${Date.now()}`;
+    SURE[id] = fn;
+    const box = document.createElement('div');
+    box.className = 'sure-ask cancel-ask';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', q);
+    box.innerHTML = `<b>${esc(q)}</b><div class="row"><button type="button" class="btn btn--small btn--bad" data-act="sureyes" data-id="${id}"><span>${esc(yes)}</span></button><button type="button" class="btn btn--small btn--ghost" data-act="sureno"><span>${esc(no || 'Keep it')}</span></button></div>`;
+    after.insertAdjacentElement('afterend', box);
+    const b = box.querySelector('button');
+    if (b) b.focus();
+  }
   const ACT = {
+    sureyes(el) { const fn = SURE[el.dataset.id]; delete SURE[el.dataset.id]; const box = el.closest('.sure-ask'); if (box) box.remove(); if (fn) fn(); },
+    sureno(el) { const box = el.closest('.sure-ask'); if (box) box.remove(); },
     // A single tap does nothing; two taps close together open the login.
     lock() {
       const now = Date.now();
@@ -2404,7 +2497,7 @@
     // W9: the address keeps its own letters (labels are in capitals), and an SMS code gets SMS words.
     const bySms = /^[+0-9\s-]+$/.test(String(st.to || ''));
     if (!st.ticket) return `<label class="f f--wide"><span>The code we sent to <span class="keepcase">${esc(st.to)}</span></span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus></label>
-      <p class="hint f--wide">${bySms ? 'No SMS after a minute? ' : 'Not there? Check your spam folder, or '}<button type="button" class="link-btn" data-act="restart" data-id="${kind}"><span>${bySms ? 'use another number' : 'use another address'}</span></button>.</p>`;
+      <p class="hint f--wide">${bySms ? 'No SMS after a minute? ' : 'Not there? Check your spam folder, or '}<button type="button" class="link-btn" data-act="restart" data-id="${kind}"><span>${bySms ? 'Use another number' : 'use another address'}</span></button>.</p>`;
     return '';
   }
   function signupHtml() {
@@ -2572,8 +2665,10 @@
       try { await call('DELETE', '/api/account/photo'); A.me.me.photo = ''; paintAccount(); paintAccountBtn(); } catch (e) { toast(e.message); }
     },
     async signout() { await call('POST', '/api/account/logout').catch(() => {}); A.me = null; paintAccountBtn(); A.view = 'orders'; paintAccount(); toast('Signed out.'); },
-    async deleteacct() {
-      if (!window.confirm('Delete your account? Your login, details and points are removed. This cannot be undone.')) return;
+    deleteacct(el) {
+      askSure(el, 'Delete your account? Your login, details and points are removed. This cannot be undone.', 'Yes, delete my account', () => ACT.deleteacctyes(), 'Keep my account');
+    },
+    async deleteacctyes() {
       try { await call('DELETE', '/api/account/me'); A.me = null; paintAccountBtn(); A.view = 'orders'; paintAccount(); toast('Your account is deleted.'); } catch (e) { toast(e.message); }
     },
     // W13: ask in the page's own words and look (the browser's grey confirm box looked out of place).
@@ -2610,7 +2705,7 @@
       }
     },
     forgetphone() { store.set('pm_phone', null); A.look = null; paintAccount(); },
-    forgetorders() { if (!window.confirm('Clear your orders from this device?')) return; store.set('pm_orders', null); A.live = {}; A.look = null; paintLivePill(); paintAccount(); },
+    forgetorders(el) { askSure(el.closest('.row') || el, 'Clear your orders from this device?', 'Yes, clear them', () => { store.set('pm_orders', null); A.live = {}; A.look = null; paintLivePill(); paintAccount(); }, 'Keep them'); },
     again(el) {
       const o = allOrders().find((x) => x.id === el.dataset.id);
       if (!o) return;
@@ -3154,7 +3249,9 @@
       <div class="cmenu">${btn('chatreply', '↩ Reply')}${m.text ? btn('chatcopy', '⧉ Copy') : ''}${own && !m.voice && !m.file && !m.loc && Date.now() - Date.parse(m.at) < 15 * 60e3 ? btn('chatedit', '✎ Edit') : ''}${btn('chatpin', m.pinned ? '📌 Unpin' : '📌 Pin')}${btn('chatinfo', 'ⓘ Info')}${own && Date.now() - Date.parse(m.at) < 2 * 86400e3 ? btn('chatdelall', '🗑 Delete for everyone', ' is-bad') : ''}${btn('chatdel', '🗑 Delete for me', ' is-bad')}</div>`;
     $('#chat-form').before(menu);
   }
-  function closeChatRaw() { clearInterval(CHAT.timer); if (CHAT.audio) CHAT.audio.pause(); const b = $('#chatbox'); if (b) b.remove(); CHAT.id = ''; }
+  // Round 2 (8 Dec 2026): the chat is its own layer: a sheet that opened it (account, Talk to us, the order card) is
+  // hidden while the chat is up (body.chat-open) and comes back as it was when the chat closes.
+  function closeChatRaw() { clearInterval(CHAT.timer); if (CHAT.audio) CHAT.audio.pause(); const b = $('#chatbox'); if (b) b.remove(); CHAT.id = ''; document.body.classList.remove('chat-open'); }
   function closeChat() { if (!navBack('chat')) closeChatRaw(); }
   function paintChat(scroll) {
     const list = $('#chat-list'); if (!list) return;
@@ -3274,6 +3371,7 @@
         <form id="chat-form" class="chat-form"><button type="button" class="icon-btn chat-plus" data-act="chatplus" aria-label="Send photos, a file or your location" data-tip="Send photos, a file or your location">＋</button><textarea id="chat-text" rows="1" maxlength="2000" placeholder="Type a message" autocomplete="off" aria-label="Your message"></textarea><button type="button" class="icon-btn chat-mic" id="chat-mic" aria-label="Record a voice message (hold)" data-tip="Hold to record · let go to send · Esc to cancel">🎤</button><button class="btn btn--gold chat-send" type="submit" aria-label="Send" data-tip="Send · Enter">➤</button></form>
       </div>`;
     document.body.appendChild(box);
+    document.body.classList.add('chat-open');
     navPush('chat', closeChatRaw);
     const input = $('#chat-text');
     const fit = () => { input.style.height = 'auto'; input.style.height = `${Math.min(120, input.scrollHeight)}px`; $('#chat-form').classList.toggle('has-text', Boolean(input.value.trim()) || Boolean(CHAT.edit)); };
@@ -3302,9 +3400,12 @@
     $('#chat-find').addEventListener('input', (e) => { CHAT.find = e.target.value; const n = searchHits().length; CHAT.findAt = Math.max(0, n - 1); $('#chat-findn').textContent = n ? `${CHAT.findAt + 1}/${n}` : CHAT.find.trim().length >= 2 ? 'None' : ''; paintChat(false); });
     // Hold the microphone to record; let go to send; slide left (or press Escape) to cancel. 4 minutes at most.
     const mic = $('#chat-mic');
-    const stopRec = (send) => { const r = CHAT.rec; if (!r) return; CHAT.rec = null; r.send = send; clearInterval(r.timer); try { r.mr.stop(); } catch (er) { /* stopped */ } box.classList.remove('is-rec'); };
+    const stopRec = (send) => { const r = CHAT.rec; if (!r) return; CHAT.rec = null; r.send = send; clearInterval(r.timer); try { r.mr.stop(); } catch (er) { /* stopped */ } box.classList.remove('is-rec'); mic.blur(); };
+    // The "Hold to record" tip is for before the first press: hidden from the press until the mouse leaves the button.
+    mic.addEventListener('pointerleave', () => mic.classList.remove('tip-off'));
     mic.addEventListener('pointerdown', async (e) => {
       e.preventDefault();
+      mic.classList.add('tip-off');
       if (!navigator.mediaDevices || !window.MediaRecorder) { toast('This browser cannot record. Please type, or use the Pick Me app.'); return; }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -3353,8 +3454,8 @@
     chatedit(el) { const m = chatMsg(el); closeMenu(); if (!m) return; CHAT.reply = null; CHAT.edit = m; paintReplyBar(); const i = $('#chat-text'); if (i) { i.value = m.text || ''; i.focus(); i.dispatchEvent(new Event('input')); } },
     async chatcopy(el) { const m = chatMsg(el); closeMenu(); try { await navigator.clipboard.writeText((m && m.text) || ''); toast('Copied'); } catch (err) { toast('Could not copy here.'); } },
     chatpin(el) { const m = chatMsg(el); if (m) chatAct(m.id, 'pin', { on: !m.pinned }); },
-    chatdel(el) { if (window.confirm('Delete this message for you? The cafe still sees it.')) chatAct(el.dataset.id, 'delete', { everyone: false }); },
-    chatdelall(el) { if (window.confirm('Delete this message for everyone?')) chatAct(el.dataset.id, 'delete', { everyone: true }); },
+    chatdel(el) { const id = el.dataset.id; askSure(el.closest('.cmenu') || el, 'Delete this message for you? The cafe still sees it.', 'Delete for me', () => chatAct(id, 'delete', { everyone: false }), 'Keep it'); },
+    chatdelall(el) { const id = el.dataset.id; askSure(el.closest('.cmenu') || el, 'Delete this message for everyone?', 'Delete for everyone', () => chatAct(id, 'delete', { everyone: true }), 'Keep it'); },
     chatinfo(el) { const m = chatMsg(el); closeMenu(); if (!m) return; const own = m.from !== 'staff'; toast(`Sent ${cdayName(m.at)} at ${clockText(m.at)}${own ? ` · ${m.tick === 'seen' ? 'Seen by the cafe' : m.tick === 'got' ? 'Delivered to the cafe' : 'Sent'}` : ` by ${m.by || 'Pick Me Cafe'}`}${m.edited ? ` · edited ${clockText(m.edited)}` : ''}`); },
     chatjump(el) { const t = $(`#cm-${CSS.escape(el.dataset.id)}`); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('is-hit'); setTimeout(() => t.classList.remove('is-hit'), 1200); } else toast('That message is too old to show here.'); },
     chatpinjump(el) { const pins = (CHAT.view && CHAT.view.pins) || []; CHAT.pinAt += 1; ACT.chatjump(el); if (pins.length > 1) setTimeout(() => paintChat(true), 1300); },

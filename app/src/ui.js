@@ -29,9 +29,9 @@ export function Button({ title, onPress, kind = 'main', disabled, style, icon, f
   );
 }
 
-export function Chip({ text, on, onPress, sub, disabled, style }) {
+export function Chip({ text, on, onPress, sub, disabled, style, testID }) {
   return (
-    <Pressable onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityState={{ selected: Boolean(on), disabled: Boolean(disabled) }}
+    <Pressable testID={testID} onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityState={{ selected: Boolean(on), disabled: Boolean(disabled) }}
       style={({ pressed }) => [s.chip, on && s.chipOn, disabled && { opacity: 0.35 }, pressed && !disabled && { opacity: 0.8, transform: [{ scale: 0.97 }] }, style]}>
       <Text style={[s.chipText, on && { color: '#fff' }]}>{text}</Text>
       {sub ? <Text style={[s.chipSub, on && { color: '#F7EEDB' }]}>{sub}</Text> : null}
@@ -159,11 +159,13 @@ export function DatePick({ value, onChange, days = 21, from }) {
 
 export function TimePick({ content, date, lead, value, onChange }) {
   if (!date) return <Small>Choose a day first.</Small>;
-  const list = timeChoices(content, date, lead);
-  const any = list.some((t) => t.ok);
+  // Round 2 (8 Dec 2026): times before the notice (now + lead) are left out, not shown greyed, so the list starts at
+  // the first time the cafe can really take (the website does the same).
+  const list = timeChoices(content, date, lead).filter((t) => t.ok);
+  const any = list.length > 0;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {any ? list.map((t) => <Chip key={t.t} text={t.label} on={value === t.t} disabled={!t.ok} onPress={() => onChange(t.t)} style={{ minWidth: 92 }} />)
+      {any ? list.map((t) => <Chip key={t.t} text={t.label} on={value === t.t} onPress={() => onChange(t.t)} style={{ minWidth: 92 }} />)
         : <Small>No times left on this day. Please choose another day.</Small>}
     </View>
   );

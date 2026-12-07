@@ -912,6 +912,12 @@ for (const [key, pg] of Object.entries(PAGES)) {
     sendPage(res, renderPage(req, { title: `${pg.title} | ${c.brand.name}`, description: pg.description, url: `${siteBase(req)}/${key}`, ...(key === 'cake' && c.cake.image ? { image: c.cake.image } : {}) }));
   });
 }
+// Round 2 (8 Dec 2026): browsers and phones ask for these by their fixed names even with <link rel="icon"> on the page
+// (the one unexplained 404 in the checkout run); they get the cafe's logo instead of "Not found".
+app.get(['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'], (req, res) => {
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.type('png').sendFile(path.join(ROOT, 'public', 'img', 'logo.png'));
+});
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /counter\nDisallow: /driver\nDisallow: /bill\nDisallow: /api/\n\nSitemap: ${siteBase(req)}/sitemap.xml\n`);
 });

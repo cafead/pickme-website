@@ -1220,7 +1220,7 @@
           <header><strong>${A.second ? 'Change your password' : 'Change the owner password'}</strong></header>
           <div class="pk-grid pk-grid--2">
             <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
-            <label>New password (8 or more characters)<input type="password" name="next" autocomplete="new-password" minlength="8" required></label>
+            <label>New password (at least 8 characters)<input type="password" name="next" autocomplete="new-password" minlength="8" required></label>
           </div>
           <footer><button class="pk-btn" type="submit">Change password</button>
             <button class="pk-btn pk-btn--quiet" type="button" data-do="signout-all">Sign out on every device</button></footer>
@@ -1237,7 +1237,7 @@
             <div class="pk-grid">
               <label>Name<input name="name" required maxlength="80" placeholder="e.g. Dipendra"></label>
               <label>Login ID<input name="username" required maxlength="30" autocapitalize="none" placeholder="e.g. dipendra"></label>
-              <label>Password (empty = he chooses it)<input type="password" name="password" minlength="6" autocomplete="new-password" placeholder="leave empty"></label>
+              <label>Password (at least 6 characters; leave empty and he chooses his own, at least 8)<input type="password" name="password" minlength="6" autocomplete="new-password" placeholder="leave empty"></label>
             </div>
             <footer><button class="pk-btn" type="submit">Add owner login</button></footer>
           </form>
@@ -1253,7 +1253,7 @@
             <div class="pk-grid">
               <label>Name<input name="name" required maxlength="80"></label>
               <label>Login ID<input name="username" required maxlength="30" autocapitalize="none" placeholder="e.g. sita"></label>
-              <label>Password (6 or more)<input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+              <label>Password (at least 6 characters)<input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
               <label>Role<select name="role"><option value="staff">Counter staff (orders, bookings)</option><option value="driver">Delivery rider (only his deliveries)</option></select></label>
               <label>Phone (rider: customers can call it)<input name="phone" type="tel" maxlength="20"></label>
             </div>
@@ -1509,7 +1509,7 @@
         if (ownerBtn.dataset.owner === 'remove' && window.confirm('Remove this owner login?')) await api('DELETE', `/api/admin/owners/${id}`);
         else if (ownerBtn.dataset.owner === 'toggle') await api('PATCH', `/api/admin/owners/${id}`, { active: ownerBtn.dataset.on !== 'true' });
         else if (ownerBtn.dataset.owner === 'reset') {
-          const pw = window.prompt('New password for this owner login (6 or more characters):');
+          const pw = window.prompt('New password for this owner login (at least 6 characters):');
           if (!pw) return;
           await api('PATCH', `/api/admin/owners/${id}`, { password: pw });
           flash('Password changed.');
@@ -1520,7 +1520,7 @@
         if (staff.dataset.staff === 'remove' && window.confirm('Remove this staff login?')) await api('DELETE', `/api/admin/staff/${id}`);
         else if (staff.dataset.staff === 'toggle') await api('PATCH', `/api/admin/staff/${id}`, { active: staff.dataset.on !== 'true' });
         else if (staff.dataset.staff === 'reset') {
-          const pw = window.prompt('New password for this staff login (6 or more characters):');
+          const pw = window.prompt('New password for this staff login (at least 6 characters):');
           if (!pw) return;
           await api('PATCH', `/api/admin/staff/${id}`, { password: pw });
           flash('Staff password changed.');

@@ -1272,7 +1272,11 @@
       if (!b.orderId) { S.last = body.lines; try { localStorage.setItem('pm_last_bill', JSON.stringify(S.last)); } catch (e) { /* private mode */ } }
       S.bill = fresh(); S.pts = null; S.cartOpen = false;
       changed(false);
-      toast(saved.unpaid ? `Bill ${saved.no} printed. It waits for the payment.` : `Bill ${saved.no} saved.`);
+      // Round 2 (8 Dec 2026): say what really happened: "printed" only when the paper really goes to the printer by
+      // itself (the same test as openPaper's auto print); otherwise the paper is only shown.
+      const goesOut = andPrint && PREF.autoPrint !== false && !NO_PRINT && (IN_APP || (navigator.bluetooth && BT.device));
+      if (saved.unpaid) toast(goesOut ? `Bill ${saved.no} saved and sent to the printer. It waits for the payment.` : `Bill ${saved.no} saved. It waits for the payment. Press Print on the paper to print it.`);
+      else toast(`Bill ${saved.no} saved.`);
       openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved, guestOk: true });
       loadOrders(); loadTabs(); refresh(); loadFreq();
     } catch (e) { toast(e.message, true); }

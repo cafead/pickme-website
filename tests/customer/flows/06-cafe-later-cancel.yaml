@@ -27,7 +27,8 @@ appId: np.com.pickmecafe.app
 - waitForAnimationToEnd
 - tapOn: "Continue.*"
 - waitForAnimationToEnd
-- tapOn: "At the cafe"
+- tapOn:
+    id: "how-dinein"
 - waitForAnimationToEnd
 - tapOn: "Table 2"
 - tapOn: "Later"

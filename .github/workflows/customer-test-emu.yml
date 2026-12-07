@@ -87,6 +87,13 @@ jobs:
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      # Owner (3 Dec 2026): re-test only what a fix touches. "[only:02,03]" in the commit message runs only those flows.
+      - name: Which checks
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          ONLY=$(printf '%s' "$MSG" | grep -oE '\[only:[0-9, ]+\]' | head -1 | sed -E 's/\[only:|\]| //g')
+          echo "ONLY=$ONLY" >> "$GITHUB_ENV"; echo "only: ${ONLY:-all}"
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

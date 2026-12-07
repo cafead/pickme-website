@@ -30,8 +30,17 @@ for NAME in "$@"; do
   xcrun simctl terminate "$UDID" np.com.pickmecafe.app > /dev/null 2>&1; echo "app warmed up $(date +%T)"
   shot() { xcrun simctl io "$UDID" screenshot "$OUT/$1.png" > /dev/null 2>&1 || true; }
   gather() { find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done; }
-  # tests/customer/only.txt, when it lists checks, runs just those (owner: re-test only what a fix touches)
-  LIST=$(grep -v '^#' "$HERE/only.txt" 2>/dev/null | xargs); [ -z "$LIST" ] && LIST=$(cd "$HERE/flows" && ls *.yaml)
+  # Which checks run (owner: re-test only what a fix touches). ONLY="02,03" (set by the workflow from a
+  # "[only:02,03]" tag in the commit message) runs the flows whose names start with those numbers; else
+  # tests/customer/only.txt when it lists checks; else every flow.
+  if [ -n "${ONLY:-}" ]; then
+    LIST=""; for n in $(echo "$ONLY" | tr ',' ' '); do LIST="$LIST $(cd "$HERE/flows" && ls ${n}-*.yaml 2>/dev/null)"; done
+    LIST=$(echo $LIST)
+  else
+    LIST=$(grep -v '^#' "$HERE/only.txt" 2>/dev/null | xargs)
+  fi
+  [ -z "$LIST" ] && LIST=$(cd "$HERE/flows" && ls *.yaml)
+  echo "checks this time: $LIST"
   for F in $LIST; do
     echo "=== $F $(date +%T)"; ( cd "$OUT" && maestro --device "$UDID" test "$HERE/flows/$F" > "$OUT/log-$F.txt" 2>&1 ) & pid=$!
     ( sleep 900; kill $pid 2>/dev/null ) & w=$!; wait $pid; r=$?; kill $w 2>/dev/null

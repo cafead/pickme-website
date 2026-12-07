@@ -15,8 +15,17 @@ adb shell getprop ro.build.version.release > "$OUT/android-version.txt"
 adb install -r "$APK" | tail -1
 adb logcat -c
 bash "$HERE/prepare.sh" /tmp/server.log > "$OUT/prepare.txt" 2>&1
-# tests/customer/only.txt, when it lists checks, runs just those (owner: re-test only what a fix touches)
-LIST=$(grep -v '^#' "$HERE/only.txt" 2>/dev/null | xargs); [ -z "$LIST" ] && LIST=$(cd "$HERE/flows" && ls *.yaml)
+# Which checks run (owner: re-test only what a fix touches). ONLY="02,03" (set by the workflow from a
+# "[only:02,03]" tag in the commit message) runs the flows whose names start with those numbers; else
+# tests/customer/only.txt when it lists checks; else every flow.
+if [ -n "${ONLY:-}" ]; then
+  LIST=""; for n in $(echo "$ONLY" | tr ',' ' '); do LIST="$LIST $(cd "$HERE/flows" && ls ${n}-*.yaml 2>/dev/null)"; done
+  LIST=$(echo $LIST)
+else
+  LIST=$(grep -v '^#' "$HERE/only.txt" 2>/dev/null | xargs)
+fi
+[ -z "$LIST" ] && LIST=$(cd "$HERE/flows" && ls *.yaml)
+echo "checks this time: $LIST"
 for f in $LIST; do flow $f; done
 adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200 > "$OUT/logcat.txt"
 ls "$OUT" | wc -l
