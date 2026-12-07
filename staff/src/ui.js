@@ -1,6 +1,7 @@
 // The app's building blocks. Everything that moves is here: buttons that press in, cards that rise into place,
 // a pulsing dot for things that wait, sheets that slide up, a toast that drops in.
 import React, { useEffect, useRef, useState, createContext, useContext, useCallback } from 'react';
+import { KeyboardAvoidingView as KCAvoidingView } from 'react-native-keyboard-controller';
 import { View, Text, Animated, Easing, Modal, ScrollView, TextInput, StyleSheet, Pressable as RNPressable, KeyboardAvoidingView, ActivityIndicator, Switch, Image, Keyboard, Platform, ToastAndroid } from 'react-native';
 import { FRAME_MAX } from './frame';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -278,8 +279,12 @@ export function RideBar({ progress = 0, back, label }) {
 // keyboard. (1.14 added the keyboard's own height by hand and came out short by the system bar under it: seen on the
 // Android 12 to 15 test phones, 1 Dec 2026. React Native's KeyboardAvoidingView measures where the keyboard's top
 // really is on the screen, which is right both when Android resizes the window and when it does not.)
+// 2.1.1 (owner, 8 Dec 2026): react-native-keyboard-controller's KeyboardAvoidingView. It follows the keyboard frame by
+// frame while it opens (React Native's own one waited for "keyboardDidShow" on Android, after the animation, and with
+// Android's edge-to-edge screens the window no longer shrinks for the keyboard), so the typing box and Send rise
+// together with the keyboard and sit right on top of it.
 export function KeyboardLift({ style, children, off }) {
-  return <KeyboardAvoidingView behavior="padding" enabled={!off} style={style}>{children}</KeyboardAvoidingView>;
+  return <KCAvoidingView behavior="padding" enabled={!off} style={style}>{children}</KCAvoidingView>;
 }
 // A switch between two (or three) sides of one screen, for a dark header: Customers | Team.
 export function Seg({ items, value, onChange, style }) {

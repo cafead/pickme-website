@@ -7,6 +7,7 @@ import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicato
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardProvider, KeyboardEvents } from 'react-native-keyboard-controller';
 import { Provider, useApp } from './src/store';
 import { C, shadow, themed, setNight, setLarge } from './src/theme';
 import { frameStyle } from './src/frame';
@@ -147,12 +148,15 @@ function Shell() {
   useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
   useEffect(() => { setTabState('home'); setOpened({ home: true }); setOrder(''); setThread(''); setSide('cust'); setOwnerOpen(false); }, [session && session.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // The bottom bar steps aside while the keyboard is up (typing a message, a number in billing).
+  // 2.1.1 (owner, 8 Dec 2026: "as soon as the keyboard appears, the typing box should move above it"): React Native
+  // only says "keyboardDidShow" on Android, AFTER the keyboard has slid up, so the bar left late and the chat grew under
+  // the keyboard after the typing box had been placed. react-native-keyboard-controller says "keyboardWillShow" on
+  // Android too, at the start of the keyboard's movement, so the bar goes and comes back together with the keyboard.
   useEffect(() => {
-    // iPhone tells the app before the keyboard moves ("will"), so the bar goes and comes back together with it.
-    const ios = Platform.OS === 'ios';
-    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
-    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
-    return () => { a.remove(); b.remove(); };
+    const subs = Platform.OS === 'web'
+      ? [Keyboard.addListener('keyboardDidShow', () => setKb(true)), Keyboard.addListener('keyboardDidHide', () => setKb(false))]
+      : [KeyboardEvents.addListener('keyboardWillShow', () => setKb(true)), KeyboardEvents.addListener('keyboardWillHide', () => setKb(false))];
+    return () => subs.forEach((x) => x && x.remove && x.remove());
   }, []);
   // The phone's Back button (1.15): one step back inside the app instead of closing it. In a conversation: the list.
   // In the owner's dashboard: More. In Billing: the page closes its sheet or order first. On any other tab: the Counter.
@@ -274,10 +278,12 @@ function Shell() {
 export default function App() {
   return (
     <SafeAreaProvider>
+      <KeyboardProvider>
       <StatusBar style="light" />
       <Provider>
         <ToastHost><View style={{ flex: 1, backgroundColor: C.bg }}><View style={frameStyle}><Shell /></View></View></ToastHost>
       </Provider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

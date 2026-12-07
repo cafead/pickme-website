@@ -12,7 +12,8 @@ HERE="$PWD"
 gather() { # Maestro leaves its screenshots next to the flows (or where it was started): bring them to $OUT
   find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done
 }
-flow() { # flow <file>: one Maestro flow; a failed flow does not stop the rest
+flow() {
+  want "$1" || { echo "=== $1 skipped (ONLY=$ONLY)"; return 0; } # flow <file>: one Maestro flow; a failed flow does not stop the rest
   adb shell cmd statusbar collapse > /dev/null 2>&1 # a shade left open by the flow before hid the app from the next ones (Android 13, 3 Dec 2026)
   echo "=== $1 $(date +%T)"; ( cd "$OUT" && timeout 900 maestro test "$HERE/flows/$1" > "$OUT/log-$1.txt" 2>&1 ); local r=$?
   if [ $r -ne 0 ]; then
@@ -25,6 +26,10 @@ flow() { # flow <file>: one Maestro flow; a failed flow does not stop the rest
   fi
   echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${1%.yaml}"; tail -12 "$OUT/log-$1.txt"; }; gather; return 0
 }
+# ONLY="03,06" (from [only:03,06] in the commit message, see staff-test.yml) runs just those flows; 01 (the log-in)
+# always runs and the self-update check is left out. Empty = every flow, as before (owner, 3 Dec 2026: re-test only
+# what a change touches).
+want() { [ -z "$ONLY" ] && return 0; local n="${1%%-*}"; [ "$n" = "01" ] && return 0; printf ',%s,' "$ONLY" | grep -q ",$n,"; }
 touch "$OUT/.start"
 # A slow emulator sometimes says "Pixel Launcher isn't responding" right after starting: give it time, then go home.
 sleep 40; adb shell input keyevent KEYCODE_WAKEUP; adb shell input keyevent KEYCODE_HOME; sleep 5
@@ -37,6 +42,7 @@ adb logcat -c
 
 # ---- 1. the app updates itself, with nothing to tap (a fresh server: nothing is open, so the app may update)
 flow 01-login-owner.yaml
+if [ -z "$ONLY" ]; then
 SIZE=$(stat -c%s "$APK")
 curl -s -X POST localhost:3111/api/test/staff-latest -H 'Content-Type: application/json' -d "{\"build\":9999,\"url\":\"http://10.0.2.2:3111/api/test/staff.apk\",\"size\":$SIZE}" > /dev/null
 before=$(adb shell dumpsys package $APP | grep -m1 lastUpdateTime)
@@ -49,6 +55,7 @@ adb shell cmd statusbar expand-notifications; sleep 2; shot u3-notifications; ad
 adb shell dumpsys package $APP | grep -m3 -i "installerPackageName\|versionCode\|updateOwner" >> "$OUT/self-update.txt"
 adb logcat -d | grep -i "ReactNativeJS\|AndroidRuntime\|PackageInstaller\|pmselfupdate\|np.com.pickmecafe\|INSTALL_" | grep -v "Cannot suspend" | tail -200 > "$OUT/logcat-update.txt"
 curl -s -X POST localhost:3111/api/test/staff-latest -H 'Content-Type: application/json' -d '{}' > /dev/null   # no more update
+fi
 
 # ---- 2. every screen, with a full day's data
 # Round 5 (3 Dec 2026): pop-up notifications for the seeded orders covered the Counter's header (bell, QR) and
