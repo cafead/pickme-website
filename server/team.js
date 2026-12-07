@@ -509,14 +509,35 @@ module.exports = function team(x) {
   // Version 2.0.1 (owner, 2 Dec 2026: "also works with customers"): replies with a quote and emoji reactions in the
   // customers' chats too. A message may carry `reply` { id, from, name, text } and `reacts` { customer: emoji, cafe: emoji }:
   // two sides, one reaction each (any staff member reacts for the cafe).
+  //
+  // Next build (owner, 5 Dec 2026: "every chat like WhatsApp"): photos (several, with a caption), files, voice
+  // messages, a location, edit (15 minutes), delete for me / for everyone, pin, ticks (sent ✓, delivered ✓✓, seen in
+  // blue), and the phone's own id for a message (`cid`, so a message sent again after a lost connection is kept
+  // once). The rules are in server/chatkit.js. A thread keeps `gotCust` / `gotStaff` (the newest message the other
+  // side's phone has fetched: "delivered") next to `seenCust` / `seenStaff` ("seen"). Customers never see who is
+  // online or typing: the chat says "Cafe usually replies in a few minutes" (owner's choice).
+  const CK = x.CK;
+  const NOTE = 'Cafe usually replies in a few minutes';
   const custReply = (r) => (r ? { reply: { id: r.id, mine: r.from === 'customer', name: r.from === 'customer' ? 'You' : r.name || 'Pick Me Cafe', text: r.text } } : {});
   const custReacts = (m) => (m.reacts && Object.keys(m.reacts).length ? { reacts: Object.entries(m.reacts).map(([side, e]) => ({ e, mine: side === 'customer', names: [side === 'customer' ? 'You' : 'Pick Me Cafe'] })) } : {});
-  const view = (t) => ({ msgs: (t ? t.msgs : []).map((m) => ({ id: m.id, at: m.at, from: m.from, by: m.from === 'staff' ? m.name || 'Pick Me Cafe' : '', text: m.text, ...(m.photo ? { photo: m.photo } : {}), ...custReply(m.reply), ...custReacts(m) })) });
-  // What staff see: the stored message, with the quote and reactions said from the cafe's side.
-  const staffMsgs = (t) => t.msgs.map((m) => Object.assign({}, m, m.reply ? { reply: { id: m.reply.id, mine: false, name: m.reply.from === 'customer' ? (t.name || 'Customer') : m.reply.name || 'Pick Me Cafe', text: m.reply.text } } : {}, { reacts: m.reacts && Object.keys(m.reacts).length ? Object.entries(m.reacts).map(([side, e]) => ({ e, mine: side === 'cafe', names: [side === 'cafe' ? 'Pick Me Cafe' : (t.name || 'Customer')] })) : undefined }));
-  const quoteOf = (t, id) => { const q = t && id && t.msgs.find((v) => v.id === String(id)); return q ? { id: q.id, from: q.from, name: q.from === 'staff' ? q.name || 'Pick Me Cafe' : '', text: String(q.text || (q.photo || q.photoGone ? '📷 Photo' : '')).slice(0, 140) } : null; };
+  // ✓ sent, ✓✓ delivered (the other side's phone fetched it), seen (blue): for one's own messages.
+  const tickOf = (t, m, other) => (m.at <= (t[`seen${other}`] || '') ? 'seen' : m.at <= (t[`got${other}`] || '') ? 'got' : 'sent');
+  const view = (t) => ({
+    note: NOTE,
+    pins: t ? CK.pinsView(t) : [],
+    msgs: (t ? t.msgs : []).filter((m) => !(m.hide || []).includes('customer')).map((m) => ({ id: m.id, at: m.at, from: m.from, by: m.from === 'staff' ? m.name || 'Pick Me Cafe' : '', text: m.text, ...(m.photo ? { photo: m.photo } : {}), ...(m.photoGone ? { photoGone: true } : {}), ...(m.deleted ? {} : custReply(m.reply)), ...(m.deleted ? {} : custReacts(m)), ...CK.rich(m), ...(m.from === 'customer' ? { tick: tickOf(t, m, 'Staff') } : {}), ...((t.pins || []).includes(m.id) ? { pinned: true } : {}) })),
+  });
+  // What staff see: the stored message, with the quote and reactions said from the cafe's side. `me` = the login
+  // (a message a staff member deleted for himself is left out of his own view only).
+  const staffMsgs = (t, me) => t.msgs.filter((m) => !(m.hide || []).includes(me)).map((m) => Object.assign({}, m, { hide: undefined, cid: undefined }, CK.rich(m),
+    m.reply && !m.deleted ? { reply: { id: m.reply.id, mine: false, name: m.reply.from === 'customer' ? (t.name || 'Customer') : m.reply.name || 'Pick Me Cafe', text: m.reply.text } } : { reply: undefined },
+    { reacts: !m.deleted && m.reacts && Object.keys(m.reacts).length ? Object.entries(m.reacts).map(([side, e]) => ({ e, mine: side === 'cafe', names: [side === 'cafe' ? 'Pick Me Cafe' : (t.name || 'Customer')] })) : undefined },
+    m.from === 'staff' ? { tick: tickOf(t, m, 'Cust'), mine: m.by === me || m.byId === me } : {},
+    (t.pins || []).includes(m.id) ? { pinned: true } : {}));
+  const staffView = (t, me) => ({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: staffMsgs(t, me), closed: t.closed || null, pins: CK.pinsView(t), muted: ((t.mute || []).includes(me)) });
+  const quoteOf = (t, id) => { const q = t && id && t.msgs.find((v) => v.id === String(id) && !v.deleted); return q ? { id: q.id, from: q.from, name: q.from === 'staff' ? q.name || 'Pick Me Cafe' : '', text: CK.line(q).slice(0, 140) } : null; };
   function reactSide(t, msgId, side, e) {
-    const m = t && t.msgs.find((v) => v.id === String(msgId));
+    const m = t && t.msgs.find((v) => v.id === String(msgId) && !v.deleted);
     if (!m) return null;
     m.reacts = Object.assign({}, m.reacts || {});
     if (m.reacts[side] === e) delete m.reacts[side]; else m.reacts[side] = e;
@@ -560,34 +581,50 @@ module.exports = function team(x) {
     for (const k of Object.keys(all)) if (ms(all[k].lastAt) < week) delete all[k];
     const t = all[id] || Object.assign({ id, msgs: [], seenStaff: '', seenCust: '' }, base);
     Object.assign(t, base);
+    // The same message sent again (the phone lost its connection before the answer came): kept once.
+    if (msg.cid && t.msgs.some((v) => v.cid === msg.cid && v.from === msg.from)) return t;
     const m = Object.assign({ id: `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, at: now() }, msg);
     t.msgs = [...t.msgs, m].slice(-300);
     t.lastAt = m.at;
-    if (m.from === 'staff') t.seenStaff = m.at; else t.seenCust = m.at;
+    if (m.from === 'staff') { t.seenStaff = m.at; t.gotStaff = m.at; } else { t.seenCust = m.at; t.gotCust = m.at; }
     // Version 2.0: a closed chat comes back to the open list when the customer writes again.
     if (m.from === 'customer' && t.closed) delete t.closed;
     all[id] = t;
     await chats.set(all);
     return t;
   }
+  // Staff phones that hear about a customer's message: not those that muted this chat.
+  const staffFor = (t) => { const l = DELIV.staffTokens().filter((k) => !(t && (t.mute || []).includes(k.staffId))); l.forStaff = true; return l; };
+  const custTokens = (t) => { const o = orders.get().find((y) => y.id === t.id); return o ? DELIV.customerTokens(o) : DELIV.tokens.get().filter((k) => k.kind === 'customer' && t.device && k.device === t.device); };
   app.get('/api/chat/:id', limit('chat', 1500, 15 * 60e3), async (req, res) => {
     const t = thread(req.params.id, str(req.query.key, 64));
     if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
     const all = chats.get();
     const row = all[t.id];
-    if (row && req.query.seen === '1' && row.seenCust !== row.lastAt) { row.seenCust = row.lastAt; await chats.set(all); }
+    let changed = false;
+    if (row && row.gotCust !== row.lastAt) { row.gotCust = row.lastAt; changed = true; }
+    if (row && req.query.seen === '1' && row.seenCust !== row.lastAt) { row.seenCust = row.lastAt; changed = true; }
+    if (changed) await chats.set(all);
     res.json(view(row));
   });
   app.post('/api/chat/:id', limit('chatsend', 80, 15 * 60e3), json, async (req, res) => {
     const t = thread(req.params.id, str(req.body.key, 64));
     if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
-    const text = str(req.body.text, 600);
-    if (!text) return bad(res, 'Please type a message.');
+    const body = CK.input(req.body, 'c');
+    if (!body) return bad(res, 'Please type a message.');
     const name = t.o ? t.o.name : str(req.body.name, 60);
     const reply = quoteOf(chats.get()[t.id], req.body.replyTo);
-    const row = await addMsg(t.id, { kind: t.kind, name: name || '', phone: t.o ? t.o.phone : str(req.body.phone, 20), device: t.kind === 'guest' ? t.id.slice(2) : (t.o.device || '') }, { from: 'customer', text, ...(reply ? { reply } : {}) });
-    DELIV.push(DELIV.staffTokens(), `Message${t.o ? ` · ${t.id}` : ''}${name ? ` · ${name}` : ''}`, text.slice(0, 140), { kind: 'chat', id: t.id, channel: 'chat' });
+    const row = await addMsg(t.id, { kind: t.kind, name: name || '', phone: t.o ? t.o.phone : str(req.body.phone, 20), device: t.kind === 'guest' ? t.id.slice(2) : (t.o.device || '') }, { from: 'customer', ...body, ...(reply ? { reply } : {}) });
+    DELIV.push(staffFor(row), `${name || (t.o ? 'Customer' : 'A guest')}${t.o ? ` · ${t.id}` : ''}`, CK.line(body).slice(0, 140), { kind: 'chat', id: t.id, channel: 'chat', reply: 1 });
     res.json(view(row));
+  });
+  // A file for the chat (photo, PDF, Word, Excel, text, voice): raw body; ?key= like the messages, ?name= the file's name.
+  app.post('/api/chat/:id/media', limit('chatmedia', 40, 15 * 60e3), x.rawMedia, async (req, res) => {
+    const t = thread(req.params.id, str(req.query.key, 64));
+    if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
+    const out = await CK.save(req.body, 'c', str(req.query.name, 120), String(req.headers['content-type'] || ''));
+    if (out.error) return bad(res, out.error);
+    res.json(out);
   });
   // The customer's emoji on a message (the same emoji again takes it off).
   app.post('/api/chat/:id/react', limit('chatreact', 200, 15 * 60e3), json, async (req, res) => {
@@ -599,10 +636,32 @@ module.exports = function team(x) {
     const m = reactSide(all[t.id], req.body.msg, 'customer', e);
     if (!m) return res.sendStatus(404);
     await chats.set(all);
-    if (m.reacts.customer && m.from === 'staff') DELIV.push(DELIV.staffTokens(), `${all[t.id].name || 'Customer'} reacted ${e}`, String(m.text || '').slice(0, 100), { kind: 'chat', id: t.id, channel: 'chat' });
+    if (m.reacts.customer && m.from === 'staff') DELIV.push(staffFor(all[t.id]), `${all[t.id].name || 'Customer'} reacted ${e}`, CK.line(m).slice(0, 100), { kind: 'chat', id: t.id, channel: 'chat' });
     res.json(view(all[t.id]));
   });
-  // A photo from the customer: ?key= like the messages; the photo goes in as a message of its own.
+  // Change one's own message (15 minutes), delete it (for me, or for everyone: one's own, up to 2 days), pin it.
+  app.post('/api/chat/:id/:msg/:act(edit|delete|pin)', limit('chatedit', 200, 15 * 60e3), json, async (req, res) => {
+    const t = thread(req.params.id, str(req.body.key, 64));
+    if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
+    const all = chats.get();
+    const row = all[t.id];
+    const m = row && row.msgs.find((v) => v.id === req.params.msg);
+    if (!m) return res.sendStatus(404);
+    const own = m.from === 'customer';
+    if (req.params.act === 'edit') { const err = CK.edit(m, req.body.text, own); if (err) return bad(res, err); }
+    if (req.params.act === 'delete') {
+      if (req.body.everyone) {
+        if (!own) return bad(res, 'You can delete only your own messages for everyone.');
+        if (Date.now() - Date.parse(m.at) > 2 * 86400e3) return bad(res, 'A message can be deleted for everyone for 2 days after it is sent.');
+        CK.remove(m, 'customer');
+      } else CK.hide(m, 'customer');
+    }
+    if (req.params.act === 'pin') CK.pin(row, m.id, req.body.on !== false);
+    await chats.set(all);
+    res.json(view(row));
+  });
+  // A photo from the customer: ?key= like the messages; the photo goes in as a message of its own (website and apps
+  // before the next build; newer ones use /media and send the photos with the message).
   app.post('/api/chat/:id/photo', limit('chatphoto', 20, 15 * 60e3), x.rawImage, async (req, res) => {
     const t = thread(req.params.id, str(req.query.key, 64));
     if (!t) return res.status(404).json({ error: 'We could not find that chat.' });
@@ -611,7 +670,7 @@ module.exports = function team(x) {
     if (!photo) return bad(res, 'Please choose a JPG or PNG photo.');
     const name = t.o ? t.o.name : str(req.query.name, 60);
     const row = await addMsg(t.id, { kind: t.kind, name: name || '', phone: t.o ? t.o.phone : str(req.query.phone, 20), device: t.kind === 'guest' ? t.id.slice(2) : (t.o.device || '') }, { from: 'customer', text: str(req.query.text, 300), photo });
-    DELIV.push(DELIV.staffTokens(), `Photo${t.o ? ` · ${t.id}` : ''}${name ? ` · ${name}` : ''}`, 'The customer sent a photo.', { kind: 'chat', id: t.id, channel: 'chat' });
+    DELIV.push(staffFor(row), `Photo${t.o ? ` · ${t.id}` : ''}${name ? ` · ${name}` : ''}`, 'The customer sent a photo.', { kind: 'chat', id: t.id, channel: 'chat' });
     res.json(view(row));
   });
   // Staff close a chat once it is sorted out: it leaves the open list (it waits under "Past chats") and comes back
@@ -626,21 +685,26 @@ module.exports = function team(x) {
     res.json({ ok: true, closed: t.closed || null });
   });
   const unreadOf = (t) => t.msgs.filter((m) => m.from === 'customer' && m.at > (t.seenStaff || '')).length;
-  app.get('/api/desk/chats', deskGuard, (req, res) => {
+  app.get('/api/desk/chats', deskGuard, async (req, res) => {
     const past = req.query.past === '1';
     const since = Date.now() - (past ? 14 : 3) * 86400e3;
-    const lastText = (m) => (m.photo ? `📷 Photo${m.text ? ` · ${m.text}` : ''}` : m.photoGone && !m.text ? '📷 Photo (removed after 5 days)' : m.text).slice(0, 90);
-    const rows = Object.values(chats.get()).filter((t) => ms(t.lastAt) > since && Boolean(t.closed) === past).sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).slice(0, 80)
-      .map((t) => ({ id: t.id, kind: t.kind, name: t.name || '', phone: t.phone || '', lastAt: t.lastAt, last: t.msgs.length ? { from: t.msgs[t.msgs.length - 1].from, text: lastText(t.msgs[t.msgs.length - 1]) } : null, unread: unreadOf(t), ...(t.closed ? { closed: t.closed } : {}) }));
-    const pastCount = past ? rows.length : Object.values(chats.get()).filter((t) => t.closed && ms(t.lastAt) > Date.now() - 14 * 86400e3).length;
-    res.json({ unread: past ? 0 : rows.reduce((s, r) => s + r.unread, 0), rows, pastCount });
+    const all = chats.get();
+    const list = Object.values(all).filter((t) => ms(t.lastAt) > since && Boolean(t.closed) === past).sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).slice(0, 80);
+    // A staff phone fetched the list: the customers' messages are "delivered" (✓✓ on the customer's side).
+    let changed = false;
+    for (const t of list) if (t.gotStaff !== t.lastAt) { t.gotStaff = t.lastAt; changed = true; }
+    if (changed) await chats.set(all);
+    const me = mine(req);
+    const rows = list.map((t) => { const vis = t.msgs.filter((m) => !(m.hide || []).includes(me)); const last = vis[vis.length - 1]; return { id: t.id, kind: t.kind, name: t.name || '', phone: t.phone || '', lastAt: t.lastAt, last: last ? { from: last.from, text: CK.line(last).slice(0, 90), ...(last.from === 'staff' ? { tick: tickOf(t, last, 'Cust') } : {}) } : null, unread: unreadOf(t), ...((t.mute || []).includes(me) ? { muted: true } : {}), ...(t.closed ? { closed: t.closed } : {}) }; });
+    const pastCount = past ? rows.length : Object.values(all).filter((t) => t.closed && ms(t.lastAt) > Date.now() - 14 * 86400e3).length;
+    res.json({ unread: past ? 0 : rows.reduce((s, r) => s + (r.muted ? 0 : r.unread), 0), rows, pastCount });
   });
   app.get('/api/desk/chats/:id', deskGuard, async (req, res) => {
     const all = chats.get();
     const t = all[req.params.id];
-    if (!t) return res.json({ id: req.params.id, msgs: [] });
-    if (t.seenStaff !== t.lastAt) { t.seenStaff = t.lastAt; await chats.set(all); }
-    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: staffMsgs(t), closed: t.closed || null });
+    if (!t) return res.json({ id: req.params.id, msgs: [], pins: [] });
+    if (t.seenStaff !== t.lastAt || t.gotStaff !== t.lastAt) { t.seenStaff = t.lastAt; t.gotStaff = t.lastAt; await chats.set(all); }
+    res.json(staffView(t, mine(req)));
   });
   // Staff react for the cafe (2.0.1); the customer's phone hears about it.
   app.post('/api/desk/chats/:id/:msg/react', deskGuard, json, async (req, res) => {
@@ -651,24 +715,62 @@ module.exports = function team(x) {
     const m = reactSide(t, req.params.msg, 'cafe', e);
     if (!m) return res.sendStatus(404);
     await chats.set(all);
-    if (m.reacts.cafe && m.from === 'customer') {
-      const o = orders.get().find((y) => y.id === t.id);
-      const to = o ? DELIV.customerTokens(o) : DELIV.tokens.get().filter((k) => k.kind === 'customer' && t.device && k.device === t.device);
-      DELIV.push(to, 'Pick Me Cafe', `Reacted ${e} to: ${String(m.text || '').slice(0, 100)}`, { kind: 'chat', id: t.id, channel: 'orders' });
-    }
-    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: staffMsgs(t), closed: t.closed || null });
+    if (m.reacts.cafe && m.from === 'customer') DELIV.push(custTokens(t), 'Pick Me Cafe', `Reacted ${e} to: ${CK.line(m).slice(0, 100)}`, { kind: 'chat', id: t.id, channel: 'orders' });
+    res.json(staffView(t, mine(req)));
   });
+  // Next build: change a cafe message (its writer, 15 minutes), delete (for me; for everyone: its writer or the
+  // owner, cafe messages only), pin, and message info (sent, delivered, seen).
+  app.post('/api/desk/chats/:id/:msg/:act(edit|delete|pin|info)', deskGuard, json, async (req, res) => {
+    const all = chats.get();
+    const t = all[req.params.id];
+    const m = t && t.msgs.find((v) => v.id === req.params.msg);
+    if (!m) return res.sendStatus(404);
+    const me = mine(req);
+    const own = m.from === 'staff' && (m.byId === me || m.by === who(req));
+    if (req.params.act === 'info') return res.json({ at: m.at, edited: m.edited || '', tick: m.from === 'staff' ? tickOf(t, m, 'Cust') : '', by: m.from === 'staff' ? m.name || 'Pick Me Cafe' : t.name || 'Customer' });
+    if (req.params.act === 'edit') { const err = CK.edit(m, req.body.text, own); if (err) return bad(res, err); }
+    if (req.params.act === 'delete') {
+      if (req.body.everyone) {
+        if (m.from !== 'staff') return bad(res, "A customer's message can only be deleted for you.");
+        if (!own && req.session.role !== 'admin') return bad(res, 'Only the person who wrote it (or the owner) can delete it for everyone.');
+        CK.remove(m, me);
+      } else CK.hide(m, me);
+    }
+    if (req.params.act === 'pin') CK.pin(t, m.id, req.body.on !== false);
+    await chats.set(all);
+    res.json(staffView(t, me));
+  });
+  // Mute one customer's chat on this login (no ring for it; the number on the tab leaves it out).
+  app.post('/api/desk/chats/:id/mute', deskGuard, json, async (req, res) => {
+    const all = chats.get();
+    const t = all[req.params.id];
+    if (!t) return res.sendStatus(404);
+    const me = mine(req);
+    t.mute = (t.mute || []).filter((v) => v !== me);
+    if (req.body.on !== false) t.mute.push(me);
+    await chats.set(all);
+    res.json({ muted: t.mute.includes(me) });
+  });
+  app.post('/api/desk/chat-media', deskGuard, limit('deskmedia', 200, 15 * 60e3), x.rawMedia, async (req, res) => {
+    const out = await CK.save(req.body, 'c', str(req.query.name, 120), String(req.headers['content-type'] || ''));
+    if (out.error) return bad(res, out.error);
+    res.json(out);
+  });
+  async function staffSend(req, id, body, extra) {
+    const o = orders.get().find((y) => y.id === id);
+    const reply = quoteOf(chats.get()[id], req.body && req.body.replyTo);
+    const t = await addMsg(id, o ? { kind: 'order', name: o.name || '', phone: o.phone || '', device: o.device || '' } : {}, { from: 'staff', by: who(req), byId: mine(req), name: firstName(req), ...body, ...(reply ? { reply } : {}), ...(extra || {}) });
+    DELIV.push(custTokens(t), 'Pick Me Cafe', CK.line(body).slice(0, 140), { kind: 'chat', id, channel: 'orders' });
+    return t;
+  }
   app.post('/api/desk/chats/:id', deskGuard, json, async (req, res) => {
-    const text = str(req.body.text, 600);
-    if (!text) return bad(res, 'Please type a message.');
+    const body = CK.input(req.body, 'c');
+    if (!body) return bad(res, 'Please type a message.');
     const id = req.params.id;
     const o = orders.get().find((y) => y.id === id);
     if (!o && !chats.get()[id]) return res.sendStatus(404);
-    const reply = quoteOf(chats.get()[id], req.body.replyTo);
-    const t = await addMsg(id, o ? { kind: 'order', name: o.name || '', phone: o.phone || '', device: o.device || '' } : {}, { from: 'staff', by: who(req), name: firstName(req), text, ...(reply ? { reply } : {}) });
-    const to = o ? DELIV.customerTokens(o) : DELIV.tokens.get().filter((k) => k.kind === 'customer' && t.device && k.device === t.device);
-    DELIV.push(to, 'Pick Me Cafe', text.slice(0, 140), { kind: 'chat', id, channel: 'orders' });
-    res.json({ id: t.id, kind: t.kind, name: t.name, phone: t.phone, msgs: staffMsgs(t) });
+    const t = await staffSend(req, id, body);
+    res.json(staffView(t, mine(req)));
   });
 
   /* ---------- the team's own chat (staff app 1.13): every staff member, the rider and the owner in one room ----------
@@ -680,7 +782,18 @@ module.exports = function team(x) {
    *   { threads: { <staff id>: { msgs[], seen{ owner, <staff id> } } } } (not in backups). A thread is named by the staff
    *   member's login id; the owner's own id is 'owner'.
    * - Reply with a quote and emoji reactions, like WhatsApp, in the team room and in the private chats: a message can carry
-   *   `reply` { id, name, text } (a short copy of the quoted message) and `reacts` { <emoji>: [login ids] }. */
+   *   `reply` { id, name, text } (a short copy of the quoted message) and `reacts` { <emoji>: [login ids] }.
+   *
+   * Next build (owner, 5 Dec 2026: "every chat like WhatsApp"; rules in server/chatkit.js):
+   * - Photos, files, voice messages, a location; edit (15 minutes); delete for me (`hide`) or for everyone (one's own
+   *   for 2 days; the owner any message, any time); pin (3 per chat); forward to another chat; message info.
+   * - Ticks: `got` { key: iso } next to `seen` { key: iso } (the newest message each login's phone fetched / read).
+   *   ✓ sent, ✓✓ delivered to everyone else, blue when everyone else has read it; Info lists each person.
+   * - Typing and online / last seen among the team (in memory: after a restart "last seen" starts again).
+   * - @mentions in the team room (`mentions`: login ids, 'owner' for the owner's side): a mentioned person's phone
+   *   rings even when the room is muted.
+   * - Mute a room on one login: team-chat.json `mutes` { <key>: ['team', 'dm:<id>'] } (no push for it; @mentions still).
+   * Keys: the main owner 'owner', a second owner 'owner:<his id>', staff and the rider their login id. */
   const room = new Store('team-chat.json', { msgs: [], seen: {} });
   const dms = new Store('team-dm.json', { threads: {} });
   const newId = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
@@ -693,12 +806,36 @@ module.exports = function team(x) {
   const seenK = (req) => (subOf(req) ? `owner:${subOf(req)}` : mine(req));
   const own = (m, me, sub) => Boolean(m) && m.by === me && (me !== 'owner' || (m.oid || '') === (sub || ''));
   const staffLogins = () => ((auth.get() || {}).staff || []).filter((v) => v && v.active !== false);
-  const loginName = (id) => { if (id === 'owner') return 'Owner'; const st = ((auth.get() || {}).staff || []).find((v) => v.id === id); return st ? st.name || st.username : ''; };
+  const loginName = (id) => { if (id === 'owner' || /^owner:/.test(id)) { const o = ((auth.get() || {}).owners || []).find((v) => `owner:${v.id}` === id); return o ? o.name : 'Owner'; } const st = ((auth.get() || {}).staff || []).find((v) => v.id === id); return st ? st.name || st.username : ''; };
   // Who reacted, by name (the phone shows it when a reaction is tapped).
   const reactView = (m, me) => Object.entries(m.reacts || {}).filter(([, ids]) => ids && ids.length).map(([e, ids]) => ({ e, n: ids.length, mine: ids.includes(me), names: ids.map((id) => (id === me ? 'You' : loginName(id) || 'Someone')) }));
-  const msgView = (m, me, sub) => ({ id: m.id, at: m.at, name: m.name, role: m.role, photo: m.photo || '', text: m.text, mine: own(m, me, sub), ...(m.reply ? { reply: { id: m.reply.id, name: m.reply.name, text: m.reply.text, mine: own(m.reply, me, sub) } } : {}), ...(m.reacts && Object.keys(m.reacts).length ? { reacts: reactView(m, me) } : {}) });
+  // The people of a chat, each with the keys that count as them (the owner's side: every owner key).
+  const ownerKeys = (map) => Object.keys(map || {}).filter((k) => k === 'owner' || /^owner:/.test(k));
+  const people = (ids) => ids.map((id) => ({ id, name: id === 'owner' ? 'Owner' : loginName(id) || 'Someone' }));
+  const atOf = (map, p) => (p.id === 'owner' ? ownerKeys(map).map((k) => map[k]).sort().pop() || '' : (map || {})[p.id] || '');
+  const personOf = (key) => (key === 'owner' || /^owner:/.test(key) ? 'owner' : key);
+  function receipts(t, m, who) {
+    const others = who.filter((p) => p.id !== personOf(m.by === 'owner' && m.oid ? `owner:${m.oid}` : m.by));
+    const list = others.map((p) => ({ name: p.name, seen: atOf(t.seen, p) >= m.at, got: atOf(t.seen, p) >= m.at || atOf(t.got, p) >= m.at }));
+    const tick = !list.length ? 'sent' : list.every((v) => v.seen) ? 'seen' : list.every((v) => v.got) ? 'got' : 'sent';
+    return { tick, list };
+  }
+  const roomPeople = () => people(['owner', ...staffLogins().map((v) => v.id)]);
+  const dmPeople = (id) => people(['owner', id]);
+  const msgView = (t, m, req, who) => {
+    const me = mine(req); const sub = subOf(req); const mineMsg = own(m, me, sub);
+    return {
+      id: m.id, at: m.at, name: m.name, role: m.role, photo: m.photo || '', text: m.text, mine: mineMsg,
+      ...(m.reply && !m.deleted ? { reply: { id: m.reply.id, name: m.reply.name, text: m.reply.text, mine: own(m.reply, me, sub) } } : {}),
+      ...(!m.deleted && m.reacts && Object.keys(m.reacts).length ? { reacts: reactView(m, me) } : {}),
+      ...CK.rich(m),
+      ...(mineMsg ? { tick: receipts(t, m, who).tick } : {}),
+      ...((t.pins || []).includes(m.id) ? { pinned: true } : {}),
+    };
+  };
+  const visible = (list, req) => list.filter((m) => !(m.hide || []).includes(seenK(req)));
   // A reply keeps a short copy of the message it quotes, so it still reads right after the original scrolls away.
-  const replyOf = (list, id) => { const q = id && list.find((v) => v.id === String(id)); return q ? { id: q.id, by: q.by, ...(q.oid ? { oid: q.oid } : {}), name: q.name, text: String(q.text || '').slice(0, 140) } : null; };
+  const replyOf = (list, id) => { const q = id && list.find((v) => v.id === String(id) && !v.deleted); return q ? { id: q.id, by: q.by, ...(q.oid ? { oid: q.oid } : {}), name: q.name, text: CK.line(q).slice(0, 140) } : null; };
   const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[☀-➿])(?:️|‍|\p{Emoji_Modifier}|\p{Extended_Pictographic}|\p{Emoji_Presentation})*$/u;
   const okEmoji = (e) => typeof e === 'string' && e.length <= 16 && EMOJI.test(e);
   function toggleReact(m, me, e) {
@@ -710,50 +847,105 @@ module.exports = function team(x) {
     return !had;
   }
   const teamPhones = (filter) => DELIV.tokens.get().filter((t) => (t.kind === 'staff' || t.kind === 'driver') && t.app === 'team' && filter(t));
+  // The key a phone answers to (its login; a second owner's phone carries his id).
+  const tokenKey = (t) => (t.staffId === 'owner' ? (t.oid ? `owner:${t.oid}` : 'owner') : t.staffId);
+  const mutedBy = (roomId) => { const m = room.get().mutes || {}; return new Set(Object.keys(m).filter((k) => (m[k] || []).includes(roomId))); };
+
+  // @mentions in the team room: "@Name" (a staff member's first name or full name) or "@Owner" / an owner's name.
+  function mentionsIn(text) {
+    const words = new Set((String(text || '').match(/@[\p{L}\p{N}_.-]{2,30}/gu) || []).map((w) => w.slice(1).toLowerCase().replace(/[.,!?]+$/, '')));
+    if (!words.size) return [];
+    const out = new Set();
+    const ownerNames = ['owner', 'arpana', ...(((auth.get() || {}).owners) || []).map((o) => String(o.name || '').split(' ')[0].toLowerCase())];
+    if (ownerNames.some((n) => n && words.has(n))) out.add('owner');
+    for (const st of staffLogins()) {
+      const full = String(st.name || st.username || '');
+      const names = [full.split(' ')[0], full.replace(/\s+/g, ''), st.username].map((v) => String(v || '').toLowerCase()).filter(Boolean);
+      if (names.some((n) => words.has(n))) out.add(st.id);
+    }
+    if (words.has('all') || words.has('everyone')) return ['all'];
+    return [...out];
+  }
 
   // The private chats this login can see: the owner sees one per staff login (and the rider); staff see only the owner's.
   function dmRows(req) {
     const me = mine(req);
     const all = dms.get().threads || {};
+    const muted = (room.get().mutes || {})[seenK(req)] || [];
     const row = (id, title, photo) => {
       const t = all[id] || { msgs: [], seen: {} };
       const seenAt = (t.seen || {})[seenK(req)] || '';
-      const last = t.msgs[t.msgs.length - 1];
-      return { id, name: title, photo: photo || '', last: last ? { text: String(last.text || '').slice(0, 90), at: last.at, mine: own(last, me, subOf(req)) } : null, unread: t.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seenAt).length };
+      const vis = visible(t.msgs, req);
+      const last = vis[vis.length - 1];
+      const other = isOwnerReq(req) ? id : 'owner';
+      return { id, name: title, photo: photo || '', last: last ? { text: CK.line(last).slice(0, 90), at: last.at, mine: own(last, me, subOf(req)) } : null, unread: t.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seenAt && !m.deleted).length, online: presenceOf(other).online, ...(muted.includes(`dm:${id}`) ? { muted: true } : {}) };
     };
     if (isOwnerReq(req)) return staffLogins().map((st) => Object.assign(row(st.id, st.name || st.username, st.photo), { role: st.role === 'driver' ? 'rider' : 'staff' })).sort((a, b) => String((b.last || {}).at || '').localeCompare(String((a.last || {}).at || '')) || a.name.localeCompare(b.name));
     return [Object.assign(row(me, 'Owner', x.photoOf ? x.photoOf({}) : ''), { role: 'owner' })];
   }
-  const roomView = (req) => {
+  // Online / last seen: the owner's side is online when either owner is.
+  const presenceOf = (id) => (id === 'owner' ? [CK.presence('owner'), ...(((auth.get() || {}).owners) || []).map((o) => CK.presence(`owner:${o.id}`))].sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] : CK.presence(id));
+  async function markGot(store, t, req) {
+    const k = seenK(req);
+    const last = t.msgs.length ? t.msgs[t.msgs.length - 1].at : '';
+    CK.touch(k);
+    if (last && (t.got || {})[k] !== last) { t.got = Object.assign({}, t.got, { [k]: last }); return true; }
+    return false;
+  }
+  const roomView = (req, d) => {
+    d = d || room.get();
     const me = mine(req);
-    const d = room.get();
     const seen = (d.seen || {})[seenK(req)] || '';
-    const msgs = d.msgs.slice(-150).map((m) => msgView(m, me, subOf(req)));
+    const who = roomPeople();
+    const msgs = visible(d.msgs, req).slice(-150).map((m) => msgView(d, m, req, who));
     const rows = dmRows(req);
     // `dms`: the private chats (2.0.1). `unread` stays the team room's own number (older apps show it as it is).
-    return { msgs, unread: d.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seen).length, dms: { rows, unread: rows.reduce((n, r) => n + r.unread, 0) } };
+    return {
+      msgs, unread: d.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seen && !m.deleted).length, dms: { rows, unread: rows.reduce((n, r) => n + (r.muted ? 0 : r.unread), 0) },
+      pins: CK.pinsView(d), typing: CK.typingOf('team', seenK(req)),
+      online: who.filter((p) => p.id !== personOf(seenK(req)) && presenceOf(p.id).online).map((p) => p.name),
+      members: who.filter((p) => p.id !== personOf(seenK(req))).map((p) => ({ id: p.id, name: p.name })),
+      muted: ((d.mutes || {})[seenK(req)] || []).includes('team'),
+    };
   };
-  app.get('/api/team/chat', teamGuard, (req, res) => res.json(roomView(req)));
-  app.post('/api/team/chat', teamGuard, limit('teamchat', 240, 15 * 60e3), json, async (req, res) => {
-    const text = str(req.body && req.body.text, 600);
-    if (!text) return bad(res, 'Please type a message.');
+  app.get('/api/team/chat', teamGuard, async (req, res) => {
+    const d = room.get();
+    if (await markGot(room, d, req)) await room.set(d);
+    res.json(roomView(req, d));
+  });
+  async function roomSend(req, body, extra) {
     const me = mine(req);
     const d = room.get();
+    const dup = CK.dupe(d.msgs, me, body.cid);
+    if (dup) return d;
     const name = nameOf(req);
     const reply = replyOf(d.msgs, req.body && req.body.replyTo);
-    const m = { id: newId(), at: now(), by: me, ...(subOf(req) ? { oid: subOf(req) } : {}), name, role: roleOf(req), photo: x.photoOf ? x.photoOf(req.session) : '', text, ...(reply ? { reply } : {}) };
+    const mentions = mentionsIn(body.text);
+    const m = { id: newId(), at: now(), by: me, ...(subOf(req) ? { oid: subOf(req) } : {}), name, role: roleOf(req), photo: x.photoOf ? x.photoOf(req.session) : '', ...body, ...(reply ? { reply } : {}), ...(mentions.length ? { mentions } : {}), ...(extra || {}) };
     d.msgs = [...d.msgs, m].slice(-1000);
     d.seen = Object.assign({}, d.seen, { [seenK(req)]: m.at });
+    d.got = Object.assign({}, d.got, { [seenK(req)]: m.at });
     await room.set(d);
+    CK.setTyping('team', seenK(req), '', false);
     // Everyone else's phones (staff, the rider, the owner), also when they are off duty: it is a chat, not an order.
-    const to = teamPhones((t) => t.staffId !== me || (me === 'owner' && (t.oid || '') !== subOf(req)));
-    DELIV.push(to, `Team · ${name.split(' ')[0]}`, `${reply ? '↩ ' : ''}${text.slice(0, 140)}`, { kind: 'team', id: 'team', channel: 'chat' });
-    res.json(roomView(req));
+    // Not to those who muted the room, unless they are @mentioned.
+    const muted = mutedBy('team');
+    const tagged = (t) => mentions.includes('all') || mentions.includes(personOf(tokenKey(t)));
+    const notMe = (t) => t.staffId !== me || (me === 'owner' && (t.oid || '') !== subOf(req));
+    const text = `${reply ? '↩ ' : ''}${CK.line(m).slice(0, 140)}`;
+    DELIV.push(teamPhones((t) => notMe(t) && !muted.has(tokenKey(t)) && !tagged(t)), `Team · ${name.split(' ')[0]}`, text, { kind: 'team', id: 'team', channel: 'chat', reply: 1 });
+    if (mentions.length) DELIV.push(teamPhones((t) => notMe(t) && tagged(t)), `${name.split(' ')[0]} mentioned you · Team`, text, { kind: 'mention', id: 'team', channel: 'chat', reply: 1, to: 'team' });
+    return d;
+  }
+  app.post('/api/team/chat', teamGuard, limit('teamchat', 240, 15 * 60e3), json, async (req, res) => {
+    const body = CK.input(req.body, 't');
+    if (!body) return bad(res, 'Please type a message.');
+    res.json(roomView(req, await roomSend(req, body)));
   });
   app.post('/api/team/chat/seen', teamGuard, async (req, res) => {
     const d = room.get();
     const last = d.msgs.length ? d.msgs[d.msgs.length - 1].at : now();
-    if ((d.seen || {})[seenK(req)] !== last) { d.seen = Object.assign({}, d.seen, { [seenK(req)]: last }); await room.set(d); }
+    if ((d.seen || {})[seenK(req)] !== last) { d.seen = Object.assign({}, d.seen, { [seenK(req)]: last }); d.got = Object.assign({}, d.got, { [seenK(req)]: last }); await room.set(d); }
     res.json({ unread: 0 });
   });
   // An emoji on a message of the team room (the same emoji again takes it off).
@@ -761,12 +953,43 @@ module.exports = function team(x) {
     const e = req.body && req.body.emoji;
     if (!okEmoji(e)) return bad(res, 'Choose an emoji.');
     const d = room.get();
-    const m = d.msgs.find((v) => v.id === req.params.msg);
+    const m = d.msgs.find((v) => v.id === req.params.msg && !v.deleted);
     if (!m) return res.sendStatus(404);
     const added = toggleReact(m, mine(req), e);
     await room.set(d);
-    if (added && m.by !== mine(req)) DELIV.push(teamPhones((t) => t.staffId === m.by), `${nameOf(req).split(' ')[0]} reacted ${e}`, String(m.text || '').slice(0, 100), { kind: 'team', id: 'team', channel: 'chat' });
+    if (added && m.by !== mine(req)) DELIV.push(teamPhones((t) => t.staffId === m.by), `${nameOf(req).split(' ')[0]} reacted ${e}`, CK.line(m).slice(0, 100), { kind: 'team', id: 'team', channel: 'chat' });
     res.json(roomView(req));
+  });
+  // Edit, delete (for me / for everyone), pin, info: the same for the team room and the private chats.
+  function changeMsg(req, res, t, who) {
+    const m = t.msgs.find((v) => v.id === req.params.msg);
+    if (!m) { res.sendStatus(404); return false; }
+    const mineMsg = own(m, mine(req), subOf(req));
+    const act = req.params.act;
+    if (act === 'info') {
+      const r = receipts(t, m, who);
+      res.json({ at: m.at, edited: m.edited || '', by: m.name, mine: mineMsg, tick: r.tick, people: mineMsg ? r.list : [] });
+      return false;
+    }
+    if (act === 'edit') { const err = CK.edit(m, req.body.text, mineMsg); if (err) { bad(res, err); return false; } }
+    if (act === 'delete') {
+      if (req.body.everyone) {
+        if (!(mineMsg || isOwnerReq(req))) { bad(res, 'Only the person who wrote it (or the owner) can delete it for everyone.'); return false; }
+        if (mineMsg && !isOwnerReq(req) && Date.now() - Date.parse(m.at) > 2 * 86400e3) { bad(res, 'A message can be deleted for everyone for 2 days after it is sent.'); return false; }
+        const avatar = m.photo;
+        CK.remove(m, seenK(req));
+        if (avatar && !m.from) m.photo = avatar; // the team's messages keep the sender's picture
+        if (t.pins) CK.pin(t, m.id, false);
+      } else CK.hide(m, seenK(req));
+    }
+    if (act === 'pin') CK.pin(t, m.id, req.body.on !== false);
+    return true;
+  }
+  app.post('/api/team/chat/:msg/:act(edit|delete|pin|info)', teamGuard, limit('teamedit', 300, 15 * 60e3), json, async (req, res) => {
+    const d = room.get();
+    if (!changeMsg(req, res, d, roomPeople())) return;
+    await room.set(d);
+    res.json(roomView(req, d));
   });
 
   /* Private chats (2.0.1). `:id` is the staff member's login id; staff may also write 'owner' for their own thread. */
@@ -784,35 +1007,55 @@ module.exports = function team(x) {
     const me = mine(req);
     const t = (dms.get().threads || {})[id] || { msgs: [], seen: {} };
     const seenAt = (t.seen || {})[seenK(req)] || '';
-    return { id, name: isOwnerReq(req) ? loginName(id) : 'Owner', msgs: t.msgs.slice(-200).map((m) => msgView(m, me, subOf(req))), unread: t.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seenAt).length, dms: { rows: dmRows(req) } };
+    const other = isOwnerReq(req) ? id : 'owner';
+    const who = dmPeople(id);
+    return {
+      id, name: isOwnerReq(req) ? loginName(id) : 'Owner', msgs: visible(t.msgs, req).slice(-200).map((m) => msgView(t, m, req, who)),
+      unread: t.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seenAt && !m.deleted).length, dms: { rows: dmRows(req) },
+      pins: CK.pinsView(t), typing: CK.typingOf(`dm:${id}`, seenK(req)), other: presenceOf(other),
+      muted: ((room.get().mutes || {})[seenK(req)] || []).includes(`dm:${id}`),
+    };
   };
-  app.get('/api/team/dm', teamGuard, (req, res) => { const rows = dmRows(req); res.json({ rows, unread: rows.reduce((n, r) => n + r.unread, 0) }); });
-  app.get('/api/team/dm/:id', teamGuard, (req, res) => { const id = dmThread(req, res); if (id) res.json(dmView(req, id)); });
-  app.post('/api/team/dm/:id', teamGuard, limit('teamdm', 240, 15 * 60e3), json, async (req, res) => {
+  app.get('/api/team/dm', teamGuard, (req, res) => { CK.touch(seenK(req)); const rows = dmRows(req); res.json({ rows, unread: rows.reduce((n, r) => n + (r.muted ? 0 : r.unread), 0) }); });
+  app.get('/api/team/dm/:id', teamGuard, async (req, res) => {
     const id = dmThread(req, res); if (!id) return;
-    const text = str(req.body && req.body.text, 600);
-    if (!text) return bad(res, 'Please type a message.');
+    const all = dms.get();
+    const t = (all.threads || {})[id];
+    if (t && await markGot(dms, t, req)) await dms.set(all);
+    else CK.touch(seenK(req));
+    res.json(dmView(req, id));
+  });
+  async function dmSend(req, id, body, extra) {
     const me = mine(req);
     const all = dms.get();
     all.threads = all.threads || {};
     const t = all.threads[id] || (all.threads[id] = { msgs: [], seen: {} });
+    if (CK.dupe(t.msgs, me, body.cid)) return;
     const reply = replyOf(t.msgs, req.body && req.body.replyTo);
     const name = nameOf(req);
-    const m = { id: newId(), at: now(), by: me, ...(subOf(req) ? { oid: subOf(req) } : {}), name, role: roleOf(req), photo: x.photoOf ? x.photoOf(req.session) : '', text, ...(reply ? { reply } : {}) };
+    const m = { id: newId(), at: now(), by: me, ...(subOf(req) ? { oid: subOf(req) } : {}), name, role: roleOf(req), photo: x.photoOf ? x.photoOf(req.session) : '', ...body, ...(reply ? { reply } : {}), ...(extra || {}) };
     t.msgs = [...t.msgs, m].slice(-600);
     t.seen = Object.assign({}, t.seen, { [seenK(req)]: m.at });
+    t.got = Object.assign({}, t.got, { [seenK(req)]: m.at });
     await dms.set(all);
+    CK.setTyping(`dm:${id}`, seenK(req), '', false);
     // Only the other side's phones: the staff member's own (written by the owner), or the owner's (written by staff).
     const other = isOwnerReq(req) ? id : 'owner';
-    DELIV.push(teamPhones((p) => p.staffId === other || (isOwnerReq(req) && p.staffId === 'owner' && (p.oid || '') !== subOf(req))), isOwnerReq(req) ? `${subOf(req) ? name.split(' ')[0] : 'Owner'} (private)` : `${name.split(' ')[0]} (private)`, `${reply ? '↩ ' : ''}${text.slice(0, 140)}`, { kind: 'dm', id: isOwnerReq(req) ? 'owner' : id, channel: 'chat' });
+    const muted = mutedBy(`dm:${id}`);
+    DELIV.push(teamPhones((p) => (p.staffId === other || (isOwnerReq(req) && p.staffId === 'owner' && (p.oid || '') !== subOf(req))) && !muted.has(tokenKey(p))), isOwnerReq(req) ? `${subOf(req) ? name.split(' ')[0] : 'Owner'} (private)` : `${name.split(' ')[0]} (private)`, `${reply ? '↩ ' : ''}${CK.line(m).slice(0, 140)}`, { kind: 'dm', id: isOwnerReq(req) ? 'owner' : id, channel: 'chat', reply: 1 });
+  }
+  app.post('/api/team/dm/:id', teamGuard, limit('teamdm', 240, 15 * 60e3), json, async (req, res) => {
+    const id = dmThread(req, res); if (!id) return;
+    const body = CK.input(req.body, 't');
+    if (!body) return bad(res, 'Please type a message.');
+    await dmSend(req, id, body);
     res.json(dmView(req, id));
   });
   app.post('/api/team/dm/:id/seen', teamGuard, async (req, res) => {
     const id = dmThread(req, res); if (!id) return;
     const all = dms.get();
     const t = (all.threads || {})[id];
-    const me = mine(req);
-    if (t && t.msgs.length && (t.seen || {})[seenK(req)] !== t.msgs[t.msgs.length - 1].at) { t.seen = Object.assign({}, t.seen, { [seenK(req)]: t.msgs[t.msgs.length - 1].at }); await dms.set(all); }
+    if (t && t.msgs.length && (t.seen || {})[seenK(req)] !== t.msgs[t.msgs.length - 1].at) { const last = t.msgs[t.msgs.length - 1].at; t.seen = Object.assign({}, t.seen, { [seenK(req)]: last }); t.got = Object.assign({}, t.got, { [seenK(req)]: last }); await dms.set(all); }
     res.json({ unread: 0 });
   });
   app.post('/api/team/dm/:id/:msg/react', teamGuard, limit('teamreact', 400, 15 * 60e3), json, async (req, res) => {
@@ -821,12 +1064,97 @@ module.exports = function team(x) {
     if (!okEmoji(e)) return bad(res, 'Choose an emoji.');
     const all = dms.get();
     const t = (all.threads || {})[id];
-    const m = t && t.msgs.find((v) => v.id === req.params.msg);
+    const m = t && t.msgs.find((v) => v.id === req.params.msg && !v.deleted);
     if (!m) return res.sendStatus(404);
     const added = toggleReact(m, mine(req), e);
     await dms.set(all);
-    if (added && m.by !== mine(req)) DELIV.push(teamPhones((p) => p.staffId === m.by), `${isOwnerReq(req) ? 'Owner' : nameOf(req).split(' ')[0]} reacted ${e}`, String(m.text || '').slice(0, 100), { kind: 'dm', id: isOwnerReq(req) ? 'owner' : id, channel: 'chat' });
+    if (added && m.by !== mine(req)) DELIV.push(teamPhones((p) => p.staffId === m.by), `${isOwnerReq(req) ? 'Owner' : nameOf(req).split(' ')[0]} reacted ${e}`, CK.line(m).slice(0, 100), { kind: 'dm', id: isOwnerReq(req) ? 'owner' : id, channel: 'chat' });
     res.json(dmView(req, id));
+  });
+  app.post('/api/team/dm/:id/:msg/:act(edit|delete|pin|info)', teamGuard, limit('teamedit', 300, 15 * 60e3), json, async (req, res) => {
+    const id = dmThread(req, res); if (!id) return;
+    const all = dms.get();
+    const t = (all.threads || {})[id];
+    if (!t) return res.sendStatus(404);
+    if (!changeMsg(req, res, t, dmPeople(id))) return;
+    await dms.set(all);
+    res.json(dmView(req, id));
+  });
+
+  // Files for the team's chats (photos, PDF, Word, Excel, text, voice): raw body, ?name= the file's name.
+  app.post('/api/team/media', teamGuard, limit('teammedia', 200, 15 * 60e3), x.rawMedia, async (req, res) => {
+    const out = await CK.save(req.body, 't', str(req.query.name, 120), String(req.headers['content-type'] || ''));
+    if (out.error) return bad(res, out.error);
+    res.json(out);
+  });
+  // "Typing…": the phone says so while the box changes (at most every few seconds); it lasts 6 seconds.
+  const roomOk = (req, r) => r === 'team' || (/^dm:/.test(r) && (isOwnerReq(req) ? staffLogins().some((v) => `dm:${v.id}` === r) : r === `dm:${mine(req)}`));
+  app.post('/api/team/typing', teamGuard, limit('teamtyping', 600, 15 * 60e3), json, (req, res) => {
+    let r = String((req.body && req.body.room) || 'team');
+    if (r === 'dm:owner' && !isOwnerReq(req)) r = `dm:${mine(req)}`;
+    if (!roomOk(req, r)) return res.sendStatus(404);
+    CK.touch(seenK(req));
+    CK.setTyping(r, seenK(req), nameOf(req).split(' ')[0], req.body.on !== false);
+    res.json({ ok: true });
+  });
+  // Mute a room on this login: 'team' or 'dm:<staff id>' ('dm:owner' for staff).
+  app.post('/api/team/mute', teamGuard, json, async (req, res) => {
+    let r = String((req.body && req.body.room) || '');
+    if (r === 'dm:owner' && !isOwnerReq(req)) r = `dm:${mine(req)}`;
+    if (!roomOk(req, r)) return res.sendStatus(404);
+    const d = room.get();
+    const k = seenK(req);
+    d.mutes = Object.assign({}, d.mutes);
+    d.mutes[k] = (d.mutes[k] || []).filter((v) => v !== r);
+    if (req.body.on !== false) d.mutes[k].push(r);
+    await room.set(d);
+    res.json({ muted: d.mutes[k].includes(r) });
+  });
+  // Forward a message to other chats: { from: 'team' | 'dm:<id>' | 'cust:<chat id>', msg, to: [the same kinds] }.
+  // Staff and the owner reach the customers' chats; the rider only the team's. A customer's files are copied, so
+  // each copy follows the rules of the chat it goes to.
+  app.post('/api/team/forward', teamGuard, limit('teamfwd', 120, 15 * 60e3), json, async (req, res) => {
+    const desk = req.session.role !== 'driver';
+    const where = (r) => {
+      if (r === 'team') return { kind: 'team' };
+      if (/^dm:/.test(r)) { const id = r === 'dm:owner' && !isOwnerReq(req) ? mine(req) : r.slice(3); return roomOk(req, `dm:${id}`) ? { kind: 'dm', id } : null; }
+      if (/^cust:/.test(r) && desk) { const id = r.slice(5); return chats.get()[id] || orders.get().some((o) => o.id === id) ? { kind: 'cust', id } : null; }
+      return null;
+    };
+    const from = where(String((req.body && req.body.from) || ''));
+    if (!from) return res.sendStatus(404);
+    const list = from.kind === 'team' ? room.get().msgs : from.kind === 'dm' ? (((dms.get().threads || {})[from.id] || {}).msgs || []) : ((chats.get()[from.id] || {}).msgs || []);
+    const m = list.find((v) => v.id === String(req.body.msg || '') && !v.deleted);
+    if (!m) return res.sendStatus(404);
+    const targets = (Array.isArray(req.body.to) ? req.body.to : []).slice(0, 5).map(where).filter(Boolean);
+    if (!targets.length) return bad(res, 'Choose where to send it.');
+    for (const to of targets) {
+      const side = to.kind === 'cust' ? 'c' : 't';
+      const body = { text: m.text || '' };
+      if (m.photos) body.photos = (await Promise.all(m.photos.map(async (p) => ({ ...p, url: await CK.copyFor(p.url, side) })))).filter((p) => p.url);
+      else if (m.photo && from.kind === 'cust') body.photos = [{ url: m.photo }];
+      if (m.file) { const u = await CK.copyFor(m.file.url, side); if (u) body.file = { ...m.file, url: u }; }
+      if (m.voice) { const u = await CK.copyFor(m.voice.url, side); if (u) body.voice = { ...m.voice, url: u }; }
+      if (m.loc) body.loc = m.loc;
+      if (!(body.text || body.photos || body.file || body.voice || body.loc)) continue;
+      const r0 = req.body.replyTo; req.body.replyTo = undefined; // a forwarded message answers nothing
+      if (to.kind === 'team') await roomSend(req, body, { fwd: true });
+      else if (to.kind === 'dm') await dmSend(req, to.id, body, { fwd: true });
+      else await staffSend(req, to.id, body, { fwd: true });
+      req.body.replyTo = r0;
+    }
+    res.json({ ok: true, sent: targets.length });
+  });
+  // Where a message can be forwarded (the forward sheet): the team, this login's private chats, and (staff and the
+  // owner) the customers' chats of the last 3 days.
+  app.get('/api/team/places', teamGuard, (req, res) => {
+    const out = [{ id: 'team', name: 'Team · Everyone', icon: '👥' }];
+    for (const r of dmRows(req)) out.push({ id: isOwnerReq(req) ? `dm:${r.id}` : 'dm:owner', name: isOwnerReq(req) ? `${r.name} (private)` : 'Owner (private)', icon: '🔒' });
+    if (req.session.role !== 'driver') {
+      Object.values(chats.get()).filter((t) => ms(t.lastAt) > Date.now() - 3 * 86400e3 && !t.closed).sort((a, b) => ms(b.lastAt) - ms(a.lastAt)).slice(0, 20)
+        .forEach((t) => out.push({ id: `cust:${t.id}`, name: `${t.name || (t.kind === 'guest' ? 'A guest' : 'Customer')}${t.kind === 'order' ? ` · ${t.id}` : ''}`, icon: '💬' }));
+    }
+    res.json({ rows: out });
   });
 
   /* ---------- what the customer's order page gets ---------- */
@@ -839,7 +1167,7 @@ module.exports = function team(x) {
       times,
       prep: o.prep && open(o) ? { min: o.prep.min, readyAt: o.prep.readyAt } : null,
       notDelivered: Boolean(o.notDelivered), cancelReason: o.cancelReason || '',
-      chat: { count: t ? t.msgs.length : 0, unread: t ? t.msgs.filter((m) => m.from === 'staff' && m.at > (t.seenCust || '')).length : 0 },
+      chat: { count: t ? t.msgs.length : 0, unread: t ? t.msgs.filter((m) => m.from === 'staff' && m.at > (t.seenCust || '') && !m.deleted).length : 0 },
     };
     return out;
   }

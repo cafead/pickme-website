@@ -686,6 +686,8 @@ app.use((req, res, next) => {
   res.redirect(req.method === 'GET' || req.method === 'HEAD' ? 301 : 308, `https://${PUBLIC_HOST}${req.originalUrl}`);
 });
 const rawImage = express.raw({ type: () => true, limit: '8mb' });
+// Next build: files and voice messages in the chats (server/chatkit.js checks the type and each kind's own size).
+const rawMedia = express.raw({ type: () => true, limit: '11mb' });
 const json = express.json({ limit: '3mb' });
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
@@ -1900,8 +1902,9 @@ DELIV = require('./delivery')({
   ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
   riderOnly, RIDER_ONLY_TEXT,
 });
+const CK = require('./chatkit')({ app, str, limit, DATA_DIR });
 TEAM = require('./team')({
-  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET, DATA_DIR, rawImage, sniffImage,
+  app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify: ownerEmail, DELIV, NP_OFFSET, DATA_DIR, rawImage, sniffImage, rawMedia, CK,
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
   // Version 17: the rider was paid at the door: the waiting bill of that order is paid too.
   onPaid: (o, method, by) => (BILLS ? BILLS.settleForOrder(o, method, by) : null),

@@ -52,6 +52,7 @@ module.exports = function delivery(x) {
     if (!a) return;
     const tones = new Map(rows.map((r) => [r.token, r.tone ? `${r.loud ? 'ringa' : 'ring'}-${r.tone}` : '']));
     const soft = new Set(rows.filter((r) => r.softChat).map((r) => r.token));
+    const replyRows = new Set(rows.filter((r) => r.reply).map((r) => r.token));
     const list = [...tones.keys()];
     const baseChannel = (data && data.channel) || 'orders';
     const flat = {};
@@ -60,6 +61,15 @@ module.exports = function delivery(x) {
     await Promise.all(list.map(async (t) => {
       const own = baseChannel === 'alarm' ? tones.get(t) : ''; // "ring-bell", "ringa-chime", or '' for an app before 1.12
       const channel = baseChannel === 'chat' && soft.has(t) ? 'chat-soft' : baseChannel; // version 2.0: softer sound for chats
+      // Next build: a chat message to a staff app that can answer from the notification (it registered with `reply`)
+      // goes as a data message in the form the app's notification library shows by itself, with the "Reply" box
+      // (category chat-reply). Everything else, and older apps, as before.
+      if (replyRows.has(t) && data && data.reply && ['chat', 'chat-soft'].includes(channel)) {
+        const message = { token: t, data: { title: String(title), message: String(body), body: JSON.stringify(Object.assign({}, data, { reply: undefined })), channelId: channel, categoryId: 'chat-reply', sound: channel === 'chat-soft' ? 'soft.wav' : 'chat.wav' }, android: { priority: 'HIGH', ttl: '600s' } };
+        const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
+        if (r.status === 404 || r.status === 400) { const e = await r.json().catch(() => ({})); if (/UNREGISTERED|not a valid FCM|registration token/i.test(JSON.stringify(e))) dead.add(t); else console.error('Push (Firebase) refused:', JSON.stringify(e).slice(0, 300)); }
+        return;
+      }
       const message = { token: t, notification: { title, body }, data: flat, android: { priority: 'HIGH', ttl: '600s', notification: { channel_id: own || channel, sound: channel === 'alarm' ? toneFile(own ? own.split('-')[1] : 'classic') : channel === 'chat-soft' ? 'soft' : 'default', tag: flat.id ? `${flat.kind || 'pm'}-${flat.id}` : undefined, default_vibrate_timings: channel !== 'alarm', ...(channel === 'alarm' ? { vibrate_timings: ['0s', '0.6s', '0.3s', '0.6s', '0.3s', '0.9s'], notification_priority: 'PRIORITY_MAX', visibility: 'PUBLIC' } : {}) } } };
       const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
       if (r.status === 404 || r.status === 400) { const e = await r.json().catch(() => ({})); if (/UNREGISTERED|not a valid FCM|registration token/i.test(JSON.stringify(e))) dead.add(t); else console.error('Push (Firebase) refused:', JSON.stringify(e).slice(0, 300)); }
@@ -80,7 +90,8 @@ module.exports = function delivery(x) {
     const expoChannel = ['deliveries', 'offers'].includes(data && data.channel) ? data.channel : 'orders';
     // iPhones with the staff app 1.12 or later ring with their chosen ringtone (the sound file is inside the app).
     const iosTone = new Map(list.filter((t) => t.tone && t.platform === 'ios' && t.app === 'team').map((t) => [t.token, t.tone]));
-    const messages = to.map((t) => ({ to: t, title, body, data: data || {}, sound: data && data.channel === 'alarm' && iosTone.get(t) ? `${toneFile(iosTone.get(t))}.wav` : 'default', priority: 'high', channelId: expoChannel }));
+    const canReply = new Set(list.filter((t) => t.reply && t.app === 'team').map((t) => t.token));
+    const messages = to.map((t) => ({ to: t, title, body, data: data || {}, ...(data && data.reply && canReply.has(t) ? { categoryId: 'chat-reply' } : {}), sound: data && data.channel === 'alarm' && iosTone.get(t) ? `${toneFile(iosTone.get(t))}.wav` : 'default', priority: 'high', channelId: expoChannel }));
     try {
       for (let i = 0; i < messages.length; i += 90) {
         const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(messages.slice(i, i + 90)) });
@@ -107,7 +118,7 @@ module.exports = function delivery(x) {
     const s = readSession(req);
     const c = x.readCust(req);
     const kind = s && s.role === 'driver' ? 'driver' : s ? 'staff' : 'customer';
-    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), ...(s && s.owner ? { oid: s.owner.id } : {}), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), ...(req.body.app === 'team' && TONE.test(req.body.tone || '') ? { tone: req.body.tone, loud: req.body.loud === true } : {}), ...(req.body.app === 'team' && Array.isArray(req.body.mute) ? { mute: req.body.mute.filter((k) => /^[a-z-]{2,12}$/.test(k)).slice(0, 20) } : {}), ...(req.body.app === 'team' && req.body.softChat ? { softChat: true } : {}), off: req.body.off === true, at: new Date().toISOString() };
+    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), ...(s && s.owner ? { oid: s.owner.id } : {}), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), ...(req.body.app === 'team' && TONE.test(req.body.tone || '') ? { tone: req.body.tone, loud: req.body.loud === true } : {}), ...(req.body.app === 'team' && Array.isArray(req.body.mute) ? { mute: req.body.mute.filter((k) => /^[a-z-]{2,12}$/.test(k)).slice(0, 20) } : {}), ...(req.body.app === 'team' && req.body.softChat ? { softChat: true } : {}), ...(req.body.app === 'team' && req.body.reply ? { reply: true } : {}), off: req.body.off === true, at: new Date().toISOString() };
     // Version 16: the customer's "Offers and news" switch stays with the phone when it registers again.
     const prev = tokens.get().find((t) => t.token === token && t.kind === kind);
     if (kind === 'customer') row.offers = req.body.offers !== undefined ? Boolean(req.body.offers) : Boolean(prev && prev.offers);
