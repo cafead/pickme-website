@@ -880,6 +880,20 @@ body.lock #toast.is-on { transform: translate(-50%, 0); }
 .pts-n b { font-size: 1.7rem; font-family: var(--font-display, inherit); }
 .pts-n small { color: var(--muted); }
 .pts-how { display: grid; gap: 6px; margin: 0; padding-left: 1.2em; font-size: .92rem; }
+.pts-h { margin: 14px 0 6px; font-size: 1rem; }
+.pts-hist { list-style: none; margin: 0; padding: 0; display: grid; }
+.pts-hist li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.pts-hist li span { display: grid; gap: 2px; }
+.pts-hist small { color: var(--muted); }
+.pts-hist .pos { color: var(--accent); }
+.pts-hist .neg { color: #8E2A1E; }
+.faq { display: grid; gap: 8px; }
+.faq-q { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 14px; }
+.faq-q summary { cursor: pointer; padding: 13px 0; font-weight: 600; list-style: none; }
+.faq-q summary::-webkit-details-marker { display: none; }
+.faq-q summary::after { content: '+'; float: right; color: var(--accent); }
+.faq-q[open] summary::after { content: '−'; }
+.faq-q p { margin: 0 0 13px; }
 .pts-use { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 16px; background: var(--surface); cursor: pointer; }
 .pts-use input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
 .pts-use > span { display: flex; gap: 8px; align-items: center; }
@@ -1094,3 +1108,10 @@ button.chat-row { width: 100%; font: inherit; text-align: left; cursor: pointer;
 .chat-reply span { display: block; font-size: .85rem; color: var(--muted, #7a6a58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* (4 Dec sweep) .gal and .revs are set further down the file, so their small-phone edge comes last */
 @media (max-width: 380px) { .gal, .revs { margin-inline: -12px; padding-left: 12px; padding-right: 12px; } }
+
+/* Text buttons in the account sheet ("Forgot password?", "Back", "Sign in with a code by SMS"). They had no style of
+   their own, so phones drew grey system buttons (seen 7 Dec 2026, next build). */
+.link-btn { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 6px 0; margin: 0; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link-btn:hover { opacity: .85; }
+.hint .link-btn { padding: 0; font-weight: 600; }
+.form .row .link-btn { margin-right: 16px; }

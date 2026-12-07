@@ -464,6 +464,39 @@ module.exports = {
     percent: 5, rupeesPerPoint: 1, minSpend: 50, expiryMonths: 12, birthdayPoints: 100, birthdayDays: 7,
     title: 'Pick Me points',
     text: 'Every order gives you 5% back as points. 1 point = Rs. 1 off a later order.',
+    // Next build (7 Dec 2026): the rules on the points page, one rule a line. Empty = written from the numbers above.
+    rules: '',
+  },
+  // Next build (7 Dec 2026): questions and answers in the app (Me > FAQ) and on the website (account > Help).
+  faq: {
+    title: 'Questions and answers',
+    items: [
+      { id: 'faq-hours', q: 'When are you open?', a: 'Every day from 7 AM to 8 PM.', show: true },
+      { id: 'faq-delivery', q: 'Do you deliver, and how much does it cost?', a: 'Yes, anywhere in Hetauda. Delivery is Rs 150 within 7 km of the cafe and Rs 250 beyond 7 km.', show: true },
+      { id: 'faq-time', q: 'How long does delivery take?', a: 'The app shows the time once the cafe and the rider accept your order, and you can follow the rider on the map.', show: true },
+      { id: 'faq-pay', q: 'How can I pay?', a: 'In cash or by scanning our Fonepay QR, at the cafe counter or to the rider at your door.', show: true },
+      { id: 'faq-points', q: 'How do Pick Me points work?', a: 'You get 5% of every order back as points. 1 point = Rs 1. Use them at checkout.', show: true },
+      { id: 'faq-cancel', q: 'Can I cancel my order?', a: 'Yes, within 1 minute in the app. After that, please call us on 9768578666.', show: true },
+      { id: 'faq-account', q: 'Do I need an account?', a: 'No, you can order as a guest. With an account you get points, saved addresses and your past orders on any phone.', show: true },
+      { id: 'faq-cake', q: 'Can I pre-order a cake?', a: 'Yes. Order whole cakes with candles and toppers in the app, at least 4 hours before you need them.', show: true },
+      { id: 'faq-table', q: 'Can I book a table?', a: 'Yes, in the app or on the website, or call us on 9768578666.', show: true },
+      { id: 'faq-refer', q: 'What do I get for referring a friend?', a: 'Your friend gets Rs 100 off their first order and you get 100 points (up to 500 points in all).', show: true },
+    ],
+  },
+  // Next build (7 Dec 2026): the order of the rows in the app's Me page (admin: "App: order of the Me page rows").
+  // The app shows them in this order; rows the app knows but are missing here come at the end.
+  appMenu: {
+    rows: [
+      { id: 'orders', label: 'Order history', show: true },
+      { id: 'points', label: 'Pick Me points', show: true },
+      { id: 'addresses', label: 'Delivery addresses', show: true },
+      { id: 'refer', label: 'Refer friends', show: true },
+      { id: 'help', label: 'Help (Chat with us)', show: true },
+      { id: 'faq', label: 'FAQ', show: true },
+      { id: 'security', label: 'Account and security', show: true },
+      { id: 'settings', label: 'App settings', show: true },
+      { id: 'privacy', label: 'Privacy policy', show: true },
+    ],
   },
   // Customer accounts are optional: nobody needs one to order.
   accounts: {

@@ -131,6 +131,9 @@ module.exports = function customers(x) {
 
   /* ---------- one-time codes (email now; SMS once a gateway token is added) ---------- */
   const codes = new Map();
+  // signup | reset | change (new email or phone, or confirming the account's own phone) | login (sign in with a code,
+  // no password: phone-number sign-in by SMS, next build 7 Dec 2026).
+  const PURPOSES = ['signup', 'reset', 'change', 'login'];
   setInterval(() => { const now = Date.now(); for (const [k, v] of codes) if (v.exp < now) codes.delete(k); }, 10 * 60e3).unref();
   const smsOn = () => Boolean(process.env.SPARROW_SMS_TOKEN && process.env.SPARROW_SMS_FROM) || process.env.TEST_SMS === '1';
   // TEST_CODES=1 (local tests only, never on Railway) prints codes in the log instead of sending them.
@@ -145,12 +148,26 @@ module.exports = function customers(x) {
     });
     if (!r.ok) { console.error('Code email failed:', r.status, await r.text().catch(() => '')); throw new Error('We could not send the email. Please check the address and try again.'); }
   }
-  // Sparrow SMS (Nepal). Needs SPARROW_SMS_TOKEN and SPARROW_SMS_FROM (the sender name Sparrow gives you).
+  // Sparrow SMS (Nepal). Needs SPARROW_SMS_TOKEN and SPARROW_SMS_FROM (the sender name Sparrow gives you). It switches
+  // itself on when both are set on Railway (next build, 7 Dec 2026). Sparrow answers JSON with response_code 200 when
+  // the message is queued; anything else is a failure (wrong token, no credit, sender not approved).
+  // Only Nepali mobile numbers (98/97 + 8 digits). Each SMS costs money, so: at most SMS_PER_HOUR (3) codes an hour and
+  // SMS_PER_DAY (8) a day to one number, and SMS_DAILY_MAX (200) for the whole website in a day.
+  const nepMobile = (p) => /^9[6-8]\d{8}$/.test(String(p || ''));
+  const smsCount = { day: '', n: 0 };
+  function smsBudget() {
+    const day = new Date().toISOString().slice(0, 10);
+    if (smsCount.day !== day) { smsCount.day = day; smsCount.n = 0; }
+    return smsCount.n < (Number(process.env.SMS_DAILY_MAX) || 200);
+  }
   async function sendSms(to, text) {
+    if (!smsBudget()) { console.error('Code SMS: the daily limit for the website is reached'); throw new Error('We cannot send more SMS codes today. Please use your email, or try again tomorrow.'); }
+    smsCount.n += 1;
     if (TEST) { console.log('TEST CODE', to, text); return; }
     const body = new URLSearchParams({ token: process.env.SPARROW_SMS_TOKEN, from: process.env.SPARROW_SMS_FROM, to, text });
-    const r = await fetch('https://api.sparrowsms.com/v2/sms/', { method: 'POST', body });
-    if (!r.ok) { console.error('Code SMS failed:', r.status, await r.text().catch(() => '')); throw new Error('We could not send the SMS. Please try again or use your email.'); }
+    let r; let j = null; let raw = '';
+    try { r = await fetch('https://api.sparrowsms.com/v2/sms/', { method: 'POST', body, signal: AbortSignal.timeout(15000) }); raw = await r.text(); try { j = JSON.parse(raw); } catch { j = null; } } catch (e) { raw = e.message; }
+    if (!r || !r.ok || (j && Number(j.response_code) !== 200)) { console.error('Code SMS failed:', r ? r.status : '-', raw.slice(0, 300)); throw new Error('We could not send the SMS. Please try again or use your email.'); }
   }
   const sendLimit = new Map();
   function tooMany(key, max, ms) {
@@ -180,7 +197,7 @@ module.exports = function customers(x) {
   const googleApp = () => ({ ios: String(process.env.GOOGLE_IOS_CLIENT_ID || '').trim(), android: String(process.env.GOOGLE_ANDROID_CLIENT_ID || '').trim() });
   const googleIds = () => [...googleWeb(), googleApp().ios, googleApp().android].filter(Boolean);
   app.get('/api/account/config', (req, res) => {
-    res.json({ on: feature('accounts'), email: emailOn(), sms: smsOn(), points: pointsOn(), loyalty: L(), google: feature('accounts') && feature('googleSignIn') && googleWeb().length ? googleWeb()[0] : '', googleApp: feature('accounts') && feature('googleSignIn') && googleWeb().length ? { web: googleWeb()[0], ...googleApp() } : null, apple: feature('accounts') });
+    res.json({ on: feature('accounts'), email: emailOn(), sms: smsOn(), smsLogin: feature('accounts') && smsOn(), points: pointsOn(), loyalty: L(), google: feature('accounts') && feature('googleSignIn') && googleWeb().length ? googleWeb()[0] : '', googleApp: feature('accounts') && feature('googleSignIn') && googleWeb().length ? { web: googleWeb()[0], ...googleApp() } : null, apple: feature('accounts') });
   });
 
   /* ---------- Sign in with Google (website now, app later) and Sign in with Apple (app) ----------
@@ -251,18 +268,23 @@ module.exports = function customers(x) {
   // Step 1: send a 6-digit code to an email (or phone, when SMS is on).
   app.post('/api/account/code', limit('code', 12, 60 * 60e3), json, async (req, res) => {
     if (!feature('accounts')) return bad(res, 'Accounts are switched off at the moment.');
-    const purpose = ['signup', 'reset', 'change'].includes(req.body.purpose) ? req.body.purpose : 'signup';
+    const purpose = PURPOSES.includes(req.body.purpose) ? req.body.purpose : 'signup';
     const email = normEmail(req.body.to);
     const phone = email ? '' : normPhone(req.body.to);
     if (!email && !phone) return bad(res, 'Please type your email address (or phone number).');
     if (phone && !smsOn()) return bad(res, 'Codes by SMS are not on yet. Please use your email address.');
+    if (phone && !nepMobile(phone)) return bad(res, 'Codes by SMS go to Nepali mobile numbers only (98XXXXXXXX). Please use your email for other numbers.');
     if (email && !emailOn()) return bad(res, 'Codes by email are not set up yet. Please ask at the counter.');
     const to = email || phone;
+    const me = readCust(req);
     const exists = people.get().find((c) => (email ? c.email === email : c.phone === phone));
     if (purpose === 'signup' && exists && exists.hash) return bad(res, 'There is already an account with this. Sign in, or choose "Forgot password".');
-    if (purpose === 'reset' && !exists) return bad(res, 'We could not find an account with this. Check it, or create a new account.');
-    if (purpose === 'change' && exists) return bad(res, 'Another account already uses this.');
+    if ((purpose === 'reset' || purpose === 'login') && !exists) return bad(res, 'We could not find an account with this. Check it, or create a new account.');
+    // "change" also confirms the account's own phone number (Account and security > Confirm my phone).
+    if (purpose === 'change' && !me) return res.status(401).json({ error: 'Please sign in.' });
+    if (purpose === 'change' && exists && exists.id !== me.id) return bad(res, 'Another account already uses this.');
     if (tooMany('to:' + to, 5, 60 * 60e3)) return res.status(429).json({ error: 'Too many codes for this address. Please wait an hour.' });
+    if (phone && (tooMany('sms-h:' + phone, Number(process.env.SMS_PER_HOUR) || 3, 60 * 60e3) || tooMany('sms-d:' + phone, Number(process.env.SMS_PER_DAY) || 8, 24 * 3600e3))) return res.status(429).json({ error: 'Too many SMS codes for this number. Please wait an hour, or use your email.' });
     const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
     codes.set(`${purpose}:${to}`, { code, exp: Date.now() + 10 * 60e3, tries: 0 });
     const cafe = content.get().brand.name;
@@ -274,7 +296,7 @@ module.exports = function customers(x) {
   });
   // Step 2: check the code. Gives a short-lived ticket for the next step.
   app.post('/api/account/verify', limit('verify', 40, 30 * 60e3), json, (req, res) => {
-    const purpose = ['signup', 'reset', 'change'].includes(req.body.purpose) ? req.body.purpose : 'signup';
+    const purpose = PURPOSES.includes(req.body.purpose) ? req.body.purpose : 'signup';
     const email = normEmail(req.body.to);
     const to = email || normPhone(req.body.to);
     const k = `${purpose}:${to}`;
@@ -363,6 +385,22 @@ module.exports = function customers(x) {
     res.json({ ok: true, token, me: custPublic(c) });
   });
 
+  // Sign in with a code (SMS to the account's phone, or email): the ticket from /api/account/verify with purpose "login".
+  app.post('/api/account/code-login', limit('codelogin', 20, 60 * 60e3), json, async (req, res) => {
+    if (!feature('accounts')) return bad(res, 'Accounts are switched off at the moment.');
+    const t = readTicket(req.body.ticket, 'login');
+    if (!t) return bad(res, 'Please ask for a new code (the last one was more than 30 minutes ago).');
+    const c = people.get().find((y) => (t.kind === 'email' ? y.email === t.to : y.phone === t.to));
+    if (!c) return bad(res, 'We could not find that account.');
+    if (t.kind === 'email') c.emailVerified = true; else c.phoneVerified = true;
+    c.lastLoginAt = new Date().toISOString();
+    await people.set(people.get());
+    audit('customer:' + c.id, `signin-code-${t.kind}`);
+    const token = issueCust(c);
+    custCookie(req, res, token);
+    res.json({ ok: true, token, me: custPublic(c) });
+  });
+
   const needCust = (req, res, next) => {
     const c = readCust(req);
     if (!c) return res.status(401).json({ error: 'Please sign in.' });
@@ -387,7 +425,14 @@ module.exports = function customers(x) {
       return same && dev && o.device === dev;
     }).slice(0, 100);
   }
-  const pointsView = (phone) => { const r = pointsOf(phone); return { balance: r.balance, next: r.next, earned: r.earned, spent: r.spent, expired: r.expired }; };
+  // Points page (next build, 7 Dec 2026): the newest 40 ledger lines as history (kind, amount, date, order).
+  const HIST = { earn: 'Order', spend: 'Used on an order', refund: 'Given back (order cancelled)', reverse: 'Taken back (order cancelled)', adjust: 'Changed by the cafe', birthday: 'Birthday gift', closed: 'Closed', referral: 'Friend you referred', expire: 'Ran out' };
+  const historyOf = (phone) => {
+    const p = normPhone(phone);
+    return points.get().filter((l) => l.phone === p).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40)
+      .map((l) => ({ at: l.at, amount: Math.round(Number(l.amount) || 0), kind: l.kind, what: HIST[l.kind] || l.kind, order: l.order || '', note: l.kind === 'adjust' ? str(l.note, 80) : '' }));
+  };
+  const pointsView = (phone) => { const r = pointsOf(phone); return { balance: r.balance, next: r.next, earned: r.earned, spent: r.spent, expired: r.expired, history: historyOf(phone) }; };
   function meView(c, device) {
     const gone = new Set(Array.isArray(c.hidden) ? c.hidden : []);
     const list = visibleOrders(c, c.phone, device).filter((o) => !gone.has(o.id));
@@ -866,5 +911,5 @@ ${store ? `<meta name="apple-itunes-app" content="app-id=${esc((/id(\d+)/.exec(s
     if (n > 0) await addPoints(o.phone, n, 'adjust', { order: o.id, by, note: `Kept as points: ${o.id} not delivered / cancelled` });
     return '';
   }
-  return { onCashReceived, creditOrder, useGrow: (g) => { G = g; }, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L };
+  return { onCashReceived, creditOrder, useGrow: (g) => { G = g; }, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
 };

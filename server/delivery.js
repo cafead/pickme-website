@@ -96,7 +96,7 @@ module.exports = function delivery(x) {
   const staffTokens = () => { const l = tokens.get().filter((t) => t.kind === 'staff' && !t.off); l.forStaff = true; return l; };
   const driverTokens = (id) => tokens.get().filter((t) => t.kind === 'driver' && t.staffId === id);
   // A customer's Android phone also gives its Firebase address marked only: 'ride': it gets nothing but the rider line (a quiet notice that replaces itself).
-  const customerTokens = (o) => tokens.get().filter((t) => t.kind === 'customer' && !t.only && ((o.device && t.device === o.device) || (o.customerId && t.customerId === o.customerId)));
+  const customerTokens = (o) => tokens.get().filter((t) => t.kind === 'customer' && !t.only && t.updates !== false && ((o.device && t.device === o.device) || (o.customerId && t.customerId === o.customerId)));
   const rideTokens = (o) => tokens.get().filter((t) => t.kind === 'customer' && t.only === 'ride' && ((o.device && t.device === o.device) || (o.customerId && t.customerId === o.customerId)));
 
   // A phone app sends its push token. Staff and drivers are known from their login; customers by device and account.
@@ -111,6 +111,8 @@ module.exports = function delivery(x) {
     // Version 16: the customer's "Offers and news" switch stays with the phone when it registers again.
     const prev = tokens.get().find((t) => t.token === token && t.kind === kind);
     if (kind === 'customer') row.offers = req.body.offers !== undefined ? Boolean(req.body.offers) : Boolean(prev && prev.offers);
+    // Next build (7 Dec 2026): App settings > "Order updates" off = no status notifications on this phone.
+    if (kind === 'customer') row.updates = req.body.updates !== undefined ? req.body.updates !== false : !(prev && prev.updates === false);
     await tokens.set([row, ...tokens.get().filter((t) => !(t.token === token && t.kind === kind))].slice(0, 2000));
     res.json({ ok: true, kind });
   });
