@@ -65,7 +65,11 @@ export async function registerForPush(device, opts) {
     if (!perm.granted) return;
     const projectId = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.eas && Constants.expoConfig.extra.eas.projectId) || (Constants.easConfig && Constants.easConfig.projectId);
     const t = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-    if (t && t.data) await registerPush(t.data, device, Platform.OS, opts && opts.offers !== undefined ? { offers: Boolean(opts.offers) } : undefined);
+    // Next build (7 Dec 2026): App settings > Order updates (`updates`), sent with offers when known.
+    const extra = {};
+    if (opts && opts.offers !== undefined) extra.offers = Boolean(opts.offers);
+    if (opts && opts.updates !== undefined) extra.updates = opts.updates !== false;
+    if (t && t.data) await registerPush(t.data, device, Platform.OS, Object.keys(extra).length ? extra : undefined);
   } catch (e) { /* push not set up yet (Apple key / Firebase), or offline */ }
   // Android: the phone's own Firebase address, used only for the rider line (a notice that replaces itself).
   if (Platform.OS === 'android') {

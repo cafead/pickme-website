@@ -259,6 +259,7 @@
       f('loyalty.birthdayPoints', 'Birthday points (0 = none)', 'number'),
       f('loyalty.birthdayDays', 'Birthday points last how many days', 'number'),
       f('loyalty.title', 'Name of the points'), f('loyalty.text', 'Short explanation for customers', 'area'),
+      f('loyalty.rules', 'Rules on the points page (one rule a line; leave empty and they are written from the numbers above)', 'area'),
       f('accounts.title', 'Account box title'), f('accounts.text', 'Account box text', 'area'),
     ] },
     { title: 'Refer friends', scroll: 'menu', note: 'Each customer account has its own code. A friend who signs up with it gets the welcome amount off the first order; the customer who shared the code gets the points when that order is done. The list is under Referrals on the dashboard.', fields: [
@@ -267,6 +268,17 @@
       f('referral.reward', 'Points for the customer who referred, per friend', 'number'),
       f('referral.cap', 'Most a customer can get from referrals in all (the welcome counts)', 'number'),
       f('referral.title', 'Title'), f('referral.text', 'Short explanation for customers', 'area'),
+    ] },
+    { title: 'Questions and answers (FAQ)', scroll: 'menu', note: 'Shown in the app (Me > FAQ) and on the website (account > Settings > Questions and answers). Use the arrows to change the order.', fields: [
+      f('faq.title', 'Title'),
+      f('faq.items', 'Questions', 'list', { title: (q) => `${q.q || 'New question'}${q.show === false ? ' (hidden)' : ''}`, add: 'Add a question', blank: () => ({ id: uid('faq'), q: 'New question', a: '', show: true }), fields: [
+        f('q', 'Question'), f('a', 'Answer', 'area'), f('show', 'Show this question', 'toggle'),
+      ] }),
+    ] },
+    { title: 'App: order of the Me page', scroll: 'menu', note: 'The rows of the Me page in the customers\' app, top to bottom. Use the arrows to move a row; untick "Show" to hide it. The app picks the new order up by itself (no app update). Sign out and Delete account always stay at the bottom.', fields: [
+      f('appMenu.rows', '', 'list', { fixed: true, title: (r) => `${r.label || r.id}${r.show === false ? ' (hidden)' : ''}`, fields: [
+        f('label', 'Name shown in the app'), f('show', 'Show this row', 'toggle'),
+      ] }),
     ] },
     { title: 'Table buttons and Wi-Fi', scroll: 'menu', note: 'Guests who scan the QR on their table see these at the top. Calls appear in red on the counter screen with a sound.', fields: [
       f('tableHelp.show', 'Show Call staff, Bring the bill and Water please', 'toggle'),

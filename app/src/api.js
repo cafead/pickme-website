@@ -94,7 +94,9 @@ export async function uploadPhoto(uri, mime) {
 export const referral = () => request('/api/account/referral');
 export const useReferral = (code) => post('/api/account/referral', { code });
 // "Offers and news" notifications (only with the customer's yes), and what a tap on one did.
-export const pushPrefs = (device, offers) => post('/api/push/prefs', { device, offers });
+export const pushPrefs = (device, offers, updates) => post('/api/push/prefs', { device, ...(offers !== undefined && offers !== null ? { offers } : {}), ...(updates !== undefined ? { updates } : {}) });
+// Next build (7 Dec 2026): sign in with a code (SMS to the account's phone, or email); confirm the account's phone.
+export const codeLogin = (ticket) => post('/api/account/code-login', { ticket });
 export const offerOpened = (id, device) => post(`/api/offers/${encodeURIComponent(id)}/open`, { device });
 export const reviewTapped = (id, device) => post('/api/review-ask/tap', { id, device });
 // The newest full app (Android APK on GitHub, with its runtime label) for "Check for updates".

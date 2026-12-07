@@ -920,7 +920,7 @@ app.get('/manifest.webmanifest', (req, res) => {
 const soldOutNow = () => [...new Set([...(CUST ? CUST.soldOutIds() : []), ...(BILLS ? BILLS.stockOutIds() : [])])];
 // tables: how many tables the cafe has (billing set-up), for the table number chooser on the website and in the app.
 const tableCount = () => { try { return Math.max(1, Math.min(60, Number(BILLS && BILLS.SETUP().tables) || 5)); } catch (e) { return 5; } };
-app.get('/api/content', (req, res) => res.json(Object.assign({}, content.get(), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount() })));
+app.get('/api/content', (req, res) => res.json(Object.assign({}, content.get(), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
 app.get('/api/reviews', (req, res) => {
   res.json(reviews.get().filter((r) => r.approved).map(({ id, name, rating, text, favorite, source, createdAt }) => ({ id, name, rating, text, favorite, source, createdAt })));
 });

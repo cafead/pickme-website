@@ -11,7 +11,7 @@ import { bioSaved, bioOff } from './bio';
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
-const KEYS = { content: 'pm.content', cart: 'pm.cart', profile: 'pm.profile', orders: 'pm.orders', device: 'pm.device', cust: 'pm.cust', staff: 'pm.staff', hidden: 'pm.hidden', favs: 'pm.favs', offers: 'pm.offers' };
+const KEYS = { content: 'pm.content', cart: 'pm.cart', profile: 'pm.profile', orders: 'pm.orders', device: 'pm.device', cust: 'pm.cust', staff: 'pm.staff', hidden: 'pm.hidden', favs: 'pm.favs', offers: 'pm.offers', updates: 'pm.updates' };
 const load = async (k, fallback) => {
   try { const v = await AsyncStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
 };
@@ -33,6 +33,8 @@ export function AppProvider({ children }) {
   const [localFavs, setLocalFavs] = useState([]); // favourites of a guest (on this phone)
   const [offers, setOffersState] = useState(false); // "Offers and news" notifications: off until the customer says yes
   const offersRef = useRef(false);
+  const [updates, setUpdatesState] = useState(true); // next build: "Order updates" notifications (on unless switched off)
+  const updatesRef = useRef(true);
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
   const ordersRef = useRef(orders);
@@ -72,7 +74,8 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     (async () => {
-      const [c, ct, p, o, d, cu, hd, fv, of] = await Promise.all([load(KEYS.content, null), load(KEYS.cart, []), load(KEYS.profile, null), load(KEYS.orders, []), load(KEYS.device, ''), load(KEYS.cust, ''), load(KEYS.hidden, []), load(KEYS.favs, []), load(KEYS.offers, false)]);
+      const [c, ct, p, o, d, cu, hd, fv, of, up] = await Promise.all([load(KEYS.content, null), load(KEYS.cart, []), load(KEYS.profile, null), load(KEYS.orders, []), load(KEYS.device, ''), load(KEYS.cust, ''), load(KEYS.hidden, []), load(KEYS.favs, []), load(KEYS.offers, false), load(KEYS.updates, true)]);
+      setUpdatesState(up !== false); updatesRef.current = up !== false;
       if (Array.isArray(fv)) setLocalFavs(fv);
       setOffersState(Boolean(of)); offersRef.current = Boolean(of);
       const dev = /^[a-f0-9]{32}$/.test(d || '') ? d : newDevice();
@@ -93,7 +96,7 @@ export function AppProvider({ children }) {
         setCfg(conf);
         if (me && me.me) { setAccount(me); mergeOrders(me.orders); }
       } catch (e) { /* offline */ }
-      registerForPush(dev, { offers: offersRef.current });
+      registerForPush(dev, { offers: offersRef.current, updates: updatesRef.current });
     })();
   }, [refresh, mergeOrders]);
 
@@ -117,7 +120,7 @@ export function AppProvider({ children }) {
         // Addresses kept on this phone before signing in go to the account, if it has none yet.
         setProfile((p) => { if (!(me.me.addresses || []).length && (p.addresses || []).length) api.updateMe({ addresses: p.addresses, device }).catch(() => {}); return p; });
       }
-      registerForPush(device, { offers: offersRef.current });
+      registerForPush(device, { offers: offersRef.current, updates: updatesRef.current });
     } else setAccount(null);
   }, [device, mergeOrders]);
   // With Face ID / fingerprint sign-in on, signing out keeps the token for the next quick sign-in (only on this phone).
@@ -200,18 +203,23 @@ export function AppProvider({ children }) {
   }, [account, localFavs, device]);
   const setOffers = useCallback(async (v) => {
     setOffersState(v); offersRef.current = v; save(KEYS.offers, v);
-    await registerForPush(device, { offers: v });
+    await registerForPush(device, { offers: v, updates: updatesRef.current });
     await api.pushPrefs(device, v).catch(() => {});
+  }, [device]);
+  const setUpdates = useCallback(async (v) => {
+    setUpdatesState(v); updatesRef.current = v; save(KEYS.updates, v);
+    await registerForPush(device, { offers: offersRef.current, updates: v });
+    await api.pushPrefs(device, undefined, v).catch(() => {});
   }, [device]);
 
   const value = useMemo(() => ({
-    favourites, toggleFav, offers, setOffers, setAccount,
+    favourites, toggleFav, offers, setOffers, updates, setUpdates, setAccount,
     content, loadError, refresh, ready, platform: Platform.OS,
     cart, addToCart, setQty, clearCart,
     profile, setProfile,
     orders, addOrder, removeOrder, checkOrders: check,
     device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses,
-  }), [favourites, toggleFav, offers, setOffers, content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses]);
+  }), [favourites, toggleFav, offers, setOffers, updates, setUpdates, content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses]);
 
   return React.createElement(Ctx.Provider, { value }, children);
 }

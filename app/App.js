@@ -21,6 +21,7 @@ import Account, { SignedOut } from './src/Account';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatSheet } from './src/Chat';
 import { UpdatePrompt } from './src/Updates';
+import { askPermission } from './src/notify';
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '⌂' },
@@ -46,14 +47,23 @@ export default function App() {
 // Version 2.0 (owner, 1 Dec 2026): the first time the app opens it asks: sign in, create an account, or go on as a
 // guest. Shown once per install; never to someone already signed in. Sign in stays under Me for guests.
 function Welcome() {
-  const { ready, account, content } = useApp();
+  const { ready, account, content, setOffers } = useApp();
   const inset = useSafeAreaInsets();
   const [show, setShow] = useState(false);
   const [form, setForm] = useState(''); // '' | 'in' | 'new'
+  // Next build (owner 5 Dec, built 7 Dec): "Get offers and news" is ticked here; going on with it ticked is the
+  // customer's yes (Apple 4.5.4 needs the customer's own opt-in), then the phone asks for notifications as usual.
+  const [news, setNews] = useState(true);
+  const said = useRef(false);
+  const consent = async () => {
+    if (said.current || !news || Platform.OS === 'web') return;
+    said.current = true;
+    try { if (await askPermission()) await setOffers(true); } catch (e) { /* the switch stays in App settings */ }
+  };
   useEffect(() => { AsyncStorage.getItem('pm.welcomed').then((v) => { if (!v) setShow(true); }).catch(() => {}); }, []);
   useEffect(() => { if (account) { setShow(false); AsyncStorage.setItem('pm.welcomed', '1').catch(() => {}); } }, [account]);
   if (!ready || !show || account) return null;
-  const done = () => { AsyncStorage.setItem('pm.welcomed', '1').catch(() => {}); setForm(''); setShow(false); };
+  const done = () => { consent(); AsyncStorage.setItem('pm.welcomed', '1').catch(() => {}); setForm(''); setShow(false); };
   const name = (content && content.brand && content.brand.name) || 'Pick Me Cafe';
   return (
     <View style={[st.welcome, { paddingTop: inset.top + 40, paddingBottom: inset.bottom + 24 }]}>
@@ -63,8 +73,14 @@ function Welcome() {
         <Text style={st.wSub}>Order coffee and cakes, see your order live, and earn points on every order.</Text>
       </View>
       <View style={{ gap: 10 }}>
-        <Button testID="b-welcome-signin" title="Sign in" onPress={() => setForm('in')} />
-        <Button testID="b-welcome-create" kind="line" title="Create an account" onPress={() => setForm('new')} />
+        {Platform.OS !== 'web' ? (
+          <Pressable testID="b-welcome-news" onPress={() => setNews(!news)} accessibilityRole="checkbox" accessibilityState={{ checked: news }} style={st.wNews}>
+            <View style={[st.wBox, news && st.wBoxOn]}>{news ? <Text style={{ color: '#fff', fontWeight: '800' }}>✓</Text> : null}</View>
+            <View style={{ flex: 1 }}><Text style={st.wNewsT}>Get offers and news</Text><Text style={st.wNewsS}>At most 2 a week. Change it any time in Me &gt; App settings.</Text></View>
+          </Pressable>
+        ) : null}
+        <Button testID="b-welcome-signin" title="Sign in" onPress={() => { consent(); setForm('in'); }} />
+        <Button testID="b-welcome-create" kind="line" title="Create an account" onPress={() => { consent(); setForm('new'); }} />
         <Pressable testID="b-welcome-guest" onPress={done} style={{ padding: 14, alignItems: 'center' }} accessibilityRole="button"><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 16 }}>Continue as a guest</Text></Pressable>
       </View>
       <Sheet open={Boolean(form)} onClose={() => setForm('')} title="Your account">{form ? <SignedOut key={form} start={form} onDone={done} /> : null}</Sheet>
@@ -245,6 +261,11 @@ const st = StyleSheet.create({
   welcome: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.bg, paddingHorizontal: 24, zIndex: 50, elevation: 50 },
   wTitle: { fontFamily: SERIF, fontSize: 28, color: C.ink, textAlign: 'center', marginTop: 20 },
   wSub: { fontSize: 15, color: C.muted, textAlign: 'center', marginTop: 10, lineHeight: 22, maxWidth: 320 },
+  wNews: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 4, marginBottom: 4 },
+  wBox: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+  wBoxOn: { backgroundColor: C.gold },
+  wNewsT: { color: C.ink, fontSize: 16, fontWeight: '700' },
+  wNewsS: { color: C.muted, fontSize: 13, marginTop: 2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
   splash: { fontFamily: SERIF, fontSize: 26, letterSpacing: 4, color: C.brown, marginTop: 12 },
   tabs: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 },

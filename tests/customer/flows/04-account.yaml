@@ -49,7 +49,7 @@ appId: np.com.pickmecafe.app
 - tapOn: ".*Add an address.*"
 - waitForAnimationToEnd
 - tapOn:
-    id: "f-address"
+    id: "f-address-and-landmark"
 - inputText: "Sigreni, Hetauda-12"
 - takeScreenshot: d08-address-keyboard-up
 - tapOn:

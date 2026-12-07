@@ -2210,11 +2210,13 @@
     if (!box) return;
     const me = signedIn() ? A.me.me : null;
     const title = me ? `${avatarHtml(me)} Hi${me.name ? ' ' + esc(me.name.split(' ')[0]) : ''}` : 'Your orders';
-    const top = `<header><h2>${['signin', 'signup', 'reset'].includes(A.view) ? ({ signin: 'Your account', signup: 'Your account', reset: 'Forgot password' })[A.view] : title}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>`;
+    const top = `<header><h2>${['signin', 'signup', 'reset', 'codein'].includes(A.view) ? ({ signin: 'Your account', signup: 'Your account', reset: 'Forgot password', codein: 'Sign in with a code' })[A.view] : A.view === 'faq' ? esc((S.c.faq && S.c.faq.title) || 'Questions and answers') : title}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>`;
     let body = '';
     // Version 23 (owner, 1 Dec 2026): sign in, create an account and forgot password are one page with a switch on top.
     const sw = ['signin', 'signup', 'reset'].includes(A.view) && codesOn() ? `<div class="acct-switch" role="tablist"><button type="button" role="tab" class="${A.view === 'signup' ? '' : 'on'}" data-act="account" data-id="signin">Sign in</button><button type="button" role="tab" class="${A.view === 'signup' ? 'on' : ''}" data-act="account" data-id="signup">Create account</button></div>` : '';
-    if (A.view === 'signin') body = signinHtml();
+    if (A.view === 'codein') body = codeinHtml();
+    else if (A.view === 'faq') body = tabsHtml() + faqHtml();
+    else if (A.view === 'signin') body = signinHtml();
     else if (A.view === 'signup') body = signupHtml();
     else if (A.view === 'reset') body = resetHtml();
     else if (A.view === 'points') body = tabsHtml() + pointsViewHtml();
@@ -2274,14 +2276,25 @@
   function pointsViewHtml() {
     const L = LY();
     const p = signedIn() ? A.me.points : A.look && A.look.points;
-    const how = `<ul class="pts-how"><li>Every finished order gives you ${Number(L.percent) || 0}% back as points.</li><li>1 point = ${rs(Number(L.rupeesPerPoint) || 1)} off a later order${Number(L.minSpend) ? `, from ${Number(L.minSpend)} points` : ''}.</li><li>Points last ${Number(L.expiryMonths) || 12} months.</li>${Number(L.birthdayPoints) ? `<li>${Number(L.birthdayPoints)} birthday points in your birthday week (with an account and your birthday in Settings).</li>` : ''}<li>Points belong to your phone number: give it when you order, even at your table.</li></ul>`;
+    // Next build (7 Dec 2026): the admin's own rules (one a line, Loyalty points > Rules), else written from the numbers.
+    const own = String(L.rules || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const R = S.c.referral || {};
+    const rules = own.length ? own : [`Every finished order gives you ${Number(L.percent) || 0}% back as points.`, `1 point = ${rs(Number(L.rupeesPerPoint) || 1)} off a later order${Number(L.minSpend) ? `, from ${Number(L.minSpend)} points` : ''}.`, 'To spend them, choose your points at checkout.', 'Points on orders paid at your door come once the rider hands the cash to the cafe.', `Points last ${Number(L.expiryMonths) || 12} months.`,
+      ...(Number(L.birthdayPoints) ? [`${Number(L.birthdayPoints)} birthday points in your birthday week (with an account and your birthday in Settings).`] : []),
+      ...(R.on !== false ? [`Refer a friend: they get ${rs(Number(R.welcome) || 100)} off their first order and you get ${Number(R.reward) || 100} points (up to ${Number(R.cap) || 500}).`] : []),
+      'Points belong to your phone number: give it when you order, even at your table.'];
+    const how = `<h3 class="pts-h">How points work</h3><ul class="pts-how">${rules.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    const hist = p && Array.isArray(p.history) && p.history.length ? `<h3 class="pts-h">History</h3><ul class="pts-hist">${p.history.map((l) => `<li><span><b>${esc(l.what)}</b>${l.order ? ` <small>${esc(l.order)}</small>` : ''}<small>${esc(new Date(l.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}${l.note ? ` · ${esc(l.note)}` : ''}</small></span><b class="${l.amount < 0 ? 'neg' : 'pos'}">${l.amount > 0 ? '+' : ''}${l.amount}</b></li>`).join('')}</ul>` : '';
     const note = signedIn() && A.me.me.phone && !A.me.canSpend ? `<p class="hint acct-warn">Show this screen at the counter once so staff can confirm your phone number ${esc(A.me.me.phone)}. After that you can use your points straight from checkout.</p>` : signedIn() && !A.me.me.phone ? '<p class="hint acct-warn">Add your phone number in Settings: points are kept by phone number.</p>' : '';
-    return `${pointsCardHtml(p, signedIn() && A.me.canSpend)}${note}${!signedIn() && !p ? '<p class="hint">Type your phone number under Orders to see its points.</p>' : ''}${how}${accountCta()}`;
+    return `${pointsCardHtml(p, signedIn() && A.me.canSpend)}${note}${!signedIn() && !p ? '<p class="hint">Type your phone number under Orders to see its points.</p>' : ''}${hist}${how}${accountCta()}`;
   }
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function settingsHtml() {
     const me = signedIn() ? A.me.me : null;
+    const faq = ((S.c.faq && S.c.faq.items) || []).filter((q) => q && q.show !== false && String(q.q || '').trim());
     const general = `<section class="set-group"><h3>Help and information</h3>
+        <button type="button" class="set-row" data-act="cafechat">${ICON.chat}<span>Help (Chat with us)</span></button>
+        ${faq.length ? `<button type="button" class="set-row" data-act="account" data-id="faq">${ICON.receipt}<span>${esc((S.c.faq && S.c.faq.title) || 'Questions and answers')}</span></button>` : ''}
         <button type="button" class="set-row" data-act="chat">${ICON.chat}<span>Contact us</span></button>
         <a class="set-row" href="/privacy">${ICON.lock}<span>Privacy policy</span></a>
         ${S.c.appCard && S.c.appCard.show !== false ? `<a class="set-row" href="/#get-app" data-act="close">${ICON.download}<span>Get the app</span></a>` : ''}
@@ -2307,10 +2320,15 @@
         <label class="f"><span>Login ID (optional; you can also sign in with your email or phone)</span><input name="username" maxlength="60" autocapitalize="off" autocomplete="username" value="${esc(me.username)}"></label>
         <label class="set-check"><input type="checkbox" name="offers"${me.prefs.offers ? ' checked' : ''}><span>Tell me about offers and new specials</span></label>
         <p class="form-msg" role="alert"></p><button class="btn" type="submit"><span>Save my details</span></button></form>
-      <form class="form set-group" data-form="password" novalidate><h3>Password</h3>
+      ${A.cfg && A.cfg.sms && me.phone && !me.phoneVerified ? `<form class="form set-group" data-form="confirmphone" novalidate><h3>Confirm my phone number</h3>
+        <p class="hint">We send a code by SMS to <b>${esc(me.phone)}</b>. With a confirmed phone you can use your points straight from checkout.</p>
+        ${A.su.phone ? `<label class="f"><span>The code we sent to ${esc(A.su.phone)}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>` : ''}
+        <p class="form-msg" role="alert"></p><button class="btn btn--ghost" type="submit"><span>${A.su.phone ? 'Confirm my phone' : 'Send me a code'}</span></button></form>` : ''}
+      <form class="form set-group" data-form="password" novalidate><h3>Account and security: password</h3>
         ${me.hasPassword ? '<label class="f"><span>Current password</span><input name="current" type="password" autocomplete="current-password" required></label>' : ''}
         <label class="f"><span>New password</span><input name="password" type="password" autocomplete="new-password" required minlength="4" placeholder="At least 4 characters"></label>
-        <p class="form-msg" role="alert"></p><button class="btn btn--ghost" type="submit"><span>Change password</span></button></form>
+        <p class="form-msg" role="alert"></p><button class="btn btn--ghost" type="submit"><span>Change password</span></button>
+        ${codesOn() ? '<button type="button" class="link-btn" data-act="account" data-id="reset"><span>Forgot password?</span></button>' : ''}</form>
       <form class="form set-group" data-form="newemail" novalidate><h3>Email</h3>
         <p class="hint">${me.email ? `Now: <b>${esc(me.email)}</b>` : 'No email yet.'}</p>
         ${A.su.change ? `<label class="f"><span>Code we sent to ${esc(A.su.change)}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>` : '<label class="f"><span>New email</span><input name="to" type="email" autocomplete="email" maxlength="120" required></label>'}
@@ -2327,9 +2345,24 @@
         <label class="f f--wide"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
         <p class="form-msg f--wide" role="alert"></p>
         <button class="btn f--wide" type="submit"><span>Sign in</span></button>
-        ${codesOn() ? `<div class="row f--wide"><button type="button" class="link-btn" data-act="account" data-id="reset"><span>Forgot password?</span></button></div>` : ''}
+        ${codesOn() ? `<div class="row f--wide"><button type="button" class="link-btn" data-act="account" data-id="reset"><span>Forgot password?</span></button>${A.cfg && A.cfg.sms ? '<button type="button" class="link-btn" data-act="account" data-id="codein"><span>Sign in with a code by SMS</span></button>' : ''}</div>` : ''}
         <button type="button" class="link-btn f--wide" data-act="account" data-id="orders"><span>Back</span></button>
       </form>`;
+  }
+  // Next build (7 Dec 2026): sign in with a 6-digit code by SMS (or email) instead of the password.
+  function codeinHtml() {
+    const st = A.su.codein || {};
+    return `<form class="form" data-form="codein" novalidate>${codeSteps('codein')}
+        <p class="form-msg f--wide" role="alert"></p>
+        <button class="btn f--wide" type="submit"><span>${!st.to ? 'Send me a code' : 'Sign in'}</span></button>
+        <button type="button" class="link-btn f--wide" data-act="account" data-id="signin"><span>Sign in with my password</span></button>
+      </form>`;
+  }
+  // Next build (7 Dec 2026): questions and answers (admin: Questions and answers (FAQ)).
+  function faqHtml() {
+    const list = ((S.c.faq && S.c.faq.items) || []).filter((q) => q && q.show !== false && String(q.q || '').trim());
+    return `<div class="faq">${list.map((q) => `<details class="faq-q"><summary>${esc(q.q)}</summary><p>${esc(q.a)}</p></details>`).join('') || '<p class="empty">No questions yet.</p>'}</div>
+      <p class="hint">Still a question? <button type="button" class="link-btn" data-act="cafechat"><span>Help (Chat with us)</span></button></p>`;
   }
   const toLabel = () => (A.cfg && A.cfg.sms ? 'Email or phone number' : 'Email');
   function codeSteps(kind) {
@@ -2438,6 +2471,27 @@
       form.reset();
       return 'Your password is changed.';
     },
+    async codein(d) {
+      const st = A.su.codein = A.su.codein || {};
+      if (!st.to) { const r = await call('POST', '/api/account/code', { to: d.to, purpose: 'login' }); st.to = r.to; paintAccount(); return; }
+      const v = await call('POST', '/api/account/verify', { to: st.to, code: d.code, purpose: 'login' });
+      const r = await call('POST', '/api/account/code-login', { ticket: v.ticket });
+      await signedInNow(r);
+    },
+    async confirmphone(d) {
+      const ph = A.me.me.phone;
+      if (!A.su.phone) {
+        const r = await call('POST', '/api/account/code', { to: ph, purpose: 'change' });
+        A.su.phone = r.to;
+        paintAccount();
+        return;
+      }
+      const v = await call('POST', '/api/account/verify', { to: A.su.phone, code: d.code, purpose: 'change' });
+      A.me = await call('POST', '/api/account/email', { ticket: v.ticket, device: DEVICE });
+      A.su.phone = '';
+      paintAccount();
+      toast('Your phone number is confirmed.');
+    },
     async newemail(d) {
       if (!A.su.change) {
         const r = await call('POST', '/api/account/code', { to: d.to, purpose: 'change' });
@@ -2457,7 +2511,7 @@
       const v = el.dataset.id || (signedIn() ? 'orders' : 'orders');
       if ($('.modal--acct')) {
         const was = A.view;
-        const form = (x) => ['signin', 'signup', 'reset'].includes(x);
+        const form = (x) => ['signin', 'signup', 'reset', 'codein', 'faq'].includes(x);
         if (v === was) return;
         // Back from Sign in / Create account / Forgot password returns to the view before it.
         if (form(v)) navPush('step', () => { A.view = was; paintAccount(); });

@@ -274,9 +274,11 @@ module.exports = function grow(x) {
     if (!device && !c) return bad(res, 'Unknown phone.');
     const list = DELIV.tokens.get();
     let n = 0;
-    for (const t of list) if (t.kind === 'customer' && ((device && t.device === device) || (c && t.customerId === c.id))) { t.offers = Boolean(b.offers); n += 1; }
+    // `offers` and (next build, 7 Dec 2026) `updates` (order status notifications); a key left out keeps its value.
+    const has = (k) => b[k] !== undefined;
+    for (const t of list) if (t.kind === 'customer' && ((device && t.device === device) || (c && t.customerId === c.id))) { if (has('offers')) t.offers = Boolean(b.offers); if (has('updates')) t.updates = b.updates !== false; n += 1; }
     await DELIV.tokens.set(list);
-    if (c) { const all = people.get(); const me = all.find((y) => y.id === c.id); if (me) { me.prefs = Object.assign({}, me.prefs, { offers: Boolean(b.offers) }); await people.set(all); } }
+    if (c) { const all = people.get(); const me = all.find((y) => y.id === c.id); if (me) { me.prefs = Object.assign({}, me.prefs, has('offers') ? { offers: Boolean(b.offers) } : {}, has('updates') ? { orderUpdates: b.updates !== false } : {}); await people.set(all); } }
     res.json({ ok: true, phones: n });
   });
 

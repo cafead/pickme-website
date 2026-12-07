@@ -48,10 +48,13 @@ appId: np.com.pickmecafe.app
 - tapOn: "Close"
 - waitForAnimationToEnd
 - assertVisible: ".*Sita G.*"
-# Change password: a wrong current password must be refused, the password stays as it is
+# Change password (next build: inside Account and security): a wrong current password must be refused
 - scrollUntilVisible:
-    element: ".*Change password.*"
+    element: ".*Account and security.*"
     direction: DOWN
+- tapOn: ".*Account and security.*"
+- waitForAnimationToEnd
+- takeScreenshot: g01b-account-security
 - tapOn: ".*Change password.*"
 - waitForAnimationToEnd
 - tapOn:
@@ -80,22 +83,39 @@ appId: np.com.pickmecafe.app
 - takeScreenshot: g03-refer
 - tapOn: "Close"
 - waitForAnimationToEnd
-# Check for updates
+# FAQ (next build)
 - scrollUntilVisible:
-    element: ".*Check for updates.*"
+    element: "FAQ"
     direction: DOWN
+- tapOn: "FAQ"
+- waitForAnimationToEnd
+- tapOn: ".*Do you deliver.*"
+- takeScreenshot: g03b-faq
+- tapOn: "Close"
+- waitForAnimationToEnd
+# App settings > Check for updates (next build)
+- scrollUntilVisible:
+    element: ".*App settings.*"
+    direction: DOWN
+- tapOn: ".*App settings.*"
+- waitForAnimationToEnd
+- takeScreenshot: g03c-app-settings
 - tapOn: ".*Check for updates.*"
 - waitForAnimationToEnd
 - takeScreenshot: g04-updates
 - tapOn: "Close"
 - waitForAnimationToEnd
-# Delete account: the phone asks first; keep it
+# Delete account (Account and security): the phone asks first; keep it
 - scrollUntilVisible:
-    element: ".*Delete account.*"
+    element: ".*Account and security.*"
     direction: DOWN
+- tapOn: ".*Account and security.*"
+- waitForAnimationToEnd
 - tapOn: ".*Delete account.*"
 - assertVisible: "Delete my account?"
 - tapOn: "(?i)keep it"
+- waitForAnimationToEnd
+- tapOn: "Close"
 - waitForAnimationToEnd
 # Order history
 - scrollUntilVisible:
