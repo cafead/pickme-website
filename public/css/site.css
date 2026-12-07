@@ -846,7 +846,7 @@ body.lock #toast.is-on { transform: translate(-50%, 0); }
 .modal--acct { display: grid; gap: 14px; align-content: start; }
 @media (min-width: 640px) { .modal.modal--acct { width: min(560px, 100% - 24px); } }
 .acct-tabs { display: flex; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
-.acct-tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.acct-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
 .acct-tabs button.is-on { background: var(--accent); color: #fff; }
 .acct-look { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 .acct-cta { display: grid; gap: 10px; padding: 14px; border: 1px dashed var(--gold, var(--line)); border-radius: 18px; }
@@ -889,7 +889,8 @@ body.lock #toast.is-on { transform: translate(-50%, 0); }
 .pts-hist .neg { color: #8E2A1E; }
 .faq { display: grid; gap: 8px; }
 .faq-q { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 14px; }
-.faq-q summary { cursor: pointer; padding: 13px 0; font-weight: 600; list-style: none; }
+.faq-q summary { cursor: pointer; padding: 13px 0; min-height: 44px; box-sizing: border-box; font-weight: 600; list-style: none; }
+.faq-q summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 .faq-q summary::-webkit-details-marker { display: none; }
 .faq-q summary::after { content: '+'; float: right; color: var(--accent); }
 .faq-q[open] summary::after { content: '−'; }
@@ -1111,7 +1112,7 @@ button.chat-row { width: 100%; font: inherit; text-align: left; cursor: pointer;
 
 /* Text buttons in the account sheet ("Forgot password?", "Back", "Sign in with a code by SMS"). They had no style of
    their own, so phones drew grey system buttons (seen 7 Dec 2026, next build). */
-.link-btn { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 6px 0; margin: 0; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link-btn { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 6px 0; margin: 0; min-height: 44px; display: inline-flex; align-items: center; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .link-btn:hover { opacity: .85; }
-.hint .link-btn { padding: 0; font-weight: 600; }
+.hint .link-btn { padding: 0; font-weight: 600; min-height: 0; display: inline; }
 .form .row .link-btn { margin-right: 16px; }

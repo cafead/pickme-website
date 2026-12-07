@@ -2323,7 +2323,7 @@
       ${A.cfg && A.cfg.sms && me.phone && !me.phoneVerified ? `<form class="form set-group" data-form="confirmphone" novalidate><h3>Confirm my phone number</h3>
         <p class="hint">We send a code by SMS to <b>${esc(me.phone)}</b>. With a confirmed phone you can use your points straight from checkout.</p>
         ${A.su.phone ? `<label class="f"><span>The code we sent to ${esc(A.su.phone)}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>` : ''}
-        <p class="form-msg" role="alert"></p><button class="btn btn--ghost" type="submit"><span>${A.su.phone ? 'Confirm' : 'Send me a code'}</span></button></form>` : ''}
+        <p class="form-msg" role="alert"></p><button class="btn btn--ghost" type="submit"><span>${A.su.phone ? 'Confirm my phone' : 'Send me a code'}</span></button></form>` : ''}
       <form class="form set-group" data-form="password" novalidate><h3>Account and security: password</h3>
         ${me.hasPassword ? '<label class="f"><span>Current password</span><input name="current" type="password" autocomplete="current-password" required></label>' : ''}
         <label class="f"><span>New password</span><input name="password" type="password" autocomplete="new-password" required minlength="4" placeholder="At least 4 characters"></label>

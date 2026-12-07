@@ -485,7 +485,7 @@ module.exports = function customers(x) {
     if (b.prefs && typeof b.prefs === 'object') c.prefs = { orderUpdates: b.prefs.orderUpdates !== false, offers: Boolean(b.prefs.offers) };
     if (typeof b.password === 'string' && b.password) {
       if (b.password.length < MIN_PW) return bad(res, SHORT_PW);
-      if (c.hash && !checkHash(c, b.current)) return res.status(401).json({ error: 'Your current password is not right.' });
+      if (c.hash && !checkHash(c, b.current)) return res.status(401).json({ error: 'That is not the current password. Try it again, or choose Forgot password.' });
       Object.assign(c, makeHash(b.password));
       c.v = (c.v || 0) + 1;
       fresh = issueCust(c);
