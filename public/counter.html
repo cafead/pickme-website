@@ -260,6 +260,24 @@
 
 <script src="/js/bs.js"></script>
 <script>
+  // Next build (owner, 5 Dec 2026): what a chat message can carry besides its text, shown on the counter page (photos,
+  // a file, a voice message, a location, forwarded, deleted). Writing them is done in the staff app.
+  function richBits(m, cust) {
+    if (m.deleted) return '<p><i>🚫 This message was deleted</i></p>';
+    const e = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const pics = m.photos || (cust && m.photo ? [{ url: m.photo }] : null);
+    let h = m.fwd ? '<small><i>↪ Forwarded</i></small>' : '';
+    if (pics) h += `<p>${pics.map((p) => (p.gone ? '📷 removed ' : `<a href="${e(p.url)}" target="_blank" rel="noopener"><img src="${e(p.url)}" alt="Photo" style="width:96px;height:96px;object-fit:cover;border-radius:8px;margin:2px"></a>`)).join('')}</p>`;
+    if (m.photoGone) h += '<p><i>📷 Photo removed after 5 days</i></p>';
+    if (m.file) h += m.file.gone ? '<p>📄 File removed</p>' : `<p><a href="${e(m.file.url)}?n=${encodeURIComponent(m.file.name)}" target="_blank" rel="noopener">📄 ${e(m.file.name)}</a></p>`;
+    if (m.voice) h += m.voice.gone ? '<p>🎤 Voice message removed</p>' : `<p><audio controls preload="none" src="${e(m.voice.url)}" style="max-width:220px;height:36px"></audio></p>`;
+    if (m.loc) h += `<p><a href="https://www.google.com/maps/search/?api=1&query=${m.loc.lat},${m.loc.lng}" target="_blank" rel="noopener">📍 ${e(m.loc.label || 'Location')}</a></p>`;
+    return h;
+  }
+
+  // 2 Dec 2026: /counter#soldout and #points (staff app buttons) must not flash the Orders screen while the page starts.
+  if (/^#(soldout|points)$/.test(location.hash)) document.documentElement.className += ' only-' + location.hash.slice(1) + (window.ReactNativeWebView ? ' only-app' : '');
+
   // "For" line: Nepali date and 12-hour time, like the rest of the website.
   function forWhen(o) {
     if (!o.schedule) return 'as soon as possible';
@@ -423,7 +441,7 @@
     try {
       const t = await api('GET', `/api/desk/chats/${encodeURIComponent(CH.id)}`);
       const body = pane.querySelector('.cp-body');
-      const html = (t.msgs || []).map((m) => `<div class="cm ${m.from === 'staff' ? 'me' : 'them'}">${m.reply ? `<q class="tq">${esc(m.reply.name)}: ${esc(m.reply.text)}</q>` : ''}<p>${esc(m.text)}</p><small>${m.from === 'staff' ? esc(m.name || '') + ' · ' : ''}${clock(m.at)}${(m.reacts || []).length ? ` · ${m.reacts.map((r) => r.e).join(' ')}` : ''}</small></div>`).join('') || '<p class="cp-empty">No messages yet. Write the first one.</p>';
+      const html = (t.msgs || []).map((m) => `<div class="cm ${m.from === 'staff' ? 'me' : 'them'}">${m.reply && !m.deleted ? `<q class="tq">${esc(m.reply.name)}: ${esc(m.reply.text)}</q>` : ''}${richBits(m, true)}${m.text ? `<p>${esc(m.text)}</p>` : ''}<small>${m.from === 'staff' ? esc(m.name || '') + ' · ' : ''}${m.edited && !m.deleted ? 'edited · ' : ''}${clock(m.at)}${m.tick ? ` ${m.tick === 'seen' ? '✓✓ seen' : m.tick === 'got' ? '✓✓' : '✓'}` : ''}${(m.reacts || []).length ? ` · ${m.reacts.map((r) => r.e).join(' ')}` : ''}</small></div>`).join('') || '<p class="cp-empty">No messages yet. Write the first one.</p>';
       if (body.dataset.html !== html) { body.innerHTML = html; body.dataset.html = html; body.scrollTop = body.scrollHeight; }
       pane.querySelector('.cp-form').hidden = false;
       pane.querySelector('.cp-title').innerHTML = `<button type="button" data-thread="">‹</button> ${esc(/^g-/.test(CH.id) ? (t.name || 'A guest') : CH.id)}${t.phone ? ` · <a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : ''}`;
@@ -608,14 +626,14 @@
     const key = d.msgs.length ? d.msgs[d.msgs.length - 1].id : '';
     if (key === TM.last && box.children.length) return;
     TM.last = key;
-    box.innerHTML = d.msgs.length ? d.msgs.map((m) => `<div class="tm${m.mine ? ' me' : ''}">${m.mine ? '' : `<b>${esc(m.name)}${m.role === 'owner' && m.name !== 'Owner' ? ' · Owner' : m.role === 'rider' ? ' · Rider' : ''}</b>`}${m.reply ? `<q class="tq">${esc(m.reply.mine ? 'You' : m.reply.name)}: ${esc(m.reply.text)}</q>` : ''}${esc(m.text)}<small>${when(m.at)}${(m.reacts || []).length ? ` · ${m.reacts.map((r) => `${r.e}${r.n > 1 ? r.n : ''}`).join(' ')}` : ''}</small></div>`).join('') : '<p>No messages yet. Write to the whole team here: staff, the rider and the owner.</p>';
+    box.innerHTML = d.msgs.length ? d.msgs.map((m) => `<div class="tm${m.mine ? ' me' : ''}">${m.mine ? '' : `<b>${esc(m.name)}${m.role === 'owner' && m.name !== 'Owner' ? ' · Owner' : m.role === 'rider' ? ' · Rider' : ''}</b>`}${m.reply && !m.deleted ? `<q class="tq">${esc(m.reply.mine ? 'You' : m.reply.name)}: ${esc(m.reply.text)}</q>` : ''}${richBits(m, false)}${esc(m.text || '')}<small>${m.edited && !m.deleted ? 'edited · ' : ''}${when(m.at)}${(m.reacts || []).length ? ` · ${m.reacts.map((r) => `${r.e}${r.n > 1 ? r.n : ''}`).join(' ')}` : ''}</small></div>`).join('') : '<p>No messages yet. Write to the whole team here: staff, the rider and the owner.</p>';
     box.scrollTop = box.scrollHeight;
   }
   async function loadTeam() {
     try {
       const open = Boolean(document.getElementById('teampane'));
       const d = await api('GET', '/api/team/chat');
-      if (open) { paintTeam(d); if (d.unread) { await api('POST', '/api/team/chat/seen'); d.unread = 0; } } else if (S.teamUnread !== undefined && d.unread > S.teamUnread) { const m = d.msgs[d.msgs.length - 1]; toast(`Team · ${m.name}: ${m.text.slice(0, 80)}`, 8000); }
+      if (open) { paintTeam(d); if (d.unread) { await api('POST', '/api/team/chat/seen'); d.unread = 0; } } else if (S.teamUnread !== undefined && d.unread > S.teamUnread) { const m = d.msgs[d.msgs.length - 1]; toast(`Team · ${m.name}: ${(m.text || (m.photos ? '📷 Photo' : m.voice ? '🎤 Voice message' : m.file ? '📄 File' : m.loc ? '📍 Location' : '')).slice(0, 80)}`, 8000); }
       S.teamUnread = d.unread;
       $('team-n').hidden = !d.unread; $('team-n').textContent = d.unread > 99 ? '99+' : d.unread;
     } catch (e) { /* next time */ }
