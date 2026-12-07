@@ -4,6 +4,7 @@
 #  - New native parts (a new module, permission, icon): app/native.json gets a new runtime label
 #    (node scripts/native-hash.js --bump) and this workflow builds a new APK for the Releases page. iPhones need a new
 #    App Store build from EAS then.
+# Over the air only with [app-live] in the commit message (owner's command); see the update step.
 # The newest APK is always at https://github.com/cafead/pickme-website/releases/latest/download/PickMeCafe.apk
 # "Run workflow" by hand always builds a new APK.
 # EAS Update needs the EXPO_TOKEN secret (GitHub > Settings > Secrets and variables > Actions); without it the
@@ -72,6 +73,9 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then echo "::warning::No EXPO_TOKEN secret yet: the over-the-air update was not published."; exit 0; fi
+          # Owner, 4 and 7 Dec 2026: a new customers' app version goes to beta first and to customers only on his
+          # command. So the over-the-air update to every phone is published only when the commit message says [app-live].
+          if ! printf '%s' "$MSG" | grep -q "\[app-live\]"; then echo "::notice::Not published to customers: add [app-live] to the commit message when the owner says so."; exit 0; fi
           npx --yes eas-cli@latest update --channel production --platform all --non-interactive --message "$(printf '%s' "${MSG:-Update}" | head -n 1 | cut -c1-200)"
 
   apk:
