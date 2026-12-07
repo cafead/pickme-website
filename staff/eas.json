@@ -10,7 +10,7 @@
         "resourceClass": "default"
       },
       "env": {
-        "BUILD_NUMBER": "24"
+        "BUILD_NUMBER": "25"
       }
     },
     "play": {
@@ -19,7 +19,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "BUILD_NUMBER": "24",
+        "BUILD_NUMBER": "25",
         "PLAY_STORE": "1"
       }
     }

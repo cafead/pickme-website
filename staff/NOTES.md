@@ -1,3 +1,4 @@
+- The chat typing box rises with the keyboard as soon as it opens
 - New delivery steps: the barista taps "Receive and start preparing", the rider answers "Received, going to the cafe" with 5 / 10 / 15 / 20 minutes, and the customer is told only what has really happened
 - Print bill in one tap right after Receive (Android)
 - Rider: Start ride (with "I am leaving the cafe with the order" under it) works only with location on and "Allow all the time"; if location goes off during a ride, the phone rings and the counter is told
