@@ -1,14 +1,6 @@
-- A second owner login (Dipendra): same powers, his own login ID and password, his own name in chats; staff private messages reach both owners
-- The phone's Back button closes an open sheet (notifications, order details) instead of closing the app
-- On iPhone and iPad: Arpana's greeting shows again after logging in (it was invisible and took the first tap)
-- Billing opens on its home page (the orders list) every time, not on the page left last time
-- After the payment QR closes, and when you come back to the app, the screen follows the phone's own brightness again
-- The quick answers in customer chats show their words again on phones with large text
-- Phone and WhatsApp deliveries: New order > Delivery, search the place or pin it on the map, the fee follows the distance (Rs 150 / Rs 250 over 7 km), then "Send to the rider"
-- Every delivery has a tracking link: send it by WhatsApp, Viber or SMS and the customer follows the order and the rider in any browser
-- QR button on the Counter: the cafe's Fonepay QR full screen, for any payment
-- Private chats: the owner can message each staff member and the rider; staff can message only the owner privately
-- Reply with a quote and react with an emoji in the team chat, private chats and customer chats
-- eSewa is hidden for now (the owner can switch it back on in Edit website > Payment)
-- Tap Counter again to go back to the top of the list
-- Works on iPad too
+- New delivery steps: the barista taps "Receive and start preparing", the rider answers "Received, going to the cafe" with 5 / 10 / 15 / 20 minutes, and the customer is told only what has really happened
+- Print bill in one tap right after Receive (Android)
+- Rider: Start ride (with "I am leaving the cafe with the order" under it) works only with location on and "Allow all the time"; if location goes off during a ride, the phone rings and the counter is told
+- The ride starts by itself when the rider leaves the cafe with a prepared order; the owner can also start it for him
+- Rider: "I am at the address" tells the customer the rider has arrived
+- Cash from the rider: take all of it at once; each order closes when its cash is taken

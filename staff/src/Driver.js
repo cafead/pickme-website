@@ -12,17 +12,18 @@ import * as api from './api';
 import { useApp } from './store';
 import { C, rs, clock, minsLeft, shadow, themed } from './theme';
 import { Top, Card, Pill, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Note, Press, Bar, Sheet, Field, Toggle, Avatar, useToast, useTick } from './ui';
-import { startSharing, stopSharing, isSharing } from './driverTask';
-import { quiet } from './notify';
+import { startSharing, stopSharing, isSharing, locState, fixLoc } from './driverTask';
+import { quiet, ring } from './notify';
 
-const TIMES = [0, 5, 10, 15, 20, 30, 45];
+// Next build (owner, 5 Dec 2026): "Received, going to the cafe" with 5 / 10 / 15 / 20 / other minutes (and "Here").
+const TIMES = [5, 10, 15, 20, 0];
 const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const navTo = (o) => {
   const q = o.location ? `${o.location.lat},${o.location.lng}` : encodeURIComponent(`${o.address || ''} Hetauda`);
   Linking.openURL(o.location ? `google.navigation:q=${q}&mode=l` : `https://www.google.com/maps/search/?api=1&query=${q}`).catch(() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`));
 };
 
-function Delivery({ o, n, run, busy, onPay }) {
+function Delivery({ o, n, run, busy, onPay, locOk, askLoc }) {
   useTick(1000);
   const [other, setOther] = useState('');
   const [retime, setRetime] = useState(false);
@@ -53,8 +54,8 @@ function Delivery({ o, n, run, busy, onPay }) {
 
         {!moving && (!eta || retime) ? (
           <View style={s.ask}>
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 17 }}>When can you be at the cafe?</Text>
-            <Text style={{ color: '#D9BF86', fontSize: 13, marginTop: 2 }}>The kitchen makes the order fresh for that time.</Text>
+            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 17 }}>Received, going to the cafe</Text>
+            <Text style={{ color: '#D9BF86', fontSize: 13, marginTop: 2 }}>I reach the cafe in… The kitchen makes the order fresh for that time.</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
               {TIMES.map((m) => <Press key={m} onPress={() => give(m)} style={s.time}><Text style={s.timeN}>{m || 'Here'}</Text><Text style={s.timeL}>{m ? 'min' : 'now'}</Text></Press>)}
             </View>
@@ -71,7 +72,10 @@ function Delivery({ o, n, run, busy, onPay }) {
               <Btn small kind="line" title="Need more time" style={{ flex: 1 }} onPress={() => setRetime(true)} />
               {o.phone ? <Btn small kind="soft" icon="📞" title="Customer" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${o.phone}`)} /> : null}
             </View>
-            <Btn kind="ok" icon="🛵" title="Picked up: start the ride" style={{ marginTop: 10 }} busy={busy === `go-${o.id}`} onPress={() => run(`go-${o.id}`, async () => { await api.driverStep(o.id, 'picked'); await api.driverStep(o.id, 'onway'); }, 'Ride started: the customer can see you', true)} />
+            {/* Next build (owner, 5 Dec 2026): the second line says what the tap means; the ride cannot start without location. */}
+            <Btn kind="ok" icon="🛵" title="Start ride" sub="(I am leaving the cafe with the order)" testID="start-ride" style={{ marginTop: 10 }} busy={busy === `go-${o.id}`}
+              onPress={() => (locOk ? run(`go-${o.id}`, async () => { await api.driverStep(o.id, 'picked'); await api.driverStep(o.id, 'onway'); }, 'Ride started: the customer can see you', true) : askLoc())} />
+            {!locOk ? <Small style={{ marginTop: 6, color: C.bad, fontWeight: '700' }}>Turn location on first, so the customer can see you.</Small> : null}
           </View>
         ) : null}
 
@@ -97,6 +101,7 @@ function Delivery({ o, n, run, busy, onPay }) {
               {o.phone ? <Btn small kind="soft" icon="📞" title="Call customer" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${o.phone}`)} /> : null}
               {!un ? <Btn small kind="line" title="Can't reach customer" style={{ flex: 1 }} onPress={() => run(`un-${o.id}`, () => api.unreachable(o.id, false), 'The cafe is told: 10 minutes start now')} /> : null}
             </View>
+            {!d.arrivedAt && !un ? <Btn small kind="soft" icon="🏠" title="I am at the address" style={{ marginTop: 10 }} busy={busy === `arr-${o.id}`} onPress={() => run(`arr-${o.id}`, () => api.driverArrived(o.id), 'The customer is told you have arrived')} /> : null}
             {o.prepaid ? <Text style={{ marginTop: 10, color: C.ok, fontWeight: '800', textAlign: 'center' }}>Paid online · do not take money</Text> : null}
             <Btn kind="gold" icon={o.paid || o.prepaid ? '✅' : '💵'} title={o.paid || o.prepaid ? 'Delivered' : `At the door: take ${rs(o.total)}`} style={{ marginTop: 10 }} busy={busy === `done-${o.id}`}
               onPress={() => (o.paid || o.prepaid ? run(`done-${o.id}`, () => api.driverStep(o.id, 'delivered'), 'Delivered. Well done!') : onPay(o))} />
@@ -144,6 +149,28 @@ function PaySheet({ o, onClose, onDone }) {
   );
 }
 
+// Full screen, over everything, until location is on and allowed all the time (it cannot be closed by hand).
+const WHY = {
+  services: ['Location is off on this phone', 'Turn it on so the customer can see you.', 'Turn location on'],
+  fg: ['Pick Me Cafe Staff may not use your location', 'Allow it so the customer can see you.', 'Allow location'],
+  bg: ['Choose "Allow all the time"', 'Otherwise the customer loses you when the screen goes off. In the settings: Permissions > Location > Allow all the time.', 'Open the settings'],
+};
+function LocGate({ open, st, moving, onFix }) {
+  const inset = useSafeAreaInsets();
+  const w = WHY[st.why] || WHY.fg;
+  return (
+    <Modal visible={Boolean(open)} animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top + 30, paddingBottom: inset.bottom + 20, paddingHorizontal: 24, justifyContent: 'center' }} testID="loc-gate">
+        <Text style={{ fontSize: 56, textAlign: 'center' }}>📍</Text>
+        <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800', textAlign: 'center', marginTop: 12 }}>Turn on location so the customer can see you</Text>
+        <Text style={{ color: '#D9BF86', fontSize: 16, textAlign: 'center', marginTop: 10 }}>{w[0]}. {w[1]}</Text>
+        {moving ? <Text style={{ color: '#F3B4A8', fontSize: 15, textAlign: 'center', marginTop: 10, fontWeight: '700' }}>You are on a delivery: the cafe has been told your location is off.</Text> : <Text style={{ color: '#D9BF86', fontSize: 14, textAlign: 'center', marginTop: 10 }}>Start ride works once it is on.</Text>}
+        <Btn kind="gold" title={w[2]} style={{ marginTop: 26 }} onPress={onFix} testID="loc-fix" />
+      </View>
+    </Modal>
+  );
+}
+
 export default function Driver({ openRecord }) {
   const { data, loaded, refresh, session, offline, photo } = useApp();
   const toast = useToast();
@@ -151,6 +178,8 @@ export default function Driver({ openRecord }) {
   const [pull, setPull] = useState(false);
   const [paying, setPaying] = useState(null);
   const [share, setShare] = useState(false);
+  const [loc, setLoc] = useState({ ok: true, why: '' });
+  const [gate, setGate] = useState(false);
   const active = data.mine.active || [];
   const moving = active.some((o) => o.delivery && ['picked', 'onway'].includes(o.delivery.status));
   const leave = Boolean(data.state.leave);
@@ -166,6 +195,24 @@ export default function Driver({ openRecord }) {
       setShare(await isSharing());
     })();
   }, [hasWork, returning, loaded, session.token, toast]);
+  // Next build: during any delivery the location must be on and allowed all the time. Checked every 10 seconds;
+  // off in the middle of a ride: the phone rings and the counter is told (the server also notices when nothing comes).
+  const told = useRef(false);
+  useEffect(() => {
+    if (!hasWork) { setGate(false); told.current = false; return undefined; }
+    let live = true;
+    const look = async () => {
+      const st = await locState();
+      if (!live) return;
+      setLoc(st);
+      setGate(!st.ok);
+      if (st.ok) { told.current = false; if (!(await isSharing())) { const why = await startSharing(session.token); if (!why) setShare(true); } }
+      else if (moving && !told.current) { told.current = true; ring('Turn your location on', 'The customer cannot see you on the way.', 'alarm').catch(() => {}); api.locationOff(st.why).catch(() => {}); }
+    };
+    look();
+    const t = setInterval(look, 10e3);
+    return () => { live = false; clearInterval(t); };
+  }, [hasWork, moving, session.token]);
   const run = async (key, fn, ok) => {
     setBusy(key); quiet();
     try { await fn(); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); if (ok) toast(ok); } catch (e) { toast(e.message, 'bad'); }
@@ -199,7 +246,7 @@ export default function Driver({ openRecord }) {
         {data.cash.total > 0 ? <Note kind="warn" style={{ marginBottom: 12 }}>💵 You carry {rs(data.cash.total)} of the cafe's cash. Hand it to the counter: they tap "Cash received".</Note> : null}
         {!loaded ? <><Skeleton height={220} /><Skeleton height={120} /></> : null}
         {loaded && !active.length ? <Empty icon="🛵" title="No delivery right now" text="When an order for delivery comes in, this phone rings and it shows here." /> : null}
-        {active.map((o, n) => <Delivery key={o.id} o={o} n={n} run={run} busy={busy} onPay={setPaying} />)}
+        {active.map((o, n) => <Delivery key={o.id} o={o} n={n} run={run} busy={busy} onPay={setPaying} locOk={loc.ok} askLoc={() => setGate(true)} />)}
         {done.length ? <H2 style={{ marginTop: 10, marginBottom: 10 }}>Delivered today</H2> : null}
         {done.map((o) => (
           <Card key={o.id} style={{ paddingVertical: 12 }}>
@@ -212,6 +259,7 @@ export default function Driver({ openRecord }) {
         <Btn kind="line" icon="📒" title="My deliveries, km and cash" style={{ marginTop: 8 }} onPress={openRecord} />
       </ScrollView>
       <PaySheet o={paying} onClose={() => setPaying(null)} onDone={paid} />
+      <LocGate open={gate && hasWork} st={loc} moving={moving} onFix={async () => { await fixLoc(loc); const st = await locState(); setLoc(st); setGate(!st.ok); }} />
     </View>
   );
 }
@@ -219,7 +267,7 @@ const s = themed(() => ({
   id: { color: C.ink, fontWeight: '800', fontSize: 18 },
   total: { color: C.ink, fontWeight: '800', fontSize: 18, marginBottom: 4 },
   ask: { backgroundColor: C.dark, borderRadius: 18, padding: 16, marginTop: 14 },
-  time: { width: '22.5%', backgroundColor: C.gold, borderRadius: 14, paddingVertical: 10, alignItems: 'center' },
+  time: { width: '18%', backgroundColor: C.gold, borderRadius: 14, paddingVertical: 10, alignItems: 'center' },
   timeN: { color: '#fff', fontSize: 19, fontWeight: '800' },
   timeL: { color: '#fff', opacity: 0.85, fontSize: 10, fontWeight: '700' },
   ride: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.okSoft, borderRadius: 16, padding: 14 },

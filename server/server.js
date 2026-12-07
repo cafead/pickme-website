@@ -532,7 +532,7 @@ const allow = (...roles) => (req, res, next) => {
 const admin = allow('admin');
 const desk = allow('admin', 'staff');
 const who = (req) => (req.session && req.session.staff ? `${req.session.role === 'driver' ? 'driver' : 'staff'}:${req.session.staff.username}` : req.session && req.session.owner ? `owner:${req.session.owner.username}` : 'owner');
-const ownerPublic = (o) => ({ id: o.id, username: o.username, name: o.name, active: o.active !== false, createdAt: o.createdAt, lastLoginAt: o.lastLoginAt || '' });
+const ownerPublic = (o) => ({ id: o.id, username: o.username, name: o.name, active: o.active !== false, createdAt: o.createdAt, lastLoginAt: o.lastLoginAt || '', hasPassword: Boolean(o.hash), setupUntil: o.setup && Date.parse(o.setup.until) > Date.now() ? o.setup.until : '' });
 const staffPublic = (s) => ({ photo: s.photo || '', id: s.id, username: s.username, name: s.name, role: s.role === 'driver' ? 'driver' : 'staff', phone: s.phone || '', active: Boolean(s.active), createdAt: s.createdAt, lastLoginAt: s.lastLoginAt || '' });
 function setCookie(req, res, token, remember) {
   const secure = req.secure ? '; Secure' : '';
@@ -1703,12 +1703,57 @@ app.post('/api/admin/owners', admin, json, async (req, res) => {
   if (!name) return bad(res, 'Enter the owner\'s name.');
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) return bad(res, 'The login ID needs 3 to 30 letters, numbers, dots or dashes.');
   if (a.staff.some((x) => x.username === username) || a.owners.some((x) => x.username === username)) return bad(res, 'That login ID is already used.');
-  if (typeof req.body.password !== 'string' || req.body.password.length < 6) return bad(res, 'The password needs at least 6 characters.');
-  const o = { id: 'o_' + crypto.randomBytes(6).toString('hex'), username, name, ...makeHash(req.body.password), active: true, v: 1, createdAt: new Date().toISOString() };
+  // Next build (owner, 5 Dec 2026): the new owner chooses his own password through a one-time link, so nobody else
+  // ever knows it. A password typed here still works (the old way).
+  const pw = typeof req.body.password === 'string' ? req.body.password : '';
+  if (pw && pw.length < 6) return bad(res, 'The password needs at least 6 characters.');
+  const o = { id: 'o_' + crypto.randomBytes(6).toString('hex'), username, name, ...(pw ? makeHash(pw) : {}), active: true, v: 1, createdAt: new Date().toISOString() };
+  const link = pw ? '' : setupLinkFor(o);
   a.owners.push(o);
   await auth.set(a);
   audit(who(req), 'owner-added', username);
-  res.json(ownerPublic(o));
+  res.json({ ...ownerPublic(o), ...(link ? { setupLink: link } : {}) });
+});
+// A one-time link (3 days) for an owner login to choose its own password. Only a hash of the link is kept.
+const SETUP_DAYS = 3;
+function setupLinkFor(o) {
+  const t = crypto.randomBytes(24).toString('base64url');
+  o.setup = { hash: crypto.createHash('sha256').update(t).digest('hex'), until: new Date(Date.now() + SETUP_DAYS * 86400e3).toISOString() };
+  return `${SITE_URL()}/owner-setup#${t}`;
+}
+const ownerBySetup = (t) => {
+  if (typeof t !== 'string' || t.length < 20 || t.length > 80) return null;
+  const h = crypto.createHash('sha256').update(t).digest('hex');
+  return (auth.get().owners || []).find((x) => x.setup && x.setup.hash === h && Date.parse(x.setup.until) > Date.now()) || null;
+};
+app.post('/api/admin/owners/:id/setup-link', admin, async (req, res) => {
+  const a = auth.get();
+  const o = (a.owners || []).find((x) => x.id === req.params.id);
+  if (!o) return res.sendStatus(404);
+  const link = setupLinkFor(o);
+  await auth.set(a);
+  audit(who(req), 'owner-setup-link', o.username);
+  res.json({ ...ownerPublic(o), setupLink: link });
+});
+app.post('/api/owner-setup/info', limit('ownersetup', 30, 15 * 60e3), json, (req, res) => {
+  const o = ownerBySetup(req.body.token);
+  if (!o) return res.status(404).json({ error: 'This link has expired or was already used. Ask the owner for a new one.' });
+  res.json({ name: o.name, username: o.username, until: o.setup.until });
+});
+app.post('/api/owner-setup', limit('ownersetup', 30, 15 * 60e3), json, async (req, res) => {
+  const a = auth.get();
+  const o0 = ownerBySetup(req.body.token);
+  const o = o0 && (a.owners || []).find((x) => x.id === o0.id);
+  if (!o) return res.status(404).json({ error: 'This link has expired or was already used. Ask the owner for a new one.' });
+  const pw = typeof req.body.password === 'string' ? req.body.password : '';
+  if (pw.length < 8) return bad(res, 'Choose a password of at least 8 characters.');
+  Object.assign(o, makeHash(pw));
+  o.v = (o.v || 0) + 1;
+  delete o.setup;
+  o.active = o.active !== false;
+  await auth.set(a);
+  audit(`owner:${o.username}`, 'owner-password-set-by-link');
+  res.json({ ok: true, username: o.username, name: o.name });
 });
 app.patch('/api/admin/owners/:id', admin, json, async (req, res) => {
   const a = auth.get();
@@ -1794,10 +1839,12 @@ app.get('/api/desk/proof/:file', desk, (req, res) => {
 // Cafe staff prepare it, mark it ready, print its bill and cancel it; the owner can always do everything.
 const riderOnly = (o, req) => Boolean(o && o.type === 'delivery' && o.driver && !['esewa', 'fonepay'].includes((o.payment || {}).method) && req.session && req.session.role === 'staff');
 const RIDER_ONLY_TEXT = 'The rider delivers this order, takes the payment at the door and closes it. You can prepare it, mark it ready and print its bill.';
+// Next build (5 Dec 2026): an open delivery carries what its customer reads now (`delivery.stage`), for the counter.
+const withStage = (list) => (TEAM && TEAM.stageOf ? list.map((o) => (o && o.type === 'delivery' && o.delivery && !['done', 'cancelled'].includes(o.status) ? Object.assign({}, o, { delivery: Object.assign({}, o.delivery, { stage: TEAM.stageOf(o, null) }) }) : o)) : list);
 function listRoutes(base, name, store, fields, guard) {
   app.get(`/api/${base}/${name}`, guard, (req, res) => {
     const d = String(req.query.date || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.json(name === 'orders' && ALERTS ? ALERTS.hush(store.get().slice(0, 400), req) : store.get().slice(0, 400));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.json(name === 'orders' ? withStage(ALERTS ? ALERTS.hush(store.get().slice(0, 400), req) : store.get().slice(0, 400)) : store.get().slice(0, 400));
     // One day: placed that day, or due that day (?by=due).
     const day = (iso) => new Date(Date.parse(iso) + NP_OFFSET).toISOString().slice(0, 10);
     const due = (x) => (x.schedule && x.schedule.date) || x.date || day(x.createdAt);

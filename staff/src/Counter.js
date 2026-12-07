@@ -1,7 +1,7 @@
 // The counter: every order as it comes in, table calls, table bookings. A new order pulses red until somebody
 // acknowledges it with the time it takes; the card then says when to start making it and when the driver arrives.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, StyleSheet, LayoutAnimation, Linking, Share } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, StyleSheet, LayoutAnimation, Linking, Share, Platform } from 'react-native';
 import PayQr from './PayQr';
 import * as api from './api';
 import { useApp } from './store';
@@ -21,6 +21,9 @@ export function planLine(o, rides) {
   if (o.notDelivered) return { text: 'Not delivered: brought back to the cafe', color: C.bad };
   if (!['done', 'cancelled'].includes(o.status)) {
     if (d.unreach) return { text: `Driver cannot reach the customer: call ${o.phone}`, color: C.bad };
+    // Next build (5 Dec 2026): the rider's location off during a ride, and the rider at the customer's door.
+    if (d.locOff && ['picked', 'onway'].includes(d.status)) return { text: `${o.driver ? o.driver.name : 'The rider'}'s location is OFF: the customer cannot see him. Call him.`, color: C.bad };
+    if (d.arrivedAt && ['picked', 'onway'].includes(d.status)) return { text: `${o.driver ? o.driver.name : 'The rider'} is at the customer's address`, color: C.ok };
     const r = rides && rides[o.id];
     if (r && r.etaMin != null) return { text: `On the way · at the customer in ${r.etaMin} min (${clock(r.arriveAt)})`, color: C.ok };
     if (['picked', 'onway'].includes(d.status)) return { text: `On the way with ${o.driver ? o.driver.name : 'the driver'}`, color: C.ok };
@@ -28,6 +31,7 @@ export function planLine(o, rides) {
       if (d.eta) return { text: `${o.driver.name} can be here in ${Math.max(0, minsLeft(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString()))} min`, color: C.blue };
       return d.noAnswer ? null : { text: `Waiting for ${o.driver.name}'s time…`, color: C.muted };
     }
+    if (o.type === 'delivery' && o.driver && o.status === 'ready' && !['picked', 'onway'].includes(d.status)) return { text: `Ready · waiting for ${o.driver.name} to start the ride`, color: C.ok };
     const hold = holdHint(o);
     if (hold && o.status === 'acknowledged') return { text: hold, color: C.amber };
     if (o.status === 'acknowledged' && o.prep && !o.prep.rang) return { text: `Start making at ${clock(o.prep.startAt)} · ready ${clock(o.prep.readyAt)}`, color: C.amber };
@@ -89,7 +93,7 @@ function MoneyLines({ o, act }) {
 async function shareLink(id) {
   try { const r = await api.orderLink(id); await Share.share({ message: r.text }); } catch (e) { /* closed, or no internet */ }
 }
-function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, act }) {
+function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, act, onPrint, canStart }) {
   const st = STATUS[o.status] || STATUS.pending;
   const plan = planLine(o, rides);
   const fresh = o.status === 'pending';
@@ -119,10 +123,14 @@ function OrderCard({ o, rides, onOpen, onAccept, onCancel, n, riderSt, onPhone, 
         {toCheck ? <Text style={[s.plan, { color: C.purple }]}>Online payment to check: call {o.phone}</Text> : null}
         {/* 2.0.1: the customer's tracking link (steps and the rider), to send in WhatsApp, Viber, SMS... */}
         {o.type === 'delivery' && !['done', 'cancelled'].includes(o.status) ? <Btn small kind="soft" icon="🔗" title="Send the tracking link" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => shareLink(o.id)} /> : null}
-        {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Acknowledged by {o.ack.name}</Small> : null}
+        {o.ack && !['done', 'cancelled'].includes(o.status) ? <Small style={{ marginTop: 4 }}>Received by {o.ack.name}</Small> : null}
+        {/* Next build (owner, 5 Dec 2026): right after Receive, the bill in one tap (Android prints; iPhone cannot). */}
+        {onPrint && !fresh && !o.billNo && ['delivery', 'pickup'].includes(o.type) && !['done', 'cancelled'].includes(o.status) ? <Btn kind="dark" icon="🖨" title="Print bill" testID="print-bill" style={{ marginTop: 10 }} onPress={() => onPrint(o)} /> : null}
+        {/* The owner can start the ride for the rider (it also starts by itself when his phone leaves the cafe). */}
+        {act && canStart && canStart(o) ? <Btn kind="ok" icon="🛵" title={`Start the ride for ${String(o.driver.name).split(' ')[0]}`} sub="(he is leaving the cafe with the order)" testID="start-ride-counter" style={{ marginTop: 10 }} onPress={() => act(() => api.startRide(o.id), 'Ride started: the customer sees it on the way')} /> : null}
         {fresh ? (
           <View style={{ marginTop: 12 }}>
-            <Small style={{ marginBottom: 6, fontWeight: '700', color: C.ink }}>Acknowledge · ready in</Small>
+            <Small style={{ marginBottom: 6, fontWeight: '700', color: C.ink }}>Receive and start preparing · ready in</Small>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {QUICK.map((m) => <Press key={m} onPress={() => onAccept(o, m)} style={s.min}><Text style={s.minText}>{m}</Text><Text style={s.minSub}>min</Text></Press>)}
               <Press onPress={() => onOpen(o.id)} style={[s.min, { backgroundColor: C.goldSoft }]}><Text style={[s.minText, { color: C.goldDark }]}>…</Text><Text style={[s.minSub, { color: C.goldDark }]}>other</Text></Press>
@@ -239,7 +247,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
   const out = live.filter((o) => o.delivery && ['picked', 'onway'].includes(o.delivery.status)).length;
   const accept = async (o, min) => {
     quiet();
-    try { const r = await api.accept(o.id, min); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); toast(r.prep && !r.prep.rang ? `Acknowledged. Start making at ${clock(r.prep.startAt)}` : `Acknowledged. Ready about ${clock(r.prep.readyAt)}`); } catch (e) { toast(e.message, 'bad'); }
+    try { const r = await api.accept(o.id, min); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); toast(r.prep && !r.prep.rang ? `Received. Start making at ${clock(r.prep.startAt)}` : `Received. Ready about ${clock(r.prep.readyAt)}`); } catch (e) { toast(e.message, 'bad'); }
     refresh();
   };
   const act = async (fn, ok) => { try { await fn(); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); if (ok) toast(ok); } catch (e) { toast(e.message, 'bad'); } refresh(); };
@@ -280,6 +288,10 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
   const exp = du.expense || { cash: 0, online: 0, count: 0 };
   const hand = du.handover || { today: 0, count: 0, waiting: [] }; // 1.14: cash handed to the owner
   const admin = session.role === 'admin';
+  // Next build: one-tap bill (Android only: iPhones cannot print over classic Bluetooth) and the owner's "Start the ride".
+  const onPrint = Platform.OS === 'android' ? (o) => openWeb(`/bill#print=${encodeURIComponent(o.id)}`, `Bill for ${o.id}`) : null;
+  const canStart = (o) => o.type === 'delivery' && o.driver && !['picked', 'onway', 'delivered', 'returned'].includes((o.delivery || {}).status) && ['acknowledged', 'preparing', 'ready'].includes(o.status) && (admin || ['esewa', 'fonepay'].includes((o.payment || {}).method));
+  const riders = useMemo(() => { const m = new Map(); for (const r of data.cash.rows || []) { const k = r.driverId || r.driver; const g = m.get(k) || { id: r.driverId, name: r.driver, total: 0, rows: [] }; g.total += r.total; g.rows.push(r); m.set(k, g); } return [...m.values()]; }, [data.cash.rows]);
   const bills = data.bills || [];
   const goodBills = bills.filter((b) => !b.cancelled && !b.unpaid);
   const billed = new Set(bills.map((b) => b.orderId).filter(Boolean));
@@ -345,18 +357,24 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
         {loaded && data.cash.total > 0 && view === 'live' ? (
           <Rise><Card style={{ backgroundColor: C.amberSoft }}>
             <H2>💵 Cash with the driver: {rs(data.cash.total)}</H2>
-            {data.cash.rows.map((r) => (
-              <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 }}>
-                <P style={{ flex: 1 }}>{r.id} · {rs(r.total)}{r.driver ? ` · ${r.driver}` : ''}</P>
-                <Btn small kind="ok" title="Cash received" onPress={() => act(() => api.cashReceived(r.id), 'Cash received from the driver')} />
+            <Small style={{ marginTop: 2 }}>Each order closes when you take its cash.</Small>
+            {riders.map((g) => (
+              <View key={g.id || g.name}>
+                {g.rows.length > 1 ? <Btn kind="ok" icon="💵" title={`All from ${String(g.name || 'the rider').split(' ')[0]}: ${rs(g.total)}`} sub={`${g.rows.length} orders received at once`} testID="cash-all" style={{ marginTop: 10 }} onPress={() => act(() => api.cashReceivedAll(g.id, g.rows.map((r) => r.id)), `${rs(g.total)} received: ${g.rows.length} orders closed`)} /> : null}
+                {g.rows.map((r) => (
+                  <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 }}>
+                    <P style={{ flex: 1 }}>{r.id} · {rs(r.total)}{r.driver ? ` · ${r.driver}` : ''}</P>
+                    <Btn small kind="ok" title="Cash received" onPress={() => act(() => api.cashReceived(r.id), 'Cash received from the driver')} />
+                  </View>
+                ))}
               </View>
             ))}
           </Card></Rise>
         ) : null}
         {loaded && view === 'live' ? backs.map((r) => <Card key={r.order} style={{ backgroundColor: C.blueSoft }}><H2>🛵 {r.driver} is coming back</H2><RideBar back progress={r.progress} /></Card>) : null}
-        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status === 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} onPrint={onPrint} canStart={canStart} />) : null}
         {loaded && view === 'live' ? cafes.map((t, n) => <CafeCard key={t.id} t={t} n={n} onOpen={openCafe} onAdd={addCafe} onCancel={askCancel} />) : null}
-        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} />) : null}
+        {loaded && view === 'live' ? live.filter((o) => o.status !== 'pending').map((o, n) => <OrderCard key={o.id} o={o} n={n} rides={data.rides} riderSt={data.riderSt} onPhone={askPhone} act={act} onOpen={openOrder} onAccept={accept} onCancel={askCancel} onPrint={onPrint} canStart={canStart} />) : null}
         {loaded && view === 'live' && !live.length && !cafes.length ? <Empty icon="☕" title="All quiet" text="Online orders show here and this phone rings." /> : null}
         {loaded && view === 'done' ? (
           <>

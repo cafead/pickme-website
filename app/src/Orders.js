@@ -102,9 +102,11 @@ export function OrderSheet({ id, onClose, openChat }) {
       ) : null}
       {o.type === 'delivery' && d && !finished(o) ? (
         <Card style={{ marginTop: 14 }}>
-          <Text style={s.id}>🛵 {DSTEP[d.status] || 'Delivery'}{d.driver ? ` · ${d.driver.name}` : ''}</Text>
+          {/* Next build (5 Dec 2026): the server's one line of what has really happened (d.stage). */}
+          <Text style={s.id}>🛵 {d.stage && d.stage.text ? d.stage.text : DSTEP[d.status] || 'Delivery'}{d.driver ? ` · ${d.driver.name}` : ''}</Text>
           {moving ? <RideBar progress={d.progress || 0} /> : null}
-          {moving && d.etaMin != null && !d.unreach ? <Body style={{ marginTop: 8 }}>Arriving in about <Text style={{ fontWeight: '700' }}>{d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</Text>{d.arriveAt ? ` (around ${clock(d.arriveAt)})` : ''}</Body> : null}
+          {moving && d.etaMin != null && !d.unreach && !(d.stage && d.stage.text) ? <Body style={{ marginTop: 8 }}>Arriving in about <Text style={{ fontWeight: '700' }}>{d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</Text>{d.arriveAt ? ` (around ${clock(d.arriveAt)})` : ''}</Body> : null}
+          {moving && d.arriveAt && d.stage && d.stage.key === 'onway' && !d.unreach ? <Small style={{ marginTop: 6 }}>Around {clock(d.arriveAt)}</Small> : null}
           {!moving && d.toCafe && d.status !== 'delivered' ? <Small style={{ marginTop: 6 }}>Our driver reaches the cafe in about {d.toCafe.min} minutes to pick it up.</Small> : null}
           {d.unreach ? <View style={{ marginTop: 10 }}><Note kind="bad">Our driver is at your address and cannot reach you. Please answer your phone or come to the door. He waits until {clock(d.unreach.until)}.</Note></View> : null}
           {d.driver && d.driver.phone ? <Button kind="soft" title={`Call ${d.driver.name}`} style={{ marginTop: 10 }} onPress={() => Linking.openURL(`tel:${d.driver.phone}`)} /> : null}

@@ -280,7 +280,7 @@
   const ORDER_STEPS = ['pending', 'acknowledged', 'preparing', 'ready', 'done', 'cancelled'];
   const TABLE_STEPS = ['pending', 'confirmed', 'seated', 'done', 'declined'];
   const CLOSED = ['done', 'cancelled', 'declined'];
-  const NAMES = { pending: 'Pending', acknowledged: 'Acknowledged', preparing: 'Preparing', ready: 'Ready', done: 'Done', cancelled: 'Cancelled', confirmed: 'Confirmed', seated: 'Seated', declined: 'Declined' };
+  const NAMES = { pending: 'Pending', acknowledged: 'Received', preparing: 'Preparing', ready: 'Ready', done: 'Done', cancelled: 'Cancelled', confirmed: 'Confirmed', seated: 'Seated', declined: 'Declined' };
   // One tool alone: /counter#soldout or /counter#points (the staff app's More rows open these).
   const ONLY = ({ '#soldout': 'soldout', '#points': 'points' })[location.hash] || '';
   window.addEventListener('hashchange', () => { if (ONLY || /^#(soldout|points)$/.test(location.hash)) location.reload(); });
@@ -355,7 +355,7 @@
       ${line('On the cake', o.cakeMessage)}${line('Occasion', o.occasion)}${line('Notes', o.notes)}
       <p><b>Payment:</b> ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? '<span class="codbox">Pay on delivery (cash or QR)' + (o.payment.change ? `, bring change for Rs. ${o.payment.change}` : '') + '</span>' : esc(o.payment.method)}${o.payment.txn ? `, code ${esc(o.payment.txn)}` : ''}${o.paid ? ' · checked' : ''}</p>
       <footer>
-        ${o.status === 'pending' ? `<span class="acc"><b>Acknowledge, ready in</b>${[5, 10, 15, 20, 30].map((m) => `<button type="button" class="main" data-acc="${esc(o.id)}" data-min="${m}">${m}</button>`).join('')}<input type="number" min="1" max="600" placeholder="min" aria-label="Minutes" id="accmin-${esc(o.id)}"><button type="button" class="main" data-acc="${esc(o.id)}">OK</button></span>` : CLOSED.includes(o.status) ? '' : `<button type="button" data-moretime="${esc(o.id)}">New ready time</button>`}${riderOnly(o) ? '' : quick('orders', o, 'done', 'Mark done')}
+        ${o.status === 'pending' ? `<span class="acc"><b>Receive and start preparing, ready in</b>${[5, 10, 15, 20, 30].map((m) => `<button type="button" class="main" data-acc="${esc(o.id)}" data-min="${m}">${m}</button>`).join('')}<input type="number" min="1" max="600" placeholder="min" aria-label="Minutes" id="accmin-${esc(o.id)}"><button type="button" class="main" data-acc="${esc(o.id)}">OK</button></span>` : CLOSED.includes(o.status) ? '' : `<button type="button" data-moretime="${esc(o.id)}">New ready time</button>`}${riderOnly(o) ? '' : quick('orders', o, 'done', 'Mark done')}
         <button type="button" data-chat="${esc(o.id)}">Chat${chatCount(o.id)}</button>${CLOSED.includes(o.status) ? '' : `<button type="button" data-cancelorder="${esc(o.id)}">Cancel order</button>`}
         ${o.paid || riderOnly(o) ? '' : `<button type="button" class="main" data-paid="${esc(o.id)}">Mark paid</button>`}
         <select data-patch="orders" data-id="${esc(o.id)}" data-key="status" aria-label="Status">${steps(ORDER_STEPS, o.status)}</select>
@@ -374,7 +374,13 @@
     const bits = [];
     const d = o.delivery || {};
     const live = !CLOSED.includes(o.status);
-    if (o.ack) bits.push(`Acknowledged by <b>${esc(o.ack.name)}</b>`);
+    if (o.ack) bits.push(`Received by <b>${esc(o.ack.name)}</b>`);
+    // Next build (5 Dec 2026): what the customer reads now, the rider's location off, at the address, start the ride.
+    if (live && d.stage && d.stage.text) bits.push(`Customer sees: <b>${esc(d.stage.text)}</b>`);
+    if (live && d.locOff && ['picked', 'onway'].includes(d.status)) bits.push(`<b class="warn">${esc(o.driver ? o.driver.name : 'The rider')}'s location is OFF: the customer cannot see him. Call him.</b>`);
+    if (live && d.arrivedAt && ['picked', 'onway'].includes(d.status)) bits.push(`<b>${esc(o.driver ? o.driver.name : 'The rider')} is at the customer's address</b>`);
+    const startBtn = live && o.type === 'delivery' && o.driver && ['acknowledged', 'preparing', 'ready'].includes(o.status) && !['picked', 'onway', 'delivered', 'returned'].includes(d.status) && (S.role === 'admin' || ['esewa', 'fonepay'].includes((o.payment || {}).method))
+      ? `<p class="held"><button type="button" class="main" data-startride="${esc(o.id)}" style="flex-direction:column;height:auto;padding:8px 14px;white-space:normal">🛵 Start the ride for ${esc(String(o.driver.name).split(' ')[0])}<small style="font-weight:400">(he is leaving the cafe with the order)</small></button></p>` : '';
     if (live && o.prep && o.prep.readyAt) bits.push(o.status === 'acknowledged' && !o.prep.rang ? `<b class="warn">Start making at ${clock(o.prep.startAt)}</b>, ready ${clock(o.prep.readyAt)}` : `Ready about <b>${clock(o.prep.readyAt)}</b>`);
     if (live && d.eta && !['picked', 'onway', 'delivered'].includes(d.status)) bits.push(`Driver at the cafe about <b>${clock(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString())}</b> (said ${d.eta.min} min)`);
     if (live && o.driver && d.status === 'assigned' && !d.eta && !d.noAnswer) bits.push('Waiting for the driver\'s time');
@@ -396,8 +402,11 @@
     else if (o.refund) bits.push(o.refund.how === 'credit' ? `Rs. ${o.refund.amount} kept as Pick Me points (${esc(o.refund.name || '')})` : `Rs. ${o.refund.amount} refunded (${esc(o.refund.name || '')})`);
     if (o.billNo && !o.paid) bits.push(`Bill <b>${esc(o.billNo)}</b> printed · <b>waiting for payment</b>${o.type === 'pickup' ? ` <a class="btn main" href="/bill#bills">Take payment</a>` : ''}`);
     else if (o.billNo) bits.push(`Bill ${esc(o.billNo)}`);
-    const held = o.payment && o.payment.cashHeld ? `<p class="held"><b>Cash with the driver: Rs. ${o.total}</b> <button type="button" class="main" data-cashin="${esc(o.id)}">Cash received</button></p>` : '';
-    return (bits.length ? `<p class="team">${bits.join(' · ')}</p>` : '') + held;
+    // Next build: the order closes when its cash is taken; all of one rider's cash can be taken at once.
+    const same = o.payment && o.payment.cashHeld && o.driver ? (S.orders || []).filter((v) => v.payment && v.payment.cashHeld && v.driver && v.driver.id === o.driver.id) : [];
+    const all = same.length > 1 ? ` <button type="button" data-cashall="${esc(same.map((v) => v.id).join(','))}">All ${same.length} from ${esc(String(o.driver.name).split(' ')[0])}: Rs. ${same.reduce((a, v) => a + v.total, 0)}</button>` : '';
+    const held = o.payment && o.payment.cashHeld ? `<p class="held"><b>Cash with the driver: Rs. ${o.total}</b> <button type="button" class="main" data-cashin="${esc(o.id)}">Cash received</button>${all}</p>` : '';
+    return (bits.length ? `<p class="team">${bits.join(' · ')}</p>` : '') + startBtn + held;
   }
   const rideBar = (p, back) => `<span class="rbar"><span>☕</span><span class="rl"><i style="width:${Math.round((p || 0) * 100)}%"></i><b style="left:${Math.round((p || 0) * 100)}%${back ? ';transform:translate(-50%,-60%)' : ''}">🛵</b></span><span>🏠</span></span>`;
   const chatCount = (id) => { const t = ((S.chats || {}).rows || []).find((x) => x.id === id); return t && t.unread ? ` <b class="chat-n">${t.unread}</b>` : t ? ' ·' : ''; };
@@ -788,7 +797,7 @@
     if (acc) {
       const min = Number(acc.dataset.min || (document.getElementById('accmin-' + acc.dataset.acc) || {}).value);
       if (!(min >= 1)) return toast('Type the minutes the order takes, then OK.');
-      api('POST', `/api/desk/orders/${acc.dataset.acc}/accept`, { readyMin: min }).then((o) => { toast(o.prep && !o.prep.rang ? `Acknowledged. Start making it at ${clock(o.prep.startAt)}: the counter rings then.` : `Acknowledged. Ready about ${clock(o.prep.readyAt)}.`, 7000); load(true); }).catch((err) => { if (err.message !== 'login') { toast(err.message); load(true); } });
+      api('POST', `/api/desk/orders/${acc.dataset.acc}/accept`, { readyMin: min }).then((o) => { toast(o.prep && !o.prep.rang ? `Received. Start making it at ${clock(o.prep.startAt)}: the counter rings then.` : `Received. Ready about ${clock(o.prep.readyAt)}.`, 7000); load(true); }).catch((err) => { if (err.message !== 'login') { toast(err.message); load(true); } });
       return;
     }
     const more = e.target.closest('[data-moretime]');
@@ -816,6 +825,10 @@
       return;
     }
     const cashin = e.target.closest('[data-cashin]');
+    const startride = e.target.closest('[data-startride]');
+    if (startride) { api('POST', `/api/desk/orders/${startride.dataset.startride}/start-ride`).then(() => { toast('Ride started: the customer sees it on the way.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); }); return; }
+    const cashall = e.target.closest('[data-cashall]');
+    if (cashall) { api('POST', '/api/desk/driver-cash/received', { ids: cashall.dataset.cashall.split(',') }).then((r) => { toast(`Rs. ${r.total} received: ${r.count} orders closed.`); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); }); return; }
     if (cashin) { api('POST', `/api/desk/orders/${cashin.dataset.cashin}/cash-received`).then(() => { toast('Cash received from the driver.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); }); return; }
     const canc = e.target.closest('[data-cancelorder]');
     if (canc) {

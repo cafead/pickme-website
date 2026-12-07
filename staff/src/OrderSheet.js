@@ -34,7 +34,7 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
     try { await fn(); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); if (ok) toast(ok); } catch (e) { toast(e.message, 'bad'); }
     await refresh(); setBusy('');
   };
-  const accept = (m) => { if (!(m >= 1)) return toast('Type the minutes the order takes', 'bad'); run('acc', () => api.accept(o.id, m), 'Acknowledged'); setMin(''); };
+  const accept = (m) => { if (!(m >= 1)) return toast('Type the minutes the order takes', 'bad'); run('acc', () => api.accept(o.id, m), 'Received: start preparing'); setMin(''); };
   const retime = (m) => { if (!(m >= 1)) return toast('Type the minutes from now', 'bad'); run('time', () => api.newTime(o.id, m), 'New time saved: the customer sees it'); setMin(''); };
   const cancel = () => { setNote(''); setWhy(true); };
   const cancelWith = (reason) => { if (reason === 'other' && !note.trim()) return toast('Write the reason', 'bad'); setWhy(false); run('cancel', () => api.cancelOrder(o.id, reason, note.trim()), 'Order cancelled: the customer sees the reason'); };
@@ -65,7 +65,7 @@ export default function OrderSheet({ id, onClose, openChat, openBill, openMap })
 
       {o.status === 'pending' ? (
         <Card style={{ marginTop: 14, backgroundColor: C.dark }}>
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 17 }}>Acknowledge: how long does it take?</Text>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 17 }}>Receive and start preparing: how long does it take?</Text>
           {o.type === 'delivery' && o.driver ? <Text style={{ color: '#D9BF86', marginTop: 4, fontSize: 13 }}>{d.eta ? `${o.driver.name} needs ${d.eta.min} min to reach the cafe. The app works out when to start so it is fresh.` : `${o.driver.name} has not given his time yet. You can acknowledge now; the start time moves when he answers.`}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
             {QUICK.map((m) => <Press key={m} onPress={() => accept(m)} style={s.min}><Text style={s.minText}>{m}</Text><Text style={s.minSub}>min</Text></Press>)}

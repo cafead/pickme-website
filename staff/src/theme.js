@@ -60,7 +60,7 @@ export function themed(fn) {
 // One colour per order status, used on cards, pills and the progress line.
 export const STATUS = {
   pending: { label: 'New', color: C.bad, soft: C.badSoft, step: 0, key: ['bad', 'badSoft'] },
-  acknowledged: { label: 'Accepted', color: C.blue, soft: C.blueSoft, step: 1, key: ['blue', 'blueSoft'] },
+  acknowledged: { label: 'Received', color: C.blue, soft: C.blueSoft, step: 1, key: ['blue', 'blueSoft'] },
   preparing: { label: 'Preparing', color: C.amber, soft: C.amberSoft, step: 2, key: ['amber', 'amberSoft'] },
   ready: { label: 'Ready', color: C.ok, soft: C.okSoft, step: 3, key: ['ok', 'okSoft'] },
   done: { label: 'Done', color: C.muted, soft: C.soft2, step: 4, key: ['muted'] },

@@ -70,6 +70,8 @@ module.exports = function delivery(x) {
   // handed to the owner, the owner's own notices and app updates are never muted.
   const NEVER_MUTE = new Set(['approval', 'handover', 'owner', 'update', 'info']);
   async function push(list, title, body, data) {
+    // Tests only (never set on Railway): every push is written to this file, with who it was for.
+    if (process.env.PUSH_LOG) { try { require('fs').appendFileSync(process.env.PUSH_LOG, `${JSON.stringify({ to: (list || []).map((t) => `${t.kind}:${t.staffId || t.customerId || t.device || ''}`), title, body, kind: data && data.kind })}\n`); } catch (e) { /* tests only */ } }
     // Version 18: what goes to the staff phones is also kept for the bell (server/alerts.js).
     if (list && list.forStaff && x.onStaffPush) { try { x.onStaffPush(title, body, data); } catch (e) { /* the push still goes out */ } }
     const kind = (data && data.kind) || '';
@@ -144,8 +146,12 @@ module.exports = function delivery(x) {
     push(staffTokens(), `Table ${c.table}: ${c.label}`, 'Tap Done on the counter screen when it is sorted.', { kind: 'call', id: c.id, channel: 'alarm' });
   }
   const STATUS_PUSH = { acknowledged: 'Our staff have seen your order.', preparing: 'We are making your order.', ready: 'Your order is ready.', done: 'Your order is done. Thank you!', cancelled: 'Your order was cancelled. Please call us if this is a surprise.' };
+  // Next build (owner, 5 Dec 2026): a delivery's customer gets a notification only for Received, On the way, Rider has
+  // arrived and Delivered (and a cancellation); every other step shows live in the order page.
+  const DELIVERY_PUSH = { acknowledged: 'Your order is being prepared.', done: 'Delivered. Enjoy your order!', cancelled: STATUS_PUSH.cancelled };
   function onStatus(o) {
-    if (STATUS_PUSH[o.status]) push(customerTokens(o), `Order ${o.id}`, STATUS_PUSH[o.status], { kind: 'status', id: o.id, channel: 'orders' });
+    const text = o.type === 'delivery' ? DELIVERY_PUSH[o.status] : STATUS_PUSH[o.status];
+    if (text) push(customerTokens(o), o.type === 'delivery' && o.status === 'acknowledged' ? `Order ${o.id} received` : o.type === 'delivery' && o.status === 'done' ? `Order ${o.id} delivered` : `Order ${o.id}`, text, { kind: 'status', id: o.id, channel: 'orders' });
   }
 
   /* ---------- drivers ---------- */
@@ -218,7 +224,8 @@ module.exports = function delivery(x) {
     o.delivery = Object.assign({}, o.delivery, { status: step, [`${step}At`]: new Date().toISOString() });
     o.log = Array.isArray(o.log) ? o.log : [];
     o.log.push({ at: new Date().toISOString(), by, what: STEP_TEXT[step] });
-    if (step === 'onway' && !['ready', 'done', 'cancelled'].includes(o.status)) o.status = 'ready';
+    // Next build: starting the ride ("picked" or "onway") means the rider has the food, so it is prepared too.
+    if (['picked', 'onway'].includes(step) && !['ready', 'done', 'cancelled'].includes(o.status)) o.status = 'ready';
     if (step === 'delivered') {
       o.status = 'done';
       if (req.body.cash && !o.paid) { o.paid = true; o.log.push({ at: new Date().toISOString(), by, what: 'Cash collected' }); }

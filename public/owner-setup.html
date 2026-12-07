@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#2B2118">
+<title>Choose your password | Pick Me Cafe</title>
+<link rel="icon" href="/img/logo.png">
+<!-- Next build (owner, 5 Dec 2026): a second owner login (Dipendra) chooses its own password here, through a one-time
+     link made in Admin > Security. The link's secret is after the # and never reaches the server's logs. -->
+<style>
+  :root { --ink: #2B2118; --soft: #5F5243; --line: #D8CDBD; --bg: #FBF6EE; --main: #8C6A2E; --bad: #B3371F; --ok: #24693F; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; display: grid; place-items: center; padding: 20px; }
+  main { width: 100%; max-width: 380px; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px 20px; }
+  h1 { font: 700 1.35rem Georgia, serif; margin: 0 0 6px; }
+  p { margin: 0 0 14px; color: var(--soft); }
+  label { display: grid; gap: 6px; font-weight: 600; margin-bottom: 12px; }
+  input { min-height: 48px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; background: #fff; }
+  button { width: 100%; min-height: 50px; border: 0; border-radius: 12px; background: var(--main); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button[disabled] { opacity: .6; }
+  .err { color: var(--bad); font-weight: 600; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .id { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: 400; color: var(--soft); }
+  .check input { width: auto; min-height: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pick Me Cafe</h1>
+  <p id="lead">Checking your link…</p>
+  <form id="form" hidden>
+    <div class="id">Login ID: <b id="uname"></b></div>
+    <label>New password (8 or more characters)<input id="pw1" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Type it again<input id="pw2" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label class="check"><input id="see" type="checkbox"> Show the password</label>
+    <p id="msg" class="err" hidden></p>
+    <button id="go" type="submit">Save my password</button>
+  </form>
+  <div id="done" hidden>
+    <p class="ok">Your password is saved.</p>
+    <p>Log in with your login ID <b id="uname2"></b> and this password: in the Pick Me Cafe Staff app choose "Staff or driver", or on the website use the staff login. You have the same powers as the owner.</p>
+  </div>
+</main>
+<script>
+(function () {
+  var token = decodeURIComponent((location.hash || '').slice(1));
+  var $ = function (id) { return document.getElementById(id); };
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.'); return j; }); });
+  }
+  if (!token) { $('lead').textContent = 'This page needs the link the owner sent you.'; return; }
+  post('/api/owner-setup/info', { token: token }).then(function (i) {
+    $('lead').textContent = 'Hello ' + i.name.split(' ')[0] + '. Choose the password for your owner login. Nobody else will know it.';
+    $('uname').textContent = i.username; $('uname2').textContent = i.username;
+    $('form').hidden = false; $('pw1').focus();
+  }).catch(function (e) { $('lead').textContent = e.message; $('lead').className = 'err'; });
+  $('see').addEventListener('change', function () { var t = this.checked ? 'text' : 'password'; $('pw1').type = t; $('pw2').type = t; });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = $('pw1').value, b = $('pw2').value;
+    var say = function (t) { $('msg').textContent = t; $('msg').hidden = !t; };
+    if (a.length < 8) return say('Choose a password of at least 8 characters.');
+    if (a !== b) return say('The two passwords are not the same.');
+    say(''); $('go').disabled = true;
+    post('/api/owner-setup', { token: token, password: a }).then(function () {
+      history.replaceState(null, '', '/owner-setup');
+      $('form').hidden = true; $('lead').hidden = true; $('done').hidden = false;
+    }).catch(function (err) { say(err.message); $('go').disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

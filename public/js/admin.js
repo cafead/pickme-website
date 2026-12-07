@@ -1220,16 +1220,17 @@
         </form>
         <div class="pk-card">
           <header><strong>Owner logins</strong></header>
-          <p class="pk-note">Another owner (for example Dipendra) gets the same powers as you, with his own login ID and password. He logs in with them on the staff login (in the app: "Staff or driver"). Staff private messages reach both owners. He can change his password himself afterwards.</p>
-          ${(A.owners || []).length ? `<ul class="pk-staff">${A.owners.map((o) => `<li><span><b>${esc(o.name)}</b> · owner · login ID ${esc(o.username)}${o.active ? '' : ' · switched off'}${o.lastLoginAt ? ` · last login ${when(o.lastLoginAt)}` : ''}</span>
-            <span class="pk-row"><button type="button" class="pk-btn pk-btn--quiet" data-owner="reset" data-id="${esc(o.id)}">New password</button>
+          <p class="pk-note">Another owner (for example Dipendra) gets the same powers as you, with his own login ID and password. Leave the password empty: you get a one-time link (3 days) to send him, and he chooses his own password, so nobody else knows it. He logs in on the staff login (in the app: "Staff or driver"). Staff private messages reach both owners.</p>
+          ${A.ownerLink ? `<div class="pk-note" style="background:#FBF6EE;border:1px solid #D8CDBD;border-radius:12px;padding:12px"><b>Send this link to ${esc(A.ownerLink.name)}</b> (works once, for 3 days):<br><input readonly value="${esc(A.ownerLink.link)}" style="width:100%;margin:8px 0" id="pk-owner-link"><span class="pk-row"><button type="button" class="pk-btn" data-owner="copy">Copy</button><a class="pk-btn pk-btn--quiet" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Pick Me Cafe owner login: choose your password here ${A.ownerLink.link}`)}">Send by WhatsApp</a></span></div>` : ''}
+          ${(A.owners || []).length ? `<ul class="pk-staff">${A.owners.map((o) => `<li><span><b>${esc(o.name)}</b> · owner · login ID ${esc(o.username)}${o.active ? '' : ' · switched off'}${o.hasPassword === false ? (o.setupUntil ? ' · <b>waiting for him to choose a password</b>' : ' · <b>no password yet: send a new link</b>') : ''}${o.lastLoginAt ? ` · last login ${when(o.lastLoginAt)}` : ''}</span>
+            <span class="pk-row"><button type="button" class="pk-btn pk-btn--quiet" data-owner="link" data-id="${esc(o.id)}">Password link</button><button type="button" class="pk-btn pk-btn--quiet" data-owner="reset" data-id="${esc(o.id)}">New password</button>
             <button type="button" class="pk-btn pk-btn--quiet" data-owner="toggle" data-id="${esc(o.id)}" data-on="${o.active}">${o.active ? 'Switch off' : 'Switch on'}</button>
             <button type="button" class="pk-btn pk-btn--quiet" data-owner="remove" data-id="${esc(o.id)}">Remove</button></span></li>`).join('')}</ul>` : ''}
           <form class="pk-form" id="pk-owner-form">
             <div class="pk-grid">
               <label>Name<input name="name" required maxlength="80" placeholder="e.g. Dipendra"></label>
               <label>Login ID<input name="username" required maxlength="30" autocapitalize="none" placeholder="e.g. dipendra"></label>
-              <label>Password (6 or more)<input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+              <label>Password (empty = he chooses it)<input type="password" name="password" minlength="6" autocomplete="new-password" placeholder="leave empty"></label>
             </div>
             <footer><button class="pk-btn" type="submit">Add owner login</button></footer>
           </form>
@@ -1496,6 +1497,8 @@
         await reload(A.view);
       } else if (ownerBtn) {
         const id = ownerBtn.dataset.id;
+        if (ownerBtn.dataset.owner === 'copy') { const i = document.getElementById('pk-owner-link'); if (i) { i.select(); try { await navigator.clipboard.writeText(i.value); } catch (e2) { document.execCommand('copy'); } flash('Link copied.'); } return; }
+        if (ownerBtn.dataset.owner === 'link') { const r = await api('POST', `/api/admin/owners/${id}/setup-link`); A.ownerLink = { name: r.name, link: r.setupLink }; await reload('security'); flash('New link made. Any older link no longer works.'); return; }
         if (ownerBtn.dataset.owner === 'remove' && window.confirm('Remove this owner login?')) await api('DELETE', `/api/admin/owners/${id}`);
         else if (ownerBtn.dataset.owner === 'toggle') await api('PATCH', `/api/admin/owners/${id}`, { active: ownerBtn.dataset.on !== 'true' });
         else if (ownerBtn.dataset.owner === 'reset') {
@@ -1567,7 +1570,7 @@
         if (A.second) { await api('POST', '/api/desk/me/password', formData(e.target)); await reload('security'); flash('Your password is changed.'); }
         else { await api('POST', '/api/admin/password', formData(e.target)); await reload('security'); flash('Password changed. Other devices are signed out.'); }
       }
-      if (id === 'pk-owner-form') { await api('POST', '/api/admin/owners', formData(e.target)); await reload('security'); flash('Owner login added.'); }
+      if (id === 'pk-owner-form') { const r = await api('POST', '/api/admin/owners', formData(e.target)); A.ownerLink = r.setupLink ? { name: r.name, link: r.setupLink } : null; await reload('security'); flash(r.setupLink ? 'Owner login added. Send him the link below.' : 'Owner login added.'); }
       if (id === 'pk-staff-form') { await api('POST', '/api/admin/staff', formData(e.target)); await reload('security'); flash('Staff login added.'); }
     } catch (err) { flash(err.message, true); }
   });

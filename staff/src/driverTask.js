@@ -69,3 +69,30 @@ export async function stopSharing() {
   if (!native) { if (webWatch) { webWatch.remove(); webWatch = null; } return; }
   try { if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK); } catch (e) { /* already off */ }
 }
+
+// Next build (owner, 5 Dec 2026): during a delivery the rider's location must be on, and allowed "all the time", so the
+// customer can follow him. Returns { ok, why: '' | 'services' | 'fg' | 'bg', canAsk }.
+export async function locState() {
+  if (!native) {
+    try { const fg = await Location.getForegroundPermissionsAsync(); return { ok: fg.status === 'granted' || fg.status === 'undetermined', why: fg.status === 'denied' ? 'fg' : '', canAsk: true }; } catch (e) { return { ok: true, why: '' }; }
+  }
+  try {
+    if (!(await Location.hasServicesEnabledAsync())) return { ok: false, why: 'services', canAsk: Platform.OS === 'android' };
+    const fg = await Location.getForegroundPermissionsAsync();
+    if (fg.status !== 'granted') return { ok: false, why: 'fg', canAsk: fg.canAskAgain !== false };
+    const bg = await Location.getBackgroundPermissionsAsync();
+    if (bg.status !== 'granted') return { ok: false, why: 'bg', canAsk: bg.canAskAgain !== false };
+    return { ok: true, why: '' };
+  } catch (e) { return { ok: true, why: '' }; }
+}
+// Tries to put it right: turns location on (Android asks once) or asks for the permission; otherwise the app's settings.
+export async function fixLoc(st) {
+  try {
+    if (st.why === 'services' && Platform.OS === 'android') { await Location.enableNetworkProviderAsync(); return; }
+    if (st.why === 'fg' && st.canAsk) { const r = await Location.requestForegroundPermissionsAsync(); if (r.status === 'granted') { await Location.requestBackgroundPermissionsAsync().catch(() => {}); return; } }
+    if (st.why === 'bg' && st.canAsk) { const r = await Location.requestBackgroundPermissionsAsync(); if (r.status === 'granted') return; }
+  } catch (e) { /* falls through to the settings */ }
+  const { Linking } = require('react-native');
+  if (st.why === 'services' && Platform.OS === 'ios') Linking.openURL('App-Prefs:Privacy&path=LOCATION').catch(() => Linking.openSettings());
+  else Linking.openSettings();
+}

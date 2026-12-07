@@ -1830,6 +1830,7 @@
   // open all the time and calls window.PM_GO('<link>') instead of loading the page again: that is what makes Billing instant.
   async function route(hash, first) {
     const m = /^order=(.+)$/.exec(hash);
+    const pr = /^print=(.+)$/.exec(hash); // next build (5 Dec 2026): the staff app's one-tap "Print bill" after Receive
     const nw = /^new=(.+)$/.exec(hash);
     const tb = /^tab=([^&]+)(&add)?$/.exec(hash);
     // 2.0.2 (owner, 3 Dec 2026): tapping Billing in the staff app always opens the Billing home (the orders list),
@@ -1845,10 +1846,18 @@
       if (!hash) return; // just "Billing": the page stays as the staff left it
       $('sheet').hidden = true; closeQr();
       // A table's order with changes is saved before another order is opened (as when staff tap another table).
-      if ((m || nw || tb) && S.tab === 'new' && !(tb && S.bill.tabId === tb[1]) && !(await leaveBill())) return;
+      if ((m || pr || nw || tb) && S.tab === 'new' && !(tb && S.bill.tabId === tb[1]) && !(await leaveBill())) return;
       await Promise.all([loadOrders(), loadTabs()]);
     }
-    if (m) {
+    if (pr) {
+      // An unpaid delivery or pickup: its bill is made and printed at once as "pay later" (the rider or the counter
+      // takes the money). Anything else opens as before.
+      if (first) await Promise.all([loadOrders(), loadTabs()]).catch(() => {});
+      const o = S.orders.find((v) => v.id === decodeURIComponent(pr[1]));
+      if (o && toBill(o) && ['delivery', 'pickup'].includes(o.type)) { billOrder(o.id); await saveBill(true, false, true); }
+      else if (o && toBill(o)) billOrder(o.id);
+      else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); else toast('That order is not in the list any more.', true); }
+    } else if (m) {
       const o = S.orders.find((v) => v.id === m[1]);
       if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
     } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (['setup', 'phones'].includes(hash) && S.me.role === 'admin')) await show(hash);

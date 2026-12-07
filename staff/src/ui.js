@@ -88,7 +88,7 @@ export function Btn({ title, onPress, kind = 'gold', icon, busy, disabled, style
       {busy ? <ActivityIndicator color={k.fg} /> : (
         <View style={{ alignItems: 'center' }}>
           <Text style={[s.btnText, small && { fontSize: 14 }, { color: k.fg }]} numberOfLines={1}>{icon ? `${icon}  ` : ''}{title}</Text>
-          {sub ? <Text style={{ color: k.fg, opacity: 0.8, fontSize: 11, marginTop: 1 }}>{sub}</Text> : null}
+          {sub ? <Text style={{ color: k.fg, opacity: 0.85, fontSize: 11, marginTop: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{sub}</Text> : null}
         </View>
       )}
     </Press>

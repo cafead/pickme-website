@@ -3062,10 +3062,14 @@
     const d = o.delivery;
     if (!d || o.type !== 'delivery' || ['done', 'cancelled'].includes(o.status)) return '';
     const moving = ['picked', 'onway'].includes(d.status);
-    const eta = moving && d.etaMin != null ? `<p class="track-eta">Arriving in about <b>${d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</b>${d.arriveAt ? ` (around ${esc(clockText(d.arriveAt))})` : ''}</p>` : '';
+    // Next build (5 Dec 2026): one line saying what has really happened (stage from the server), e.g. "Order received,
+    // being prepared · the rider is on his way to the cafe", "On the way, about 8 min", "Your rider is near".
+    const st = d.stage && d.stage.text ? d.stage : null;
+    const eta = st ? '' : moving && d.etaMin != null ? `<p class="track-eta">Arriving in about <b>${d.etaMin < 1 ? '1 minute' : `${d.etaMin} minutes`}</b>${d.arriveAt ? ` (around ${esc(clockText(d.arriveAt))})` : ''}</p>` : '';
     const knock = d.unreach ? `<p class="track-knock">Our driver is at your address and cannot reach you. Please answer your phone or come to the door. He waits until ${esc(clockText(d.unreach.until))}.</p>` : '';
     const bar = moving ? `<div class="ridebar" role="img" aria-label="Your delivery is ${Math.round((d.progress || 0) * 100)} percent of the way"><span class="rb-end">☕</span><div class="rb-line"><i style="width:${Math.round((d.progress || 0) * 100)}%"></i><b style="left:${Math.round((d.progress || 0) * 100)}%">🛵</b></div><span class="rb-end">🏠</span></div>` : '';
-    return `<div class="track">${knock}<p class="track-line">🛵 <b>${esc(DSTEP[d.status] || '')}</b>${d.driver ? ` · ${esc(d.driver.name)}` : ''}${d.driver && d.driver.phone ? ` · <a href="tel:${esc(d.driver.phone)}">Call the driver</a>` : ''}</p>${bar}${eta}
+    const head = st ? `${esc(st.text)}${moving && d.arriveAt && !['near', 'arrived'].includes(st.key) ? ` <span class="hint">(around ${esc(clockText(d.arriveAt))})</span>` : ''}` : esc(DSTEP[d.status] || '');
+    return `<div class="track">${knock}<p class="track-line" data-stage="${esc(st ? st.key : '')}">🛵 <b>${head}</b>${d.driver ? ` · ${esc(d.driver.name)}` : ''}${d.driver && d.driver.phone ? ` · <a href="tel:${esc(d.driver.phone)}">Call the driver</a>` : ''}</p>${bar}${eta}
       ${moving && FEATURE('driverTracking') ? `<div class="track-map" data-id="${esc(o.id)}" aria-label="Map showing your delivery"></div>${d.where ? `<p class="hint">Updated ${Math.max(0, Math.round((Date.now() - Date.parse(d.where.at)) / 1000))} seconds ago</p>` : '<p class="hint">The driver\'s location shows here once his phone shares it.</p>'}` : ''}</div>`;
   }
 
