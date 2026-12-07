@@ -405,12 +405,15 @@ module.exports = function billing(x) {
     // Version 17: "Print the bill, pay later" for a delivery or pickup order. The bill is made and printed now and
     // waits for the payment: the rider at the door (cash or QR) or the counter ("Take payment") closes it.
     let later = null;
+    let laterAddr = '';
     if (b.payLater) {
       const o = orderId && orders.get().find((v) => v.id === orderId);
       if (!o || !['delivery', 'pickup'].includes(o.type)) return bad(res, 'Pay later is for delivery and pickup orders.');
       if (o.paid) return bad(res, 'This order is already paid.');
       if (o.billNo) return bad(res, `This order already has bill ${o.billNo}.`);
       later = o.type;
+      // Test round 7 Dec 2026: the pay-later delivery paper had no address; the bill keeps where it goes.
+      if (o.type === 'delivery' && o.address) laterAddr = str(o.address, 200);
     }
     // A delivery paid at the door is paid and closed by its rider: staff print its bill as "pay later".
     if (orderId && !b.payLater && x.riderOnly) { const o = orders.get().find((v) => v.id === orderId); if (o && !o.paid && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' }); }
@@ -422,6 +425,7 @@ module.exports = function billing(x) {
       lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: str(b.discount && b.discount.reason, 80) }, total,
       payment: later ? 'Pay later' : payment, received: later ? 0 : received, change: !later && received > total ? money(received - total) : 0,
       ...(later ? { unpaid: true, payWhen: later } : {}),
+      ...(laterAddr ? { address: laterAddr } : {}),
       customer: { name: str(b.customer && b.customer.name, 80), pan, phone: str(b.customer && b.customer.phone, 20) },
       table: str(b.table, 12), note: str(b.note, 200), orderId,
       ...(delivery ? { delivery } : {}),

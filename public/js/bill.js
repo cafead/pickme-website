@@ -269,7 +269,7 @@
     $('cart').innerHTML = `<h2><span>${esc(billTitle())}${isTab && b.saved && !b.dirty ? ' <small class="okay">saved</small>' : isTab && b.dirty && b.saved ? ' <small class="notyet">not saved yet</small>' : ''}</span><button type="button" class="quiet cart-x" data-do="close-cart">Back to items</button></h2>
       ${isTab && !b.paid ? `<button type="button" class="main addmore" data-do="close-cart">+ Add items</button>` : ''}
       ${(isTab && b.saved && !b.paid) || b.orderId ? `<p class="topcancel"><button type="button" class="danger" data-do="${b.orderId ? 'cancel-online' : 'drop-tab'}">✕ ${b.orderId ? 'Cancel this order' : 'Delete this order'}</button></p>` : ''}
-      ${b.orderId ? `<p class="from-order">For order ${esc(b.orderId)}. Taking the payment marks the order paid.</p>` : ''}
+      ${b.orderId ? `<p class="from-order">For order ${esc(b.orderId)}. ${staffLocked(S.orders.find((v) => v.id === b.orderId)) ? 'Pay on delivery: print the bill now, the rider takes the money at the door.' : 'Taking the payment marks the order paid.'}</p>` : ''}
       ${b.paid ? `<p class="pts">Paid: bill ${esc(b.paid)}. Waiting to be collected.</p>` : ''}
       ${b.lines.length ? `<ul>${b.lines.map((l, i) => `<li><span class="nm">${esc(l.name)} ${l.label ? `<small>${esc(l.label)}</small>` : ''}${l.note ? `<em class="lnote">${esc(l.note)}</em>` : ''}</span><span class="amt num">${rs(l.price * l.qty)}</span>
         <span class="qty"><button type="button" data-qty="-1" data-i="${i}" aria-label="One less">−</button><span class="num">${l.qty}</span><button type="button" data-qty="1" data-i="${i}" aria-label="One more">+</button><small class="soft num">× ${l.price}</small></span>
@@ -294,6 +294,9 @@
       ? `<button type="button" class="addmore" data-do="close-cart">+ Add items</button><button type="button" class="main" data-do="send-delivery"${b.lines.length ? '' : ' disabled'}>🛵 Send to the rider</button><button type="button" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save for later'}</button>${b.saved ? '<button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
     : isTab
       ? `<button type="button" class="addmore" data-do="close-cart">+ Add items</button><button type="button" class="main" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save the order'}</button><button type="button" class="pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.saved ? '<button type="button" data-do="move">Move to another table</button><button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
+      : staffLocked(S.orders.find((v) => v.id === b.orderId))
+        // Test round 7 Dec 2026: a pay-on-delivery order with a rider is paid at the door, so its main button prints the bill.
+        ? `<button type="button" class="main" data-do="pay-later"${b.lines.length ? '' : ' disabled'}>🧾 Print the bill (paid at the door)</button>`
       : `<button type="button" class="main pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.lines.length ? '<button type="button" class="danger" data-do="clear">Clear</button>' : S.last && S.last.length ? '<button type="button" data-do="repeat">Repeat the last bill</button>' : ''}`}</div>`;
     paintPicker();
   }
@@ -377,8 +380,10 @@
   }
   async function newDelivery() {
     if (!(await leaveBill())) return;
+    // Test round 7 Dec 2026: the screen behind the form said "Takeaway" (a fresh bill); it says Delivery now.
+    S.bill = Object.assign(fresh(), { kind: 'delivery' }); S.pts = null; changed(false);
     const r = await ask({ title: 'Delivery (phone / WhatsApp)', text: 'Who is it for?', fields: [{ name: 'name', label: 'Customer name', required: true }, { name: 'phone', label: 'Phone', type: 'tel', required: true }, { name: 'address', label: 'Address (tole, landmark)' }], ok: 'Choose the items' });
-    if (!r) return;
+    if (!r) { S.bill = fresh(); changed(false); return; }
     const b = fresh();
     Object.assign(b, { kind: 'delivery', name: r.name, phone: r.phone || '', address: r.address || '', fee: FEES().near, tabId: 't_' + rid(), tabTitle: `Delivery ${r.name}`.slice(0, 30) });
     S.bill = b; S.pts = null; lookPoints(); changed(false);
@@ -614,7 +619,7 @@
 
   /* ---------- website and app orders ---------- */
   const TYPE = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery' };
-  const NAMES = { pending: 'New', acknowledged: 'Acknowledged', preparing: 'Preparing', ready: 'Ready', done: 'Done' };
+  const NAMES = { pending: 'Placed', acknowledged: 'Received', preparing: 'Preparing', ready: 'Ready', done: 'Done' };
   const nepalDay = (iso) => new Date(new Date(iso).getTime() + 345 * 60000).toISOString().slice(0, 10);
   const toBill = (o) => !o.paid && !o.billNo && o.status !== 'cancelled';
   const shownOrders = () => S.orders.filter((o) => o.status !== 'cancelled' && (toBill(o) || nepalDay(o.createdAt) === nepalDay(new Date().toISOString())));
@@ -919,6 +924,7 @@
     if (b.customer.pan) rows.push(['two', 'Customer PAN', b.customer.pan]);
     if (b.customer.phone) rows.push(['two', 'Phone', b.customer.phone]);
     if (b.delivery) rows.push(['two', 'Type', 'Delivery'], ...(b.delivery.address ? [['text', 'Address: ' + b.delivery.address]] : []));
+    else if (b.payWhen) rows.push(['two', 'Type', b.payWhen === 'delivery' ? 'Delivery' : 'Pickup'], ...(b.address ? [['text', 'Address: ' + b.address]] : []));
     rows.push(['rule']);
     b.lines.forEach((l) => { rows.push(['text', l.name + (l.label ? ` (${l.label})` : '')]); if (l.note) rows.push(['text', `  (${l.note})`]); rows.push(['two', `  ${l.qty} x ${l.price}`, money(l.price * l.qty).toFixed(2)]); });
     rows.push(['rule'], ['two', 'Subtotal', b.subtotal.toFixed(2)]);

@@ -44,16 +44,19 @@
 .pk-thumb { width: 84px; height: 84px; border-radius: 9px; border: 1px dashed #C9BBA3; background: #F4F0EA; display: grid; place-items: center; overflow: hidden; font-size: .75rem; color: #5F5243; text-align: center; }
 .pk-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .pk-image-tools { display: grid; gap: 8px; }
-.pk-list { display: grid; gap: 6px; }
+.pk-list { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .pk-item { border: 1px solid #E0D6C7; border-radius: 10px; background: #FDFBF8; }
 .pk-item > summary { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; cursor: pointer; min-height: 46px; min-width: 0; list-style: none; }
 .pk-item > summary::-webkit-details-marker { display: none; }
 .pk-item > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin-right: 2px; border-right: 1.6px solid #8C6A2E; border-bottom: 1.6px solid #8C6A2E; transform: rotate(-45deg); transition: transform .2s; }
 .pk-item[open] > summary::before { transform: rotate(45deg); }
-.pk-item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Test round 7 Dec 2026: long titles (FAQ questions) pushed the arrows off a phone screen; they wrap to two lines now. */
+.pk-item { min-width: 0; }
+.pk-item-title { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.3; }
 .pk-item-tools { display: flex; gap: 3px; flex: none; }
 .pk-item-tools button { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid #D8CDBD; border-radius: 8px; background: #fff; line-height: 1; color: #3B2A1A; }
 .pk-item-tools button[disabled] { opacity: .35; cursor: default; }
+@media (pointer: coarse) { .pk-item-tools button { width: 44px; height: 44px; } }
 .pk-item-tools .is-del { color: #9B2C1F; border-color: #E8CFC9; }
 .pk-item-tools .is-del:hover { background: #FBEDEA; border-color: #9B2C1F; }
 .pk-item-body { padding: 12px; display: grid; gap: 12px; border-top: 1px solid #EAE2D6; }

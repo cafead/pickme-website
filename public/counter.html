@@ -148,6 +148,18 @@
     #slip hr { border: 0; border-top: 1px dashed #000; }
   }
   @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } }
+  /* Test round 7 Dec 2026 (390 px): the sticky header wrapped into four rows (about half the screen) and the floating
+     Messages button covered the card under it. On phones the header buttons are one row that slides sideways, and the
+     page ends with room for the button. */
+  @media (max-width: 700px) {
+    .bar { padding: 8px 12px; gap: 6px; }
+    .bar h1 { font-size: 1rem; }
+    .bar .right { margin-left: 0; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+    .bar .right::-webkit-scrollbar { display: none; }
+    .bar .right > * { flex: none; white-space: nowrap; }
+    .wrap { margin-bottom: 96px; }
+    #chat-btn { padding: 10px 14px; right: 10px; bottom: 10px; }
+  }
   /* version 14 */
   .rbar { display: inline-flex; align-items: center; gap: 6px; min-width: 220px; vertical-align: middle; }
   .rbar .rl { position: relative; flex: 1; height: 6px; border-radius: 6px; background: #D9D0BE; min-width: 150px; }
@@ -171,8 +183,12 @@
   .cp { width: min(440px, 100%); height: 100%; background: #FAF6EF; display: grid; grid-template-rows: auto 1fr auto; }
   .cp > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #e4dccd; font-weight: 700; }
   .cp-body { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-  .cp-row { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid #e4dccd; border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
+  .cp-row { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; align-items: start; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid #e4dccd; border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
   .cp-row span { color: #5d5145; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Test round 7 Dec 2026: the unread number was a grid row of its own (a full-width red bar); it sits after the name now. */
+  .cp-row .cp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; color: inherit; }
+  .cp-row .cp-head b:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cp-row .cp-head .chat-n { flex: none; }
   .cp-row small, .cp-empty { color: #8a7c6c; }
   .cp .cm { max-width: 84%; }
   .cp .cm p { margin: 0; padding: 9px 12px; border-radius: 14px; background: #fff; border: 1px solid #e4dccd; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -279,7 +295,10 @@
   if (/^#(soldout|points)$/.test(location.hash)) document.documentElement.className += ' only-' + location.hash.slice(1) + (window.ReactNativeWebView ? ' only-app' : '');
 
   // "For" line: Nepali date and 12-hour time, like the rest of the website.
+  // Test round 7 Dec 2026: forWhen sits outside the page's main block, so it has its own escape (it used the inner
+  // esc and the whole order list showed "esc is not defined" whenever an order had a set time).
   function forWhen(o) {
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     if (!o.schedule) return 'as soon as possible';
     const d = o.schedule.date;
     const bs = o.schedule.bs || (window.BS && /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? BS.label(d) : d);
@@ -400,8 +419,8 @@
     const startBtn = live && o.type === 'delivery' && o.driver && ['acknowledged', 'preparing', 'ready'].includes(o.status) && !['picked', 'onway', 'delivered', 'returned'].includes(d.status)
       ? `<p class="held"><button type="button" class="main" data-startride="${esc(o.id)}" style="flex-direction:column;height:auto;padding:8px 14px;white-space:normal">🛵 Start the ride for ${esc(String(o.driver.name).split(' ')[0])}<small style="font-weight:400">(he is leaving the cafe with the order)</small></button></p>` : '';
     if (live && o.prep && o.prep.readyAt) bits.push(o.status === 'acknowledged' && !o.prep.rang ? `<b class="warn">Start making at ${clock(o.prep.startAt)}</b>, ready ${clock(o.prep.readyAt)}` : `Ready about <b>${clock(o.prep.readyAt)}</b>`);
-    if (live && d.eta && !['picked', 'onway', 'delivered'].includes(d.status)) bits.push(`Driver at the cafe about <b>${clock(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString())}</b> (said ${d.eta.min} min)`);
-    if (live && o.driver && d.status === 'assigned' && !d.eta && !d.noAnswer) bits.push('Waiting for the driver\'s time');
+    if (live && d.eta && !['picked', 'onway', 'delivered'].includes(d.status)) bits.push(`Rider at the cafe about <b>${clock(new Date(Date.parse(d.eta.at) + d.eta.min * 60e3).toISOString())}</b> (said ${d.eta.min} min)`);
+    if (live && o.driver && d.status === 'assigned' && !d.eta && !d.noAnswer) bits.push('Waiting for the rider\'s time');
     if (live && d.eta && d.eta.byPhone) bits.push(`(${esc(d.eta.byPhone.name)} noted it from a phone call)`);
     const r = (S.rides || {})[o.id];
     if (r && r.etaMin != null) bits.push(`On the way: at the customer in about <b>${r.etaMin} min</b> (${clock(r.arriveAt)})`);
@@ -409,7 +428,7 @@
     const back = Object.values(S.rides || {}).find((x) => x.back && x.order === o.id);
     if (back) bits.push(`${esc(back.driver)} is coming back ${rideBar(back.progress, true)}`);
     if (o.status === 'cancelled' && o.cancelReason) bits.push(`Cancelled: ${esc(o.cancelReason)}`);
-    if (d.unreach && live) bits.push(`<b class="warn">The driver cannot reach the customer. Please call ${esc(o.phone)}.</b>`);
+    if (d.unreach && live) bits.push(`<b class="warn">The rider cannot reach the customer. Please call ${esc(o.phone)}.</b>`);
     if (o.notDelivered) bits.push('<b class="warn">Not delivered: brought back to the cafe</b>');
     const col = o.payment && o.payment.collected;
     if (col) bits.push(`Paid at the door: <b>${col.method === 'cash' ? 'cash' : col.method === 'esewa' ? 'eSewa' : 'Fonepay'} Rs. ${col.amount}</b>`);
@@ -423,7 +442,7 @@
     // Next build: the order closes when its cash is taken; all of one rider's cash can be taken at once.
     const same = o.payment && o.payment.cashHeld && o.driver ? (S.orders || []).filter((v) => v.payment && v.payment.cashHeld && v.driver && v.driver.id === o.driver.id) : [];
     const all = same.length > 1 ? ` <button type="button" data-cashall="${esc(same.map((v) => v.id).join(','))}">All ${same.length} from ${esc(String(o.driver.name).split(' ')[0])}: Rs. ${same.reduce((a, v) => a + v.total, 0)}</button>` : '';
-    const held = o.payment && o.payment.cashHeld ? `<p class="held"><b>Cash with the driver: Rs. ${o.total}</b> <button type="button" class="main" data-cashin="${esc(o.id)}">Cash received</button>${all}</p>` : '';
+    const held = o.payment && o.payment.cashHeld ? `<p class="held"><b>Cash with the rider: Rs. ${o.total}</b> <button type="button" class="main" data-cashin="${esc(o.id)}">Cash received</button>${all}</p>` : '';
     return (bits.length ? `<p class="team">${bits.join(' · ')}</p>` : '') + startBtn + held;
   }
   const rideBar = (p, back) => `<span class="rbar"><span>☕</span><span class="rl"><i style="width:${Math.round((p || 0) * 100)}%"></i><b style="left:${Math.round((p || 0) * 100)}%${back ? ';transform:translate(-50%,-60%)' : ''}">🛵</b></span><span>🏠</span></span>`;
@@ -442,7 +461,7 @@
     if (!pane) return;
     if (!CH.id) {
       const rows = (S.chats || {}).rows || [];
-      pane.querySelector('.cp-body').innerHTML = rows.length ? rows.map((t) => `<button type="button" class="cp-row" data-thread="${esc(t.id)}"><b>${esc(t.kind === 'guest' ? (t.name || 'A guest') : t.id)}${t.kind === 'order' && t.name ? ` · ${esc(t.name)}` : ''}</b>${t.unread ? ` <b class="chat-n">${t.unread}</b>` : ''}<span>${t.last ? esc((t.last.from === 'staff' ? 'You: ' : '') + t.last.text) : ''}</span><small>${when(t.lastAt)}</small></button>`).join('') : '<p class="cp-empty">No messages from customers in the last 3 days.</p>';
+      pane.querySelector('.cp-body').innerHTML = rows.length ? rows.map((t) => `<button type="button" class="cp-row" data-thread="${esc(t.id)}"><span class="cp-head"><b>${esc(t.kind === 'guest' ? (t.name || 'A guest') : t.id)}${t.kind === 'order' && t.name ? ` · ${esc(t.name)}` : ''}</b>${t.unread ? `<b class="chat-n">${t.unread}</b>` : ''}</span><span>${t.last ? esc((t.last.from === 'staff' ? 'You: ' : '') + t.last.text) : ''}</span><small>${when(t.lastAt)}</small></button>`).join('') : '<p class="cp-empty">No messages from customers in the last 3 days.</p>';
       pane.querySelector('.cp-form').hidden = true;
       pane.querySelector('.cp-title').textContent = 'Messages';
       return;
@@ -480,7 +499,7 @@
     CH.timer = setInterval(paintThread, 4000);
   }
   // Delivery: the pin on the map, and which driver takes it (version 12).
-  const DSTEP = { assigned: 'given to the driver', picked: 'picked up', onway: 'on the way', delivered: 'delivered' };
+  const DSTEP = { assigned: 'given to the rider', picked: 'picked up', onway: 'on the way', delivered: 'delivered' };
   // Version 17: where the rider is, and the red "has not answered" box with Call and "He told me on the phone".
   const seenAgo = (sec) => (sec < 90 ? 'just now' : sec < 3600 ? `${Math.round(sec / 60)} min ago` : 'over an hour ago');
   function riderLine(o) {
@@ -505,8 +524,8 @@
     const pin = o.location ? `<a class="btn" href="https://www.google.com/maps?q=${o.location.lat},${o.location.lng}" target="_blank" rel="noopener">Pin on the map</a>` : '<span>No map pin (address only)</span>';
     const done = CLOSED.includes(o.status);
     const opts = S.drivers.map((x) => `<option value="${esc(x.id)}"${o.driver && o.driver.id === x.id ? ' selected' : ''}>${esc(x.name)}${x.online ? ' (online)' : ''}${x.busy ? ` · ${x.busy} on hand` : ''}</option>`).join('');
-    return `${riderLine(o)}<div class="dlv"><div>${pin}${o.driver ? `<span>Driver: <b>${esc(o.driver.name)}</b>${d.status ? ` · ${DSTEP[d.status] || d.status}` : ''}</span>` : ''}</div>
-      ${done ? '' : S.drivers.length ? `<div><label>Driver <select data-driver="${esc(o.id)}"><option value="">Choose a driver</option>${opts}</select></label></div>` : '<div><span>Add a driver login in Admin &gt; Security (role: Delivery driver).</span></div>'}</div>`;
+    return `${riderLine(o)}<div class="dlv"><div>${pin}${o.driver ? `<span>Rider: <b>${esc(o.driver.name)}</b>${d.status ? ` · ${DSTEP[d.status] || d.status}` : ''}</span>` : ''}</div>
+      ${done ? '' : S.drivers.length ? `<div><label>Rider <select data-driver="${esc(o.id)}"><option value="">Choose a rider</option>${opts}</select></label></div>` : '<div><span>Add a rider login in Admin &gt; Security (role: Delivery rider).</span></div>'}</div>`;
   }
   function tableCard(b) {
     return `<article class="card ${esc(b.status)}">
@@ -759,7 +778,7 @@
       ${o.lines.map((l) => `<p>${l.qty} x ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.extras && l.extras.length ? ` + ${esc(l.extras.join(', '))}` : ''} = ${rs(l.qty * l.price)}</p>`).join('')}
       ${o.deliveryFee ? `<p>Delivery = ${rs(o.deliveryFee)}</p>` : ''}<hr>
       <p><b>TOTAL ${rs(o.total)}</b> · ${o.payment.method === 'later' ? 'pay later' : o.payment.method === 'cod' ? 'CASH ON DELIVERY' : o.payment.method}${o.payment.change ? ` · change for Rs. ${o.payment.change}` : ''}${o.paid ? ', payment checked' : ''}</p>
-      ${o.driver ? `<p>Driver: ${esc(o.driver.name)}</p>` : ''}
+      ${o.driver ? `<p>Rider: ${esc(o.driver.name)}</p>` : ''}
       ${o.cakeMessage ? `<p>On the cake: <b>${esc(o.cakeMessage)}</b></p>` : ''}${o.occasion ? `<p>Occasion: ${esc(o.occasion)}</p>` : ''}${o.notes ? `<p>Notes: ${esc(o.notes)}</p>` : ''}`;
     window.print();
   }
@@ -847,7 +866,7 @@
     if (startride) { api('POST', `/api/desk/orders/${startride.dataset.startride}/start-ride`).then(() => { toast('Ride started: the customer sees it on the way.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); }); return; }
     const cashall = e.target.closest('[data-cashall]');
     if (cashall) { api('POST', '/api/desk/driver-cash/received', { ids: cashall.dataset.cashall.split(',') }).then((r) => { toast(`Rs. ${r.total} received: ${r.count} orders closed.`); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); }); return; }
-    if (cashin) { api('POST', `/api/desk/orders/${cashin.dataset.cashin}/cash-received`).then(() => { toast('Cash received from the driver.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); }); return; }
+    if (cashin) { api('POST', `/api/desk/orders/${cashin.dataset.cashin}/cash-received`).then(() => { toast('Cash received from the rider.'); load(true); }).catch((err) => { if (err.message !== 'login') toast(err.message); }); return; }
     const canc = e.target.closest('[data-cancelorder]');
     if (canc) {
       const v = (window.prompt('Why is the order cancelled?\n1 = Customer did not answer\n2 = Customer asked\n3 = Item not available\nOr type another reason.') || '').trim();
@@ -870,7 +889,7 @@
   document.addEventListener('change', async (e) => {
     const t = e.target;
     if (t.dataset.driver) {
-      try { await api('POST', `/api/desk/orders/${t.dataset.driver}/driver`, { driverId: t.value }); toast(t.value ? 'Given to the driver. His phone rings.' : 'Taken back from the driver.'); t.blur(); load(true); } catch (err) { if (err.message !== 'login') toast(err.message); }
+      try { await api('POST', `/api/desk/orders/${t.dataset.driver}/driver`, { driverId: t.value }); toast(t.value ? 'Given to the rider. His phone rings.' : 'Taken back from the rider.'); t.blur(); load(true); } catch (err) { if (err.message !== 'login') toast(err.message); }
       return;
     }
     if (!t.dataset.patch) return;

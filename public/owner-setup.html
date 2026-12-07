@@ -33,12 +33,12 @@
 <main>
   <h1>Pick Me Cafe</h1>
   <p id="lead">Checking your link…</p>
-  <form id="form" hidden>
+  <form id="form" hidden novalidate>
     <div class="id">Login ID: <b id="uname"></b></div>
     <label>New password (8 or more characters)<input id="pw1" type="password" autocomplete="new-password" minlength="8" required></label>
     <label>Type it again<input id="pw2" type="password" autocomplete="new-password" minlength="8" required></label>
     <label class="check"><input id="see" type="checkbox"> Show the password</label>
-    <p id="msg" class="err" hidden></p>
+    <p id="msg" class="err" role="alert" hidden></p>
     <button id="go" type="submit">Save my password</button>
   </form>
   <div id="done" hidden>
@@ -65,7 +65,10 @@
     e.preventDefault();
     var a = $('pw1').value, b = $('pw2').value;
     var say = function (t) { $('msg').textContent = t; $('msg').hidden = !t; };
-    if (a.length < 8) return say('Choose a password of at least 8 characters.');
+    // Test round 7 Dec 2026: the form has novalidate, so these messages show on the page (the browser's own bubble
+    // was easy to miss and the page showed nothing).
+    if (!a) { $('pw1').focus(); return say('Type a new password.'); }
+    if (a.length < 8) { $('pw1').focus(); return say('Choose a password of at least 8 characters.'); }
     if (a !== b) return say('The two passwords are not the same.');
     say(''); $('go').disabled = true;
     post('/api/owner-setup', { token: token, password: a }).then(function () {
