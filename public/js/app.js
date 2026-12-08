@@ -12,8 +12,8 @@
   // Version 16: a friend's share link (?ref=PMXXXXX) keeps the code for the sign-up form.
   (() => { const r = (new URLSearchParams(location.search).get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); try { if (r) localStorage.setItem('pm_ref', JSON.stringify(r)); } catch (e) { /* private mode */ } })();
   // Which page this is: the home page, or the menu, cake or gallery page.
-  const PAGE = (() => { const m = location.pathname.match(/^\/(menu|cake|gallery)\/?$/); return m ? m[1] : 'home'; })();
-  const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery' };
+  const PAGE = (() => { const m = location.pathname.match(/^\/(menu|cake|gallery|school)\/?$/); return m ? m[1] : 'home'; })();
+  const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery', school: '/school' };
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -287,7 +287,7 @@
   function pageSections(c) {
     const on = (s) => s.show !== false && R[s.id];
     if (PAGE === 'home') return c.sections.filter((s) => on(s) && !(s.id in PAGEABLE && placeOf(c, s.id) === 'page'));
-    const want = PAGE === 'menu' ? ['menu'] : PAGE === 'cake' ? ['cake'] : ['gallery', 'moments'];
+    const want = PAGE === 'menu' ? ['menu'] : PAGE === 'cake' ? ['cake'] : PAGE === 'school' ? ['school'] : ['gallery', 'moments'];
     const list = c.sections.filter((s) => on(s) && want.includes(s.id));
     if (PAGE === 'menu' && c.menu.showEvents !== false && visible(c, 'events')) list.push({ id: 'events' });
     return list;
@@ -454,6 +454,179 @@
         </a>`).join('')}
       </div></div></section>`;
   };
+
+  /* Barista School (owner, 8 Dec 2026): a short section on the home page, the full page at /school.
+     The fee is never shown: guests ask by the website message box or WhatsApp. Lists in admin are one item a line. */
+  const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  function batchHtml(c) {
+    const b = (c.school && c.school.batch) || {};
+    if (b.show === false) return '';
+    const seats = Number(b.seats);
+    return `<p class="sc-batch rv">${ICON.calendar}<span><strong${ed('school.batch.title')}>${esc(b.title || 'Next batch')}</strong>
+      ${b.date ? `<span${ed('school.batch.date')}>${esc(b.date)}</span>` : `<span${ed('school.batch.text')}>${esc(b.text)}</span>`}
+      ${seats > 0 ? `<b class="sc-seats">${seats} seat${seats === 1 ? '' : 's'} left</b>` : ''}</span></p>`;
+  }
+  const jobOn = (c) => Boolean(c.jobs && c.jobs.show !== false);
+  R.school = (c) => (PAGE === 'school' ? schoolPage(c) : schoolHome(c));
+  function schoolHome(c) {
+    const s = c.school;
+    const border = siteBorder(c);
+    return `<section id="school" class="sec sec--tint school-home"><div class="wrap">
+      ${head(s, 'school')}
+      <p class="lede sc-lede rv"${ed('school.text')}>${esc(s.text)}</p>
+      ${batchHtml(c)}
+      <div class="trio">${(s.classes || []).map((k, i) => `
+        <a class="arch rv" style="--d:${i * 90}ms" href="/school#cls-${esc(k.id || i)}">
+          ${deco(pic(k.image, k.title, 'arch-pic'), border, 'deco--arch')}
+          <h3${ed(`school.classes.${i}.title`)}>${esc(k.title)}</h3>
+          <p${ed(`school.classes.${i}.text`)}>${esc(k.text)}</p>
+          ${k.length ? `<span class="from">${esc(k.length)}</span>` : ''}
+        </a>`).join('')}
+      </div>
+      <div class="row row--center">
+        <a class="btn" href="/school"><span>See the classes</span>${ICON.arrow}</a>
+        <a class="btn btn--ghost" href="/school#ask"><span>Ask the fee</span></a>
+      </div>
+      ${jobOn(c) ? `<p class="job-strip rv"><span${ed('jobs.strip')}>${esc(c.jobs.strip || 'Want to work at Pick Me?')}</span> <button type="button" class="link-btn" data-act="job">${esc(c.jobs.title || 'Work at Pick Me')}</button></p>` : ''}
+    </div></section>`;
+  }
+  function classOptions(c, chosen) {
+    const s = c.school;
+    const names = (s.classes || []).map((k) => k.title).concat((s.more || []).map((k) => k.title)).filter(Boolean);
+    return names.concat('Not sure yet').map((n) => `<option${n === chosen ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  }
+  function twoWays() {
+    return `<input type="hidden" name="way" value="wa">
+      <div class="sc-ways f--wide">
+        <button class="btn" type="submit" data-way="wa">${ICON.whatsapp}<span>Send on WhatsApp</span></button>
+        <button class="btn btn--ghost" type="submit" data-way="site">${ICON.chat}<span>Send from the website</span></button>
+      </div>`;
+  }
+  function schoolPage(c) {
+    const s = c.school;
+    const steps = lines(s.enroll);
+    const days = lines(s.outline);
+    const careers = lines(s.careers);
+    const grads = (s.graduates || []).filter((g) => safeUrl(g.image)).map((g) => ({ src: g.image, cap: g.caption || '' }));
+    const faq = (s.faq || []).filter((q) => q && String(q.q || '').trim());
+    const sub = (key, extra) => `<header class="head rv">${s[key] || PREVIEW ? `<h2${ed('school.' + key)}>${esc(s[key])}</h2>` : ''}${extra || ''}</header>`;
+    return `<section id="school" class="school">
+      <div class="sc-top">
+        ${pic(s.image, 'Learning at ' + c.brand.name, 'sc-top-pic', true)}
+        <div class="sc-top-body">
+          ${s.script || PREVIEW ? `<p class="script"${ed('school.script')}>${esc(s.script)}</p>` : ''}
+          <h1${ed('school.title')}>${esc(s.title)}</h1>
+          <p${ed('school.text')}>${esc(s.text)}</p>
+          ${batchHtml(c)}
+          <div class="row"><a class="btn" href="#ask"><span>Ask the fee and dates</span>${ICON.arrow}</a>
+          <a class="btn btn--ghost" href="${esc(waLink(c, `Hello ${c.brand.name}, I want to know about the barista classes.`))}" target="_blank" rel="noopener">${ICON.whatsapp}<span>WhatsApp us</span></a></div>
+        </div>
+      </div>
+      <div class="sec"><div class="wrap">
+        ${sub('classesTitle')}
+        <div class="sc-classes">${(s.classes || []).map((k, i) => `
+          <article class="sc-class rv" id="cls-${esc(k.id || i)}">
+            ${pic(k.image, k.title, 'sc-class-pic')}
+            <div class="sc-class-body">
+              <h3${ed(`school.classes.${i}.title`)}>${esc(k.title)}</h3>
+              ${k.length ? `<p class="sc-len">${ICON.clock}<span${ed(`school.classes.${i}.length`)}>${esc(k.length)}</span></p>` : ''}
+              <p${ed(`school.classes.${i}.text`)}>${esc(k.text)}</p>
+              ${lines(k.learn).length ? `<p class="sc-what">What you learn</p><ul class="sc-ticks">${lines(k.learn).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+              <button type="button" class="btn btn--ghost btn--small" data-act="schoolask" data-id="${esc(k.title)}"><span>Ask about this class</span></button>
+            </div>
+          </article>`).join('')}
+        </div>
+      </div></div>
+      ${days.length ? `<div class="sec sec--tint"><div class="wrap sc-narrow">
+        ${sub('outlineTitle')}
+        <ol class="sc-days rv">${days.map((d, i) => `<li><b>Day ${i + 1}</b><span>${esc(d)}</span></li>`).join('')}</ol>
+      </div></div>` : ''}
+      ${(s.more || []).length ? `<div class="sec"><div class="wrap">
+        ${sub('moreTitle')}
+        <div class="sc-cards">${s.more.map((k, i) => `<div class="sc-card rv"><h3${ed(`school.more.${i}.title`)}>${esc(k.title)}</h3><p${ed(`school.more.${i}.text`)}>${esc(k.text)}</p></div>`).join('')}</div>
+      </div></div>` : ''}
+      <div class="sec sec--tint"><div class="wrap sc-two">
+        <div class="rv">
+          ${sub('enrollTitle')}
+          <ol class="sc-steps">${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+          <p class="sc-fee"${ed('school.feeText')}>${esc(s.feeText)}</p>
+        </div>
+        <div class="rv">
+          ${sub('certTitle')}
+          ${safeUrl(s.certImage) ? pic(s.certImage, 'A Pick Me Barista School certificate', 'sc-cert-pic') : ''}
+          <p${ed('school.certText')}>${esc(s.certText)}</p>
+        </div>
+      </div></div>
+      ${careers.length ? `<div class="sec"><div class="wrap sc-narrow">
+        ${sub('careersTitle')}
+        <ul class="sc-careers rv">${careers.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+        ${s.welcome ? `<p class="sc-note rv">${ICON.heart}<span${ed('school.welcome')}>${esc(s.welcome)}</span></p>` : ''}
+        ${s.refer ? `<p class="sc-note rv">${ICON.star}<span${ed('school.refer')}>${esc(s.refer)}</span></p>` : ''}
+      </div></div>` : ''}
+      ${grads.length ? `<div class="sec sec--tint"><div class="wrap">${sub('graduatesTitle')}${slider('grads', grads, s.graduatesTitle || 'Our graduates')}</div></div>` : ''}
+      <div class="sec"><div class="wrap sc-two">
+        <div class="rv">
+          ${faq.length ? `${sub('faqTitle')}<div class="faq">${faq.map((q) => `<details class="faq-q"><summary>${esc(q.q)}</summary><p>${esc(q.a)}</p></details>`).join('')}</div>` : ''}
+          <form class="form form--solo sc-check" data-form="certcheck" novalidate>
+            <h3${ed('school.checkTitle')}>${esc(s.checkTitle || 'Check a certificate')}</h3>
+            <label class="f"><span>Certificate number</span><input name="no" id="cert-no" maxlength="30" autocomplete="off" placeholder="PMBS-0001" required></label>
+            <p class="form-msg" role="alert"></p>
+            <button class="btn btn--ghost" type="submit">${ICON.search}<span>Check</span></button>
+          </form>
+        </div>
+        <form class="form form--solo rv" id="ask" data-form="classask" novalidate>
+          <h3${ed('school.askTitle')}>${esc(s.askTitle)}</h3>
+          <p class="hint"${ed('school.askText')}>${esc(s.askText)}</p>
+          <label class="f"><span>Your name</span><input name="name" id="sa-name" autocomplete="name" maxlength="80" required></label>
+          <label class="f"><span>Phone</span><input name="phone" id="sa-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX" required></label>
+          <label class="f"><span>Which class?</span><select name="topic" id="sa-class">${classOptions(c, '')}</select></label>
+          <label class="f"><span>Message (optional)</span><textarea name="text" id="sa-text" rows="2" maxlength="600"></textarea></label>
+          <p class="form-msg" role="alert"></p>
+          ${twoWays()}
+        </form>
+      </div></div>
+      ${jobOn(c) ? `<div class="sec sec--tint"><div class="wrap sc-narrow sc-jobs rv">
+        <h2${ed('jobs.title')}>${esc(c.jobs.title)}</h2>
+        <p${ed(c.jobs.hiring === false ? 'jobs.closedText' : 'jobs.text')}>${esc(c.jobs.hiring === false ? c.jobs.closedText : c.jobs.text)}</p>
+        <button type="button" class="btn" data-act="job"><span>Apply to work with us</span>${ICON.arrow}</button>
+      </div></div>` : ''}
+    </section>`;
+  }
+  // "Work at Pick Me": a sheet with a short form, from the footer of every page, the home page and the school page.
+  function jobHtml() {
+    const c = S.c;
+    const j = c.jobs || {};
+    const roles = String(j.roles || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return `<div class="shade" data-act="close"></div>
+      <div class="modal modal--sheet modal--job" role="dialog" aria-label="${esc(j.title || 'Work at Pick Me')}">
+        <header><h2>${esc(j.title || 'Work at Pick Me')}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>
+        <p class="hint">${esc(j.hiring === false ? j.closedText : j.text)}</p>
+        <form class="form" data-form="job" novalidate>
+          <label class="f"><span>Your name</span><input name="name" id="jb-name" autocomplete="name" maxlength="80" required></label>
+          <label class="f"><span>Phone</span><input name="phone" id="jb-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX" required></label>
+          ${roles.length ? `<label class="f"><span>Which work?</span><select name="topic" id="jb-role">${roles.map((r) => `<option>${esc(r)}</option>`).join('')}</select></label>` : ''}
+          <label class="f"><span>About you (optional)</span><textarea name="text" id="jb-text" rows="3" maxlength="800" placeholder="Your experience, your age, when you can start"></textarea></label>
+          <p class="hint">Have a CV or photo? Send it to us on WhatsApp.</p>
+          <p class="form-msg" role="alert"></p>
+          ${twoWays()}
+        </form>
+      </div>`;
+  }
+  // Sends a class question or a job application: WhatsApp opens at once (so the browser does not block it), and a copy
+  // always goes to the cafe's Messages; "Send from the website" only saves it there.
+  function sendAsk(kind, d, form) {
+    const name = String(d.name || '').trim();
+    const phone = String(d.phone || '').trim();
+    if (!name) throw new Error('Please enter your name.');
+    if (!/^\+?[\d\s-]{7,20}$/.test(phone)) throw new Error('Please enter your phone number so we can reach you.');
+    const topic = String(d.topic || '').trim();
+    const head = kind === 'job' ? `I would like to work at ${S.c.brand.name}${topic ? ` (${topic})` : ''}.` : `I would like to know the fee and dates for the ${topic && topic !== 'Not sure yet' ? topic : 'barista classes'}.`;
+    const text = [head, String(d.text || '').trim()].filter(Boolean).join('\n');
+    const wa = form.elements.way && form.elements.way.value !== 'site';
+    if (wa) window.open(waLink(S.c, `Hello ${S.c.brand.name}, this is ${name} (${phone}).\n${text}`), '_blank', 'noopener');
+    const sent = post('/api/messages', { kind, topic, name, phone, text });
+    return { wa, sent };
+  }
 
   function activeEvents(c) {
     const today = BS.todayAD();
@@ -965,7 +1138,7 @@
       </div>
       <p class="foot-line">${ICON.heart}<span${ed('footer.line')}>${esc(c.footer.line)}</span></p>
       ${c.footer.note ? `<p class="foot-note"${ed('footer.note')}>${esc(c.footer.note)}</p>` : ''}
-      <p class="foot-links"><a href="/app">Get the Pick Me app</a> · <a href="/privacy">Privacy</a></p>
+      <p class="foot-links">${visible(c, 'school') ? `<a href="/school">${esc((c.school && c.school.title) || 'Barista School')}</a> · ` : ''}${jobOn(c) ? `<button type="button" class="link-btn foot-job" data-act="job">${esc(c.jobs.title || 'Work at Pick Me')}</button> · ` : ''}<a href="/app">Get the Pick Me app</a> · <a href="/privacy">Privacy</a></p>
       <p class="foot-staff"><button type="button" class="lock-btn" data-act="lock" aria-label="Staff login: tap twice">${ICON.lock}</button></p>
     </footer>
     ${bar.show !== false && (links.length || wa) ? `<div class="float-bar">${links.map((s) => icon(s, 'fb')).join('')}${wa ? waIcon('fb') : ''}</div>` : ''}
@@ -1651,6 +1824,28 @@
       form.reset();
       return 'WhatsApp is opening with your message. Press send there.';
     },
+    async classask(d, form) {
+      const r = sendAsk('class', d, form);
+      if (r.wa) { r.sent.catch(() => {}); form.reset(); return 'WhatsApp is opening with your question. Press send there.'; }
+      await r.sent;
+      form.reset();
+      return 'Sent. We will call or message you soon.';
+    },
+    async job(d, form) {
+      const r = sendAsk('job', d, form);
+      if (r.wa) { r.sent.catch(() => {}); form.reset(); return 'WhatsApp is opening with your details. Press send there.'; }
+      await r.sent;
+      form.reset();
+      return 'Thank you. We will call you if there is a place for you.';
+    },
+    async certcheck(d) {
+      const no = String(d.no || '').trim();
+      if (!no) throw new Error('Please type the certificate number.');
+      const r = await fetch(`/api/school/certificate?no=${encodeURIComponent(no)}`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Please try again.');
+      return `✓ Certificate ${j.no} is real: ${[j.name, j.course, j.date].filter(Boolean).join(', ')}.`;
+    },
     async checkout(d, form) {
       const payNow = d.method && !['later', 'cod'].includes(d.method);
       const file = payNow ? form.elements.proof.files[0] : null;
@@ -1742,6 +1937,11 @@
     const note = box && $('.field-err.is-auto', box);
     if (note) note.remove();
   });
+  // Forms with two ways to send (WhatsApp or the website) remember which button was pressed.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button[data-way]');
+    if (b && b.form && b.form.elements.way) b.form.elements.way.value = b.dataset.way;
+  }, true);
   document.addEventListener('submit', async (e) => {
     const form = e.target.closest('form[data-form]');
     if (!form) return;
@@ -1751,8 +1951,8 @@
     if (PREVIEW) return say('This is the preview. Forms work on the real website.');
     if (!form.checkValidity()) { showInvalid(form); return; }
     const d = Object.fromEntries(Array.from(new FormData(form).entries()).filter(([, v]) => typeof v === 'string'));
-    const button = $('button[type=submit]', form);
-    button.disabled = true;
+    const buttons = Array.from(form.querySelectorAll('button[type=submit]'));
+    buttons.forEach((x) => { x.disabled = true; });
     say('');
     try {
       const ok = await FORMS[form.dataset.form](d, form);
@@ -1760,7 +1960,7 @@
     } catch (err) {
       say(err.message);
     } finally {
-      button.disabled = false;
+      buttons.forEach((x) => { x.disabled = false; });
     }
   });
   document.addEventListener('change', (e) => {
@@ -1836,6 +2036,15 @@
     lock() {
       const now = Date.now();
       if (now - (S.lockTap || 0) < 450) { S.lockTap = 0; openStaffLogin(); } else S.lockTap = now;
+    },
+    job() { openLayer(jobHtml()); },
+    schoolask(el) {
+      const f = $('#ask');
+      if (!f) return;
+      const sel = $('#sa-class', f);
+      if (sel && el.dataset.id) sel.value = el.dataset.id;
+      f.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      setTimeout(() => { const n = $('#sa-name', f); if (n) n.focus({ preventScroll: true }); }, 500);
     },
     loginkind(el) { if (!el.dataset.id && navBack('step')) return; openStaffLogin(el.dataset.id || ''); },
     qrbig(el) { openQrFull(el.dataset.id); },

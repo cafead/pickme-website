@@ -84,7 +84,7 @@ function markFood(data) {
 }
 if (markFood(content.data)) content.set(content.data);
 // Version 6: new sections (Guest moments) and "where it shows" for menu, cake and gallery.
-const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery' };
+const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery', school: '/school' };
 function ensureSections(data) {
   if (!Array.isArray(data.sections)) return false;
   let touched = false;
@@ -822,7 +822,7 @@ const sendPage = (res, html) => { res.set('Cache-Control', 'no-cache'); res.type
 // LAUNCH_AT (Railway variable) can move the time; default Saturday 28 Nov 2026, 3 PM Nepal time.
 const LAUNCH_AT = Date.parse(process.env.LAUNCH_AT || '2026-11-28T15:00:00+05:45');
 const PREVIEW_KEY = String(process.env.PREVIEW_KEY || '').trim();
-const SOON_PATHS = /^\/(?:index\.html|menu|cake|gallery|event\/[^/]+)?\/?$/;
+const SOON_PATHS = /^\/(?:index\.html|menu|cake|gallery|school|event\/[^/]+)?\/?$/;
 const previewMark = () => sign('preview:' + PREVIEW_KEY);
 const hasPreview = (req) => {
   if (!PREVIEW_KEY) return false;
@@ -905,11 +905,13 @@ const PAGES = {
   menu: { title: 'Menu', description: 'The Pick Me Cafe menu with prices in NPR: coffee, cheesecake, mocktails, cakes, ice cream and snacks. Order for pickup, delivery in Hetauda, or at your table.' },
   cake: { title: 'Order a Cake', description: 'Pre-order a whole cake from Pick Me Cafe, Hetauda: cheesecakes, black forest, red velvet and more, with a name or message on top.' },
   gallery: { title: 'Gallery', description: 'Photos from Pick Me Cafe in Sigreni, Hetauda, and our guests.' },
+  school: { title: 'Barista School', description: 'Barista, mocktail and waiter classes at Pick Me Cafe, Hetauda. Learn in a working cafe, get a certificate, and start a career in cafes and hospitality.' },
 };
 for (const [key, pg] of Object.entries(PAGES)) {
   app.get([`/${key}`, `/${key}/`], (req, res) => {
     const c = content.get();
-    sendPage(res, renderPage(req, { title: `${pg.title} | ${c.brand.name}`, description: pg.description, url: `${siteBase(req)}/${key}`, ...(key === 'cake' && c.cake.image ? { image: c.cake.image } : {}) }));
+    const image = key === 'cake' ? c.cake.image : key === 'school' ? (c.school || {}).image : '';
+    sendPage(res, renderPage(req, { title: `${pg.title} | ${c.brand.name}`, description: pg.description, url: `${siteBase(req)}/${key}`, ...(image ? { image } : {}) }));
   });
 }
 // Round 2 (8 Dec 2026): browsers and phones ask for these by their fixed names even with <link rel="icon"> on the page
@@ -941,7 +943,14 @@ app.get('/manifest.webmanifest', (req, res) => {
 const soldOutNow = () => [...new Set([...(CUST ? CUST.soldOutIds() : []), ...(BILLS ? BILLS.stockOutIds() : [])])];
 // tables: how many tables the cafe has (billing set-up), for the table number chooser on the website and in the app.
 const tableCount = () => { try { return Math.max(1, Math.min(60, Number(BILLS && BILLS.SETUP().tables) || 5)); } catch (e) { return 5; } };
-app.get('/api/content', (req, res) => res.json(Object.assign({}, content.get(), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
+// Barista School certificates stay private: only the owner's login gets the list (the editor saves it back).
+const publicContent = (req) => {
+  const c = content.get();
+  const s = readSession(req);
+  if ((s && s.role === 'admin') || !c.school || !Array.isArray(c.school.certificates)) return c;
+  return Object.assign({}, c, { school: Object.assign({}, c.school, { certificates: [] }) });
+};
+app.get('/api/content', (req, res) => res.json(Object.assign({}, publicContent(req), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
 app.get('/api/reviews', (req, res) => {
   res.json(reviews.get().filter((r) => r.approved).map(({ id, name, rating, text, favorite, source, createdAt }) => ({ id, name, rating, text, favorite, source, createdAt })));
 });
@@ -961,10 +970,25 @@ app.post('/api/reviews', limit('review', 20, 30 * 60e3), json, async (req, res) 
 /* public: messages */
 app.post('/api/messages', limit('message', 30, 30 * 60e3), json, async (req, res) => {
   const m = { id: newCode('MS'), createdAt: new Date().toISOString(), read: false, name: str(req.body.name, 80), phone: str(req.body.phone, 20), text: str(req.body.text, 1500) };
+  // Barista School (8 Dec 2026): 'class' = asks about a class (topic = which one), 'job' = wants to work at Pick Me (topic = role).
+  const kind = ['class', 'job'].includes(req.body.kind) ? req.body.kind : '';
+  if (kind) { m.kind = kind; m.topic = str(req.body.topic, 80); }
   if (!m.text) return bad(res, 'Please write your message.');
+  if (kind && !m.phone) return bad(res, 'Please enter your phone number so we can reach you.');
   await messages.set([m, ...messages.get()]);
-  notify(`New message from ${m.name || 'a guest'}`, `${m.phone}\n${m.text}`);
+  const what = kind === 'class' ? `Class enquiry${m.topic ? ` (${m.topic})` : ''}` : kind === 'job' ? `Job application${m.topic ? ` (${m.topic})` : ''}` : 'New message';
+  notify(`${what} from ${m.name || 'a guest'}`, `${m.phone}\n${m.text}`);
   res.json({ ok: true });
+});
+
+/* public: check a Barista School certificate number (the list itself is never sent) */
+app.get('/api/school/certificate', limit('cert', 30, 30 * 60e3), (req, res) => {
+  const no = String(req.query.no || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!no || no.length > 30) return bad(res, 'Please type the certificate number.');
+  const list = ((content.get().school || {}).certificates || []);
+  const hit = list.find((x) => x && String(x.no || '').trim().toUpperCase().replace(/\s+/g, '') === no);
+  if (!hit) return res.status(404).json({ error: 'We could not find that number. Please check it, or call us.' });
+  res.json({ no: hit.no, name: hit.name || '', course: hit.course || '', date: hit.date || '' });
 });
 
 /* public: payment screenshot or cake reference photo */
@@ -1531,6 +1555,10 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   // Two devices editing at once: refuse to overwrite a newer save unless asked to.
   if (c._rev !== current._rev && req.query.force !== '1') {
     return res.status(409).json({ error: 'The website was saved from another device after you opened this editor.', rev: current._rev });
+  }
+  // A page that never saw the certificate list (staff, older editor) must not wipe it.
+  if (current.school && Array.isArray(current.school.certificates) && !(c.school && Array.isArray(c.school.certificates))) {
+    c.school = Object.assign({}, c.school || {}, { certificates: current.school.certificates });
   }
   const next = fillDefaults(c, freshDefaults());
   delete next.soldOut;

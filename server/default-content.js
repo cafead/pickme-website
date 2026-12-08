@@ -99,6 +99,8 @@ module.exports = {
     { id: 'hero', label: 'Home', show: true, nav: true },
     { id: 'highlights', label: 'Specialities', show: true, nav: false },
     { id: 'events', label: 'Events', show: true, nav: false },
+    // Barista School (8 Dec 2026): a short section on the home page and the full page at /school.
+    { id: 'school', label: 'Barista School', show: true, nav: true, place: 'both' },
     // place: 'page' = its own page (/menu, /cake, /gallery), 'home' = on the home page, 'both'.
     { id: 'menu', label: 'Menu', show: true, nav: true, place: 'page' },
     { id: 'cake', label: 'Order a Cake', show: true, nav: true, place: 'page' },
@@ -466,6 +468,76 @@ module.exports = {
     text: 'Every order gives you 5% back as points. 1 point = Rs. 1 off a later order.',
     // Next build (7 Dec 2026): the rules on the points page, one rule a line. Empty = written from the numbers above.
     rules: '',
+  },
+  // Barista School (owner, 8 Dec 2026): barista, mocktail and waiter classes. The fee is never shown: guests ask
+  // through the website message box or WhatsApp. Text lists are one item a line. `certificates` stay private:
+  // /api/content leaves them out for everyone but the owner, and /api/school/certificate checks one number.
+  school: {
+    script: 'Learn with us',
+    title: 'Pick Me Barista School',
+    text: 'Learn coffee, mocktails and table service inside a working cafe, right here in Hetauda. Small groups, real machines and a small fee.',
+    image: photo('1510591509098-f4fdc6d0ff04', 1800),
+    batch: { show: true, title: 'Next batch', date: '', seats: '', text: 'Ask us for the start date of the next batch.' },
+    classesTitle: 'Our classes',
+    classes: [
+      {
+        id: 'barista', title: 'Barista class', length: '10 days · 2 hours a day', image: photo('1570968915860-54d5c301fa9f', 900),
+        text: 'From the coffee bean to a cup you are proud of, on our own espresso machine.',
+        learn: 'Coffee from farm to cup, and Nepali coffee\nThe espresso machine and the grinder\nPulling a good espresso shot\nSteaming silky milk\nLatte art: heart, tulip and rosetta\nEvery coffee on our menu, hot and iced\nMatcha, chai and hot chocolate\nCleaning, hygiene and working fast at the counter',
+      },
+      {
+        id: 'mocktail', title: 'Mocktail class', length: '3 days · 2 hours a day', image: photo('1513558161293-cdaf765ed2fd', 900),
+        text: 'Fresh, colourful drinks without alcohol, made the way we make them for our guests.',
+        learn: 'Bar tools and glasses\nSyrups, fresh fruit and ice\nBalancing sweet, sour and fizz\nGarnish and presentation\nOur mocktails: virgin mojito, blue lagoon, pina colada, Shirley Temple and more\nWorking clean and safe behind the bar',
+      },
+      {
+        id: 'waiter', title: 'Waiter and service class', length: '5 days · 2 hours a day', image: photo('1554118811-1e0d58224f24', 900),
+        text: 'The skills that make guests come back: a warm welcome, good manners and calm service.',
+        learn: 'Greeting and seating guests\nTaking an order and suggesting dishes\nCarrying trays and serving at the table\nSetting and clearing tables\nHandling a complaint politely\nGrooming, hygiene and teamwork\nBilling and payments at the counter',
+      },
+    ],
+    outlineTitle: 'Barista class, day by day',
+    outline: 'Welcome, coffee from farm to cup, and the role of a barista\nThe coffee bar: the machine, the grinder and the tools\nEspresso: dose, tamp and a good shot\nBlack coffees: espresso, doppio, americano and long black\nMilk: steaming, texture and the pour\nMilk coffees: cappuccino and cafe latte\nLatte art practice\nIced coffees, matcha, chai and hot chocolate\nService, speed and keeping the bar clean\nPractical test, feedback and certificates',
+    moreTitle: 'More ways to learn',
+    more: [
+      { title: 'One-day taster', text: 'A latte art morning or a mocktail afternoon. Fun for beginners, friends and couples.' },
+      { title: 'Cafe Professional', text: 'All three classes together, barista, mocktail and service, as one package.' },
+      { title: 'School and college groups', text: 'A half-day coffee and service workshop for a class or a club.' },
+    ],
+    enrollTitle: 'How to join',
+    enroll: 'Send us a message here or on WhatsApp\nWe reply with the fee and the next batch date\nBook your seat and come on the first day',
+    feeText: 'Our fee is kept small. Ask us and we will tell you the fee and the dates.',
+    certTitle: 'Your certificate',
+    certText: 'Pass the practical test at the end of the class and you receive a Pick Me Barista School certificate of completion. Each certificate has its own number, so an employer can check it on this page.',
+    certImage: '',
+    careersTitle: 'Where it can take you',
+    careers: 'Barista in a cafe, hotel or restaurant\nCafe supervisor or shift lead\nMocktail and juice bar maker\nWaiter or captain in a restaurant\nOpening your own cafe or coffee cart\nWork abroad in hospitality\nA place in the Pick Me team for our best students',
+    welcome: 'Everyone is welcome. If you use a wheelchair, have low vision or hearing, or learn in your own way, tell us and we will adapt the class for you.',
+    refer: 'Know someone who wants to learn? Send them to us. When they join a class, you get Pick Me points.',
+    graduatesTitle: 'Our graduates',
+    graduates: [],
+    faqTitle: 'Questions',
+    faq: [
+      { q: 'Do I need any experience?', a: 'No. We start from the very beginning.' },
+      { q: 'How old do I need to be?', a: 'You should be 16 or older. Younger students can join a one-day taster with a parent.' },
+      { q: 'What language is the class in?', a: 'Nepali and English, whichever you are comfortable with.' },
+      { q: 'What should I bring?', a: 'Just yourself, a notebook and comfortable closed shoes. We give you an apron and everything you need at the bar.' },
+      { q: 'What if I miss a day?', a: 'Tell us in advance and we will help you catch up in the next session or batch.' },
+    ],
+    askTitle: 'Ask the fee and dates',
+    askText: 'Tell us which class you are interested in. We usually reply within a day.',
+    checkTitle: 'Check a certificate',
+    certificates: [],
+  },
+  // Work at Pick Me (owner, 8 Dec 2026): a form in the footer of every page, on the home page and on the school page.
+  jobs: {
+    show: true,
+    hiring: true,
+    title: 'Work at Pick Me',
+    text: 'We are always happy to meet friendly, hard-working people. Tell us about yourself and we will get back to you.',
+    closedText: 'We are not hiring right now, but send us your details and we will call you when a place opens.',
+    roles: 'Barista, Waiter, Kitchen, Delivery rider, Other',
+    strip: 'Want to work at Pick Me?',
   },
   // Next build (7 Dec 2026): questions and answers in the app (Me > FAQ) and on the website (account > Help).
   faq: {

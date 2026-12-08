@@ -128,6 +128,40 @@
         f('title', 'Title'), f('text', 'Text', 'area'), f('image', 'Photo', 'image'), f('category', 'Opens this menu group', 'select', { options: catOptions }),
       ] }),
     ] },
+    { title: 'Barista School', scroll: 'school', note: 'A short section on the home page and the full page at pickmecafe.com.np/school. The fee is never shown: people ask by WhatsApp or the website (their questions arrive in Messages, marked "Class"). In the boxes marked "one a line", press Enter between items.', fields: [
+      f('', 'Show the Barista School (home page section, page and footer link)', 'section', { id: 'school' }),
+      f('school.script', 'Handwritten line'), f('school.title', 'Title'), f('school.text', 'Short text', 'area'), f('school.image', 'Big photo', 'image'),
+      f('school.batch.show', 'Show the next batch line', 'toggle'), f('school.batch.title', 'Next batch: label'),
+      f('school.batch.date', 'Next batch: start date, as you want it shown (for example 1 Poush 2083, 10 AM). Empty = the text below'),
+      f('school.batch.text', 'Text when there is no date yet'), f('school.batch.seats', 'Seats left (empty = not shown)', 'number'),
+      f('school.classesTitle', 'Classes: title'),
+      f('school.classes', 'Classes', 'list', { title: (k) => k.title, add: 'Add class', blank: () => ({ id: 'class-' + Date.now().toString(36), title: 'New class', length: '', text: '', image: '', learn: '' }), fields: [
+        f('title', 'Name'), f('length', 'How long (for example 10 days · 2 hours a day)'), f('text', 'Short text', 'area'), f('image', 'Photo', 'image'), f('learn', 'What you learn, one a line', 'area'),
+      ] }),
+      f('school.outlineTitle', 'Day by day: title'), f('school.outline', 'Day by day, one day a line (Day 1, Day 2… are added for you)', 'area'),
+      f('school.moreTitle', 'More ways to learn: title'),
+      f('school.more', 'More ways to learn (taster, package, group visits)', 'list', { title: (k) => k.title, add: 'Add one', blank: () => ({ title: 'New', text: '' }), fields: [f('title', 'Name'), f('text', 'Text', 'area')] }),
+      f('school.enrollTitle', 'How to join: title'), f('school.enroll', 'How to join: steps, one a line', 'area'), f('school.feeText', 'Line about the fee', 'area'),
+      f('school.certTitle', 'Certificate: title'), f('school.certText', 'Certificate: text', 'area'), f('school.certImage', 'Certificate: sample photo (optional)', 'image'),
+      f('school.careersTitle', 'Careers: title'), f('school.careers', 'Careers, one a line', 'area'),
+      f('school.welcome', 'Everyone is welcome line', 'area'), f('school.refer', 'Refer a student line (give the points by hand in Customers and points)', 'area'),
+      f('school.graduatesTitle', 'Graduates: title'),
+      f('school.graduates', 'Graduate photos (the section shows once there is one)', 'list', { title: (g) => g.caption || 'Photo', add: 'Add photo', blank: () => ({ image: '', caption: '' }), fields: [f('image', 'Photo', 'image'), f('caption', 'Caption (for example Batch 1, Poush 2083)')] }),
+      f('school.faqTitle', 'Questions: title'),
+      f('school.faq', 'Questions and answers', 'list', { title: (q) => q.q, add: 'Add question', blank: () => ({ q: 'New question', a: '' }), fields: [f('q', 'Question'), f('a', 'Answer', 'area')] }),
+      f('school.askTitle', 'Ask box: title'), f('school.askText', 'Ask box: text', 'area'),
+      f('school.checkTitle', 'Certificate check box: title'),
+    ] },
+    { title: 'Barista School certificates', scroll: 'school', note: 'Every certificate you give, with its number. This list is private: visitors only type a number on the school page and see the name, class and date if it is real.', fields: [
+      f('school.certificates', 'Certificates', 'list', { title: (x) => `${x.no || 'No number'} · ${x.name || ''}`, add: 'Add certificate', blank: () => ({ no: '', name: '', course: 'Barista class', date: '' }), fields: [
+        f('no', 'Certificate number (for example PMBS-0001)'), f('name', 'Student name'), f('course', 'Class'), f('date', 'Date (for example 15 Poush 2083)'),
+      ] }),
+    ] },
+    { title: 'Work at Pick Me', scroll: 'school', note: 'The "Work at Pick Me" form: a link in the footer of every page, a line under the Barista School section and a block on the school page. Applications arrive in Messages, marked "Job", and on WhatsApp when the person chooses it.', fields: [
+      f('jobs.show', 'Show "Work at Pick Me"', 'toggle'), f('jobs.hiring', 'We are hiring now (off = the "not hiring right now" text shows, the form stays)', 'toggle'),
+      f('jobs.title', 'Title'), f('jobs.text', 'Text while hiring', 'area'), f('jobs.closedText', 'Text when not hiring', 'area'),
+      f('jobs.roles', 'Kinds of work, separated by commas'), f('jobs.strip', 'Line on the home page before the link'),
+    ] },
     { title: 'Events and specials', scroll: 'events', note: 'Tick the events you want: each shows from its start date for the number of days you set, then hides itself. The section is one slideshow: every photo of an event is a slide with its own heading and description on the left. Events that are on at the same time join the same slideshow (two events with 5 photos each make 10 slides). If an event has more photos, a message or special items, its button opens its own page where customers can order. Special items also appear first in the menu while the event shows. The photo border is chosen under "Colours, fonts and sizes".', fields: [
       f('', 'Show the events section', 'section', { id: 'events' }),
       f('', 'Which events show (each only between its dates)', 'eventticks'),
@@ -1078,10 +1112,10 @@
           </footer>
         </article>`).join('') : '<p class="pk-empty">No reviews yet.</p>');
     } else if (kind === 'messages') {
-      box.innerHTML = `<h2>Messages</h2><p class="pk-note">Messages sent from the "Send us a message" box. The customer also sends the same text to your WhatsApp.</p>`
+      box.innerHTML = `<h2>Messages</h2><p class="pk-note">Messages sent from the website: the "Send us a message" box, Barista School questions (Class) and job applications (Job). When they choose WhatsApp, the same text also comes to your WhatsApp.</p>`
         + (A.messages.length ? A.messages.map((m) => `
         <article class="pk-card${m.read ? '' : ' is-new'}">
-          <header><strong>${esc(m.name || 'Guest')}</strong><span>${when(m.createdAt)}</span></header>
+          <header><strong>${m.kind ? `<span class="pk-tag">${m.kind === 'job' ? 'Job' : 'Class'}${m.topic ? ` · ${esc(m.topic)}` : ''}</span> ` : ''}${esc(m.name || 'Guest')}</strong><span>${when(m.createdAt)}</span></header>
           <p>${esc(m.text)}</p>
           ${m.phone ? `<p>${contact(m)}</p>` : ''}
           <footer>
