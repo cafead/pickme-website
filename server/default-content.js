@@ -473,6 +473,8 @@ module.exports = {
   // through the website message box or WhatsApp. Text lists are one item a line. `certificates` stay private:
   // /api/content leaves them out for everyone but the owner, and /api/school/certificate checks one number.
   school: {
+    // live false = only the owner's login sees the school and "Work at Pick Me" (owner, 8 Dec 2026: check it first).
+    live: false,
     script: 'Learn with us',
     title: 'Pick Me Barista School',
     text: 'Learn coffee, mocktails and table service inside a working cafe, right here in Hetauda. Small groups, real machines and a small fee.',

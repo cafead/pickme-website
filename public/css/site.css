@@ -1350,3 +1350,7 @@ body.chat-open #layer { visibility: hidden; }
 /* The top bar of computers has room for the Barista School link only from 1280 px; below that it is in the
    footer, the home page section and the phone menu, so the cafe's name is never cut short. */
 @media (min-width: 981px) and (max-width: 1279px) { .nav-links a[href="/school"], .nav-links a[href="#school"] { display: none; } }
+.sc-owner { display: flex; gap: 10px; align-items: center; justify-content: center; width: fit-content; max-width: min(100% - 24px, 640px); margin: 12px auto 18px;
+  padding: 10px 16px; border-radius: 14px; background: #FFF4D6; border: 1px dashed var(--gold); color: #5E4417; font-size: .9rem; }
+.sc-owner svg { width: 18px; height: 18px; flex: none; }
+.school > .sc-owner { position: relative; z-index: 2; }

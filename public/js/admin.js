@@ -129,6 +129,7 @@
       ] }),
     ] },
     { title: 'Barista School', scroll: 'school', note: 'A short section on the home page and the full page at pickmecafe.com.np/school. The fee is never shown: people ask by WhatsApp or the website (their questions arrive in Messages, marked "Class"). In the boxes marked "one a line", press Enter between items.', fields: [
+      f('school.live', 'LIVE: customers can see the Barista School and "Work at Pick Me" (off = only you, signed in as admin)', 'toggle', { def: false }),
       f('', 'Show the Barista School (home page section, page and footer link)', 'section', { id: 'school' }),
       f('school.script', 'Handwritten line'), f('school.title', 'Title'), f('school.text', 'Short text', 'area'), f('school.image', 'Big photo', 'image'),
       f('school.batch.show', 'Show the next batch line', 'toggle'), f('school.batch.title', 'Next batch: label'),

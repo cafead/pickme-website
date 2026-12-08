@@ -467,11 +467,14 @@
       ${seats > 0 ? `<b class="sc-seats">${seats} seat${seats === 1 ? '' : 's'} left</b>` : ''}</span></p>`;
   }
   const jobOn = (c) => Boolean(c.jobs && c.jobs.show !== false);
+  // Not live yet: only the owner's login gets the school (the server hides it from everyone else).
+  const ownerOnly = (c) => (c.schoolHidden ? `<p class="sc-owner">${ICON.lock}<span>Only you can see this, because you are signed in as admin. Customers will see it once it goes live.</span></p>` : '');
   R.school = (c) => (PAGE === 'school' ? schoolPage(c) : schoolHome(c));
   function schoolHome(c) {
     const s = c.school;
     const border = siteBorder(c);
     return `<section id="school" class="sec sec--tint school-home"><div class="wrap">
+      ${ownerOnly(c)}
       ${head(s, 'school')}
       <p class="lede sc-lede rv"${ed('school.text')}>${esc(s.text)}</p>
       ${batchHtml(c)}
@@ -511,6 +514,7 @@
     const faq = (s.faq || []).filter((q) => q && String(q.q || '').trim());
     const sub = (key, extra) => `<header class="head rv">${s[key] || PREVIEW ? `<h2${ed('school.' + key)}>${esc(s[key])}</h2>` : ''}${extra || ''}</header>`;
     return `<section id="school" class="school">
+      ${ownerOnly(c)}
       <div class="sc-top">
         ${pic(s.image, 'Learning at ' + c.brand.name, 'sc-top-pic', true)}
         <div class="sc-top-body">

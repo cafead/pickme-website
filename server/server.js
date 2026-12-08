@@ -910,6 +910,7 @@ const PAGES = {
 for (const [key, pg] of Object.entries(PAGES)) {
   app.get([`/${key}`, `/${key}/`], (req, res) => {
     const c = content.get();
+    if (key === 'school' && !schoolLive(c) && !isOwnerReq(req)) return res.redirect(302, '/');
     const image = key === 'cake' ? c.cake.image : key === 'school' ? (c.school || {}).image : '';
     sendPage(res, renderPage(req, { title: `${pg.title} | ${c.brand.name}`, description: pg.description, url: `${siteBase(req)}/${key}`, ...(image ? { image } : {}) }));
   });
@@ -925,7 +926,7 @@ app.get('/robots.txt', (req, res) => {
 });
 app.get('/sitemap.xml', (req, res) => {
   const base = siteBase(req);
-  const urls = [`${base}/`, ...Object.keys(PAGES).map((k) => `${base}/${k}`), `${base}/app`, ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
+  const urls = [`${base}/`, ...Object.keys(PAGES).filter((k) => k !== 'school' || schoolLive(content.get())).map((k) => `${base}/${k}`), `${base}/app`, ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${attr(u)}</loc></url>`).join('\n')}\n</urlset>\n`);
 });
 // Lets people add the website to their phone's home screen like an app.
@@ -944,11 +945,20 @@ const soldOutNow = () => [...new Set([...(CUST ? CUST.soldOutIds() : []), ...(BI
 // tables: how many tables the cafe has (billing set-up), for the table number chooser on the website and in the app.
 const tableCount = () => { try { return Math.max(1, Math.min(60, Number(BILLS && BILLS.SETUP().tables) || 5)); } catch (e) { return 5; } };
 // Barista School certificates stay private: only the owner's login gets the list (the editor saves it back).
+// Until the owner switches `school.live` on, the school section, its page and "Work at Pick Me" are hidden from
+// everyone but the owner's login (the owner sees them with `schoolHidden: true`, so the site can say so).
+const schoolLive = (c) => Boolean(c.school && c.school.live === true);
+const isOwnerReq = (req) => { const s = readSession(req); return Boolean(s && s.role === 'admin'); };
 const publicContent = (req) => {
   const c = content.get();
-  const s = readSession(req);
-  if ((s && s.role === 'admin') || !c.school || !Array.isArray(c.school.certificates)) return c;
-  return Object.assign({}, c, { school: Object.assign({}, c.school, { certificates: [] }) });
+  if (isOwnerReq(req)) return schoolLive(c) ? c : Object.assign({}, c, { schoolHidden: true });
+  if (!c.school) return c;
+  const out = Object.assign({}, c, { school: Object.assign({}, c.school, { certificates: [] }) });
+  if (!schoolLive(c)) {
+    out.sections = (c.sections || []).map((x) => (x.id === 'school' ? Object.assign({}, x, { show: false }) : x));
+    out.jobs = Object.assign({}, c.jobs || {}, { show: false });
+  }
+  return out;
 };
 app.get('/api/content', (req, res) => res.json(Object.assign({}, publicContent(req), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
 app.get('/api/reviews', (req, res) => {
@@ -1562,7 +1572,7 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   }
   const next = fillDefaults(c, freshDefaults());
   delete next.soldOut;
-  delete next.deliveryOff; delete next.tables;
+  delete next.deliveryOff; delete next.tables; delete next.schoolHidden;
   next.fixes = Object.assign({}, current.fixes, next.fixes);
   tidyEvents(next);
   ensurePrintMenu(next);
