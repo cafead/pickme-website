@@ -505,14 +505,123 @@
         <button class="btn btn--ghost" type="submit" data-way="site">${ICON.chat}<span>Send from the website</span></button>
       </div>`;
   }
+  /* Page polish (owner, 8 Dec 2026: "too generic, simple and boring"): a numbers band, bigger class cards with a coloured
+     badge, a "Which class is for me?" quiz, the 10 days as a path with a cup that fills as you scroll, drawings of the
+     latte art you will pour, tools you can tap, a certificate drawn on the page, dark coffee bands and, on phones,
+     an "Ask the fee" bar that stays at the bottom of the screen. Every text is editable in admin. */
+  const SC_ICON = {
+    bean: '<ellipse cx="12" cy="12" rx="5.5" ry="8.5" transform="rotate(30 12 12)"/><path d="M9.5 5.5c3 3.500 2 9.500 5 13"/>',
+    machine: '<rect x="4" y="3.500" width="16" height="6" rx="1.500"/><path d="M6 9.500V20.500h12V9.500M9 12.500h6M12 12.500v2M9.500 17.500h5"/>',
+    grinder: '<path d="M8 3.500h8l-1.500 5h-5z"/><rect x="7" y="8.500" width="10" height="8" rx="1.500"/><path d="M9 20.500h6M10 16.500v4M14 16.500v4"/>',
+    shot: '<path d="M7 10h9v4a4.500 4.500 0 0 1-9 0z"/><path d="M16 11h1.500a2 2 0 0 1 0 4H16M5 20.500h13M10 3.500c-1 1.500 1 2.500 0 4M13 3.500c-1 1.500 1 2.500 0 4"/>',
+    cup: '<path d="M5 9h12v5a6 6 0 0 1-12 0z"/><path d="M17 10.500h1.500a2.500 2.500 0 0 1 0 5H16.500M8 3.500c-1 1.500 1 2.500 0 4M12 3.500c-1 1.500 1 2.500 0 4"/>',
+    jug: '<path d="M6.500 5h10l-1 15h-8z"/><path d="M16.500 5l3-1M16 8h1.500a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2"/>',
+    latte: '<circle cx="12" cy="12" r="8.500"/><path d="M12 15.500s-3.500-2-3.500-4.300a1.800 1.800 0 0 1 3.500-.600 1.800 1.800 0 0 1 3.500.600c0 2.300-3.500 4.300-3.500 4.300z"/>',
+    ice: '<path d="M6 4h12l-1.500 16h-9z"/><rect x="8.500" y="8" width="3.500" height="3.500" rx=".600"/><rect x="12" y="11.500" width="3.500" height="3.500" rx=".600"/>',
+    clean: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18"/>',
+    cert: '<circle cx="12" cy="9" r="5.500"/><path d="M9 13.500L7.500 21l4.500-2.500 4.500 2.500-1.500-7.500"/>',
+    tamper: '<rect x="10" y="3.500" width="4" height="8" rx="1"/><path d="M6 11.500h12v3H6zM5 18.500h14"/>',
+    scale: '<rect x="3.500" y="12" width="17" height="7" rx="1.500"/><path d="M6 12V9.500h12V12"/><circle cx="12" cy="15.500" r="1.200"/>',
+    shaker: '<path d="M8 9h8l-1 11.500H9z"/><path d="M8.500 9V7h7v2M10 7V5a2 2 0 0 1 4 0v2"/>',
+  };
+  const scIcon = (k) => svg(SC_ICON[k] || SC_ICON.cup);
+  const DAY_ICONS = ['bean', 'machine', 'shot', 'cup', 'jug', 'cup', 'latte', 'ice', 'clean', 'cert'];
+  // Class badges: their own colour per kind of class (coffee, fruit drinks, service); other classes are gold.
+  const CLASS_TAG = { barista: ['Coffee', 'coffee'], mocktail: ['Drinks', 'fruit'], waiter: ['Service', 'service'] };
+  // The three latte art patterns, drawn from above in a cup.
+  function pourArt(kind) {
+    const milk = '#F7EBDD';
+    const heart = (y, w) => `<path fill="${milk}" d="M60 ${y + 26 * w}C${60 - 22 * w} ${y + 13 * w} ${60 - 25 * w} ${y} ${60 - 17 * w} ${y - 6 * w}C${60 - 10 * w} ${y - 11 * w} ${60 - 2 * w} ${y - 8 * w} 60 ${y - 1 * w}C${60 + 2 * w} ${y - 8 * w} ${60 + 10 * w} ${y - 11 * w} ${60 + 17 * w} ${y - 6 * w}C${60 + 25 * w} ${y} ${60 + 22 * w} ${y + 13 * w} 60 ${y + 26 * w}Z"/>`;
+    let art = '';
+    if (kind === 0) art = heart(50, 1.05);
+    else if (kind === 1) {
+      art = `<ellipse fill="${milk}" cx="60" cy="80" rx="21" ry="9"/><ellipse fill="${milk}" stroke="#7A4A2A" stroke-width="2" cx="60" cy="67" rx="17" ry="8"/>${heart(48, .55)}<path d="M60 44v44" stroke="#7A4A2A" stroke-width="1.6"/>`;
+    } else {
+      for (let i = 0; i < 8; i += 1) art += `<ellipse fill="${milk}" stroke="#7A4A2A" stroke-width="1.4" cx="60" cy="${46 + i * 5.2}" rx="${9 + i * 2.1}" ry="3.6"/>`;
+      art += `${heart(34, .32)}<path d="M60 34v58" stroke="#7A4A2A" stroke-width="1.6"/>`;
+    }
+    return `<svg class="sc-pour-art" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57" fill="#FFFDF9" stroke="var(--gold)" stroke-width="2"/><circle cx="60" cy="60" r="47" fill="#7A4A2A"/><circle cx="60" cy="60" r="47" fill="none" stroke="#A8743F" stroke-width="5" opacity=".55"/>${art}</svg>`;
+  }
+  // The quiz: three questions; each answer adds points to classes. The keys taster and pro are the "More ways to learn"
+  // cards whose names contain "taster" and "professional".
+  const QUIZ = [
+    { q: 'What sounds most fun?', a: [['Making coffee and latte art', { barista: 2 }], ['Colourful fruit drinks', { mocktail: 2 }], ['Looking after guests', { waiter: 2 }], ['A bit of everything', { pro: 2 }]] },
+    { q: 'How much time do you have?', a: [['Just one day', { taster: 3 }], ['A few days', { mocktail: 1, waiter: 1 }], ['About two weeks', { barista: 1 }], ['Three weeks or more', { pro: 2 }]] },
+    { q: 'What is your goal?', a: [['A job in a cafe or hotel', { barista: 1, waiter: 1 }], ['Just for fun', { taster: 2 }], ['Opening my own cafe', { pro: 2 }], ['Working abroad', { barista: 1, pro: 1 }]] },
+  ];
+  function quizPick(c) {
+    const s = c.school;
+    const score = {};
+    (S.quiz.a || []).forEach((n, i) => { const add = QUIZ[i] && QUIZ[i].a[n] ? QUIZ[i].a[n][1] : {}; Object.keys(add).forEach((k) => { score[k] = (score[k] || 0) + add[k]; }); });
+    const found = {
+      barista: (s.classes || []).find((k) => k.id === 'barista'),
+      mocktail: (s.classes || []).find((k) => k.id === 'mocktail'),
+      waiter: (s.classes || []).find((k) => k.id === 'waiter'),
+      pro: (s.more || []).find((k) => /professional/i.test(k.title || '')),
+      taster: (s.more || []).find((k) => /taster/i.test(k.title || '')),
+    };
+    const order = ['barista', 'mocktail', 'waiter', 'pro', 'taster'].filter((k) => found[k]);
+    const best = order.reduce((a, k) => ((score[k] || 0) > (score[a] || 0) ? k : a), order[0]);
+    return best ? { key: best, k: found[best] } : null;
+  }
+  function quizHtml(c) {
+    const q = S.quiz || (S.quiz = { a: [] });
+    const n = q.a.length;
+    if (n >= QUIZ.length) {
+      const r = quizPick(c);
+      if (!r) return '';
+      const isClass = ['barista', 'mocktail', 'waiter'].includes(r.key);
+      return `<div class="sc-quiz-res" aria-live="polite">
+        <p class="sc-quiz-step">We suggest</p>
+        <h3>${esc(r.k.title)}</h3>
+        ${r.k.length ? `<p class="sc-quiz-len">${ICON.clock}<span>${esc(r.k.length)}</span></p>` : ''}
+        <p>${esc(r.k.text)}</p>
+        <div class="row row--center">
+          ${isClass ? `<a class="btn btn--light" href="#cls-${esc(r.k.id)}"><span>See this class</span>${ICON.arrow}</a>` : ''}
+          <button type="button" class="btn ${isClass ? 'btn--glass' : 'btn--light'}" data-act="schoolask" data-id="${esc(r.k.title)}"><span>Ask about it</span></button>
+        </div>
+        <button type="button" class="link-btn sc-quiz-again" data-act="quizagain">Start again</button>
+      </div>`;
+    }
+    const Q = QUIZ[n];
+    return `<p class="sc-quiz-step">Question ${n + 1} of ${QUIZ.length}</p>
+      <div class="sc-quiz-dots" aria-hidden="true">${QUIZ.map((_, i) => `<i class="${i < n ? 'is-done' : i === n ? 'is-now' : ''}"></i>`).join('')}</div>
+      <h3 aria-live="polite">${esc(Q.q)}</h3>
+      <div class="sc-quiz-opts">${Q.a.map(([t], i) => `<button type="button" class="sc-quiz-opt" data-act="quiz" data-id="${i}">${esc(t)}</button>`).join('')}</div>
+      ${n ? '<button type="button" class="link-btn sc-quiz-again" data-act="quizback">‹ Back</button>' : ''}`;
+  }
+  function toolsHtml(c) {
+    const tools = (c.school.tools || []).filter((t) => t && t.name);
+    if (!tools.length) return '';
+    const on = Math.min(S.tool || 0, tools.length - 1);
+    return `<div class="sc-tools" role="tablist" aria-label="${esc(c.school.toolsTitle || 'Tools')}">${tools.map((t, i) => `
+        <button type="button" class="sc-tool${i === on ? ' is-on' : ''}" role="tab" aria-selected="${i === on}" aria-controls="sc-tool-text" data-act="tool" data-id="${i}">${scIcon(t.icon)}<span>${esc(t.name)}</span></button>`).join('')}
+      </div>
+      <div class="sc-tool-text" id="sc-tool-text" role="tabpanel" aria-live="polite"><h3>${esc(tools[on].name)}</h3><p>${esc(tools[on].text)}</p></div>`;
+  }
+  // A certificate drawn on the page when no photo of the real one is chosen in admin.
+  function certPaper(c) {
+    const s = c.school;
+    return `<div class="sc-paper" role="img" aria-label="A sample certificate of the ${esc(s.title)}">
+      <p class="sc-paper-brand">${esc(c.brand.name)}</p>
+      <p class="sc-paper-kind">Certificate of completion</p>
+      <p class="sc-paper-small">This is to certify that</p>
+      <p class="sc-paper-name">Your name here</p>
+      <p class="sc-paper-small">has completed the Barista class at ${esc(s.title)}, Hetauda</p>
+      <div class="sc-paper-foot"><span>No. PMBS-0001</span>${svg(SC_ICON.cert)}<span>Trainer</span></div>
+    </div>`;
+  }
   function schoolPage(c) {
     const s = c.school;
     const steps = lines(s.enroll);
     const days = lines(s.outline);
     const careers = lines(s.careers);
+    const stats = lines(s.stats);
+    const pours = lines(s.pours).slice(0, 3);
     const grads = (s.graduates || []).filter((g) => safeUrl(g.image)).map((g) => ({ src: g.image, cap: g.caption || '' }));
     const faq = (s.faq || []).filter((q) => q && String(q.q || '').trim());
     const sub = (key, extra) => `<header class="head rv">${s[key] || PREVIEW ? `<h2${ed('school.' + key)}>${esc(s[key])}</h2>` : ''}${extra || ''}</header>`;
+    const askWa = waLink(c, `Hello ${c.brand.name}, I want to know about the barista classes.`);
     return `<section id="school" class="school">
       ${ownerOnly(c)}
       <div class="sc-top">
@@ -522,34 +631,56 @@
           <h1${ed('school.title')}>${esc(s.title)}</h1>
           <p${ed('school.text')}>${esc(s.text)}</p>
           ${batchHtml(c)}
-          <div class="row"><a class="btn" href="#ask"><span>Ask the fee and dates</span>${ICON.arrow}</a>
-          <a class="btn btn--ghost" href="${esc(waLink(c, `Hello ${c.brand.name}, I want to know about the barista classes.`))}" target="_blank" rel="noopener">${ICON.whatsapp}<span>WhatsApp us</span></a></div>
+          <div class="row sc-top-btns"><a class="btn" href="#ask"><span>Ask the fee and dates</span>${ICON.arrow}</a>
+          <a class="btn btn--ghost" href="${esc(askWa)}" target="_blank" rel="noopener">${ICON.whatsapp}<span>WhatsApp us</span></a></div>
         </div>
       </div>
+      ${stats.length ? `<div class="sc-dark sc-stats-band"><ul class="wrap sc-stats"${ed('school.stats')}>${stats.map((t, i) => {
+        const m = t.match(/^(\S+)\s+(.*)$/);
+        return `<li class="rv" style="--d:${i * 80}ms"><b>${esc(m ? m[1] : t)}</b>${m ? `<span>${esc(m[2])}</span>` : ''}</li>`;
+      }).join('')}</ul></div>` : ''}
       <div class="sec"><div class="wrap">
         ${sub('classesTitle')}
-        <div class="sc-classes">${(s.classes || []).map((k, i) => `
-          <article class="sc-class rv" id="cls-${esc(k.id || i)}">
-            ${pic(k.image, k.title, 'sc-class-pic')}
+        <div class="sc-classes">${(s.classes || []).map((k, i) => {
+          const tag = CLASS_TAG[k.id] || [k.tag || 'Class', 'gold'];
+          return `
+          <article class="sc-class sc-class--${tag[1]} rv" id="cls-${esc(k.id || i)}">
+            <div class="sc-class-media">${pic(k.image, k.title, 'sc-class-pic')}<span class="sc-tag">${esc(k.tag || tag[0])}</span></div>
             <div class="sc-class-body">
               <h3${ed(`school.classes.${i}.title`)}>${esc(k.title)}</h3>
               ${k.length ? `<p class="sc-len">${ICON.clock}<span${ed(`school.classes.${i}.length`)}>${esc(k.length)}</span></p>` : ''}
               <p${ed(`school.classes.${i}.text`)}>${esc(k.text)}</p>
               ${lines(k.learn).length ? `<p class="sc-what">What you learn</p><ul class="sc-ticks">${lines(k.learn).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
-              <button type="button" class="btn btn--ghost btn--small" data-act="schoolask" data-id="${esc(k.title)}"><span>Ask about this class</span></button>
+              <button type="button" class="btn btn--small" data-act="schoolask" data-id="${esc(k.title)}"><span>Ask about this class</span>${ICON.arrow}</button>
             </div>
-          </article>`).join('')}
+          </article>`;
+        }).join('')}
         </div>
       </div></div>
-      ${days.length ? `<div class="sec sec--tint"><div class="wrap sc-narrow">
+      <div class="sc-dark sec"><div class="wrap sc-narrow sc-quiz-wrap rv">
+        <p class="script">Not sure?</p>
+        <h2${ed('school.quizTitle')}>${esc(s.quizTitle || 'Which class is for me?')}</h2>
+        ${s.quizText ? `<p class="sc-quiz-sub"${ed('school.quizText')}>${esc(s.quizText)}</p>` : ''}
+        <div class="sc-quiz" id="sc-quiz">${quizHtml(c)}</div>
+      </div></div>
+      ${days.length ? `<div class="sec sec--tint sc-journey"><div class="wrap">
         ${sub('outlineTitle')}
-        <ol class="sc-days rv">${days.map((d, i) => `<li><b>Day ${i + 1}</b><span>${esc(d)}</span></li>`).join('')}</ol>
+        <div class="sc-path-wrap">
+          <div class="sc-mug-col" aria-hidden="true"><div class="sc-mug"><div class="sc-mug-cup"><i></i></div><span class="sc-mug-day">Day 1</span></div></div>
+          <ol class="sc-path">${days.map((d, i) => `<li class="rv"><span class="sc-node">${scIcon(DAY_ICONS[i])}</span><div><b>Day ${i + 1}</b><span>${esc(d)}</span></div></li>`).join('')}</ol>
+        </div>
+        ${pours.length ? `<div class="sc-pours">${s.poursTitle || PREVIEW ? `<h3${ed('school.poursTitle')}>${esc(s.poursTitle)}</h3>` : ''}
+          <ul>${pours.map((t, i) => `<li class="rv" style="--d:${i * 120}ms">${pourArt(i)}<span>${esc(t)}</span></li>`).join('')}</ul></div>` : ''}
       </div></div>` : ''}
-      ${(s.more || []).length ? `<div class="sec"><div class="wrap">
+      ${(s.tools || []).length ? `<div class="sec"><div class="wrap sc-narrow">
+        ${sub('toolsTitle')}
+        <div id="sc-tools-box" class="rv">${toolsHtml(c)}</div>
+      </div></div>` : ''}
+      ${(s.more || []).length ? `<div class="sec sec--tint"><div class="wrap">
         ${sub('moreTitle')}
-        <div class="sc-cards">${s.more.map((k, i) => `<div class="sc-card rv"><h3${ed(`school.more.${i}.title`)}>${esc(k.title)}</h3><p${ed(`school.more.${i}.text`)}>${esc(k.text)}</p></div>`).join('')}</div>
+        <div class="sc-cards">${s.more.map((k, i) => `<div class="sc-card rv" style="--d:${i * 90}ms"><span class="sc-card-n">${String(i + 1).padStart(2, '0')}</span><h3${ed(`school.more.${i}.title`)}>${esc(k.title)}</h3><p${ed(`school.more.${i}.text`)}>${esc(k.text)}</p><button type="button" class="link-btn" data-act="schoolask" data-id="${esc(k.title)}">Ask about it ›</button></div>`).join('')}</div>
       </div></div>` : ''}
-      <div class="sec sec--tint"><div class="wrap sc-two">
+      <div class="sec"><div class="wrap sc-two">
         <div class="rv">
           ${sub('enrollTitle')}
           <ol class="sc-steps">${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
@@ -557,11 +688,11 @@
         </div>
         <div class="rv">
           ${sub('certTitle')}
-          ${safeUrl(s.certImage) ? pic(s.certImage, 'A Pick Me Barista School certificate', 'sc-cert-pic') : ''}
+          ${safeUrl(s.certImage) ? pic(s.certImage, 'A Pick Me Barista School certificate', 'sc-cert-pic') : certPaper(c)}
           <p${ed('school.certText')}>${esc(s.certText)}</p>
         </div>
       </div></div>
-      ${careers.length ? `<div class="sec"><div class="wrap sc-narrow">
+      ${careers.length ? `<div class="sc-dark sec"><div class="wrap sc-narrow">
         ${sub('careersTitle')}
         <ul class="sc-careers rv">${careers.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
         ${s.welcome ? `<p class="sc-note rv">${ICON.heart}<span${ed('school.welcome')}>${esc(s.welcome)}</span></p>` : ''}
@@ -594,8 +725,42 @@
         <p${ed(c.jobs.hiring === false ? 'jobs.closedText' : 'jobs.text')}>${esc(c.jobs.hiring === false ? c.jobs.closedText : c.jobs.text)}</p>
         <button type="button" class="btn" data-act="job"><span>Apply to work with us</span>${ICON.arrow}</button>
       </div></div>` : ''}
+      <div class="sc-askbar" aria-hidden="true">
+        <a class="btn" href="#ask" tabindex="-1"><span>Ask the fee</span>${ICON.arrow}</a>
+        <a class="sc-askbar-wa" href="${esc(askWa)}" target="_blank" rel="noopener" tabindex="-1" aria-label="WhatsApp us">${ICON.whatsapp}</a>
+      </div>
     </section>`;
   }
+  // The day-by-day path fills as it scrolls past the middle of the screen; the cup beside it (computers and tablets)
+  // fills with it and says which day you are reading. On phones the "Ask the fee" bar shows only while neither the
+  // top buttons nor the ask form are on the screen.
+  function schoolScroll() {
+    if (PAGE !== 'school') return;
+    const path = $('.sc-path');
+    const vh = window.innerHeight;
+    if (path) {
+      const r = path.getBoundingClientRect();
+      const mid = vh * 0.62;
+      const fill = Math.max(0, Math.min(1, (mid - r.top) / Math.max(1, r.height)));
+      const box = path.closest('.sc-journey');
+      box.style.setProperty('--fill', fill.toFixed(3));
+      let day = 1;
+      $$('li', path).forEach((li, i) => { const on = li.getBoundingClientRect().top < mid; li.classList.toggle('is-on', on); if (on) day = i + 1; });
+      const d = $('.sc-mug-day', box);
+      if (d) d.textContent = fill >= 0.999 ? 'Ready to serve!' : `Day ${day}`;
+      box.classList.toggle('is-full', fill >= 0.999);
+    }
+    const bar = $('.sc-askbar');
+    if (bar) {
+      const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; };
+      const show = !vis($('.sc-top-btns')) && !vis($('#ask'));
+      bar.classList.toggle('is-on', show);
+      bar.setAttribute('aria-hidden', String(!show));
+      $$('a', bar).forEach((a) => a.setAttribute('tabindex', show ? '0' : '-1'));
+    }
+  }
+  window.addEventListener('scroll', () => { if (schoolScroll.f) return; schoolScroll.f = requestAnimationFrame(() => { schoolScroll.f = 0; schoolScroll(); }); }, { passive: true });
+  window.addEventListener('resize', () => schoolScroll());
   // "Work at Pick Me": a sheet with a short form, from the footer of every page, the home page and the school page.
   function jobHtml() {
     const c = S.c;
@@ -1232,6 +1397,7 @@
     }
     startSlides();
     if (PREVIEW) window.scrollTo(0, y);
+    schoolScroll();
     navHeight();
   }
   // The top bar is taller when the closed notice or the table bar shows; the menu tabs stick just under it.
@@ -2042,6 +2208,11 @@
       if (now - (S.lockTap || 0) < 450) { S.lockTap = 0; openStaffLogin(); } else S.lockTap = now;
     },
     job() { openLayer(jobHtml()); },
+    // Barista School page: the quiz and the tools redraw only their own box.
+    quiz(el) { S.quiz.a.push(Number(el.dataset.id)); const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('button, a', b); if (f) f.focus({ preventScroll: true }); } },
+    quizback() { S.quiz.a.pop(); const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('.sc-quiz-opt', b); if (f) f.focus({ preventScroll: true }); } },
+    quizagain() { S.quiz = { a: [] }; const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('.sc-quiz-opt', b); if (f) f.focus({ preventScroll: true }); } },
+    tool(el) { S.tool = Number(el.dataset.id) || 0; const b = $('#sc-tools-box'); if (b) { b.innerHTML = toolsHtml(S.c); const f = $('.sc-tool.is-on', b); if (f) f.focus({ preventScroll: true }); } },
     schoolask(el) {
       const f = $('#ask');
       if (!f) return;

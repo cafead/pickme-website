@@ -1354,3 +1354,139 @@ body.chat-open #layer { visibility: hidden; }
   padding: 10px 16px; border-radius: 14px; background: #FFF4D6; border: 1px dashed var(--gold); color: #5E4417; font-size: .9rem; }
 .sc-owner svg { width: 18px; height: 18px; flex: none; }
 .school > .sc-owner { position: relative; z-index: 2; }
+
+/* ---------- Barista School page polish (owner, 8 Dec 2026): dark coffee bands, numbers, class badges, quiz,
+   the day-by-day path with a filling cup, latte art drawings, tools, a drawn certificate, the phone "Ask the fee" bar. */
+.school { --coffee: #2E2118; --coffee-2: #3D2C1F; --cream: #F6EBDC; }
+.sc-dark { background: radial-gradient(120% 90% at 15% 0%, var(--coffee-2), var(--coffee) 70%); color: var(--cream); }
+.sc-dark h2, .sc-dark h3 { color: #FFF8EE; }
+.sc-dark .script { color: var(--gold); }
+.sc-dark .head h2 { color: #FFF8EE; }
+.btn--light { background: var(--gold); border-color: var(--gold); color: var(--coffee); }
+.btn--glass { background: transparent; border: 1px solid color-mix(in srgb, var(--gold) 70%, transparent); color: var(--cream); }
+
+.sc-stats-band { padding: 22px 0; border-block: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); }
+.sc-stats { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px 10px; text-align: center; }
+.sc-stats li { display: grid; gap: 2px; justify-items: center; }
+.sc-stats b { font-family: var(--f-display); font-weight: 400; font-size: clamp(2.2rem, 9vw, 3.2rem); line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums; }
+.sc-stats span { font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; color: var(--cream); opacity: .85; }
+
+/* class cards: bigger, a coloured line on top and a badge on the photo */
+.sc-class { --tagc: var(--accent); border-top: 4px solid var(--tagc); box-shadow: 0 22px 40px -32px rgba(46, 33, 24, .55); }
+.sc-class--coffee { --tagc: #7A4A2A; }
+.sc-class--fruit { --tagc: #C2553A; }
+.sc-class--service { --tagc: #4F7A5A; }
+.sc-class-media { position: relative; }
+.sc-class-media .sc-class-pic { aspect-ratio: 4 / 3; }
+.sc-tag { position: absolute; left: 14px; top: 14px; padding: 6px 12px; border-radius: 999px; background: var(--tagc); color: #fff; font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .5); }
+.sc-class-body h3 { font-size: 1.65rem; }
+.sc-class .sc-len { color: var(--tagc) !important; }
+.sc-class .sc-ticks li::before { color: var(--tagc); }
+.sc-class .btn--small { margin-top: 6px; }
+
+/* the quiz */
+.sc-quiz-wrap { text-align: center; display: grid; justify-items: center; gap: 6px; }
+.sc-quiz-sub { opacity: .85; margin-bottom: 10px; }
+.sc-quiz { width: min(100%, 560px); padding: 22px 18px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: var(--radius); background: rgba(255, 248, 238, .05); display: grid; gap: 12px; justify-items: center; }
+.sc-quiz h3 { font-size: 1.45rem; }
+.sc-quiz-step { font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+.sc-quiz-dots { display: flex; gap: 6px; }
+.sc-quiz-dots i { width: 26px; height: 4px; border-radius: 4px; background: rgba(246, 235, 220, .25); }
+.sc-quiz-dots i.is-done, .sc-quiz-dots i.is-now { background: var(--gold); }
+.sc-quiz-dots i.is-now { opacity: .55; }
+.sc-quiz-opts { display: grid; gap: 10px; width: 100%; }
+.sc-quiz-opt { min-height: 52px; padding: 10px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); background: rgba(255, 248, 238, .06); color: var(--cream); font: inherit; font-size: 1rem; text-align: left; cursor: pointer; transition: background .2s, border-color .2s; }
+.sc-quiz-opt:hover, .sc-quiz-opt:focus-visible { background: rgba(196, 162, 101, .2); border-color: var(--gold); }
+.sc-quiz-again { color: var(--gold) !important; min-height: 44px; }
+.sc-quiz-res { display: grid; gap: 10px; justify-items: center; }
+.sc-quiz-res h3 { font-size: 1.8rem; }
+.sc-quiz-res > p:not(.sc-quiz-step) { opacity: .9; max-width: 46ch; }
+.sc-quiz-len { display: inline-flex; gap: 6px; align-items: center; color: var(--gold); }
+.sc-quiz-len svg { width: 16px; height: 16px; }
+
+/* the day-by-day path */
+.sc-path-wrap { position: relative; display: grid; gap: 20px; }
+.sc-mug-col { display: none; }
+.sc-path { --fill: 0; list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 6px; }
+.sc-path::before, .sc-path::after { content: ""; position: absolute; left: 21px; top: 22px; bottom: 22px; width: 2px; border-radius: 2px; background: var(--line); }
+.sc-path::after { background: var(--accent); bottom: auto; height: calc((100% - 44px) * var(--fill)); }
+.sc-path li { position: relative; z-index: 1; display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: center; padding: 8px 0; }
+.sc-node { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); color: var(--muted); transition: background .35s, color .35s, border-color .35s, transform .35s var(--ease); }
+.sc-node svg { width: 22px; height: 22px; }
+.sc-path li.is-on .sc-node { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sc-path li > div { display: grid; gap: 2px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.sc-path li b { font-family: var(--f-display); font-weight: 400; color: var(--accent); font-size: .82rem; letter-spacing: .14em; text-transform: uppercase; }
+.sc-journey { --fill: 0; }
+.sc-journey .sc-path { --fill: inherit; }
+.sc-mug { position: sticky; top: calc(var(--nav-h) + 40px); display: grid; justify-items: center; gap: 10px; }
+.sc-mug-cup { position: relative; width: 86px; height: 92px; border: 3px solid var(--accent); border-top: 0; border-radius: 6px 6px 30px 30px; overflow: hidden; background: var(--surface); }
+.sc-mug-cup::before { content: ""; position: absolute; right: -2px; }
+.sc-mug-cup i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--fill) * 100%); background: linear-gradient(180deg, #C89B6A 0 10px, #7A4A2A 10px); transition: height .25s linear; }
+.sc-mug::after { content: ""; position: absolute; top: 20px; left: calc(50% + 40px); width: 22px; height: 34px; border: 3px solid var(--accent); border-left: 0; border-radius: 0 16px 16px 0; }
+.sc-mug::before { content: "~ ~"; position: absolute; top: -26px; font-size: 1.3rem; letter-spacing: 4px; color: var(--accent); opacity: 0; transition: opacity .4s; }
+.sc-journey.is-full .sc-mug::before { opacity: .8; }
+.sc-mug-day { font-family: var(--f-display); color: var(--accent); font-size: .95rem; text-align: center; min-height: 1.4em; }
+
+/* the latte art you will pour */
+.sc-pours { margin-top: 38px; text-align: center; }
+.sc-pours h3 { font-size: 1.45rem; margin-bottom: 16px; }
+.sc-pours ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.sc-pours li { display: grid; gap: 10px; justify-items: center; font-size: .92rem; }
+.sc-pour-art { width: min(100%, 140px); height: auto; filter: drop-shadow(0 12px 18px rgba(46, 33, 24, .25)); }
+
+/* tools you can tap */
+.sc-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sc-tool { min-height: 92px; display: grid; justify-items: center; align-content: center; gap: 8px; padding: 12px 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit; font-size: .85rem; line-height: 1.2; cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
+.sc-tool svg { width: 30px; height: 30px; color: var(--accent); }
+.sc-tool.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sc-tool.is-on svg { color: #fff; }
+.sc-tool-text { margin-top: 12px; padding: 18px 20px; border-radius: var(--radius); background: var(--tint); border: 1px solid var(--line); display: grid; gap: 6px; }
+.sc-tool-text h3 { font-size: 1.2rem; }
+.sc-tool-text p { color: var(--muted); }
+
+/* more ways to learn: numbered cards */
+.sc-card { position: relative; border-top: 1px solid var(--line); padding-top: 26px; overflow: hidden; }
+.sc-card-n { position: absolute; right: 14px; top: 4px; font-family: var(--f-display); font-size: 3rem; color: var(--gold); opacity: .3; line-height: 1; }
+.sc-card .link-btn { justify-self: start; color: var(--accent); font-weight: 600; padding: 0; }
+
+/* a certificate drawn on the page */
+.sc-paper { position: relative; margin: 0 0 14px; padding: 26px 20px 18px; text-align: center; background: #FFFDF7; border: 2px solid var(--gold); outline: 1px solid var(--gold); outline-offset: -8px; border-radius: 6px; box-shadow: 0 24px 40px -30px rgba(46, 33, 24, .6); display: grid; gap: 6px; transform: rotate(-1.2deg); }
+.sc-paper-brand { font-family: var(--f-display); letter-spacing: .3em; font-size: .78rem; color: var(--accent); text-transform: uppercase; }
+.sc-paper-kind { font-family: var(--f-display); font-size: 1.35rem; color: var(--ink); }
+.sc-paper-small { font-size: .82rem; color: var(--muted); }
+.sc-paper-name { font-family: var(--f-script); font-size: 2.3rem; line-height: 1.1; color: var(--accent); border-bottom: 1px solid var(--line); margin: 0 12% 4px; }
+.sc-paper-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: .75rem; color: var(--muted); letter-spacing: .06em; }
+.sc-paper-foot svg { width: 34px; height: 34px; color: var(--gold); }
+
+/* careers on the dark band */
+.sc-dark .sc-careers li { border-color: rgba(196, 162, 101, .3); color: var(--cream); }
+.sc-dark .sc-careers li::before { color: var(--gold); }
+.sc-dark .sc-note { background: rgba(255, 248, 238, .07); color: var(--cream); }
+.sc-dark .sc-note svg { color: var(--gold); }
+
+/* phones: "Ask the fee" stays at the bottom, above the bar, while the top buttons and the ask form are off the screen */
+.sc-askbar { position: fixed; z-index: 44; left: 50%; bottom: calc(var(--dock-h) + var(--safe-b) + 10px); display: flex; gap: 8px; align-items: center; transform: translate(-50%, 140%); opacity: 0; pointer-events: none; transition: transform .3s var(--ease), opacity .3s; }
+.sc-askbar.is-on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.sc-askbar .btn { box-shadow: 0 14px 30px -12px rgba(46, 33, 24, .7); white-space: nowrap; }
+.sc-askbar-wa { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #1F7A4D; color: #fff; box-shadow: 0 14px 30px -12px rgba(46, 33, 24, .7); }
+.sc-askbar-wa svg { width: 24px; height: 24px; }
+body.lock .sc-askbar { display: none; }
+@media (prefers-reduced-motion: reduce) { .sc-askbar, .sc-mug-cup i, .sc-node { transition: none; } }
+
+@media (min-width: 700px) {
+  .sc-stats { grid-template-columns: repeat(4, 1fr); }
+  .sc-tools { grid-template-columns: repeat(6, 1fr); }
+  .sc-quiz-opts { grid-template-columns: 1fr 1fr; }
+  .sc-path-wrap { grid-template-columns: 130px 1fr; gap: 28px; }
+  .sc-mug-col { display: block; }
+  .sc-pours ul { gap: 30px; max-width: 640px; margin: 0 auto; }
+}
+@media (min-width: 821px) {
+  .sc-askbar { display: none; }
+  .sc-class:nth-child(even) { grid-template-columns: 1fr 42%; }
+  .sc-class:nth-child(even) .sc-class-media { order: 2; }
+  .sc-class-media { min-height: 380px; }
+  .sc-class-media .sc-class-pic { position: absolute; inset: 0; aspect-ratio: auto; width: 100%; height: 100%; min-height: 0; }
+  .sc-path-wrap { max-width: 900px; margin: 0 auto; }
+  .sc-quiz { padding: 30px; }
+}

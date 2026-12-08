@@ -139,6 +139,13 @@
       f('school.classes', 'Classes', 'list', { title: (k) => k.title, add: 'Add class', blank: () => ({ id: 'class-' + Date.now().toString(36), title: 'New class', length: '', text: '', image: '', learn: '' }), fields: [
         f('title', 'Name'), f('length', 'How long (for example 10 days · 2 hours a day)'), f('text', 'Short text', 'area'), f('image', 'Photo', 'image'), f('learn', 'What you learn, one a line', 'area'),
       ] }),
+      f('school.stats', 'Numbers band, one a line (the first word shows big, for example "10 days")', 'area'),
+      f('school.quizTitle', '"Which class is for me?" quiz: title'), f('school.quizText', 'Quiz: short line under the title'),
+      f('school.poursTitle', 'Latte art drawings: title'), f('school.pours', 'Latte art drawings: three lines (heart, tulip, rosetta)', 'area'),
+      f('school.toolsTitle', 'Tools: title'),
+      f('school.tools', 'Tools (tap one on the page to read about it)', 'list', { title: (t) => t.name, add: 'Add tool', blank: () => ({ icon: 'cup', name: 'New tool', text: '' }), fields: [
+        f('icon', 'Drawing', 'select', { options: () => [['machine', 'Espresso machine'], ['grinder', 'Grinder'], ['tamper', 'Tamper'], ['jug', 'Milk jug'], ['scale', 'Scale'], ['shaker', 'Shaker'], ['cup', 'Cup']] }),
+        f('name', 'Name'), f('text', 'What it does', 'area')] }),
       f('school.outlineTitle', 'Day by day: title'), f('school.outline', 'Day by day, one day a line (Day 1, Day 2… are added for you)', 'area'),
       f('school.moreTitle', 'More ways to learn: title'),
       f('school.more', 'More ways to learn (taster, package, group visits)', 'list', { title: (k) => k.title, add: 'Add one', blank: () => ({ title: 'New', text: '' }), fields: [f('title', 'Name'), f('text', 'Text', 'area')] }),
