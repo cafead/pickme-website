@@ -12,7 +12,9 @@
   // Version 16: a friend's share link (?ref=PMXXXXX) keeps the code for the sign-up form.
   (() => { const r = (new URLSearchParams(location.search).get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); try { if (r) localStorage.setItem('pm_ref', JSON.stringify(r)); } catch (e) { /* private mode */ } })();
   // Which page this is: the home page, or the menu, cake or gallery page.
-  const PAGE = (() => { const m = location.pathname.match(/^\/(menu|cake|gallery|school)\/?$/); return m ? m[1] : 'home'; })();
+  const PAGE = (() => { const m = location.pathname.match(/^\/(menu|cake|gallery|school)\/?$/) || location.pathname.match(/^\/(school)\/[\w-]+\/?$/); return m ? m[1] : 'home'; })();
+  // A level of the Barista School has its own page: /school/<level id>.
+  const LEVEL = (location.pathname.match(/^\/school\/([\w-]+)\/?$/) || [])[1] || '';
   const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery', school: '/school' };
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -469,7 +471,7 @@
   const jobOn = (c) => Boolean(c.jobs && c.jobs.show !== false);
   // Not live yet: only the owner's login gets the school (the server hides it from everyone else).
   const ownerOnly = (c) => (c.schoolHidden ? `<p class="sc-owner">${ICON.lock}<span>Only you can see this, because you are signed in as admin. Customers will see it once it goes live.</span></p>` : '');
-  R.school = (c) => (PAGE === 'school' ? schoolPage(c) : schoolHome(c));
+  R.school = (c) => (PAGE !== 'school' ? schoolHome(c) : LEVEL && levelOf(c) ? levelPage(c, levelOf(c)) : schoolPage(c));
   function schoolHome(c) {
     const s = c.school;
     const border = siteBorder(c);
@@ -495,7 +497,7 @@
   }
   function classOptions(c, chosen) {
     const s = c.school;
-    const names = (s.classes || []).map((k) => k.title).concat((s.more || []).map((k) => k.title)).filter(Boolean);
+    const names = (s.levels || []).map((k) => k.name).concat((s.classes || []).map((k) => k.title), (s.more || []).map((k) => k.title)).filter(Boolean);
     return names.concat('Not sure yet').map((n) => `<option${n === chosen ? ' selected' : ''}>${esc(n)}</option>`).join('');
   }
   function twoWays() {
@@ -600,16 +602,111 @@
       <div class="sc-tool-text" id="sc-tool-text" role="tabpanel" aria-live="polite"><h3>${esc(tools[on].name)}</h3><p>${esc(tools[on].text)}</p></div>`;
   }
   // A certificate drawn on the page when no photo of the real one is chosen in admin.
-  function certPaper(c) {
+  function certPaper(c, course) {
     const s = c.school;
     return `<div class="sc-paper" role="img" aria-label="A sample certificate of the ${esc(s.title)}">
       <p class="sc-paper-brand">${esc(c.brand.name)}</p>
       <p class="sc-paper-kind">Certificate of completion</p>
       <p class="sc-paper-small">This is to certify that</p>
       <p class="sc-paper-name">Your name here</p>
-      <p class="sc-paper-small">has completed the Barista class at ${esc(s.title)}, Hetauda</p>
+      <p class="sc-paper-small">has completed ${esc(course || 'the Barista class')} at ${esc(s.title)}, Hetauda</p>
       <div class="sc-paper-foot"><span>No. PMBS-0001</span>${svg(SC_ICON.cert)}<span>Trainer</span></div>
     </div>`;
+  }
+  /* A level's own page, /school/<id> (owner, 8 Dec 2026: "flows like Apple's product pages"): a full-screen opening,
+     a bar with the level's name and "Ask the fee" that stays on top, highlight cards to swipe, chapters whose photo
+     stays still while the words change, big numbers, "Take a closer look" tabs, the days as a path, and the ask form. */
+  const levelOf = (c) => ((c.school && c.school.levels) || []).find((l) => l.id === LEVEL);
+  function looksHtml(lv) {
+    const looks = (lv.looks || []).filter((k) => k && k.name);
+    if (!looks.length) return '';
+    const on = Math.min(S.look || 0, looks.length - 1);
+    return `<div class="lv-look-stage">${looks.map((k, i) => pic(k.image, k.name, 'lv-look-pic' + (i === on ? ' is-on' : ''))).join('')}
+        <p class="lv-look-text" aria-live="polite"><b>${esc(looks[on].name)}.</b> ${esc(looks[on].text)}</p></div>
+      <div class="lv-look-tabs" role="tablist" aria-label="${esc(lv.looksTitle || 'Take a closer look')}">${looks.map((k, i) => `<button type="button" role="tab" aria-selected="${i === on}" class="lv-look-tab${i === on ? ' is-on' : ''}" data-act="look" data-id="${i}">${esc(k.name)}</button>`).join('')}</div>`;
+  }
+  function levelPage(c, lv) {
+    const s = c.school;
+    const li = (s.levels || []).indexOf(lv);
+    const p = `school.levels.${li}`;
+    const hl = (lv.highlights || []).filter((h) => h && h.title);
+    const ch = (lv.chapters || []).filter((h) => h && h.title);
+    const stats = lines(lv.stats);
+    const days = lines(lv.path);
+    const inc = lines(lv.includes);
+    return `<section id="school" class="school level">
+      ${ownerOnly(c)}
+      <div class="lv-bar"><div class="lv-bar-in">
+        <a class="lv-bar-back" href="/school" aria-label="All levels of the ${esc(s.title)}">‹<span> All levels</span></a>
+        <b>${esc(lv.name)}</b>
+        <a class="btn btn--small" href="#ask"><span>Ask the fee</span></a>
+      </div></div>
+      <div class="lv-hero sc-dark">
+        ${pic(lv.image, lv.name, 'lv-hero-pic', true)}
+        <div class="lv-hero-body">
+          <p class="lv-kicker"><span${ed(p + '.level')}>${esc(lv.level)}</span>${lv.tag ? ` · <span${ed(p + '.tag')}>${esc(lv.tag)}</span>` : ''}</p>
+          <p class="lv-name"${ed(p + '.name')}>${esc(lv.name)}</p>
+          <h1${ed(p + '.headline')}>${esc(lv.headline)}</h1>
+          <p class="lv-hero-text"${ed(p + '.text')}>${esc(lv.text)}</p>
+          ${lv.length ? `<p class="lv-len">${ICON.clock}<span${ed(p + '.length')}>${esc(lv.length)}</span></p>` : ''}
+          <div class="row sc-top-btns"><a class="btn btn--light" href="#ask"><span>Ask the fee and dates</span>${ICON.arrow}</a></div>
+        </div>
+      </div>
+      ${hl.length ? `<div class="lv-hl">
+        <div class="wrap lv-hl-head"><h2${ed(p + '.highlightsTitle')}>${esc(lv.highlightsTitle || 'Get the highlights.')}</h2>
+          <div class="lv-hl-nav"><button type="button" class="icon-btn" data-act="hlmove" data-id="-1" aria-label="Earlier highlights">‹</button><button type="button" class="icon-btn" data-act="hlmove" data-id="1" aria-label="More highlights">›</button></div></div>
+        <div class="lv-hl-row" id="lv-hl-row" tabindex="0" role="group" aria-label="Highlights, swipe sideways">${hl.map((h, i) => `
+          <article class="lv-hl-card">${pic(h.image, h.title, 'lv-hl-pic')}<div><h3${ed(`${p}.highlights.${i}.title`)}>${esc(h.title)}</h3><p${ed(`${p}.highlights.${i}.text`)}>${esc(h.text)}</p></div></article>`).join('')}
+        </div></div>` : ''}
+      ${ch.length ? `<div class="lv-story"><div class="lv-story-in">
+        <div class="lv-story-pics" aria-hidden="true">${ch.map((h, i) => pic(h.image, '', 'lv-story-pic' + (i ? '' : ' is-on'))).join('')}</div>
+        <div class="lv-story-text">${ch.map((h, i) => `
+          <div class="lv-chap${i ? '' : ' is-on'}">
+            <p class="lv-kicker"${ed(`${p}.chapters.${i}.kicker`)}>${esc(h.kicker)}</p>
+            <h2${ed(`${p}.chapters.${i}.title`)}>${esc(h.title)}</h2>
+            <p${ed(`${p}.chapters.${i}.text`)}>${esc(h.text)}</p>
+            ${lines(h.facts).length ? `<ul class="lv-facts">${lines(h.facts).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+          </div>`).join('')}</div>
+      </div></div>` : ''}
+      ${stats.length ? `<div class="sc-dark lv-nums-band"><ul class="wrap lv-nums">${stats.map((t) => {
+        const m = t.match(/^(\S+)\s+(.*)$/);
+        return `<li class="rv"><b data-n="${esc(m ? m[1] : t)}">${esc(m ? m[1] : t)}</b>${m ? `<span>${esc(m[2])}</span>` : ''}</li>`;
+      }).join('')}</ul></div>` : ''}
+      ${(lv.looks || []).length ? `<div class="sec lv-looks"><div class="wrap">
+        <h2 class="lv-h2 rv"${ed(p + '.looksTitle')}>${esc(lv.looksTitle || 'Take a closer look.')}</h2>
+        <div id="lv-looks" class="lv-look rv">${looksHtml(lv)}</div>
+      </div></div>` : ''}
+      ${days.length ? `<div class="sec sec--tint sc-journey"><div class="wrap">
+        <h2 class="lv-h2 rv"${ed(p + '.pathTitle')}>${esc(lv.pathTitle)}</h2>
+        <div class="sc-path-wrap">
+          <div class="sc-mug-col" aria-hidden="true"><div class="sc-mug"><div class="sc-mug-cup"><i></i></div><span class="sc-mug-day">Day 1</span></div></div>
+          <ol class="sc-path">${days.map((d, i) => `<li class="rv"><span class="sc-node">${scIcon(DAY_ICONS[i])}</span><div><b>Day ${i + 1}</b><span>${esc(d)}</span></div></li>`).join('')}</ol>
+        </div>
+      </div></div>` : ''}
+      <div class="sec"><div class="wrap sc-two">
+        <div class="rv">
+          <h2 class="lv-h2 lv-h2--left"${ed(p + '.includesTitle')}>${esc(lv.includesTitle)}</h2>
+          <ul class="sc-ticks lv-inc">${inc.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+          <p class="sc-fee"${ed('school.feeText')}>${esc(s.feeText)}</p>
+        </div>
+        <div class="rv">${safeUrl(s.certImage) ? pic(s.certImage, 'A Pick Me Barista School certificate', 'sc-cert-pic') : certPaper(c, lv.name)}</div>
+      </div></div>
+      <div class="sc-dark sec lv-end"><div class="wrap sc-narrow">
+        <h2 class="lv-h2 rv"${ed(p + '.endTitle')}>${esc(lv.endTitle)}</h2>
+        ${batchHtml(c)}
+        <form class="form form--solo rv" id="ask" data-form="classask" novalidate>
+          <h3${ed('school.askTitle')}>${esc(s.askTitle)}</h3>
+          <p class="hint"${ed('school.askText')}>${esc(s.askText)}</p>
+          <label class="f"><span>Your name</span><input name="name" id="sa-name" autocomplete="name" maxlength="80" required></label>
+          <label class="f"><span>Phone</span><input name="phone" id="sa-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX" required></label>
+          <label class="f"><span>Which class?</span><select name="topic" id="sa-class">${classOptions(c, lv.name)}</select></label>
+          <label class="f"><span>Message (optional)</span><textarea name="text" id="sa-text" rows="2" maxlength="600"></textarea></label>
+          <p class="form-msg" role="alert"></p>
+          ${twoWays()}
+        </form>
+        <p class="lv-all"><a href="/school">‹ See all levels and classes</a></p>
+      </div></div>
+    </section>`;
   }
   function schoolPage(c) {
     const s = c.school;
@@ -750,6 +847,18 @@
       if (d) d.textContent = fill >= 0.999 ? 'Ready to serve!' : `Day ${day}`;
       box.classList.toggle('is-full', fill >= 0.999);
     }
+    // level pages: the chapter nearest the middle of the screen shows its photo; the opening photo eases back
+    const chaps = $$('.lv-chap');
+    if (chaps.length) {
+      let best = 0; let gap = Infinity;
+      chaps.forEach((el, i) => { const r = el.getBoundingClientRect(); const g = Math.abs(r.top + r.height / 2 - vh * 0.6); if (g < gap) { gap = g; best = i; } });
+      chaps.forEach((el, i) => el.classList.toggle('is-on', i === best));
+      $$('.lv-story-pic').forEach((el, i) => el.classList.toggle('is-on', i === best));
+    }
+    const hero = $('.lv-hero');
+    if (hero) hero.style.setProperty('--hz', Math.max(0, Math.min(1, window.scrollY / vh)).toFixed(3));
+    const lbar = $('.lv-bar');
+    if (lbar && hero) lbar.classList.toggle('is-on', hero.getBoundingClientRect().bottom < vh * 0.55);
     const bar = $('.sc-askbar');
     if (bar) {
       const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; };
@@ -2212,6 +2321,8 @@
     quiz(el) { S.quiz.a.push(Number(el.dataset.id)); const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('button, a', b); if (f) f.focus({ preventScroll: true }); } },
     quizback() { S.quiz.a.pop(); const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('.sc-quiz-opt', b); if (f) f.focus({ preventScroll: true }); } },
     quizagain() { S.quiz = { a: [] }; const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('.sc-quiz-opt', b); if (f) f.focus({ preventScroll: true }); } },
+    look(el) { S.look = Number(el.dataset.id) || 0; const b = $('#lv-looks'); const lv = levelOf(S.c); if (b && lv) { b.innerHTML = looksHtml(lv); const f = $('.lv-look-tab.is-on', b); if (f) f.focus({ preventScroll: true }); } },
+    hlmove(el) { const r = $('#lv-hl-row'); const card = r && $('.lv-hl-card', r); if (card) r.scrollBy({ left: Number(el.dataset.id) * (card.offsetWidth + 16), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
     tool(el) { S.tool = Number(el.dataset.id) || 0; const b = $('#sc-tools-box'); if (b) { b.innerHTML = toolsHtml(S.c); const f = $('.sc-tool.is-on', b); if (f) f.focus({ preventScroll: true }); } },
     schoolask(el) {
       const f = $('#ask');

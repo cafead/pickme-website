@@ -915,6 +915,14 @@ for (const [key, pg] of Object.entries(PAGES)) {
     sendPage(res, renderPage(req, { title: `${pg.title} | ${c.brand.name}`, description: pg.description, url: `${siteBase(req)}/${key}`, ...(image ? { image } : {}) }));
   });
 }
+// Each level of the Barista School has its own page (hidden with the school until it is live).
+app.get('/school/:id', (req, res) => {
+  const c = content.get();
+  if (!schoolLive(c) && !isOwnerReq(req)) return res.redirect(302, '/');
+  const lv = ((c.school || {}).levels || []).find((x) => x.id === req.params.id);
+  if (!lv) return res.redirect(302, '/school');
+  sendPage(res, renderPage(req, { title: `${lv.name} | Barista School | ${c.brand.name}`, description: lv.text || PAGES.school.description, url: `${siteBase(req)}/school/${encodeURIComponent(lv.id)}`, ...(lv.image ? { image: lv.image } : {}) }));
+});
 // Round 2 (8 Dec 2026): browsers and phones ask for these by their fixed names even with <link rel="icon"> on the page
 // (the one unexplained 404 in the checkout run); they get the cafe's logo instead of "Not found".
 app.get(['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'], (req, res) => {
