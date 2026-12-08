@@ -28,4 +28,8 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_NO_TELEMETRY: 1
           EAS_NO_VCS: 1
-        run: npx --yes eas-cli@latest build -p ios --profile production --non-interactive --auto-submit --wait
+        # BUILD_ID set: only send that finished build to App Store Connect.
+        run: |
+          BID=$(cat ../.github/staff-ios-build-id 2>/dev/null || true)
+          if [ -n "$BID" ]; then npx --yes eas-cli@latest submit -p ios --profile production --id "$BID" --non-interactive --wait
+          else npx --yes eas-cli@latest build -p ios --profile production --non-interactive --auto-submit --wait; fi
