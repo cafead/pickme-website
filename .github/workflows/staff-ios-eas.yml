@@ -1,0 +1,31 @@
+# Staff app for iPhone: builds on EAS (cloud) and sends the build to App Store Connect / TestFlight.
+# Runs on a push to the branch "staff-ios-build" only (owner 8 Dec 2026: "build for iphone too").
+# Uses the iPhone signing and App Store Connect key that EAS keeps for the account (made during the earlier builds
+# from the owner's Mac). It never releases anything on the App Store: the owner does that in App Store Connect.
+name: Staff iPhone build (EAS)
+on:
+  push:
+    branches: [staff-ios-build]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: staff
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: staff/package-lock.json
+      - run: npm ci
+      - name: Build for iPhone on EAS and send it to App Store Connect
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: 1
+          EAS_NO_VCS: 1
+        run: npx --yes eas-cli@latest build -p ios --profile production --non-interactive --auto-submit --wait
