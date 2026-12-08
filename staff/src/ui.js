@@ -1,7 +1,8 @@
 // The app's building blocks. Everything that moves is here: buttons that press in, cards that rise into place,
 // a pulsing dot for things that wait, sheets that slide up, a toast that drops in.
 import React, { useEffect, useRef, useState, createContext, useContext, useCallback } from 'react';
-import { KeyboardAvoidingView as KCAvoidingView } from 'react-native-keyboard-controller';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { View, Text, Animated, Easing, Modal, ScrollView, TextInput, StyleSheet, Pressable as RNPressable, KeyboardAvoidingView, ActivityIndicator, Switch, Image, Keyboard, Platform, ToastAndroid } from 'react-native';
 import { FRAME_MAX } from './frame';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -283,8 +284,25 @@ export function RideBar({ progress = 0, back, label }) {
 // frame while it opens (React Native's own one waited for "keyboardDidShow" on Android, after the animation, and with
 // Android's edge-to-edge screens the window no longer shrinks for the keyboard), so the typing box and Send rise
 // together with the keyboard and sit right on top of it.
+// 2.1.0 build 26 (8 Dec 2026, Android 16 emulator run 24): that KeyboardAvoidingView still left the typing box under the
+// keyboard. It works out how far the keyboard covers it from its own place INSIDE ITS PARENT, and the chat sits below
+// the screen's header (about 230 points down), so it lifted the box that much too little. Now no measuring at all: an
+// empty block at the bottom of the screen grows exactly as tall as the keyboard, frame by frame while it opens, and
+// pushes the typing box and Send up on top of it. This is right because every screen that uses it reaches the bottom
+// of the phone's screen while the keyboard is up (the bottom bar steps aside then: App.js `kb`).
+function KeyboardSpace({ off }) {
+  const { height } = useReanimatedKeyboardAnimation();
+  const st = useAnimatedStyle(() => ({ height: off ? 0 : Math.max(0, -height.value) }), [off]);
+  return <Reanimated.View pointerEvents="none" style={st} />;
+}
 export function KeyboardLift({ style, children, off }) {
-  return <KCAvoidingView behavior="padding" enabled={!off} style={style}>{children}</KCAvoidingView>;
+  if (Platform.OS === 'web') return <View style={style}>{children}</View>;
+  return (
+    <View style={style}>
+      {children}
+      <KeyboardSpace off={off} />
+    </View>
+  );
 }
 // A switch between two (or three) sides of one screen, for a dark header: Customers | Team.
 export function Seg({ items, value, onChange, style }) {

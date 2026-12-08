@@ -17,6 +17,11 @@ appId: np.com.pickmecafe.staff
     id: "team-input"
 - inputText: "Typing with the keyboard up"
 - takeScreenshot: c01-team-keyboard-up
+# the typing box and Send must be on screen above the keyboard (8 Dec 2026: they were hidden behind it)
+- assertVisible:
+    id: "team-input"
+- assertVisible:
+    id: "team-send"
 - tapOn:
     id: "team-send"
 - takeScreenshot: c02-team-sent-keyboard-up
@@ -34,5 +39,9 @@ appId: np.com.pickmecafe.staff
     id: "chat-input"
 - inputText: "Yes, we are open"
 - takeScreenshot: c05-customer-keyboard-up
+- assertVisible:
+    id: "chat-input"
+- assertVisible:
+    id: "chat-send"
 - hideKeyboard
 - takeScreenshot: c06-customer-keyboard-down
