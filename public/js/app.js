@@ -480,7 +480,13 @@
       ${head(s, 'school')}
       <p class="lede sc-lede rv"${ed('school.text')}>${esc(s.text)}</p>
       ${batchHtml(c)}
-      <div class="trio">${(s.classes || []).map((k, i) => `
+      <div class="trio">${(s.levels || []).length ? s.levels.map((k, i) => `
+        <a class="arch rv" style="--d:${i * 90}ms" href="/school/${esc(k.id)}">
+          ${deco(pic(k.image, k.name, 'arch-pic'), border, 'deco--arch')}
+          <h3>${esc(k.name)}</h3>
+          <p>${esc(k.level)} · ${esc(k.tag)}</p>
+          ${k.length ? `<span class="from">${esc(k.length)}</span>` : ''}
+        </a>`).join('') : (s.classes || []).map((k, i) => `
         <a class="arch rv" style="--d:${i * 90}ms" href="/school#cls-${esc(k.id || i)}">
           ${deco(pic(k.image, k.title, 'arch-pic'), border, 'deco--arch')}
           <h3${ed(`school.classes.${i}.title`)}>${esc(k.title)}</h3>
@@ -528,6 +534,7 @@
   };
   const scIcon = (k) => svg(SC_ICON[k] || SC_ICON.cup);
   const DAY_ICONS = ['bean', 'machine', 'shot', 'cup', 'jug', 'cup', 'latte', 'ice', 'clean', 'cert'];
+  const WEEK_ICONS = ['bean', 'jug', 'latte', 'shaker', 'cup', 'scale', 'clean', 'cert'];
   // Class badges: their own colour per kind of class (coffee, fruit drinks, service); other classes are gold.
   const CLASS_TAG = { barista: ['Coffee', 'coffee'], mocktail: ['Drinks', 'fruit'], waiter: ['Service', 'service'] };
   // The three latte art patterns, drawn from above in a cup.
@@ -547,22 +554,19 @@
   // The quiz: three questions; each answer adds points to classes. The keys taster and pro are the "More ways to learn"
   // cards whose names contain "taster" and "professional".
   const QUIZ = [
-    { q: 'What sounds most fun?', a: [['Making coffee and latte art', { barista: 2 }], ['Colourful fruit drinks', { mocktail: 2 }], ['Looking after guests', { waiter: 2 }], ['A bit of everything', { pro: 2 }]] },
-    { q: 'How much time do you have?', a: [['Just one day', { taster: 3 }], ['A few days', { mocktail: 1, waiter: 1 }], ['About two weeks', { barista: 1 }], ['Three weeks or more', { pro: 2 }]] },
-    { q: 'What is your goal?', a: [['A job in a cafe or hotel', { barista: 1, waiter: 1 }], ['Just for fun', { taster: 2 }], ['Opening my own cafe', { pro: 2 }], ['Working abroad', { barista: 1, pro: 1 }]] },
+    { q: 'What sounds most fun?', a: [['Making coffee and latte art', { foundation: 2, professional: 1 }], ['Colourful fruit drinks', { mocktail: 2 }], ['Looking after guests', { waiter: 2 }], ['Running the whole cafe', { cafe: 3 }]] },
+    { q: 'How much time do you have?', a: [['Just one day', { taster: 4 }], ['About two weeks', { foundation: 1, mocktail: 1, waiter: 1 }], ['About a month', { professional: 2 }], ['Two months', { cafe: 2 }]] },
+    { q: 'What is your goal?', a: [['A job in a cafe or hotel', { professional: 2 }], ['Just for fun', { taster: 2, foundation: 1 }], ['Opening my own cafe', { cafe: 3 }], ['Working abroad', { professional: 2, cafe: 1 }]] },
   ];
   function quizPick(c) {
     const s = c.school;
     const score = {};
     (S.quiz.a || []).forEach((n, i) => { const add = QUIZ[i] && QUIZ[i].a[n] ? QUIZ[i].a[n][1] : {}; Object.keys(add).forEach((k) => { score[k] = (score[k] || 0) + add[k]; }); });
-    const found = {
-      barista: (s.classes || []).find((k) => k.id === 'barista'),
-      mocktail: (s.classes || []).find((k) => k.id === 'mocktail'),
-      waiter: (s.classes || []).find((k) => k.id === 'waiter'),
-      pro: (s.more || []).find((k) => /professional/i.test(k.title || '')),
-      taster: (s.more || []).find((k) => /taster/i.test(k.title || '')),
-    };
-    const order = ['barista', 'mocktail', 'waiter', 'pro', 'taster'].filter((k) => found[k]);
+    const lv = (id) => { const l = (s.levels || []).find((k) => k.id === id); return l ? { title: l.name, length: l.length, text: l.text, href: `/school/${l.id}` } : null; };
+    const cl = (id) => { const k = (s.classes || []).find((x) => x.id === id); return k ? { title: k.title, length: k.length, text: k.text, href: `#cls-${k.id}` } : null; };
+    const taster = (s.more || []).find((k) => /taster/i.test(k.title || ''));
+    const found = { foundation: lv('foundation') || cl('barista'), professional: lv('professional'), cafe: lv('cafe'), mocktail: cl('mocktail'), waiter: cl('waiter'), taster: taster ? { title: taster.title, text: taster.text } : null };
+    const order = ['foundation', 'professional', 'cafe', 'mocktail', 'waiter', 'taster'].filter((k) => found[k]);
     const best = order.reduce((a, k) => ((score[k] || 0) > (score[a] || 0) ? k : a), order[0]);
     return best ? { key: best, k: found[best] } : null;
   }
@@ -572,14 +576,14 @@
     if (n >= QUIZ.length) {
       const r = quizPick(c);
       if (!r) return '';
-      const isClass = ['barista', 'mocktail', 'waiter'].includes(r.key);
+      const isClass = Boolean(r.k.href);
       return `<div class="sc-quiz-res" aria-live="polite">
         <p class="sc-quiz-step">We suggest</p>
         <h3>${esc(r.k.title)}</h3>
         ${r.k.length ? `<p class="sc-quiz-len">${ICON.clock}<span>${esc(r.k.length)}</span></p>` : ''}
         <p>${esc(r.k.text)}</p>
         <div class="row row--center">
-          ${isClass ? `<a class="btn btn--light" href="#cls-${esc(r.k.id)}"><span>See this class</span>${ICON.arrow}</a>` : ''}
+          ${isClass ? `<a class="btn btn--light" href="${esc(r.k.href)}"><span>See it</span>${ICON.arrow}</a>` : ''}
           <button type="button" class="btn ${isClass ? 'btn--glass' : 'btn--light'}" data-act="schoolask" data-id="${esc(r.k.title)}"><span>Ask about it</span></button>
         </div>
         <button type="button" class="link-btn sc-quiz-again" data-act="quizagain">Start again</button>
@@ -634,6 +638,8 @@
     const stats = lines(lv.stats);
     const days = lines(lv.path);
     const inc = lines(lv.includes);
+    const unit = lv.pathUnit || 'Day';
+    const next = (s.levels || [])[li + 1];
     return `<section id="school" class="school level">
       ${ownerOnly(c)}
       <div class="lv-bar"><div class="lv-bar-in">
@@ -679,8 +685,8 @@
       ${days.length ? `<div class="sec sec--tint sc-journey"><div class="wrap">
         <h2 class="lv-h2 rv"${ed(p + '.pathTitle')}>${esc(lv.pathTitle)}</h2>
         <div class="sc-path-wrap">
-          <div class="sc-mug-col" aria-hidden="true"><div class="sc-mug"><div class="sc-mug-cup"><i></i></div><span class="sc-mug-day">Day 1</span></div></div>
-          <ol class="sc-path">${days.map((d, i) => `<li class="rv"><span class="sc-node">${scIcon(DAY_ICONS[i])}</span><div><b>Day ${i + 1}</b><span>${esc(d)}</span></div></li>`).join('')}</ol>
+          <div class="sc-mug-col" aria-hidden="true"><div class="sc-mug"><div class="sc-mug-cup"><i></i></div><span class="sc-mug-day">${esc(unit)} 1</span></div></div>
+          <ol class="sc-path" data-unit="${esc(unit)}">${days.map((d, i) => `<li class="rv"><span class="sc-node">${scIcon(unit === 'Day' ? DAY_ICONS[i] : WEEK_ICONS[i])}</span><div><b>${esc(unit)} ${i + 1}</b><span>${esc(d)}</span></div></li>`).join('')}</ol>
         </div>
       </div></div>` : ''}
       <div class="sec"><div class="wrap sc-two">
@@ -704,9 +710,48 @@
           <p class="form-msg" role="alert"></p>
           ${twoWays()}
         </form>
-        <p class="lv-all"><a href="/school">‹ See all levels and classes</a></p>
+        ${next ? `<a class="lv-next rv" href="/school/${esc(next.id)}">${pic(next.image, next.name, 'lv-next-pic')}<span><small>Next · ${esc(next.level)}</small><b>${esc(next.name)}</b><em>${esc(next.length)}</em></span>${ICON.arrow}</a>` : ''}
+        <p class="lv-all"><a href="/school#levels">‹ Compare all levels</a></p>
       </div></div>
     </section>`;
+  }
+  // The line-up: one card for each level (tags, three bars, no price), then the levels side by side.
+  const BARS = [['hands', 'Hands-on'], ['career', 'Career boost'], ['difficulty', 'Difficulty']];
+  function levelsHtml(c) {
+    const s = c.school;
+    const L = s.levels || [];
+    const tags = (l) => String(l.tags || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const row = (label, fn) => `<tr><th scope="row">${label}</th>${L.map((l) => `<td>${fn(l)}</td>`).join('')}</tr>`;
+    return `<div class="sec sc-levels" id="levels"><div class="wrap">
+      <header class="head rv"><h2${ed('school.levelsTitle')}>${esc(s.levelsTitle || 'Pick your level')}</h2>${s.levelsText ? `<p class="lede"${ed('school.levelsText')}>${esc(s.levelsText)}</p>` : ''}</header>
+      <div class="sc-tiers">${L.map((l, i) => `
+        <article class="sc-tier${i === 1 ? ' sc-tier--mid' : ''} rv" style="--d:${i * 110}ms">
+          <a class="sc-tier-media" href="/school/${esc(l.id)}" tabindex="-1" aria-hidden="true">${pic(l.image, l.name, 'sc-tier-pic')}<span class="sc-tier-n">${esc(l.level)}</span></a>
+          <div class="sc-tier-body">
+            <p class="sc-tier-top"><span class="sc-tier-tag"${ed(`school.levels.${i}.tag`)}>${esc(l.tag)}</span><span class="sc-tier-len">${esc(l.length)}</span></p>
+            <h3${ed(`school.levels.${i}.name`)}>${esc(l.name)}</h3>
+            <ul class="sc-tier-tags">${tags(l).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+            <dl class="sc-bars">${BARS.map(([k, label]) => { const v = Math.max(0, Math.min(100, Number((l.bars || {})[k]) || 0)); return `<div><dt>${label}</dt><dd><span class="sc-bar" role="img" aria-label="${label}: ${v} out of 100"><i style="--v:${v}%"></i></span><b>${v}%</b></dd></div>`; }).join('')}</dl>
+            <div class="sc-tier-btns"><a class="btn" href="/school/${esc(l.id)}"><span>Explore</span>${ICON.arrow}</a><button type="button" class="btn btn--ghost" data-act="schoolask" data-id="${esc(l.name)}"><span>Ask the fee</span></button></div>
+          </div>
+        </article>`).join('')}
+      </div>
+      <div class="sc-compare rv">
+        <h3${ed('school.compareTitle')}>${esc(s.compareTitle || 'Which level is right for you?')}</h3>
+        <div class="sc-compare-scroll" tabindex="0" role="group" aria-label="The levels side by side"><table>
+          <thead><tr><td></td>${L.map((l) => `<th scope="col"><small>${esc(l.level)}</small>${esc(l.name)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${row('Length', (l) => esc(l.length))}
+            ${row('For', (l) => esc(l.tag))}
+            ${row('You learn', (l) => `<ul>${tags(l).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`)}
+            ${row('Includes', (l) => { const n = L.indexOf(l); return n ? esc(L.slice(0, n).map((x) => x.level).join(' and ')) + ' inside' : 'Starts from zero'; })}
+            ${row('Certificate', () => 'Yes, numbered')}
+            ${row('Fee', () => '<button type="button" class="link-btn" data-act="schoolask">Ask us</button>')}
+            <tr><th scope="row"></th>${L.map((l) => `<td><a class="btn btn--small" href="/school/${esc(l.id)}"><span>Explore</span></a></td>`).join('')}</tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div></div>`;
   }
   function schoolPage(c) {
     const s = c.school;
@@ -715,6 +760,7 @@
     const careers = lines(s.careers);
     const stats = lines(s.stats);
     const pours = lines(s.pours).slice(0, 3);
+    const levels = s.levels || [];
     const grads = (s.graduates || []).filter((g) => safeUrl(g.image)).map((g) => ({ src: g.image, cap: g.caption || '' }));
     const faq = (s.faq || []).filter((q) => q && String(q.q || '').trim());
     const sub = (key, extra) => `<header class="head rv">${s[key] || PREVIEW ? `<h2${ed('school.' + key)}>${esc(s[key])}</h2>` : ''}${extra || ''}</header>`;
@@ -728,7 +774,7 @@
           <h1${ed('school.title')}>${esc(s.title)}</h1>
           <p${ed('school.text')}>${esc(s.text)}</p>
           ${batchHtml(c)}
-          <div class="row sc-top-btns"><a class="btn" href="#ask"><span>Ask the fee and dates</span>${ICON.arrow}</a>
+          <div class="row sc-top-btns">${levels.length ? `<a class="btn" href="#levels"><span>See the three levels</span>${ICON.arrow}</a>` : `<a class="btn" href="#ask"><span>Ask the fee and dates</span>${ICON.arrow}</a>`}
           <a class="btn btn--ghost" href="${esc(askWa)}" target="_blank" rel="noopener">${ICON.whatsapp}<span>WhatsApp us</span></a></div>
         </div>
       </div>
@@ -736,9 +782,11 @@
         const m = t.match(/^(\S+)\s+(.*)$/);
         return `<li class="rv" style="--d:${i * 80}ms"><b>${esc(m ? m[1] : t)}</b>${m ? `<span>${esc(m[2])}</span>` : ''}</li>`;
       }).join('')}</ul></div>` : ''}
-      <div class="sec"><div class="wrap">
-        ${sub('classesTitle')}
+      ${levels.length ? levelsHtml(c) : ''}
+      <div class="sec"${levels.length ? ' id="short"' : ''}><div class="wrap">
+        ${sub(levels.length ? 'shortTitle' : 'classesTitle')}
         <div class="sc-classes">${(s.classes || []).map((k, i) => {
+          if (levels.length && k.id === 'barista') return '';
           const tag = CLASS_TAG[k.id] || [k.tag || 'Class', 'gold'];
           return `
           <article class="sc-class sc-class--${tag[1]} rv" id="cls-${esc(k.id || i)}">
@@ -760,7 +808,7 @@
         ${s.quizText ? `<p class="sc-quiz-sub"${ed('school.quizText')}>${esc(s.quizText)}</p>` : ''}
         <div class="sc-quiz" id="sc-quiz">${quizHtml(c)}</div>
       </div></div>
-      ${days.length ? `<div class="sec sec--tint sc-journey"><div class="wrap">
+      ${days.length && !levels.length ? `<div class="sec sec--tint sc-journey"><div class="wrap">
         ${sub('outlineTitle')}
         <div class="sc-path-wrap">
           <div class="sc-mug-col" aria-hidden="true"><div class="sc-mug"><div class="sc-mug-cup"><i></i></div><span class="sc-mug-day">Day 1</span></div></div>
@@ -775,7 +823,7 @@
       </div></div>` : ''}
       ${(s.more || []).length ? `<div class="sec sec--tint"><div class="wrap">
         ${sub('moreTitle')}
-        <div class="sc-cards">${s.more.map((k, i) => `<div class="sc-card rv" style="--d:${i * 90}ms"><span class="sc-card-n">${String(i + 1).padStart(2, '0')}</span><h3${ed(`school.more.${i}.title`)}>${esc(k.title)}</h3><p${ed(`school.more.${i}.text`)}>${esc(k.text)}</p><button type="button" class="link-btn" data-act="schoolask" data-id="${esc(k.title)}">Ask about it ›</button></div>`).join('')}</div>
+        <div class="sc-cards">${s.more.filter((k) => !(levels.length && /professional/i.test(k.title || ''))).map((k, i) => `<div class="sc-card rv" style="--d:${i * 90}ms"><span class="sc-card-n">${String(i + 1).padStart(2, '0')}</span><h3${ed(`school.more.${i}.title`)}>${esc(k.title)}</h3><p${ed(`school.more.${i}.text`)}>${esc(k.text)}</p><button type="button" class="link-btn" data-act="schoolask" data-id="${esc(k.title)}">Ask about it ›</button></div>`).join('')}</div>
       </div></div>` : ''}
       <div class="sec"><div class="wrap sc-two">
         <div class="rv">
@@ -844,7 +892,7 @@
       let day = 1;
       $$('li', path).forEach((li, i) => { const on = li.getBoundingClientRect().top < mid; li.classList.toggle('is-on', on); if (on) day = i + 1; });
       const d = $('.sc-mug-day', box);
-      if (d) d.textContent = fill >= 0.999 ? 'Ready to serve!' : `Day ${day}`;
+      if (d) d.textContent = fill >= 0.999 ? 'Ready to serve!' : `${path.dataset.unit || 'Day'} ${day}`;
       box.classList.toggle('is-full', fill >= 0.999);
     }
     // level pages: the chapter nearest the middle of the screen shows its photo; the opening photo eases back

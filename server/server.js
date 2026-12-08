@@ -905,7 +905,7 @@ const PAGES = {
   menu: { title: 'Menu', description: 'The Pick Me Cafe menu with prices in NPR: coffee, cheesecake, mocktails, cakes, ice cream and snacks. Order for pickup, delivery in Hetauda, or at your table.' },
   cake: { title: 'Order a Cake', description: 'Pre-order a whole cake from Pick Me Cafe, Hetauda: cheesecakes, black forest, red velvet and more, with a name or message on top.' },
   gallery: { title: 'Gallery', description: 'Photos from Pick Me Cafe in Sigreni, Hetauda, and our guests.' },
-  school: { title: 'Barista School', description: 'Barista, mocktail and waiter classes at Pick Me Cafe, Hetauda. Learn in a working cafe, get a certificate, and start a career in cafes and hospitality.' },
+  school: { title: 'Barista School', description: 'Barista School at Pick Me Cafe, Hetauda: three levels from beginner to cafe professional, plus mocktail and service classes. Learn in a working cafe and get a certificate.' },
 };
 for (const [key, pg] of Object.entries(PAGES)) {
   app.get([`/${key}`, `/${key}/`], (req, res) => {
@@ -934,7 +934,7 @@ app.get('/robots.txt', (req, res) => {
 });
 app.get('/sitemap.xml', (req, res) => {
   const base = siteBase(req);
-  const urls = [`${base}/`, ...Object.keys(PAGES).filter((k) => k !== 'school' || schoolLive(content.get())).map((k) => `${base}/${k}`), `${base}/app`, ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
+  const urls = [`${base}/`, ...Object.keys(PAGES).filter((k) => k !== 'school' || schoolLive(content.get())).map((k) => `${base}/${k}`), ...(schoolLive(content.get()) ? ((content.get().school || {}).levels || []).map((l) => `${base}/school/${encodeURIComponent(l.id)}`) : []), `${base}/app`, ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${attr(u)}</loc></url>`).join('\n')}\n</urlset>\n`);
 });
 // Lets people add the website to their phone's home screen like an app.
