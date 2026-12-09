@@ -1389,9 +1389,24 @@
     return h('div', { class: 'pk-home' },
       h('h1', {}, hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'),
       h('p', { class: 'pk-home-date' }, `${BS.label(BS.todayAD())} · You see everything. Staff see only orders and billing.`),
+      h('div', { id: 'pk-greet' }),
       h('div', { class: 'pk-tiles' }, ...TILES.map(tile)),
       h('h2', { class: 'pk-home-sub' }, 'Owner only'),
       h('div', { class: 'pk-tiles' }, ...OWNER_TILES.map(tile)));
+  }
+  // Build of 9 Dec 2026: Arpana's daily greeting on the website too, once a day in total (the staff app shares it).
+  async function greet() {
+    try {
+      const g = await api('GET', '/api/admin/greeting');
+      const box = document.getElementById('pk-greet');
+      if (!g.show || !g.quote || !box) return;
+      const card = h('button', { type: 'button', class: 'pk-greet', onclick: () => { card.classList.add('is-going'); setTimeout(() => card.remove(), 220); api('POST', '/api/admin/greeting/seen', {}).catch(() => {}); } },
+        h('span', { class: 'pk-greet-hi' }, 'Hello, Arpana'),
+        h('span', { class: 'pk-greet-q' }, g.quote.text),
+        g.quote.by && h('span', { class: 'pk-greet-by' }, `– ${g.quote.by}`),
+        h('span', { class: 'pk-greet-go' }, Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kathmandu' })) < 12 ? 'Tap to start the day' : 'Tap to go on'));
+      box.append(card);
+    } catch (e) { /* only a nicety */ }
   }
   function show(view, force) {
     A.view = view;
@@ -1403,7 +1418,7 @@
       const t = document.getElementById('pk-where');
       if (t) t.textContent = view === 'home' ? 'Pick Me Cafe admin' : (TITLE[view] || '');
     }
-    if (view === 'home') { body.replaceChildren(homeView()); window.scrollTo(0, 0); return; }
+    if (view === 'home') { body.replaceChildren(homeView()); window.scrollTo(0, 0); greet(); return; }
     if (view === 'edit') { if (!body.querySelector('.pk-split')) body.replaceChildren(editView()); return; }
     const busy = !force && body.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (!busy || !body.querySelector('.pk-page')) body.replaceChildren(listView(view));

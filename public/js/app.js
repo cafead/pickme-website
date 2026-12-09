@@ -235,8 +235,9 @@
     let out = '<option value="">Choose a time</option>';
     for (let m = oh * 60 + om; m <= ch * 60 + cm; m += 30) {
       const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      const bad = tooEarly(v, day, min);
-      out += `<option value="${v}"${v === chosen && !bad ? ' selected' : ''}${bad ? ' hidden disabled' : ''}>${t12(v)}</option>`;
+      // Build of 9 Dec 2026: times before the earliest slot are left out (iPhone Safari shows hidden options greyed).
+      if (tooEarly(v, day, min)) continue;
+      out += `<option value="${v}"${v === chosen ? ' selected' : ''}>${t12(v)}</option>`;
     }
     return out;
   }
@@ -244,16 +245,18 @@
     if (!sel || !sel.dataset.min) return;
     const [d, t] = sel.dataset.min.split('T');
     const min = { date: d, time: t };
-    for (const o of sel.options) {
-      if (!o.value) continue;
-      const bad = tooEarly(o.value, date, min);
-      o.hidden = bad; o.disabled = bad;
-    }
-    const cur = sel.selectedOptions[0];
-    if (cur && cur.disabled) {
-      const first = Array.from(sel.options).find((o) => o.value && !o.disabled);
-      sel.value = first ? first.value : '';
-    }
+    // Build of 9 Dec 2026: the list is made again without the too-early times (iPhone Safari greys out hidden options
+    // instead of hiding them). The choice is kept when it is still allowed, else the first allowed time.
+    const was = sel.value;
+    const all = [];
+    if (S.c && S.c.brand && S.c.brand.open) {
+      const [oh, om] = S.c.brand.open.split(':').map(Number);
+      const [ch, cm] = S.c.brand.close.split(':').map(Number);
+      for (let m = oh * 60 + om; m <= ch * 60 + cm; m += 30) { const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; all.push([v, t12(v)]); }
+    } else Array.from(sel.options).filter((o) => o.value).forEach((o) => all.push([o.value, o.textContent]));
+    const ok = all.filter(([v]) => !tooEarly(v, date, min));
+    sel.innerHTML = `<option value="">${sel.options[0] && !sel.options[0].value ? sel.options[0].textContent : 'Choose a time'}</option>${ok.map(([v, txt]) => `<option value="${v}">${txt}</option>`).join('')}`;
+    sel.value = ok.some(([v]) => v === was) ? was : (ok[0] ? ok[0][0] : '');
   }
   document.addEventListener('bs-change', (e) => {
     const form = e.target.closest && e.target.closest('form');
@@ -2516,6 +2519,9 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('#map-pick')) closeMapPicker();
     else if (e.key === 'Escape' && $('#qr-full')) closeQrFull();
+    // Build of 9 Dec 2026: Escape closes the chat on a computer (not while a voice message is being recorded: that
+    // Escape cancels the recording, handled by the chat box itself).
+    else if (e.key === 'Escape' && $('#chatbox') && !(typeof CHAT !== 'undefined' && CHAT.rec)) closeChat();
     else if (e.key === 'Escape' && layer().innerHTML) closeLayer();
     if (e.key === 'Enter' && S.inline && e.target.closest && e.target.closest('[data-edit]')) { e.preventDefault(); e.target.blur(); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd' && !PREVIEW) { e.preventDefault(); location.hash = '#admin'; }

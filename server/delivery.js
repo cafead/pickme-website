@@ -46,11 +46,23 @@ module.exports = function delivery(x) {
   // Staff app 1.12: each phone chose its own ringtone; its Android channel is "ring-<tone>" (the old apps only have "alarm").
   const TONE = /^[a-z]{3,12}$/;
   const toneFile = (tone) => (tone === 'classic' ? 'alarm' : tone);
+  // Build of 9 Dec 2026 (owner: "none of the phones is ringing"): every push is now recorded per phone (the last
+  // answer from Firebase / Expo, shown under Billing > Set-up > "Phones that can ring"), every refusal is logged, and
+  // each ring for an order writes one line to the log: how many phones it went to and how many Firebase accepted.
+  const stats = new Map(); // token -> { at, ok, err, kind }
+  const tokId = (t) => crypto.createHash('sha1').update(String(t)).digest('hex').slice(0, 12);
+  const mark = (t, ok, err, kind) => stats.set(t, { at: new Date().toISOString(), ok, err: String(err || '').slice(0, 160), kind: kind || '' });
+  // Owner, 9 Dec 2026: every phone rings with sound for orders, also on silent. Phones from 1.12 on have the
+  // "ringa-<tone>" channels (alarm volume, ignores silent); billing set-up `loudAll` (default on) sends every alarm
+  // push there, whatever the phone's own "Ring on silent" switch says.
+  const loudAll = () => { try { return (x.setup ? x.setup() : {}).loudAll !== false; } catch (e) { return true; } };
   async function pushFcm(rows, title, body, data) {
     if (!rows.length) return;
-    const a = await fcmToken();
-    if (!a) return;
-    const tones = new Map(rows.map((r) => [r.token, r.tone ? `${r.loud ? 'ringa' : 'ring'}-${r.tone}` : '']));
+    let a;
+    try { a = await fcmToken(); } catch (e) { rows.forEach((r) => mark(r.token, false, e.message, data && data.kind)); throw e; }
+    if (!a) { rows.forEach((r) => mark(r.token, false, 'Firebase is not set up on the server', data && data.kind)); return; }
+    const all = loudAll();
+    const tones = new Map(rows.map((r) => [r.token, r.tone ? `${r.loud || all ? 'ringa' : 'ring'}-${r.tone}` : '']));
     const soft = new Set(rows.filter((r) => r.softChat).map((r) => r.token));
     const replyRows = new Set(rows.filter((r) => r.reply).map((r) => r.token));
     const list = [...tones.keys()];
@@ -66,19 +78,33 @@ module.exports = function delivery(x) {
       // (category chat-reply). Everything else, and older apps, as before.
       if (replyRows.has(t) && data && data.reply && ['chat', 'chat-soft'].includes(channel)) {
         const message = { token: t, data: { title: String(title), message: String(body), body: JSON.stringify(Object.assign({}, data, { reply: undefined })), channelId: channel, categoryId: 'chat-reply', sound: channel === 'chat-soft' ? 'soft.wav' : 'chat.wav' }, android: { priority: 'HIGH', ttl: '600s' } };
-        const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
-        if (r.status === 404 || r.status === 400) { const e = await r.json().catch(() => ({})); if (/UNREGISTERED|not a valid FCM|registration token/i.test(JSON.stringify(e))) dead.add(t); else console.error('Push (Firebase) refused:', JSON.stringify(e).slice(0, 300)); }
+        await sendOne(a, message, t, flat.kind, dead);
         return;
       }
       const message = { token: t, notification: { title, body }, data: flat, android: { priority: 'HIGH', ttl: '600s', notification: { channel_id: own || channel, sound: channel === 'alarm' ? toneFile(own ? own.split('-')[1] : 'classic') : channel === 'chat-soft' ? 'soft' : 'default', tag: flat.id ? `${flat.kind || 'pm'}-${flat.id}` : undefined, default_vibrate_timings: channel !== 'alarm', ...(channel === 'alarm' ? { vibrate_timings: ['0s', '0.6s', '0.3s', '0.6s', '0.3s', '0.9s'], notification_priority: 'PRIORITY_MAX', visibility: 'PUBLIC' } : {}) } } };
-      const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
-      if (r.status === 404 || r.status === 400) { const e = await r.json().catch(() => ({})); if (/UNREGISTERED|not a valid FCM|registration token/i.test(JSON.stringify(e))) dead.add(t); else console.error('Push (Firebase) refused:', JSON.stringify(e).slice(0, 300)); }
+      await sendOne(a, message, t, flat.kind, dead);
     }));
     if (dead.size) await tokens.set(tokens.get().filter((t) => !dead.has(t.token)));
+    if (baseChannel === 'alarm') {
+      const ok = list.filter((t) => (stats.get(t) || {}).ok).length;
+      console.log(`Ring ${flat.kind || ''} ${flat.id || ''}: ${list.length} Android phone(s), ${ok} accepted by Firebase${dead.size ? `, ${dead.size} removed (app gone)` : ''}`);
+    }
+  }
+  // One Firebase message; the answer is kept for the phones list and refusals go to the log.
+  async function sendOne(a, message, t, kind, dead) {
+    try {
+      const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
+      if (r.ok) { mark(t, true, '', kind); return; }
+      const e = await r.json().catch(() => ({}));
+      const txt = JSON.stringify(e).slice(0, 300);
+      mark(t, false, `${r.status} ${(e.error && (e.error.status || e.error.message)) || txt}`, kind);
+      if ((r.status === 404 || r.status === 400) && /UNREGISTERED|not a valid FCM|registration token/i.test(txt)) dead.add(t);
+      else console.error(`Push (Firebase) refused (${r.status}):`, txt);
+    } catch (e) { mark(t, false, e.message, kind); console.error('Push (Firebase) failed:', e.message); }
   }
   // Version 2.0: a staff phone can switch off kinds of alerts in Settings (it sends them as `mute`). Approvals, cash
   // handed to the owner, the owner's own notices and app updates are never muted.
-  const NEVER_MUTE = new Set(['approval', 'handover', 'owner', 'update', 'info']);
+  const NEVER_MUTE = new Set(['approval', 'handover', 'owner', 'update', 'info', 'test']);
   async function push(list, title, body, data) {
     // Tests only (never set on Railway): every push is written to this file, with who it was for.
     if (process.env.PUSH_LOG) { try { require('fs').appendFileSync(process.env.PUSH_LOG, `${JSON.stringify({ to: (list || []).map((t) => `${t.kind}:${t.staffId || t.customerId || t.device || ''}`), title, body, kind: data && data.kind })}\n`); } catch (e) { /* tests only */ } }
@@ -100,7 +126,14 @@ module.exports = function delivery(x) {
         const out = await r.json().catch(() => ({}));
         // Tokens of phones that removed the app are dropped.
         const dead = new Set();
-        (out.data || []).forEach((d, n) => { if (d && d.details && d.details.error === 'DeviceNotRegistered') dead.add(messages[i + n].to); });
+        if (!r.ok) console.error(`Push (Expo) refused (${r.status}):`, JSON.stringify(out).slice(0, 300));
+        (out.data || []).forEach((d, n) => {
+          const t = messages[i + n].to;
+          if (d && d.status === 'ok') mark(t, true, '', data && data.kind);
+          else { mark(t, false, (d && (d.message || (d.details && d.details.error))) || `Expo answered ${r.status}`, data && data.kind); if (d && d.details && d.details.error !== 'DeviceNotRegistered') console.error('Push (Expo) refused:', JSON.stringify(d).slice(0, 200)); }
+          if (d && d.details && d.details.error === 'DeviceNotRegistered') dead.add(t);
+        });
+        if (data && data.channel === 'alarm') console.log(`Ring ${data.kind || ''} ${data.id || ''}: ${messages.length} iPhone(s) through Expo, ${(out.data || []).filter((d) => d && d.status === 'ok').length} accepted`);
         if (dead.size) await tokens.set(tokens.get().filter((t) => !dead.has(t.token)));
       }
     } catch (e) { console.error('Push failed:', e.message); }
@@ -120,7 +153,10 @@ module.exports = function delivery(x) {
     const s = readSession(req);
     const c = x.readCust(req);
     const kind = s && s.role === 'driver' ? 'driver' : s ? 'staff' : 'customer';
-    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), ...(s && s.owner ? { oid: s.owner.id } : {}), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), ...(req.body.app === 'team' && TONE.test(req.body.tone || '') ? { tone: req.body.tone, loud: req.body.loud === true } : {}), ...(req.body.app === 'team' && Array.isArray(req.body.mute) ? { mute: req.body.mute.filter((k) => /^[a-z-]{2,12}$/.test(k)).slice(0, 20) } : {}), ...(req.body.app === 'team' && req.body.softChat ? { softChat: true } : {}), ...(req.body.app === 'team' && req.body.reply ? { reply: true } : {}), off: req.body.off === true, at: new Date().toISOString() };
+    // Build of 9 Dec 2026: during opening hours a staff or rider phone is always on duty (older apps still send
+    // their own switch); the owner's logins may be off.
+    const forceOn = kind !== 'customer' && x.lockedOn && x.lockedOn(s);
+    const row = { token, kind, staffId: s && s.staff ? s.staff.id : (s ? 'owner' : ''), ...(s && s.owner ? { oid: s.owner.id } : {}), customerId: c ? c.id : '', device: /^[a-f0-9]{16,64}$/.test(req.body.device || '') ? req.body.device : '', platform: str(req.body.platform, 10), ...(fcm ? { type: 'fcm' } : {}), ...(fcm && req.body.only === 'ride' && !s ? { only: 'ride' } : {}), ...(req.body.app === 'team' ? { app: 'team', build: Number(req.body.build) || 0 } : {}), ...(req.body.app === 'team' && TONE.test(req.body.tone || '') ? { tone: req.body.tone, loud: req.body.loud === true } : {}), ...(req.body.app === 'team' && Array.isArray(req.body.mute) ? { mute: req.body.mute.filter((k) => /^[a-z-]{2,12}$/.test(k)).slice(0, 20) } : {}), ...(req.body.app === 'team' && req.body.softChat ? { softChat: true } : {}), ...(req.body.app === 'team' && req.body.reply ? { reply: true } : {}), off: req.body.off === true && !forceOn, at: new Date().toISOString() };
     // Version 16: the customer's "Offers and news" switch stays with the phone when it registers again.
     const prev = tokens.get().find((t) => t.token === token && t.kind === kind);
     if (kind === 'customer') row.offers = req.body.offers !== undefined ? Boolean(req.body.offers) : Boolean(prev && prev.offers);
@@ -135,7 +171,13 @@ module.exports = function delivery(x) {
     const token = str(req.body.token, 400);
     const list = tokens.get();
     const row = list.find((t) => t.token === token && t.kind !== 'customer');
-    if (row) { row.off = !req.body.on; await tokens.set(list); }
+    // Build of 9 Dec 2026 (owner: "staff won't be able to switch off"): from opening to closing time staff and the
+    // rider stay on duty; the answer says so (`locked`) and the app shows the switch as on.
+    if (!req.body.on && x.lockedOn && x.lockedOn(s)) {
+      if (row && row.off) { row.off = false; delete row.autoOff; await tokens.set(list); }
+      return res.json({ ok: true, on: true, locked: true });
+    }
+    if (row) { row.off = !req.body.on; if (req.body.on) delete row.autoOff; await tokens.set(list); }
     res.json({ ok: true, on: Boolean(req.body.on) });
   });
   app.post('/api/push/unregister', json, async (req, res) => {
@@ -284,5 +326,5 @@ module.exports = function delivery(x) {
 
   // Version 17: say once at start whether Firebase push is set up (never the key itself).
   console.log(`Firebase push for staff phones: ${process.env.FCM_SERVICE_ACCOUNT ? 'set up' : 'NOT set up (phones ring only while the app is open)'}`);
-  return { push, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers, driverView, myId, tokens, spots, staffTokens, driverTokens, customerTokens, rideTokens };
+  return { tokId, ringStat: (t) => stats.get(t), push, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers, driverView, myId, tokens, spots, staffTokens, driverTokens, customerTokens, rideTokens };
 };

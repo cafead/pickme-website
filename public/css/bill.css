@@ -483,3 +483,36 @@ img, video, canvas, iframe { max-width: 100%; }
 /* Round 2 (8 Dec 2026): messages show at the top, so they never cover the main button at the bottom of a sheet. */
 .toast { top: calc(env(safe-area-inset-top, 0px) + 64px); bottom: auto; z-index: 80; width: max-content; max-width: min(92vw, 460px); text-align: center; box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .5); }
 html.inapp .toast { top: calc(env(safe-area-inset-top, 0px) + 12px); }
+
+/* Build of 9 Dec 2026: Stock > Supplies */
+.spswitch { margin: 0 0 12px; }
+.spswitch .count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--new); color: #fff; font-size: .75rem; line-height: 18px; text-align: center; }
+.supplies .box { margin-bottom: 12px; }
+.supplies .box h2 { margin-bottom: 6px; }
+.sprow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.box h2 + .sprow, .box .hint + .sprow { border-top: 0; }
+.sprow .spname { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-height: 44px; padding: 4px 0; border: 0; background: none; text-align: left; justify-content: center; font-weight: 400; }
+.sprow .spname:hover { background: none; }
+.sprow .spname b { font-weight: 600; overflow-wrap: anywhere; }
+.sprow .spname small { color: var(--soft); font-variant-numeric: tabular-nums; }
+.sprow.low .spname small { color: #8A5A10; font-weight: 600; }
+.sprow.out .spname small { color: var(--new); font-weight: 600; }
+.sprow .spuse { min-width: 56px; min-height: 44px; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sprow > button:not(.spname) { flex-shrink: 0; }
+.shop { border-color: #E2C08A; background: #FFF9EE; }
+.tag.blue { background: #E3EDF9; color: #1C4E86; }
+.sptools { display: flex; gap: 8px; margin: 0 0 12px; }
+.sptools input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.spact { flex-wrap: wrap; margin: 10px 0; }
+.sph { margin: 14px 0 6px; font-size: .95rem; }
+.sphist li { display: flex; flex-wrap: wrap; gap: 0 6px; padding: 6px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+.sphist li small { width: 100%; color: var(--soft); }
+html.night .shop { background: #2A2118; border-color: #5A4524; }
+html.night .sptools input { background: #1E1914; border-color: #3A3027; color: inherit; }
+#sp-form, #sp-edit, #sp-need { display: grid; gap: 10px; }
+#sp-form label.f, #sp-edit label.f, #sp-need label.f { display: grid; gap: 3px; font-size: .86rem; color: var(--soft); }
+#sp-form input, #sp-edit input, #sp-edit select, #sp-need input { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-size: 1rem; }
+#sp-edit .fields label.f { font-size: .86rem; }
+.spact button { flex: 1 1 auto; }
+.spact { display: flex !important; gap: 8px; }
+html.night #sp-form input, html.night #sp-edit input, html.night #sp-edit select, html.night #sp-need input { background: #1E1914; border-color: #3A3027; color: inherit; }

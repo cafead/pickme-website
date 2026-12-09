@@ -37,6 +37,8 @@ module.exports = function billing(x) {
     lowStock: 3,       // a counted item at or under this number rings the staff phones once
     stockGroups: null, // menu sections whose items are counted; null = the ones that come in pieces (cakes, pastries, ramen...)
     frequent: [],      // item ids staff added to the "Frequent" section, next to the ten most sold
+    autoHours: true,   // build of 9 Dec 2026: staff and rider phones on duty from opening to closing, off after; staff cannot switch off
+    loudAll: true,     // build of 9 Dec 2026: every order ring uses the alarm volume (rings on silent too)
     guestPhoto: true,  // dine-in table bills offer "add a guest photo" under the bill (the photo is never stored)
     thanks: 'Thank you for giving us an opportunity to serve you!', // printed under the guest photo
   }, setup.get());
@@ -113,6 +115,9 @@ module.exports = function billing(x) {
     if (b.lowStock !== undefined) { const n = Math.round(Number(b.lowStock)); if (!(n >= 0 && n <= 999)) return bad(res, 'The low-stock number must be between 0 and 999.'); next.lowStock = n; }
     if (Array.isArray(b.stockGroups)) next.stockGroups = [...new Set(b.stockGroups.map((v) => str(v, 60)).filter(Boolean))].slice(0, 60);
     if (b.guestPhoto !== undefined) next.guestPhoto = b.guestPhoto !== false;
+    // Build of 9 Dec 2026: staff phones on duty by the clock (7 AM to 8 PM) and orders ringing on silent too.
+    if (b.autoHours !== undefined) next.autoHours = b.autoHours !== false;
+    if (b.loudAll !== undefined) next.loudAll = b.loudAll !== false;
     if (b.thanks !== undefined) next.thanks = str(b.thanks, 100) || 'Thank you for giving us an opportunity to serve you!';
     if (b.maxDiscount !== undefined) { const n = Number(b.maxDiscount); if (!(n >= 0 && n <= 100)) return bad(res, 'The staff discount limit must be between 0 and 100.'); next.maxDiscount = n; }
     if (b.stock && typeof b.stock === 'object') {
