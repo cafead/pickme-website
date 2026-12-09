@@ -15,6 +15,7 @@ import { useFrame } from './frame';
  * the order joins the Orders tab and the cart is emptied. The pending payment is kept on the phone (pm.fp), so a
  * phone that closed the app while paying picks it up on the next start. JavaScript only (no new native code). */
 const KEY = 'pm.fp';
+const ESEWA_PKG = 'com.f1soft.esewa';
 let showIt = null; // set by <FonepayPay/>
 export async function startFonepay(pend) {
   try { await AsyncStorage.setItem(KEY, JSON.stringify(pend)); } catch (e) { /* storage full */ }
@@ -30,6 +31,8 @@ export default function FonepayPay({ onPlaced }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [find, setFind] = useState('');
+  const [choose, setChoose] = useState(true); // owner 9 Dec 23:20: the app chooser opens first, as soon as the QR is ready
+  const [esewa, setEsewa] = useState(false);
   const [, tick] = useState(0);
   const live = useRef(null);
   live.current = pend;
@@ -55,7 +58,7 @@ export default function FonepayPay({ onPlaced }) {
 
   // Shown from Checkout, and picked up again after the app was closed.
   useEffect(() => {
-    showIt = (p) => { setPend(p); setV({ status: 'waiting', expiresAt: p.expiresAt, qrPng: p.qrPng }); setMsg(''); };
+    showIt = (p) => { setChoose(true); setEsewa(false); setPend(p); setV({ status: 'waiting', expiresAt: p.expiresAt, qrPng: p.qrPng }); setMsg(''); };
     AsyncStorage.getItem(KEY).then(async (raw) => {
       const p = raw ? JSON.parse(raw) : null;
       if (!p || !p.ref) return;
@@ -90,7 +93,7 @@ export default function FonepayPay({ onPlaced }) {
       const r = await fonepayAgain(pend.ref, pend.key);
       const p = { ...pend, ref: r.ref, expiresAt: r.expiresAt, qrPng: r.qrPng, qr: r.qr || pend.qr, banks: r.banks && r.banks.length ? r.banks : pend.banks, at: new Date().toISOString() };
       await AsyncStorage.setItem(KEY, JSON.stringify(p)).catch(() => {});
-      setPend(p); setV(r);
+      setPend(p); setV(r); setChoose(true); setEsewa(false);
     } catch (e) { setMsg(e.message); }
     setBusy(false);
   };
@@ -99,7 +102,26 @@ export default function FonepayPay({ onPlaced }) {
     try { const r = await fonepayInstead(pend.ref, pend.key); finish(pend, r.status === 'paid'); } catch (e) { setMsg(e.message); }
     setBusy(false);
   };
-  const openBank = (b) => Linking.openURL(bankLink(b, pend.qr)).catch(() => setMsg(`${b.name} did not open. Is its app on this phone? You can also save the QR (screenshot) and scan it from your gallery.`));
+  // Android: open the bank app by its package (Fonepay asks for it); not installed -> its Play Store page.
+  const store = (pkg) => Linking.openURL(`https://play.google.com/store/apps/details?id=${pkg}`).catch(() => {});
+  const openBank = async (b) => {
+    const url = bankLink(b, pend.qr);
+    setMsg('');
+    if (Platform.OS === 'android' && b.pkg) {
+      try { await require('expo-intent-launcher').startActivityAsync('android.intent.action.VIEW', { data: url, packageName: b.pkg }); return; } catch (e) { /* not installed, or no package match */ } // eslint-disable-line global-require
+      try { await Linking.openURL(url); return; } catch (e) { store(b.pkg); return; }
+    }
+    Linking.openURL(url).catch(() => setMsg(`${b.name} did not open. Is its app on this phone? You can also take a screenshot of the QR and scan it from your gallery.`));
+  };
+  // eSewa pays Fonepay QR by scanning it: take a screenshot first, then eSewa opens (Android) or the customer opens it.
+  const openEsewa = () => {
+    setEsewa(true);
+  };
+  const goEsewa = async () => {
+    if (Platform.OS === 'android') {
+      try { require('expo-intent-launcher').openApplication(ESEWA_PKG); return; } catch (e) { store(ESEWA_PKG); return; } // eslint-disable-line global-require
+    }
+  };
 
   return (
     <Modal visible animationType="slide" onRequestClose={() => setPend(null)} statusBarTranslucent>
@@ -120,11 +142,27 @@ export default function FonepayPay({ onPlaced }) {
         ) : (
           <View style={{ gap: 12, alignItems: 'center', alignSelf: 'stretch' }}>
             <Text style={s.wait} accessibilityLiveRegion="polite">Waiting for your payment · {left(v && v.expiresAt)} left</Text>
-            {banks.length ? (
+            {esewa ? (
+              <View style={{ alignSelf: 'stretch', gap: 10 }}>
+                <Text style={s.h}>Pay with eSewa</Text>
+                <Body style={s.center}>1. Take a screenshot of this QR.{'\n'}2. Open eSewa, tap Scan and choose the screenshot from your gallery.{'\n'}3. Pay {rs(pend.total)}. This screen changes by itself.</Body>
+                <View style={[s.qrBox, { alignSelf: 'center' }]}>
+                  {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
+                </View>
+                {Platform.OS === 'android' ? <Button title="Open eSewa" onPress={goEsewa} /> : null}
+                <Button title="Choose another app" kind="line" onPress={() => setEsewa(false)} />
+              </View>
+            ) : choose && banks.length ? (
               <View style={{ alignSelf: 'stretch', gap: 8 }}>
-                <Text style={s.h}>Choose the app you pay with</Text>
+                <Text style={s.h}>Pay {rs(pend.total)} with</Text>
                 {banks.length > 8 ? <TextInput value={find} onChangeText={setFind} placeholder="Find your bank" placeholderTextColor="#9A8B7A" style={s.find} accessibilityLabel="Find your bank" autoCorrect={false} /> : null}
                 <View style={s.banks}>
+                  {(!find.trim() || 'esewa'.includes(find.trim().toLowerCase())) ? (
+                    <Pressable onPress={openEsewa} accessibilityRole="button" accessibilityLabel="Pay with eSewa" style={({ pressed }) => [s.bank, pressed && { opacity: 0.7 }]}>
+                      <View style={[s.ini, { backgroundColor: '#60BB46' }]}><Text style={{ fontWeight: '700', color: '#fff' }}>e</Text></View>
+                      <Text style={s.bankName}>eSewa</Text>
+                    </Pressable>
+                  ) : null}
                   {banks.filter((b) => !find.trim() || b.name.toLowerCase().includes(find.trim().toLowerCase())).map((b) => (
                     <Pressable key={b.code || b.name} onPress={() => openBank(b)} accessibilityRole="button" accessibilityLabel={`Pay in ${b.name}`} style={({ pressed }) => [s.bank, pressed && { opacity: 0.7 }]}>
                       {b.icon ? <Image source={{ uri: b.icon }} style={s.bankIcon} /> : <View style={s.ini}><Text style={{ fontWeight: '700', color: C.brown }}>{b.name.slice(0, 1)}</Text></View>}
@@ -132,15 +170,19 @@ export default function FonepayPay({ onPlaced }) {
                     </Pressable>
                   ))}
                 </View>
-                <Small style={s.center}>The app opens with Pick Me Cafe and {rs(pend.total)} already filled in: just confirm. Using eSewa, Khalti or another wallet? Take a screenshot of the QR below and scan it from your gallery in that app.</Small>
-                <Text style={s.h}>Or scan this QR</Text>
+                <Small style={s.center}>A bank app opens with Pick Me Cafe and {rs(pend.total)} already filled in: just confirm. Khalti or another wallet: show the QR, take a screenshot and scan it from your gallery in that app.</Small>
+                <Button title="Show the QR" kind="line" onPress={() => setChoose(false)} />
               </View>
+            ) : banks.length ? (
+              <Button title="‹ Choose an app instead" kind="line" onPress={() => setChoose(true)} />
             ) : (
               <Small style={s.center}>Take a screenshot of the QR and scan it from your gallery in any bank or wallet app that pays with Fonepay. The amount is already filled in.</Small>
             )}
-            <View style={s.qrBox}>
-              {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
-            </View>
+            {!esewa && !(choose && banks.length) ? (
+              <View style={s.qrBox}>
+                {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
+              </View>
+            ) : null}
             <Button title={insteadText} kind="line" onPress={instead} disabled={busy} style={{ alignSelf: 'stretch' }} />
           </View>
         )}
