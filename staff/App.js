@@ -15,7 +15,7 @@ import * as prefs from './src/prefs';
 import { quoteFor } from './src/quotes';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ToastHost, Press, Bar, Btn, Seg, backSheet } from './src/ui';
+import { ToastHost, Press, Bar, Btn, Seg, backSheet, onSheetGone } from './src/ui';
 import { setupNotifications, onTap, quiet, clearShade } from './src/notify';
 import './src/driverTask';
 import Login from './src/Login';
@@ -161,8 +161,13 @@ function Shell() {
   useEffect(() => {
     const subs = Platform.OS === 'web'
       ? [Keyboard.addListener('keyboardDidShow', () => setKb(true)), Keyboard.addListener('keyboardDidHide', () => setKb(false))]
-      : [KeyboardEvents.addListener('keyboardWillShow', () => setKb(true)), KeyboardEvents.addListener('keyboardWillHide', () => setKb(false))];
-    return () => subs.forEach((x) => x && x.remove && x.remove());
+      : [KeyboardEvents.addListener('keyboardWillShow', () => setKb(true)), KeyboardEvents.addListener('keyboardWillHide', () => setKb(false)),
+        // Build of 9 Dec 2026 (emulator run 48288691043, flow 05): a sheet (its own window) closed while its keyboard was
+        // up never told the main window the keyboard went, so the bottom bar stayed hidden. React Native's own
+        // "keyboardDidHide" comes for every window: the bar comes back on it too.
+        Keyboard.addListener('keyboardDidHide', () => setKb(false))];
+    const off = onSheetGone(() => setTimeout(() => { if (!(Keyboard.isVisible && Keyboard.isVisible())) setKb(false); }, 350));
+    return () => { subs.forEach((x) => x && x.remove && x.remove()); off(); };
   }, []);
   // The phone's Back button (1.15): one step back inside the app instead of closing it. In a conversation: the list.
   // In the owner's dashboard: More. In Billing: the page closes its sheet or order first. On any other tab: the Counter.

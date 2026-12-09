@@ -156,6 +156,9 @@ export function Top({ title, sub, right, children }) {
 // How many sheets are open: a sheet is its own window on Android, above the app's toast, so while one is open a
 // message ("Write the reason", "Marked paid") is shown as Android's own toast, which sits above everything.
 let sheetsOpen = 0;
+// Build of 9 Dec 2026: the app is told when a sheet has closed (the bottom bar checks the keyboard is really gone).
+const sheetGone = new Set();
+export const onSheetGone = (f) => { sheetGone.add(f); return () => sheetGone.delete(f); };
 // 2.0.2 (Round 4, finding A): on Android 12 and 13 the phone's Back went past an open sheet (the bell) and closed the
 // app. The app's own Back handler now asks here first: the top sheet closes and the app stays.
 const sheetStack = [];
@@ -194,7 +197,7 @@ export function Sheet({ open, onClose, title, children, footer, tall }) {
   useEffect(() => {
     if (open) { setShown(true); Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 4 }).start(); } else Animated.timing(v, { toValue: 0, duration: 180, useNativeDriver: true }).start(() => setShown(false));
   }, [open, v]);
-  useEffect(() => { if (!shown) return undefined; sheetsOpen += 1; return () => { sheetsOpen = Math.max(0, sheetsOpen - 1); }; }, [shown]);
+  useEffect(() => { if (!shown) return undefined; sheetsOpen += 1; return () => { sheetsOpen = Math.max(0, sheetsOpen - 1); sheetGone.forEach((f) => f()); }; }, [shown]);
   if (!shown) return null;
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
