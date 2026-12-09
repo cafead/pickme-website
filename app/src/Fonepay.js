@@ -46,7 +46,7 @@ export default function FonepayPay({ onPlaced }) {
   const poll = useCallback(async () => {
     const p = live.current; if (!p) return;
     try {
-      const r = await fonepayStatus(p.ref);
+      const r = await fonepayStatus(p.ref, p.key);
       setV((x) => ({ ...(x || {}), ...r }));
       if (r.status === 'paid' && r.committed) finish(p, true);
     } catch (e) { if (e.status === 404) { drop(); setPend(null); } }
@@ -59,7 +59,7 @@ export default function FonepayPay({ onPlaced }) {
       const p = raw ? JSON.parse(raw) : null;
       if (!p || !p.ref) return;
       try {
-        const r = await fonepayStatus(p.ref);
+        const r = await fonepayStatus(p.ref, p.key);
         if (r.status === 'paid' && r.committed) { finish(p, true); return; }
         if (r.committed) { drop(); return; }
         if (['waiting', 'expired', 'failed', 'cancelled'].includes(r.status) && Date.now() - Date.parse(p.at || 0) < 60 * 60e3) { setPend(p); setV(r); } else drop();
@@ -106,7 +106,9 @@ export default function FonepayPay({ onPlaced }) {
         <Text style={s.title}>Pay with Fonepay</Text>
         <Text style={s.amount}>{rs(pend.total)}</Text>
         <Small style={s.center}>Order {pend.id} · it is sent to us once Fonepay confirms the payment</Small>
-        {st === 'mismatch' ? (
+        {st === 'paid' ? (
+          <Body style={s.center}>Paid ✓ Sending your order to the cafe…</Body>
+        ) : st === 'mismatch' ? (
           <Body style={[s.center, s.bad]}>Fonepay shows a different amount for this payment. Please call the cafe: we will sort it out.</Body>
         ) : over ? (
           <View style={{ gap: 10, alignSelf: 'stretch' }}>

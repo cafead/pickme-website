@@ -45,7 +45,7 @@ module.exports = function fonepay(x) {
   });
   const ready = () => { const e = env(); return Boolean(e.user && e.pass && e.terminal && privateKey()); };
   const QR_MS = 10 * 60e3;
-  const money = (n) => Math.round(Number(n) * 100) / 100;
+  const money = (n) => Math.round(Number(String(n == null ? '' : n).replace(/,/g, '')) * 100) / 100;
 
   /* ---------- talking to Fonepay ---------- */
   const sign = (body) => crypto.createSign('RSA-SHA256').update(Buffer.from(String(body), 'utf8')).sign(privateKey(), 'base64');
@@ -145,6 +145,8 @@ module.exports = function fonepay(x) {
     try {
       const s = await askStatus(p.ref);
       const fresh = find(p.ref) || p;
+      // Someone else (the owner by hand, another check) settled it meanwhile: keep that.
+      if (!['waiting', 'expired', 'cancelled'].includes(fresh.status)) return fresh;
       fresh.checks = (fresh.checks || 0) + 1;
       fresh.checkedAt = now();
       const st = String(s.paymentStatus || '').toLowerCase();
@@ -152,7 +154,8 @@ module.exports = function fonepay(x) {
         const asked = money(s.requestedAmount);
         const paid = money(s.totalTransactionAmount || s.requestedAmount);
         const prn = String(s.prn || fresh.ref);
-        if (prn !== fresh.ref || Math.abs(asked - fresh.amount) > 0.009 || paid + 0.009 < fresh.amount) {
+        // An answer without usable amounts is never "paid" (NaN would pass every comparison).
+        if (!Number.isFinite(asked) || !Number.isFinite(paid) || (prn !== fresh.ref && prn !== fresh.prn) || Math.abs(asked - fresh.amount) > 0.009 || paid + 0.009 < fresh.amount) {
           fresh.status = 'mismatch';
           fresh.problem = `Fonepay said success for Rs ${paid} (asked Rs ${asked}, reference ${prn.slice(0, 30)}); expected Rs ${fresh.amount}`;
           await save(fresh);
@@ -177,13 +180,25 @@ module.exports = function fonepay(x) {
       return fresh;
     } catch (e) {
       console.error(`Fonepay status ${p.ref}: ${e.message}`);
-      return p;
+      // Fonepay down or refusing: wait before asking again (the clock and the status route both respect checkedAt).
+      const fresh = find(p.ref);
+      if (fresh) { fresh.checkedAt = new Date(Date.now() + 20e3).toISOString(); fresh.lastError = String(e.message).slice(0, 160); await save(fresh).catch(() => {}); }
+      return fresh || p;
     } finally { busy.delete(p.ref); }
   }
   // The clock: who is asked about, and how often.
+  let ticking = false;
   async function tick() {
-    if (!ready()) return;
+    if (!ready() || ticking) return;
+    ticking = true;
+    try { await tickOnce(); } finally { ticking = false; }
+  }
+  async function tickOnce() {
     const t = Date.now();
+    // A paid order payment whose order was not made (a commit that lost a race): make it now.
+    for (const p of book.get().rows.filter((r) => r.for === 'order' && r.status === 'paid' && !r.committed && !r.extraNoted && r.draft)) {
+      await commitDraft(p, { paid: true }).catch((e) => console.error(`Fonepay commit ${p.orderId}: ${e.message}`));
+    }
     const rows = book.get().rows.filter((p) => ['waiting', 'expired', 'cancelled'].includes(p.status) && t - ms(p.createdAt) < 75 * 60e3);
     for (const p of rows) {
       const exp = ms(p.expiresAt);
@@ -197,12 +212,18 @@ module.exports = function fonepay(x) {
   if (process.env.TEAM_CLOCK !== 'off') setInterval(() => tick().catch((e) => console.error('Fonepay clock:', e.message)), 3e3).unref();
 
   // A bill, a settled bill or a rider's collection uses a paid payment once, for the same amount.
+  // A counter payment (bill, settle, counter amount) pays only a counter bill; a rider's QR only its own delivery;
+  // a customer's online order payment is never used again.
+  const COUNTER = ['bill', 'settle', 'counter'];
   async function use(ref, kind, id, amount) {
     const p = find(String(ref || ''));
     if (!p) return { error: 'That Fonepay payment was not found.' };
     if (p.status !== 'paid' && !p.manual) return { error: 'Fonepay has not confirmed this payment yet.' };
+    if (kind === 'rider' ? !(p.for === 'rider' && p.orderId === id) : !(COUNTER.includes(kind) && COUNTER.includes(p.for))) return { error: 'This Fonepay payment was made for something else.' };
+    if (!id) return { error: 'This bill has no reference. Please try again.' };
     if (p.used && !(p.used.kind === kind && p.used.id === id)) return { error: 'This Fonepay payment is already used for another bill.' };
-    if (Math.abs(money(amount) - p.amount) > 0.009) return { error: `This Fonepay payment was for Rs ${p.amount}, not Rs ${money(amount)}.` };
+    const due = kind === 'rider' ? x.dueOf(x.orderById(id) || { total: amount }) : amount;
+    if (Math.abs(money(due) - p.amount) > 0.009) return { error: `This Fonepay payment was for Rs ${p.amount}, not Rs ${money(due)}.` };
     p.used = { kind, id: String(id), at: now() };
     await save(p);
     return { p };
@@ -219,18 +240,21 @@ module.exports = function fonepay(x) {
    * makes it a real, already-paid order (it then rings like any new order). Not paid in 10 minutes -> the customer can
    * make a new QR ("again") or choose to pay at the counter / to the rider instead ("instead" -> committed unpaid). A
    * payment that arrives after that is still caught by the clock and makes the order (owner told: late). */
-  const committing = new Set();
+  const committing = new Map(); // order id -> promise of the commit running now
   async function commitDraft(p, how) {
     const id = p.draft && p.draft.id;
-    if (!id || committing.has(id)) return null;
-    committing.add(id);
+    if (!id) return null;
+    // One commit of an order at a time; a second one waits for the first, then sees the order made.
+    while (committing.has(id)) await committing.get(id).catch(() => {});
+    let release;
+    committing.set(id, new Promise((r) => { release = r; }));
     try {
       const done = x.orderExists(id);
       const fresh = find(p.ref) || p;
       if (done) {
         // The order is already made (paid on another QR, or switched to pay later and THEN paid here): tell the owner.
         if (how.paid && !fresh.extraNoted) {
-          fresh.extraNoted = now(); await save(fresh);
+          fresh.extraNoted = now(); fresh.used = fresh.used || { kind: 'order-late', id, at: now() }; await save(fresh);
           if (x.ownerNote) x.ownerNote(`Fonepay: check order ${id}`, `Rs ${fresh.amount} was paid with Fonepay (${fresh.ref}) for ${id}, which was already made${x.orderPaid(id) ? ' AND already paid: this is a second payment, give it back or keep it as points' : '; mark it paid'}.`, { kind: 'fonepay', id: fresh.ref });
           await x.markPaidLate(id, fresh).catch(() => {});
         }
@@ -248,10 +272,11 @@ module.exports = function fonepay(x) {
       }
       await x.commit(order);
       fresh.committed = now();
+      if (how.paid) fresh.used = { kind: 'order', id, at: now() };
       await save(fresh);
       if (how.paid && fresh.late && x.ownerNote) x.ownerNote(`Late Fonepay payment: ${id}`, `The customer paid Rs ${fresh.amount} after the QR had run out. The order was made now: check it is still wanted.`, { kind: 'fonepay', id: fresh.ref });
       return order;
-    } finally { committing.delete(id); }
+    } finally { committing.delete(id); release(); }
   }
   // Starts the payment of a checkout (called by the order route with the built order, before it is saved).
   async function startDraft(order) {
@@ -262,7 +287,7 @@ module.exports = function fonepay(x) {
   }
   const mine = (p, key) => Boolean(p && p.for === 'order' && p.key && key && String(key) === p.key);
   const withBanks = async (p, phone) => { let list = []; try { list = await banks(/^9\d{9}$/.test(phone || '') ? phone : ''); } catch (e) { console.error(e.message); } return { ...view(p), banks: list }; };
-  app.post('/api/pay/fonepay/again', limit('fpstart', 30, 15 * 60e3), json, async (req, res) => {
+  app.post('/api/pay/fonepay/again', limit('fpstart', 300, 15 * 60e3), json, async (req, res) => {
     const old = find(str(req.body && req.body.ref, 40));
     if (!old || !mine(old, req.body.key)) return res.status(404).json({ error: 'That payment was not found.' });
     if (x.orderExists(old.orderId)) return bad(res, 'This order is already made. Open Your orders.');
@@ -275,12 +300,12 @@ module.exports = function fonepay(x) {
       res.json(await withBanks(p, old.draft.phone));
     } catch (e) { console.error(`Fonepay again ${old.orderId}: ${e.message}`); res.status(502).json({ error: 'Fonepay is not answering right now. Choose "Pay at the counter instead" or try again in a minute.', code: 'fonepay' }); }
   });
-  app.post('/api/pay/fonepay/instead', limit('fpstart', 30, 15 * 60e3), json, async (req, res) => {
+  app.post('/api/pay/fonepay/instead', limit('fpstart', 300, 15 * 60e3), json, async (req, res) => {
     const p = find(str(req.body && req.body.ref, 40));
     if (!p || !mine(p, req.body.key)) return res.status(404).json({ error: 'That payment was not found.' });
     // One last look: paid after all?
     const after = p.status === 'waiting' || p.status === 'expired' ? await check(p) : p;
-    if (after.status === 'paid') { await commitDraft(after, { paid: true }); return res.json({ ...view(after), committed: true }); }
+    if (after.status === 'paid') { try { await commitDraft(after, { paid: true }); } catch (e) { console.error(`Fonepay commit ${p.orderId}: ${e.message}`); } return res.json({ ...view(after), committed: x.orderExists(p.orderId) }); }
     if (x.orderExists(p.orderId)) return res.json({ ...view(after), committed: true });
     const d = p.draft || {};
     const method = d.type === 'delivery' && x.codOn() ? 'cod' : 'later';
@@ -293,13 +318,24 @@ module.exports = function fonepay(x) {
   app.get('/api/pay/fonepay/:ref/qr.png', async (req, res) => {
     const p = find(str(req.params.ref, 40));
     if (!p || !p.qr) return res.sendStatus(404);
-    const png = await QRCode.toBuffer(p.qr, { type: 'png', margin: 2, width: 640, errorCorrectionLevel: 'M' });
-    res.set('Content-Type', 'image/png').set('Cache-Control', 'private, max-age=600').send(png);
+    try {
+      const png = await QRCode.toBuffer(p.qr, { type: 'png', margin: 2, width: 640, errorCorrectionLevel: 'M' });
+      res.set('Content-Type', 'image/png').set('Cache-Control', 'private, max-age=600').send(png);
+    } catch (e) { console.error(`Fonepay QR picture ${p.ref}: ${e.message}`); res.sendStatus(500); }
   });
   // Where a payment stands. Asks Fonepay at once when the last answer is older than 2.5 s.
-  app.get('/api/pay/fonepay/:ref', limit('fpstatus', 900, 15 * 60e3), async (req, res) => {
+  // Cloudflare puts every customer behind a few addresses, so this route is limited per payment, not per address.
+  const looks = new Map();
+  app.get('/api/pay/fonepay/:ref', async (req, res) => {
     let p = find(str(req.params.ref, 40));
     if (!p) return res.sendStatus(404);
+    // Who may look: the customer with the order key; staff, the rider and the owner for counter and door payments.
+    if (p.for === 'order' ? !(req.query.key && String(req.query.key) === p.key) && !x.isStaff(req) : !x.isStaff(req)) return res.sendStatus(404);
+    const l = looks.get(p.ref) || { n: 0, at: Date.now() };
+    if (Date.now() - l.at > 15 * 60e3) { l.n = 0; l.at = Date.now(); }
+    l.n += 1; looks.set(p.ref, l);
+    if (looks.size > 5000) looks.clear();
+    if (l.n > 1200) return res.status(429).json({ error: 'Too many checks. Please wait a minute.' });
     p.lookAt = Date.now();
     if (['waiting', 'expired', 'cancelled'].includes(p.status) && Date.now() - ms(p.checkedAt) > 2500) p = await check(p);
     if (p.status === 'waiting' && Date.now() > ms(p.expiresAt) + 30e3) { p.status = 'expired'; await save(p); if (x.onExpired) await Promise.resolve(x.onExpired(p)).catch(() => {}); }
@@ -327,7 +363,7 @@ module.exports = function fonepay(x) {
     if (req.session.role === 'driver' && !(o.driver && x.myId && o.driver.id === x.myId(req))) return res.status(403).json({ error: 'That delivery is not yours.' });
     if (o.paid) return bad(res, 'This order is already paid.');
     try {
-      const p = await start({ amount: o.total, purpose: 'rider', orderId: o.id, billId: o.billNo || o.id, by: who(req) });
+      const p = await start({ amount: x.dueOf(o), purpose: 'rider', orderId: o.id, billId: o.billNo || o.id, by: who(req) });
       res.json(view(p));
     } catch (e) { console.error(`Fonepay start (rider ${o.id}): ${e.message}`); res.status(502).json({ error: 'Fonepay is not answering. Show the printed QR this time.', code: 'fonepay' }); }
   });

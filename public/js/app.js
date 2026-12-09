@@ -2206,8 +2206,8 @@
       });
       // Fonepay: not an order yet. The cart stays until Fonepay confirms the payment (openFonepay -> orderDone).
       if (res.pay === 'fonepay') {
-        const pend = { res: { id: res.id, key: res.key, total: res.total, points: res.points || null }, ref: res.fonepay.ref, d: { type: d.type, phone: d.phone }, items: cartSnapshot.reduce((n, l) => n + l.price * l.qty, 0), first: (cartSnapshot[0] || {}).name || '' };
-        try { sessionStorage.setItem('pm_fp', JSON.stringify(pend)); } catch (e) { /* no storage */ }
+        const pend = { at: Date.now(), res: { id: res.id, key: res.key, total: res.total, points: res.points || null }, ref: res.fonepay.ref, d: { type: d.type, phone: d.phone }, items: cartSnapshot.reduce((n, l) => n + l.price * l.qty, 0), first: (cartSnapshot[0] || {}).name || '' };
+        try { localStorage.setItem('pm_fp', JSON.stringify(pend)); } catch (e) { /* no storage */ }
         openFonepay(pend, res.fonepay);
         return;
       }
@@ -2245,11 +2245,11 @@
   /* ---------- Fonepay checkout (9 Dec 2026) ----------
    * The order waits on the server until Fonepay itself confirms the payment; this sheet shows the QR with the amount
    * already in it, the bank apps on phones, a 10-minute clock, and asks the server every 3 s. Paid -> orderDone.
-   * The pending payment is kept in sessionStorage (pm_fp), so coming back from the bank app opens it again. */
+   * The pending payment is kept in localStorage (pm_fp), so coming back from the bank app (even in a new tab) opens it again. */
   const FP = { timer: 0, pend: null, v: null, banks: [], qr: '' };
-  const fpPending = () => { try { const p = JSON.parse(sessionStorage.getItem('pm_fp') || 'null'); return p && p.ref && p.res ? p : null; } catch (e) { return null; } };
-  const fpSave = () => { try { sessionStorage.setItem('pm_fp', JSON.stringify(FP.pend)); } catch (e) { /* no storage */ } };
-  const fpDrop = () => { try { sessionStorage.removeItem('pm_fp'); } catch (e) { /* no storage */ } };
+  const fpPending = () => { try { const p = JSON.parse(localStorage.getItem('pm_fp') || 'null'); return p && p.ref && p.res && Date.now() - (p.at || 0) < 2 * 3600e3 ? p : null; } catch (e) { return null; } };
+  const fpSave = () => { try { localStorage.setItem('pm_fp', JSON.stringify(FP.pend)); } catch (e) { /* no storage */ } };
+  const fpDrop = () => { try { localStorage.removeItem('pm_fp'); } catch (e) { /* no storage */ } };
   const onPhone = () => matchMedia('(pointer: coarse)').matches;
   function fpLeft() {
     const ms = Date.parse((FP.v || {}).expiresAt || 0) - Date.now();
@@ -2274,6 +2274,7 @@
         <h2 class="fp-amount">${rs(p.res.total)}</h2>
         <p class="fp-for">Order ${esc(p.res.id)} · it is sent to us once Fonepay confirms the payment</p>
         ${st === 'mismatch' ? `<p class="fp-state fp-state--bad" role="alert">Fonepay shows a different amount for this payment. Please call us${phone ? ` on ${esc(phone)}` : ''}: we will sort it out.</p>${phone ? `<a class="btn" href="tel:${esc(digits(phone))}"><span>Call the cafe</span></a>` : ''}`
+        : st === 'paid' ? '<p class="fp-state" aria-live="polite">Paid ✓ Sending your order to the cafe…</p>'
         : over ? `<p class="fp-state fp-state--bad" role="alert">${st === 'failed' ? 'The payment did not go through.' : 'This QR has run out.'} If money did leave your account, your order is made as soon as Fonepay tells us.</p>
           <button type="button" class="btn" data-act="fp-again"><span>Make a new QR</span></button>
           <button type="button" class="btn btn--ghost" data-act="fp-instead"><span>${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</span></button>`
@@ -2295,7 +2296,7 @@
     if (!FP.pend) return fpStop();
     if (!$('#fp-modal', layer())) return fpStop();
     let v;
-    try { const r = await fetch(`/api/pay/fonepay/${encodeURIComponent(FP.pend.ref)}`); if (!r.ok) return; v = await r.json(); } catch (e) { return; }
+    try { const r = await fetch(`/api/pay/fonepay/${encodeURIComponent(FP.pend.ref)}?key=${encodeURIComponent(FP.pend.res.key)}`); if (!r.ok) return; v = await r.json(); } catch (e) { return; }
     const was = (FP.v || {}).status;
     FP.v = Object.assign({}, FP.v, v);
     if (v.status === 'paid' && v.committed) { fpFinish(); return; }
@@ -2330,8 +2331,9 @@
     const p = fpPending();
     if (!p) return;
     try {
-      const r = await fetch(`/api/pay/fonepay/${encodeURIComponent(p.ref)}`);
-      if (!r.ok) { fpDrop(); return; }
+      const r = await fetch(`/api/pay/fonepay/${encodeURIComponent(p.ref)}?key=${encodeURIComponent(p.res.key)}`);
+      if (r.status === 404) { fpDrop(); return; }
+      if (!r.ok) return; // busy or restarting: try again on the next visit
       const v = await r.json();
       FP.pend = p;
       if (v.status === 'paid' && v.committed) { FP.v = v; fpFinish(); return; }

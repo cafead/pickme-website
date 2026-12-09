@@ -46,7 +46,7 @@ export const getContent = () => request('/api/content');
 export const placeOrder = (body) => post('/api/orders', { ...body, source: 'app' });
 // Fonepay checkout (9 Dec 2026): the QR with the amount, checked with Fonepay by the server.
 export const fonepayAvailable = () => request('/api/pay/fonepay/available');
-export const fonepayStatus = (ref) => request(`/api/pay/fonepay/${encodeURIComponent(ref)}`);
+export const fonepayStatus = (ref, key) => request(`/api/pay/fonepay/${encodeURIComponent(ref)}?key=${encodeURIComponent(key || '')}`);
 export const fonepayAgain = (ref, key) => post('/api/pay/fonepay/again', { ref, key });
 export const fonepayInstead = (ref, key) => post('/api/pay/fonepay/instead', { ref, key });
 export const placeBooking = (body) => post('/api/bookings', { ...body, source: 'app' });

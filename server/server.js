@@ -2145,6 +2145,10 @@ FP = require('./fonepay')({
   codOn: () => (content.get().features || {}).cod !== false,
   myId: (req) => (req.session && req.session.staff ? req.session.staff.id : 'owner'),
   orderExists: (id) => orders.get().some((o) => o.id === id),
+  orderById: (id) => orders.get().find((o) => o.id === id) || null,
+  isStaff: (req) => { const s = readSession(req); return Boolean(s && ['admin', 'staff', 'driver'].includes(s.role)); },
+  // What the rider takes at the door: the waiting bill's total (a discount on the bill), else the order's total.
+  dueOf: (o) => { const b = BILLS && o && o.billNo ? BILLS.book.get().bills.find((v) => v.no === o.billNo && !v.cancelled) : null; return b && b.unpaid ? b.total : o.total; },
   orderPaid: (id) => Boolean((orders.get().find((o) => o.id === id) || {}).paid),
   commit: (order) => commitOrder(order),
   // A Fonepay payment that came after the order was made "pay later": the order is now paid.
@@ -2156,6 +2160,8 @@ FP = require('./fonepay')({
     o.payment = Object.assign({}, o.payment, { method: 'fonepay', api: true, ref: p.ref, trace: p.trace || '', amount: p.amount });
     (o.log = o.log || []).push({ at: o.paidAt, by: 'fonepay', what: `Paid Rs ${p.amount} with Fonepay (checked with Fonepay, after the order was made)` });
     await orders.set(list);
+    // Its waiting "pay later" bill is paid too, so the counter does not take the money again.
+    if (BILLS) await BILLS.settleForOrder(o, 'fonepay', 'fonepay').catch(() => {});
   },
   ownerNote: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, data) : null),
 });
