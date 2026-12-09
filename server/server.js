@@ -383,6 +383,7 @@ let DELIV = null;
 let TEAM = null;
 let ALERTS = null; // version 18: the bell's list and "the cafe phone rings first" (server/alerts.js)
 let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summaries (server/cafe.js) // version 14: driver times, chat, door payments (server/team.js)
+let FP = null; // 9 Dec 2026: Fonepay dynamic QR (server/fonepay.js)
 
 /* ---------- activity log ---------- */
 function audit(by, action, ref) {
@@ -1250,9 +1251,12 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
 
   // Paying online is optional. Without it the order is "pay later" (at the counter or on delivery).
   let method = str(b.method, 20);
+  // Fonepay checkout (dynamic QR with the amount, checked with Fonepay): `fonepayapi`. Off, or not set up: pay later.
+  const fpAsked = method === 'fonepayapi' && FP && FP.customerOn(req);
+  if (method === 'fonepayapi') method = fpAsked ? 'fonepay' : 'later';
   // Cash on delivery (version 12) is for deliveries; the guest can ask us to bring change for one note.
   const cod = method === 'cod' && type === 'delivery' && ((c.features || {}).cod !== false);
-  if (!cod && (!['esewa', 'fonepay'].includes(method) || !c.payment[method] || c.payment[method].enabled === false)) method = 'later';
+  if (!cod && !fpAsked && (!['esewa', 'fonepay'].includes(method) || !c.payment[method] || c.payment[method].enabled === false)) method = 'later';
   const change = cod && [500, 1000].includes(Number(b.change)) ? Number(b.change) : 0;
   // Staff call the guest to confirm every online payment, so paying now needs a phone number.
   if (method !== 'later' && !PHONE.test(phone)) return bad(res, 'Please enter your phone number: we call you to confirm the payment.');
@@ -1288,6 +1292,26 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   // Account and points (server/customers.js): links the order to a signed-in customer and takes points off.
   const pointsError = await CUST.onPlace(order, b, req);
   if (pointsError) return bad(res, pointsError);
+  // Fonepay checkout (9 Dec 2026): the order waits as a draft until Fonepay itself says the money arrived.
+  if (fpAsked) {
+    if (!(order.total >= 1)) { order.payment = { method: 'later', proof: '', txn: '' }; }
+    else {
+      try {
+        const p = await FP.startDraft(order);
+        p.lookAt = Date.now();
+        audit('public', 'order-fonepay-started', `${order.id} ${p.ref}`);
+        return res.json({ ok: true, pay: 'fonepay', id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, fonepay: await FP.withBanks(p, order.phone) });
+      } catch (e) {
+        console.error(`Fonepay start ${order.id}: ${e.message}`);
+        return res.status(502).json({ error: 'Fonepay is not answering right now. Choose "Pay later" (at the counter or to the rider), or try again in a minute.', code: 'fonepay' });
+      }
+    }
+  }
+  await commitOrder(order);
+  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
+});
+// Saves a new website / app order and tells everyone (also used when a Fonepay draft is paid or switched to pay later).
+async function commitOrder(order) {
   // Version 18: with a "cafe phone" chosen, it rings first; the other phones (and the rider) wait for it.
   if (ALERTS) ALERTS.stamp(order);
   await orders.set([order, ...orders.get()]);
@@ -1296,9 +1320,8 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   DELIV.onNewOrder(order);
   if (TEAM && !(order.ring && order.ring.driverHeld)) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
   audit('public', 'order-placed', order.id);
-  notify(`New order ${order.id}: Rs. ${order.total}`, orderText(order));
-  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
-});
+  notify(`New order ${order.id}: Rs. ${order.total}${order.payment && order.payment.api ? ' (paid with Fonepay)' : ''}`, orderText(order));
+}
 
 /* Version 2.0.1 (owner, 3 Dec 2026): "staff should be able to select delivery location by typing and searching or via
  * pinning in map and start a delivery order, since some people call the cafe to make a delivery order. Such rides will
@@ -1805,8 +1828,7 @@ app.post('/api/admin/fonepay-key', admin, json, (req, res) => {
   res.json(fonepayPublic(k));
 });
 // Signs a Fonepay request body (used by the Dynamic QR integration once Fonepay sends the merchant login).
-const fonepaySign = (payload) => { const k = fonepayKey(); if (!k) return ''; return crypto.createSign('RSA-SHA256').update(String(payload)).sign(k.privateKeyPem, 'base64'); };
-void fonepaySign;
+// Signing lives in server/fonepay.js (the key above is its private key).
 app.get('/api/admin/owners', admin, (req, res) => res.json((auth.get().owners || []).map(ownerPublic)));
 app.post('/api/admin/owners', admin, json, async (req, res) => {
   const a = auth.get();
@@ -2062,6 +2084,7 @@ DELIV = require('./delivery')({
   // Build of 9 Dec 2026: billing set-up switches (loudAll) and "staff are locked on duty during opening hours".
   setup: () => (BILLS ? BILLS.SETUP() : {}),
   lockedOn: (s) => (CAFE ? CAFE.lockedOn(s) : false),
+  fonepay: () => FP,
 });
 const CK = require('./chatkit')({ app, str, limit, DATA_DIR });
 TEAM = require('./team')({
@@ -2077,6 +2100,7 @@ TEAM = require('./team')({
   // Version 21: test phones first. The cafe phone ("rings first") is a test phone by default; the owner is told about a new build.
   firstRingId: () => (BILLS ? ((BILLS.SETUP().firstRing || {}).staffId || '') : ''),
   ownerNote: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, data) : null),
+  fonepay: () => FP,
   seenAt: (id) => (ALERTS ? ALERTS.seenAt(id) : 0),
   lockedOn: (ses) => (CAFE ? CAFE.lockedOn(ses) : false),
 });
@@ -2092,6 +2116,7 @@ BILLS = require('./billing')({
   ownerOk: (req, pw) => { if (loginBlocked(req)) return false; const ok = checkHash(auth.get(), pw); if (!ok) loginFailed(req); return ok; },
   loyalty: { on: () => CUST.pointsOn(), rules: () => CUST.loyaltyRules(), normPhone: (p) => CUST.normPhone(p), balance: (p) => CUST.pointsOf(p).balance, add: (...a) => CUST.addPoints(...a) },
   riderOnly, RIDER_ONLY_TEXT,
+  fonepay: () => FP,
 });
 ALERTS = require('./alerts')({
   app, Store, json, orders, auth, audit, allow, DELIV, BILLS,
@@ -2111,6 +2136,35 @@ CAFE = require('./cafe')({
 });
 GROW = require('./grow')({ app, Store, json, str, bad, limit, content, orders, admin, audit, CUST, DELIV, rawImage, sniffImage, UPLOADS, NP_OFFSET });
 CUST.useGrow(GROW);
+// Fonepay dynamic QR (server/fonepay.js, 9 Dec 2026).
+FP = require('./fonepay')({
+  app, Store, json, str, bad, limit, orders, allow, audit, who,
+  privateKey: () => { const k = fonepayKey(); return k ? k.privateKeyPem : ''; },
+  customerOn: (req) => { const s = readSession(req); return (content.get().features || {}).fonepayCheckout === true || Boolean(s && s.role === 'admin'); },
+  counterOn: () => Boolean(BILLS && BILLS.SETUP().fonepayQr === true),
+  codOn: () => (content.get().features || {}).cod !== false,
+  myId: (req) => (req.session && req.session.staff ? req.session.staff.id : 'owner'),
+  orderExists: (id) => orders.get().some((o) => o.id === id),
+  orderById: (id) => orders.get().find((o) => o.id === id) || null,
+  isStaff: (req) => { const s = readSession(req); return Boolean(s && ['admin', 'staff', 'driver'].includes(s.role)); },
+  // What the rider takes at the door: the waiting bill's total (a discount on the bill), else the order's total.
+  dueOf: (o) => { const b = BILLS && o && o.billNo ? BILLS.book.get().bills.find((v) => v.no === o.billNo && !v.cancelled) : null; return b && b.unpaid ? b.total : o.total; },
+  orderPaid: (id) => Boolean((orders.get().find((o) => o.id === id) || {}).paid),
+  commit: (order) => commitOrder(order),
+  // A Fonepay payment that came after the order was made "pay later": the order is now paid.
+  markPaidLate: async (id, p) => {
+    const list = orders.get();
+    const o = list.find((v) => v.id === id);
+    if (!o || o.paid) return;
+    o.paid = true; o.paidAt = new Date().toISOString();
+    o.payment = Object.assign({}, o.payment, { method: 'fonepay', api: true, ref: p.ref, trace: p.trace || '', amount: p.amount });
+    (o.log = o.log || []).push({ at: o.paidAt, by: 'fonepay', what: `Paid Rs ${p.amount} with Fonepay (checked with Fonepay, after the order was made)` });
+    await orders.set(list);
+    // Its waiting "pay later" bill is paid too, so the counter does not take the money again.
+    if (BILLS) await BILLS.settleForOrder(o, 'fonepay', 'fonepay').catch(() => {});
+  },
+  ownerNote: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, data) : null),
+});
 function makeBackup(full) {
   const zip = new AdmZip();
   zip.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: BACKUP_KIND, format: 1, createdAt: new Date().toISOString(), full: Boolean(full), cafe: content.get().brand.name }, null, 1)));
@@ -2123,6 +2177,7 @@ function makeBackup(full) {
     GROW.addToBackup(zip);
     BILLS.addToBackup(zip);
     CAFE.addToBackup(zip);
+    FP.addToBackup(zip);
   }
   return zip.toBuffer();
 }
@@ -2162,6 +2217,7 @@ async function restoreBackup(buf, by) {
   Object.assign(out, await GROW.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await BILLS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
+  Object.assign(out, await FP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   const saved = read('content.json');
   if (saved && saved.brand && saved.menu) {
     delete saved.soldOut;

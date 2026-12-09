@@ -257,10 +257,16 @@ module.exports = function team(x) {
     if (!method) return bad(res, 'Choose cash, eSewa or Fonepay.');
     if (x.riderOnly && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' });
     if (prepaid(o)) return bad(res, `${o.id} was paid online. Do not take money for it.`);
+    let fp = null;
+    if (!o.paid && method === 'fonepay' && req.body.fonepayRef && x.fonepay && x.fonepay()) {
+      const u = await x.fonepay().use(str(req.body.fonepayRef, 40), 'rider', o.id, o.total);
+      if (u.error) return bad(res, u.error);
+      fp = u.p;
+    }
     if (!o.paid) {
       o.paid = true;
-      o.payment.collected = { method, amount: o.total, at: now(), by: who(req), driverId: o.driver.id };
-      if (method === 'cash') o.payment.cashHeld = true; else o.payment.toCheck = true;
+      o.payment.collected = { method, amount: o.total, at: now(), by: who(req), driverId: o.driver.id, ...(fp ? { api: true, ref: fp.ref, trace: fp.trace || '' } : {}) };
+      if (method === 'cash') o.payment.cashHeld = true; else if (!fp) o.payment.toCheck = true;
       paidHook(o, method, who(req));
       logLine(o, who(req), method === 'cash' ? `Cash collected by the driver: Rs. ${o.total}` : `Paid to the cafe's ${method === 'esewa' ? 'eSewa' : 'Fonepay'} QR at the door (driver saw the customer's success screen)`);
       await orders.set(list);
@@ -467,7 +473,9 @@ module.exports = function team(x) {
         o.paid = true;
         o.payment.collected = { method: m, amount: o.total, at: now(), by: who(req), driverId: o.driver.id };
         // Cash stays "with the rider" until the counter takes it; a QR payment waits for staff to see it in the statement.
-        if (m === 'cash') o.payment.cashHeld = true; else o.payment.toCheck = true;
+        if (m === 'cash') o.payment.cashHeld = true;
+        else if (req.fpChecked) Object.assign(o.payment.collected, { api: true, ref: req.fpChecked.ref, trace: req.fpChecked.trace || '' });
+        else o.payment.toCheck = true;
         paidHook(o, m, who(req));
       } else if (o.paid && req && req.body && req.body.cash && !o.payment.collected) {
         // The older driver page: "cash collected" ticked on Delivered.

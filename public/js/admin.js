@@ -299,6 +299,7 @@
       f('features.cod', 'Cash on delivery (with change for one note)', 'toggle'),
       f('features.mapPin', 'Customers choose the delivery spot on a map', 'toggle'),
       f('features.googleMap', 'Use the Google map (with satellite and place search) when it is set up; off = the free OpenStreetMap map', 'toggle'),
+      f('features.fonepayCheckout', 'Customers pay with Fonepay: a QR with the amount, the order is sent once Fonepay confirms the payment (while off, only you see it, to try it)', 'toggle'),
       f('features.driverTracking', 'Customers see the rider on a map while he is on the way', 'toggle'),
     ] },
     { title: 'Delivery area and riders', scroll: 'visit', note: 'Map pins outside this circle are refused (Hetauda only). The centre is the cafe. Find the numbers in Google Maps: press and hold on the cafe, the first line is latitude, longitude. Add driver logins in Security (role: Delivery driver). Drivers use yourwebsite/driver on their phone, or the app once it is updated.', fields: [
@@ -1325,6 +1326,12 @@
             <a class="pk-btn pk-btn--quiet" download="pick-me-cafe-fonepay-public-key.pem" href="data:application/x-pem-file;charset=utf-8,${encodeURIComponent(A.fonepay.publicKeyPem)}">Download .pem</a>
             <span class="pk-note">Made ${when(A.fonepay.createdAt)}</span></footer>` : '<footer><button class="pk-btn" type="button" data-do="fp-make">Make the key</button></footer>'}
         </div>
+        <div class="pk-card">
+          <header><strong>Fonepay payments (QR with the amount)</strong></header>
+          <p class="pk-note">Only a payment that Fonepay itself confirms is marked paid. Switches: Edit website > New features ("Customers pay with Fonepay") and Billing > Set-up ("Fonepay QR with the amount"). While the customers' switch is off, only you see it on the website: try it with a small order first.</p>
+          <footer><button class="pk-btn" type="button" data-do="fp-test">Test the connection</button><span class="pk-note" id="pk-fp-test">${esc(A.fpTest || '')}</span></footer>
+          ${(A.fpPays || []).length ? `<div class="pk-fp-list">${A.fpPays.slice(0, 30).map((p) => `<div class="pk-row"><span>${esc(when(p.createdAt))} · ${esc(p.for === 'order' ? `Order ${p.orderId}` : p.for === 'rider' ? `At the door ${p.orderId}` : 'Counter')} · Rs ${esc(p.amount)}</span><b class="pk-pill pk-pill--${p.status === 'paid' ? 'ok' : p.status === 'mismatch' ? 'bad' : 'wait'}">${esc(p.status === 'paid' ? (p.manual ? 'paid (by hand)' : p.late ? 'paid late' : 'paid') : p.status === 'mismatch' ? 'amount differs' : p.status)}</b>${p.problem ? `<span class="pk-note">${esc(p.problem)}</span>` : ''}${p.trace ? `<span class="pk-note">Trace ${esc(p.trace)}</span>` : ''}${['expired', 'cancelled', 'failed', 'mismatch'].includes(p.status) ? `<button class="pk-btn pk-btn--quiet" type="button" data-do="fp-mark" data-ref="${esc(p.ref)}">Seen in the bank: mark paid</button>` : ''}</div>`).join('')}</div>` : '<p class="pk-note">No Fonepay payments yet.</p>'}
+        </div>
         <p class="pk-note">Backups and the activity log are under History and backup.</p>`;
     }
     return box;
@@ -1355,6 +1362,7 @@
     [A.staff, A.owners, A.me] = await Promise.all([api('GET', '/api/admin/staff'), api('GET', '/api/admin/owners').catch(() => []), api('GET', '/api/auth/me').catch(() => ({}))]);
     A.second = Boolean(A.me && A.me.second);
     A.fonepay = await api('GET', '/api/admin/fonepay-key').catch(() => null);
+    A.fpPays = ((await api('GET', '/api/admin/fonepay/payments').catch(() => null)) || {}).rows || [];
   }
   async function loadHistory() {
     [A.history, A.bin, A.log, A.auto] = await Promise.all([api('GET', '/api/admin/history'), api('GET', '/api/admin/bin'), api('GET', '/api/admin/audit'), api('GET', '/api/admin/auto-backups').catch(() => null)]);
@@ -1602,6 +1610,16 @@
         await api('POST', '/api/admin/fonepay-key', {});
         await reload('security');
         flash('Fonepay key made. Copy the public key and email it to the bank.');
+      } else if (doIt && doIt.dataset.do === 'fp-test') {
+        const r = await api('GET', '/api/admin/fonepay/test');
+        A.fpTest = r.ok ? `Working: logged in to Fonepay, ${r.banks} bank apps listed.` : `Not working: ${r.error}`;
+        const n = document.getElementById('pk-fp-test'); if (n) n.textContent = A.fpTest;
+      } else if (doIt && doIt.dataset.do === 'fp-mark') {
+        const reason = window.prompt('Only if you SAW this money in the bank statement. Write what you saw (for example: Nabil statement 9 Dec, Rs 280):');
+        if (!reason) return;
+        await api('POST', `/api/admin/fonepay/${encodeURIComponent(doIt.dataset.ref)}/mark-paid`, { reason });
+        await reload('security');
+        flash('Marked paid.');
       } else if (doIt && doIt.dataset.do === 'fp-copy') {
         const t = document.getElementById('pk-fp-key');
         try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); }

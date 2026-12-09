@@ -542,15 +542,81 @@
       <div class="pay big">${payList().map((x) => `<button type="button" data-paym="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
       ${bankNote(m)}
       ${cashy ? `<div class="fields"><label>Money received<input id="pay-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.received)}" placeholder="${t.total}"></label><label>Change to give<input id="pay-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div><div class="askopts">${notes.map((v) => `<button type="button" data-rec="${v}">${v === t.total ? 'Exact' : v}</button>`).join('')}</div>` : ''}
-      ${!cashy && !qr && /esewa|fone/i.test(m) ? `<p class="warn">There is no ${esc(m)} QR picture on the website yet (Admin, Payment). Take the payment the usual way, then tap Paid.</p>` : ''}
+      ${!cashy && !qr && !fpOnCounter(m) && /esewa|fone/i.test(m) ? `<p class="warn">There is no ${esc(m)} QR picture on the website yet (Admin, Payment). Take the payment the usual way, then tap Paid.</p>` : ''}
       ${b.orderId && ['delivery', 'pickup'].includes(b.orderType) ? `<button type="button" class="paylater" data-do="pay-later">🧾 Print the bill, pay later<small>${b.orderType === 'delivery' ? 'The rider takes cash or shows the QR at the door' : 'The customer pays when collecting it'}</small></button>` : ''}
       ${b.kind === 'later' ? `<label class="check"><input type="checkbox" id="pay-keep"${S.pay.keep ? ' checked' : ''}> The customer collects it later (keep it on the list as PAID)</label>` : ''}
-      <div class="btns">${!m ? '' : qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}${m ? '<button type="button" data-do="pay-noprint">Paid: save without printing</button>' : ''}<button type="button" data-do="close-sheet">Back</button></div></div>`;
+      <div class="btns">${!m ? '' : fpOnCounter(m) ? `<button type="button" class="main" data-do="pay-qr">Show the Fonepay QR with ${rs(t.total)}</button>` : qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}${m ? '<button type="button" data-do="pay-noprint">Paid: save without printing</button>' : ''}<button type="button" data-do="close-sheet">Back</button></div></div>`;
     $('sheet').hidden = false;
   }
-  function closeQr() { const q = $('qrbox'); if (q) q.remove(); if (IN_APP) toApp({ type: 'bright', on: false }); }
-  function openQr(amount, doneDo, method) {
-    const b = S.bill; const t = amount != null ? { total: amount } : totals(b); const p = qrOf(method || S.pay.method);
+  function closeQr() { fpQrStop(); const q = $('qrbox'); if (q) q.remove(); if (IN_APP) toApp({ type: 'bright', on: false }); }
+  /* 9 Dec 2026 (owner: "while staff carry their phone for accepting payment, it should automatically show the qr code
+   * with the amount already written in it"): with Billing > Set-up "Fonepay QR with the amount" on, choosing Fonepay
+   * shows a Fonepay QR made for this exact amount. The page asks the server every 2 s; when Fonepay confirms the money
+   * the box turns green and the bill is saved (and printed) by itself, carrying the payment's reference (the server
+   * checks it once more and uses it only once). Fonepay not answering: the printed QR, as before. */
+  const FPQ = { ref: '', timer: 0, done: '', total: 0, n: 0 };
+  function fpQrStop() { clearInterval(FPQ.timer); FPQ.timer = 0; }
+  const fpOnCounter = (m) => /fone/i.test(m || '') && S.setup && S.setup.fonepayQr === true;
+  function fpQrLeft(exp) { const ms = Date.parse(exp) - Date.now(); if (!(ms > 0)) return '0:00'; const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }
+  async function openFpQr(total, doneDo, method) {
+    closeQr();
+    const box = document.createElement('div');
+    box.id = 'qrbox';
+    box.className = 'fpq';
+    box.innerHTML = `<div><p class="qr-name">Fonepay</p><p class="soft">Amount to pay</p><p class="qr-amt">${rs(total)}</p><p class="soft">Making the QR with the amount…</p><div class="btns"><button type="button" data-do="fpq-back">Back</button></div></div>`;
+    document.body.appendChild(box);
+    if (IN_APP) toApp({ type: 'bright', on: true });
+    let v;
+    try {
+      v = await api('POST', '/api/desk/fonepay/start', { amount: total, purpose: doneDo === 'settle-done' ? 'settle' : 'bill', billId: (S.settle && doneDo === 'settle-done' && S.settle.bill.no) || 'COUNTER' });
+    } catch (e) {
+      if (!$('qrbox')) return;
+      toast(`${e.message || 'Fonepay is not answering.'} Showing the printed QR.`, true);
+      return openQr(total, doneDo, method, true);
+    }
+    if (!$('qrbox')) { api('POST', `/api/desk/fonepay/${encodeURIComponent(v.ref)}/cancel`, {}).catch(() => {}); return; }
+    Object.assign(FPQ, { ref: v.ref, done: doneDo || 'qr-done', total, n: 0, exp: v.expiresAt });
+    box.innerHTML = `<div><p class="qr-name">Fonepay · scan to pay</p><p class="soft">Amount (already in the QR)</p><p class="qr-amt">${rs(total)}</p>
+      <img src="${esc(v.qrPng)}" alt="Fonepay QR for ${esc(rs(total))}" class="fpq-img">
+      <p class="fpq-state" id="fpq-state" aria-live="polite"><span class="fpq-dot"></span>Waiting for the payment · <span id="fpq-left">${fpQrLeft(v.expiresAt)}</span></p>
+      <p class="soft">The bill is saved by itself when Fonepay confirms the money.</p>
+      <div class="btns"><button type="button" data-do="fpq-back">Back</button><button type="button" data-do="fpq-printed">Use the printed QR</button></div></div>`;
+    FPQ.timer = setInterval(fpQrTick, 1000);
+  }
+  async function fpQrTick() {
+    const l = $('fpq-left'); if (l) l.textContent = fpQrLeft(FPQ.exp);
+    FPQ.n += 1;
+    if (FPQ.n % 2) return;
+    if (!$('qrbox')) return fpQrStop();
+    let v; try { v = await api('GET', `/api/pay/fonepay/${encodeURIComponent(FPQ.ref)}`); } catch (e) { return; }
+    if (!$('qrbox') || !FPQ.timer) return;
+    if (v.status === 'paid') return fpQrPaid(v);
+    if (['expired', 'failed', 'mismatch'].includes(v.status)) {
+      fpQrStop();
+      const st = $('fpq-state');
+      if (st) { st.className = 'fpq-state bad'; st.textContent = v.status === 'mismatch' ? 'Fonepay shows a different amount. Do not hand over the order: ask the owner.' : v.status === 'failed' ? 'The payment did not go through.' : 'This QR has run out.'; }
+      const btns = $('qrbox').querySelector('.btns');
+      if (btns && v.status !== 'mismatch') btns.innerHTML = `<button type="button" data-do="fpq-back">Back</button><button type="button" class="main" data-do="fpq-new">Make a new QR</button>`;
+    }
+  }
+  function fpQrPaid(v) {
+    fpQrStop();
+    const box = $('qrbox'); if (!box) return;
+    box.classList.add('paid');
+    box.innerHTML = `<div><p class="fpq-tick" aria-hidden="true">✓</p><p class="qr-amt">${rs(v.amount)}</p><p class="qr-name">Paid · Fonepay confirmed</p>${v.trace ? `<p class="soft">Trace ${esc(v.trace)}</p>` : ''}<p class="soft">Saving the bill…</p></div>`;
+    if (IN_APP) toApp({ type: 'tap' }); else if (navigator.vibrate) { try { navigator.vibrate([60, 80, 60]); } catch (e) { /* not allowed */ } }
+    const ref = FPQ.ref;
+    setTimeout(() => {
+      if (FPQ.done === 'settle-done') { if (S.settle) S.settle.fonepayRef = ref; doSettle(); return; }
+      closeQr();
+      const b0 = S.bill; b0.payment = S.pay.method; b0.fonepayRef = ref; $('sheet').hidden = true;
+      saveBill(true, S.pay.keep);
+    }, 1200);
+  }
+  function openQr(amount, doneDo, method, printedOnly) {
+    const b = S.bill; const t = amount != null ? { total: amount } : totals(b);
+    if (!printedOnly && fpOnCounter(method || S.pay.method)) return openFpQr(t.total, doneDo, method);
+    const p = qrOf(method || S.pay.method);
     if (!p) return;
     closeQr();
     const box = document.createElement('div');
@@ -588,7 +654,7 @@
       <div class="pay big">${payList().map((x) => `<button type="button" data-setm="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
       ${bankNote(m)}
       ${cashy ? `<div class="fields"><label>Money received<input id="set-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(st.received)}" placeholder="${b.total}"></label><label>Change to give<input id="set-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div>` : ''}
-      <div class="btns">${!m ? '' : qr ? `<button type="button" class="main" data-do="settle-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="settle-done">Paid: close the bill</button>`}<button type="button" data-do="close-sheet">Back</button></div></div>`;
+      <div class="btns">${!m ? '' : fpOnCounter(m) ? `<button type="button" class="main" data-do="settle-qr">Show the Fonepay QR with ${rs(b.total)}</button>` : qr ? `<button type="button" class="main" data-do="settle-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="settle-done">Paid: close the bill</button>`}<button type="button" data-do="close-sheet">Back</button></div></div>`;
     $('sheet').hidden = false;
     const rec = $('set-rec');
     if (rec) rec.addEventListener('input', () => { st.received = rec.value; const c = Number(rec.value) > b.total ? money(Number(rec.value) - b.total) : 0; $('set-change').value = c ? rs(c) : ''; });
@@ -599,7 +665,7 @@
     const r = $('set-rec'); if (r) st.received = r.value;
     S.busy = true;
     try {
-      const bill = await api('POST', `/api/desk/bills/${encodeURIComponent(st.bill.id)}/settle`, { payment: st.method, received: Number(st.received) || 0 });
+      const bill = await api('POST', `/api/desk/bills/${encodeURIComponent(st.bill.id)}/settle`, { payment: st.method, received: Number(st.received) || 0, ...(st.fonepayRef ? { fonepayRef: st.fonepayRef } : {}) });
       closeQr(); $('sheet').hidden = true; S.settle = null;
       toast(`Bill ${bill.no} paid (${bill.payment}).`);
       openPaper(billRows(bill, true), { label: bill.no, done: 'Done', bill });
@@ -996,7 +1062,10 @@
       ${(r.phones || []).length ? `<table class="tot-days deps"><tr><th>Login</th><th>Phone</th><th>On duty</th><th>Last ring</th></tr>${r.phones.map((p) => `<tr><td><b>${esc(p.login)}</b>${p.staffId === r.staffId ? '<br><small>rings first</small>' : ''}${p.kind === 'driver' ? '<br><small>rider</small>' : ''}<br><small>signed in ${esc(dayTime(p.at))}</small></td><td>${p.platform === 'ios' ? 'iPhone' : 'Android'}<br><small>${esc(p.app)}${p.tone ? ` · ringtone: ${esc(p.tone)}` : ''}</small></td><td>${p.onDuty ? 'Yes' : '<b class="bad">Off duty: silent</b>'}${p.openNow ? '<br><small>app open now</small>' : ''}</td><td>${ringCell(p)}<br><button type="button" class="quiet" data-do="ring-test" data-id="${esc(p.id || '')}">Test ring</button></td></tr>`).join('')}</table>` : '<p class="soft">No phone has registered for notifications yet.</p>'}
       <h2 style="margin-top:16px">Working hours and sound</h2>
       <label class="check"><input type="checkbox" data-ring-opt="autoHours"${S.setup && S.setup.autoHours === false ? '' : ' checked'}> Staff and rider phones are on duty by themselves from opening to closing time and cannot switch off; off after closing</label>
-      <label class="check"><input type="checkbox" data-ring-opt="loudAll"${S.setup && S.setup.loudAll === false ? '' : ' checked'}> Orders ring on the alarm volume, also when a phone is on silent</label></form>`;
+      <label class="check"><input type="checkbox" data-ring-opt="loudAll"${S.setup && S.setup.loudAll === false ? '' : ' checked'}> Orders ring on the alarm volume, also when a phone is on silent</label>
+      <h2 style="margin-top:16px">Fonepay</h2>
+      <label class="check"><input type="checkbox" data-ring-opt="fonepayQr"${S.setup && S.setup.fonepayQr === true ? ' checked' : ''}> Fonepay QR with the amount: choosing Fonepay shows a QR made for the bill's total, and the bill saves itself once Fonepay confirms the money (also the rider's QR at the door)</label>
+      <p class="help">Off: the printed Fonepay QR, as before. If Fonepay does not answer, the printed QR shows by itself.</p></form>`;
   }
   const rowHtml = (it) => `<tr><td><input data-c="name" maxlength="80" placeholder="Name" value="${esc(it.name || '')}"></td><td><input data-c="group" maxlength="40" placeholder="Group" value="${esc(it.group || '')}"></td><td style="width:96px"><input data-c="price" type="number" min="0" step="any" placeholder="Price" value="${esc(it.price ?? '')}"><input data-c="id" type="hidden" value="${esc(it.id || '')}"></td><td><button type="button" class="quiet danger" data-do="del-row" aria-label="Remove this line">✕</button></td></tr>`;
 
@@ -1375,6 +1444,7 @@
       orderId: b.orderId, tabId: keepPaid ? '' : b.tabId, usePoints: Math.floor(Number(b.usePoints) || 0),
       ...(b.kind === 'delivery' && !b.orderId ? { delivery: { fee: money(Number(b.fee) || 0), address: b.address } } : {}),
       ...(payLater ? { payLater: true } : {}),
+      ...(!payLater && b.fonepayRef ? { fonepayRef: b.fonepayRef } : {}),
     };
     try {
       let saved;
@@ -1697,7 +1767,7 @@
     }
     if (d.edit) return openLine(Number(d.edit));
     if (d.openTab) { if (S.tab === 'new' && S.bill.tabId !== d.openTab && !(await leaveBill())) return; await show('new'); openTab(d.openTab); S.cartOpen = true; paintDock(); paintPicker(); return; }
-    if (d.paym) { S.pay.method = d.paym; const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return paintPay(); }
+    if (d.paym) { S.pay.method = d.paym; const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; paintPay(); if (fpOnCounter(d.paym)) openQr(); return; }
     if (d.rec) { S.bill.received = d.rec; return paintPay(); }
     // Version 2.0.1: the delivery fee chips of a phone / WhatsApp delivery.
     if (d.fee !== undefined) {
@@ -1738,10 +1808,13 @@
     if (d.do === 'pay') return openPay();
     if (d.do === 'pay-qr') { const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return openQr(); }
     if (d.do === 'qr-back') return closeQr();
+    if (d.do === 'fpq-back') { const r = FPQ.ref; closeQr(); if (r) api('POST', `/api/desk/fonepay/${encodeURIComponent(r)}/cancel`, {}).catch(() => {}); FPQ.ref = ''; return; }
+    if (d.do === 'fpq-printed') { const r = FPQ.ref; const t = FPQ.total; const dd = FPQ.done; closeQr(); if (r) api('POST', `/api/desk/fonepay/${encodeURIComponent(r)}/cancel`, {}).catch(() => {}); return openQr(t, dd === 'qr-done' ? undefined : dd, dd === 'settle-done' && S.settle ? S.settle.method : undefined, true); }
+    if (d.do === 'fpq-new') { const t = FPQ.total; const dd = FPQ.done; return openFpQr(t, dd, dd === 'settle-done' && S.settle ? S.settle.method : S.pay.method); }
     if (d.do === 'qr-done') { closeQr(); const b0 = S.bill; b0.payment = S.pay.method; $('sheet').hidden = true; return saveBill(true, S.pay.keep); }
     if (d.do === 'pay-later') { closeQr(); $('sheet').hidden = true; return saveBill(true, false, true); }
     if (d.settle) return openSettle(d.settle);
-    if (d.setm) { S.settle.method = d.setm; return paintSettle(); }
+    if (d.setm) { S.settle.method = d.setm; paintSettle(); if (fpOnCounter(d.setm)) openQr(S.settle.bill.total, 'settle-done', d.setm); return; }
     if (d.do === 'settle-qr') { const r = $('set-rec'); if (r) S.settle.received = r.value; return openQr(S.settle.bill.total, 'settle-done', S.settle.method); }
     if (d.do === 'settle-done') return doSettle();
     if (d.do === 'pay-done') return doPay(true);

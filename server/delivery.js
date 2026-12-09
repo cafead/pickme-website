@@ -274,6 +274,12 @@ module.exports = function delivery(x) {
     if (!o || !o.driver || !step) return res.sendStatus(404);
     if (req.session.role === 'driver' && o.driver.id !== myId(req)) return res.sendStatus(403);
     if (x.riderOnly && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' });
+    // 9 Dec 2026: paid at the door with the Fonepay QR with the amount: only a payment Fonepay confirmed, used once.
+    if (step === 'delivered' && req.body.method === 'fonepay' && req.body.fonepayRef && !o.paid && x.fonepay && x.fonepay()) {
+      const u = await x.fonepay().use(str(req.body.fonepayRef, 40), 'rider', o.id, o.total);
+      if (u.error) return bad(res, u.error);
+      req.fpChecked = u.p;
+    }
     const by = who(req);
     const before = o.status;
     o.delivery = Object.assign({}, o.delivery, { status: step, [`${step}At`]: new Date().toISOString() });

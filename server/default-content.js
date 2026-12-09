@@ -452,7 +452,7 @@ module.exports = {
   },
   // Sizes set by dragging in admin ("Edit layout"), and photo positions and zoom.
   // Version 11: switches for the new parts, so any of them can be turned off from admin without a new version.
-  features: { accounts: true, points: true, tableButtons: true, soldOut: true, liveStatus: true, orderAgain: true, googleSignIn: true, cod: true, mapPin: true, driverTracking: true, favourites: true, referrals: true, offers: true, reviewAsk: true, googleMap: true },
+  features: { accounts: true, points: true, tableButtons: true, soldOut: true, liveStatus: true, orderAgain: true, googleSignIn: true, cod: true, mapPin: true, driverTracking: true, favourites: true, referrals: true, offers: true, reviewAsk: true, googleMap: true, fonepayCheckout: false },
   // Version 12: where the cafe is and how far it delivers (Hetauda only). The map pin must be inside the circle.
   delivery: { on: true, lat: 27.4287, lng: 85.0322, radiusKm: 9, noAnswerMin: '1', note: 'We deliver inside Hetauda.' },
   // Loyalty points: a share of each finished order comes back as points (1 point = Rs. 1 by default).
