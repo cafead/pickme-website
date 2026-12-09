@@ -1464,6 +1464,47 @@ app.get('/api/bookings/:id/status', limit('status', 600, 15 * 60e3), (req, res) 
 });
 
 /* public: table bookings */
+// Build of 9 Dec 2026 (owner: "there is no place to see future bookings and future delivery in app"): everything
+// that is coming, by day: table bookings, online orders for a later time (deliveries, pickups, cake pre-orders) and
+// counter orders for later (takeaway for later). Staff and the owner see all; the rider sees only deliveries.
+app.get('/api/team/coming-up', allow('admin', 'staff', 'driver'), (req, res) => {
+  const rider = req.session.role === 'driver';
+  const t0 = Date.now() - 30 * 60e3; // still shown for half an hour after its time
+  const at = (d, tm) => Date.parse(`${d}T${tm || '00:00'}:00+05:45`) || 0;
+  const rows = [];
+  for (const o of orders.get().slice(0, 600)) {
+    if (!o.schedule || !o.schedule.date || ['done', 'cancelled'].includes(o.status)) continue;
+    if (rider && o.type !== 'delivery') continue;
+    const when = at(o.schedule.date, o.schedule.time);
+    if (when < t0) continue;
+    const cake = Boolean(o.hasWhole);
+    rows.push({ kind: 'order', id: o.id, at: when, date: o.schedule.date, time: o.schedule.time, bs: o.schedule.bs || '', type: o.type, cake,
+      name: o.name || '', phone: rider && o.type !== 'delivery' ? '' : (o.phone || ''), address: o.type === 'delivery' ? (o.address || '') : '',
+      what: (o.lines || o.items || []).map((l) => `${l.qty}× ${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ').slice(0, 300),
+      total: o.total || 0, paid: Boolean(o.paid), status: o.status, note: [o.cakeMessage && `On the cake: ${o.cakeMessage}`, o.occasion, o.notes].filter(Boolean).join(' · ').slice(0, 300) });
+  }
+  if (!rider) {
+    for (const b of bookings.get().slice(0, 600)) {
+      if (!b.date || ['declined', 'done', 'cancelled'].includes(b.status)) continue;
+      const when = at(b.date, b.time);
+      if (when < t0) continue;
+      rows.push({ kind: 'booking', id: b.id, at: when, date: b.date, time: b.time, bs: b.bs || '', type: 'table', name: b.name, phone: b.phone,
+        what: `Table for ${b.people}${b.seating ? ` · ${b.seating}` : ''}${b.cakeName ? ` · cake: ${b.cakeName}` : ''}`.slice(0, 300),
+        note: [b.food, b.decoration, b.remarks].filter(Boolean).join(' · ').slice(0, 300), status: b.status, people: b.people });
+    }
+    for (const tab of (BILLS ? BILLS.tabs.get() : [])) {
+      if (!tab.schedule || !tab.schedule.date || tab.collected) continue;
+      const when = at(tab.schedule.date, tab.schedule.time);
+      if (when < t0) continue;
+      const total = (tab.lines || []).reduce((n, l) => n + (Number(l.price) || 0) * (Number(l.qty) || 0), 0);
+      rows.push({ kind: 'tab', id: tab.id, at: when, date: tab.schedule.date, time: tab.schedule.time, type: tab.kind === 'delivery' ? 'delivery' : 'pickup',
+        name: tab.name || tab.title || '', phone: tab.phone || '', what: (tab.lines || []).map((l) => `${l.qty}× ${l.name}`).join(', ').slice(0, 300),
+        total, paid: Boolean(tab.paid), status: 'counter', by: tab.byName || '' });
+    }
+  }
+  rows.sort((a, b) => a.at - b.at);
+  res.json({ now: new Date().toISOString(), today: new Date(Date.now() + NP_OFFSET).toISOString().slice(0, 10), rows: rows.slice(0, 200).map((r) => Object.assign(r, { at: new Date(r.at).toISOString() })) });
+});
 app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, async (req, res) => {
   const b = req.body || {};
   const c = content.get();

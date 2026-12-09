@@ -776,6 +776,172 @@ module.exports = function cafe(x) {
     DELIV.push(DELIV.staffTokens(), rows.some((r) => r.left === 0) ? 'Sold out' : 'Running low', text, { kind: 'stock', id: rows[0].key, channel: 'orders' });
   }
 
+  /* ---------- build of 9 Dec 2026: Supplies (milk, juice, coffee beans, cups...) ---------- */
+  // Owner: "a lot of items like milk, juice, coffee, etc which are daily used and there is no option to keep track of
+  // these in app. make a inventory section specificaly to coordinate between staff and owner". Answers (16:20): Claude
+  // makes the first list; staff can add and remove items; the count changes whenever something is used.
+  // File supplies.json { items[], needs[], log[], seeded } (in full backups). Menu stock (cake slices...) is separate.
+  const supplies = new Store('supplies.json', { items: [], needs: [], log: [], seeded: false });
+  const UNITS = ['litre', 'kg', 'packet', 'piece', 'bottle', 'box', 'tray', 'bag', 'roll', 'can', 'jar', 'cylinder', 'bunch', 'loaf', 'pack'];
+  const FIRST_LIST = [
+    ['Coffee and tea', [['Coffee beans', 'kg'], ['Decaf coffee beans', 'kg'], ['Tea leaves', 'packet'], ['Tea bags', 'box'], ['Green tea', 'box'], ['Hot chocolate powder', 'kg'], ['Matcha powder', 'packet']]],
+    ['Milk and dairy', [['Milk', 'litre'], ['Whipping cream', 'litre'], ['Ice cream', 'litre'], ['Butter', 'packet'], ['Cheese', 'packet'], ['Yoghurt', 'kg']]],
+    ['Drinks', [['Orange juice', 'litre'], ['Mango juice', 'litre'], ['Apple juice', 'litre'], ['Soft drinks', 'bottle'], ['Mineral water', 'bottle'], ['Soda water', 'bottle'], ['Ice', 'bag']]],
+    ['Syrups and sauces', [['Vanilla syrup', 'bottle'], ['Caramel syrup', 'bottle'], ['Hazelnut syrup', 'bottle'], ['Chocolate sauce', 'bottle'], ['Caramel sauce', 'bottle'], ['Honey', 'jar']]],
+    ['Dry goods', [['Sugar', 'kg'], ['Sugar sachets', 'packet'], ['Flour', 'kg'], ['Eggs', 'tray'], ['Cocoa powder', 'packet'], ['Bread', 'loaf'], ['Noodles (ramen)', 'packet'], ['Cooking oil', 'litre'], ['Salt', 'packet']]],
+    ['Fruit and fresh', [['Lemons', 'piece'], ['Bananas', 'bunch'], ['Seasonal fruit', 'kg'], ['Mint', 'bunch']]],
+    ['Packing', [['Hot cups (small)', 'pack'], ['Hot cups (large)', 'pack'], ['Cold cups', 'pack'], ['Cup lids', 'pack'], ['Straws', 'pack'], ['Cup sleeves', 'pack'], ['Takeaway boxes', 'pack'], ['Cake boxes', 'piece'], ['Paper bags', 'pack'], ['Carry bags', 'pack'], ['Tissues and napkins', 'pack'], ['Stirrers', 'pack'], ['Spoons and forks', 'pack']]],
+    ['Cleaning and other', [['Dish soap', 'bottle'], ['Hand wash', 'bottle'], ['Cleaning cloths', 'pack'], ['Bin bags', 'roll'], ['Toilet paper', 'roll'], ['Gas cylinder', 'cylinder'], ['Bill printer paper', 'roll']]],
+  ];
+  const sid = () => 'sp_' + crypto.randomBytes(5).toString('hex');
+  const qty = (v) => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) ? n : NaN; };
+  async function seedSupplies() {
+    const d = supplies.get();
+    if (d.seeded) return;
+    const t = now();
+    d.items = FIRST_LIST.flatMap(([group, list]) => list.map(([name, unit]) => ({ id: sid(), name, unit, group, left: null, low: null, buy: null, where: '', note: '', at: t, by: 'clock', byName: 'First list' })));
+    d.seeded = true;
+    await supplies.set(d);
+  }
+  seedSupplies().catch((e) => console.error('Supplies first list:', e.message));
+  const isLow = (it) => Number.isFinite(it.left) && Number.isFinite(it.low) && it.low > 0 && it.left <= it.low;
+  const supView = () => {
+    const d = supplies.get();
+    const open = d.needs.filter((n) => n.status !== 'done');
+    return {
+      units: UNITS,
+      items: d.items.map((it) => Object.assign({}, it, { lowNow: isLow(it), out: Number.isFinite(it.left) && it.left <= 0, ordered: open.some((n) => n.itemId === it.id && n.status === 'ordered') })),
+      needs: open.concat(d.needs.filter((n) => n.status === 'done' && Date.now() - ms(n.doneAt) < 2 * 86400e3)).slice(-80),
+      shopping: d.items.filter(isLow).map((it) => ({ id: it.id, name: it.name, unit: it.unit, left: it.left, low: it.low, buy: it.buy, where: it.where, ordered: open.some((n) => n.itemId === it.id && n.status === 'ordered') })),
+    };
+  };
+  async function supLog(d, row) { d.log = [...(d.log || []), Object.assign({ at: now() }, row)].slice(-4000); }
+  function supNotify(it, was) {
+    if (!isLow(it) || (Number.isFinite(was) && Number.isFinite(it.low) && was <= it.low)) return;
+    const al = x.alerts && x.alerts();
+    const txt = it.left <= 0 ? `${it.name} has run out.` : `${it.name}: ${it.left} ${it.unit} left (low at ${it.low}).`;
+    if (al) al.owner(it.left <= 0 ? `Supplies: ${it.name} finished` : `Supplies: ${it.name} running low`, `${txt} It is on the shopping list.`, { kind: 'supply', id: it.id, page: 'supplies' });
+  }
+  const itemOf = (d, id) => d.items.find((it) => it.id === id);
+  app.get('/api/desk/supplies', desk, (req, res) => res.json(supView()));
+  app.post('/api/desk/supplies', desk, json, async (req, res) => {
+    const b = req.body || {};
+    const name = str(b.name, 60);
+    if (!name) return bad(res, 'Write the name of the item (for example: Oat milk).');
+    const d = supplies.get();
+    if (d.items.some((it) => it.name.toLowerCase() === name.toLowerCase())) return bad(res, `${name} is already on the list.`);
+    if (d.items.length >= 400) return bad(res, 'The list is full (400 items). Remove some you no longer use.');
+    const left = b.left === '' || b.left === null || b.left === undefined ? null : qty(b.left);
+    const it = { id: sid(), name, unit: UNITS.includes(b.unit) ? b.unit : 'piece', group: str(b.group, 40) || 'Other', left: Number.isFinite(left) ? Math.max(0, left) : null,
+      low: Number.isFinite(qty(b.low)) && qty(b.low) > 0 ? qty(b.low) : null, buy: Number.isFinite(qty(b.buy)) && qty(b.buy) > 0 ? qty(b.buy) : null,
+      where: str(b.where, 80), note: str(b.note, 160), at: now(), by: who(req), byName: nameOf(req) };
+    d.items.push(it);
+    await supLog(d, { id: it.id, kind: 'new', name: it.name, by: who(req), byName: nameOf(req), left: it.left });
+    await supplies.set(d);
+    res.json(Object.assign(supView(), { added: it.id }));
+  });
+  app.patch('/api/desk/supplies/:id', desk, json, async (req, res) => {
+    const b = req.body || {};
+    const d = supplies.get();
+    const it = itemOf(d, req.params.id);
+    if (!it) return res.status(404).json({ error: 'That item is no longer on the list.' });
+    const was = it.left;
+    if (b.name !== undefined) { const n = str(b.name, 60); if (!n) return bad(res, 'The name cannot be empty.'); if (d.items.some((o) => o !== it && o.name.toLowerCase() === n.toLowerCase())) return bad(res, `${n} is already on the list.`); it.name = n; }
+    if (b.unit !== undefined && UNITS.includes(b.unit)) it.unit = b.unit;
+    if (b.group !== undefined) it.group = str(b.group, 40) || 'Other';
+    if (b.low !== undefined) it.low = Number.isFinite(qty(b.low)) && qty(b.low) > 0 ? qty(b.low) : null;
+    if (b.buy !== undefined) it.buy = Number.isFinite(qty(b.buy)) && qty(b.buy) > 0 ? qty(b.buy) : null;
+    if (b.where !== undefined) it.where = str(b.where, 80);
+    if (b.note !== undefined) it.note = str(b.note, 160);
+    it.at = now(); it.by = who(req); it.byName = nameOf(req);
+    await supLog(d, { id: it.id, kind: 'edit', name: it.name, by: who(req), byName: nameOf(req) });
+    await supplies.set(d);
+    supNotify(it, was === it.left ? Infinity : was);
+    res.json(supView());
+  });
+  app.delete('/api/desk/supplies/:id', desk, async (req, res) => {
+    const d = supplies.get();
+    const it = itemOf(d, req.params.id);
+    if (!it) return res.json(supView());
+    d.items = d.items.filter((o) => o !== it);
+    await supLog(d, { id: it.id, kind: 'remove', name: it.name, by: who(req), byName: nameOf(req) });
+    await supplies.set(d);
+    await deskLog({ kind: 'stock', by: who(req), name: nameOf(req), text: `Supplies: removed ${it.name} from the list` });
+    res.json(supView());
+  });
+  // Used something (default 1), counted again (set), or a delivery arrived (adds; can also enter the cash paid).
+  app.post('/api/desk/supplies/:id/:act(use|set|arrived)', desk, json, async (req, res) => {
+    const b = req.body || {};
+    const d = supplies.get();
+    const it = itemOf(d, req.params.id);
+    if (!it) return res.status(404).json({ error: 'That item is no longer on the list.' });
+    const act = req.params.act;
+    const n = act === 'use' && (b.qty === undefined || b.qty === '') ? 1 : qty(b.qty !== undefined ? b.qty : b.left);
+    if (!Number.isFinite(n) || n < 0 || n > 1e6 || (act !== 'set' && n === 0)) return bad(res, act === 'set' ? 'Type how many are left.' : 'Type how many.');
+    const was = it.left;
+    if (act === 'use') {
+      if (!Number.isFinite(it.left)) return bad(res, `Count ${it.name} first: type how many are in the cafe now.`);
+      it.left = Math.max(0, Math.round((it.left - n) * 100) / 100);
+    } else if (act === 'set') it.left = n;
+    else it.left = Math.round(((Number.isFinite(it.left) ? it.left : 0) + n) * 100) / 100;
+    it.at = now(); it.by = who(req); it.byName = nameOf(req);
+    await supLog(d, { id: it.id, kind: act, name: it.name, qty: n, left: it.left, was, by: who(req), byName: nameOf(req), note: str(b.note, 120) });
+    if (act === 'arrived') d.needs.forEach((nd) => { if (nd.itemId === it.id && nd.status !== 'done') { nd.status = 'done'; nd.doneAt = now(); nd.doneBy = nameOf(req); } });
+    await supplies.set(d);
+    // Arrived and paid with the cafe's cash: it becomes a cash expense (comes off the drawer).
+    const paid = qty(b.paid);
+    if (act === 'arrived' && Number.isFinite(paid) && paid > 0) {
+      const ex = expenses.get();
+      const row = { id: 'x_' + crypto.randomBytes(5).toString('hex'), at: now(), amount: paid, what: `${it.name} (${n} ${it.unit})`.slice(0, 120), method: 'cash', by: who(req), name: nameOf(req), note: 'Supplies arrived' };
+      ex.rows = [...ex.rows, row].slice(-8000);
+      await expenses.set(ex);
+      await deskLog({ kind: 'expense', by: who(req), name: nameOf(req), text: `${row.what} (cash from the cafe): Supplies arrived`, amount: paid });
+    }
+    if (act !== 'use') await deskLog({ kind: 'stock', by: who(req), name: nameOf(req), text: `Supplies: ${it.name} ${act === 'set' ? `counted ${it.left}` : `+${n} arrived, now ${it.left}`} ${it.unit}` });
+    supNotify(it, was);
+    res.json(supView());
+  });
+  // "We need this": a note from staff to the owner (an item on the list, or something new written in).
+  app.post('/api/desk/supplies-need', desk, json, async (req, res) => {
+    const b = req.body || {};
+    const d = supplies.get();
+    const it = b.itemId ? itemOf(d, String(b.itemId)) : null;
+    const text = it ? it.name : str(b.text, 80);
+    if (!text) return bad(res, 'Write what is needed.');
+    const twin = d.needs.find((n) => n.status !== 'done' && (it ? n.itemId === it.id : n.text.toLowerCase() === text.toLowerCase()));
+    if (twin) return res.json(supView());
+    const nd = { id: 'nd_' + crypto.randomBytes(5).toString('hex'), itemId: it ? it.id : '', text, note: str(b.note, 160), at: now(), by: who(req), byName: nameOf(req), status: 'open' };
+    d.needs.push(nd);
+    d.needs = d.needs.slice(-300);
+    await supLog(d, { id: it ? it.id : '', kind: 'need', name: text, by: who(req), byName: nameOf(req), note: nd.note });
+    await supplies.set(d);
+    const al = x.alerts && x.alerts();
+    if (al && req.session.role !== 'admin') al.owner(`${nameOf(req)}: we need ${text}`, nd.note || 'Added to the shopping list.', { kind: 'supply', id: nd.id, page: 'supplies' });
+    res.json(supView());
+  });
+  // The owner (or staff) ticks "Ordered", then it is "done" when it arrives (or is no longer needed).
+  app.post('/api/desk/supplies-need/:id', desk, json, async (req, res) => {
+    const d = supplies.get();
+    const nd = d.needs.find((n) => n.id === req.params.id);
+    const it = !nd ? itemOf(d, req.params.id) : null; // an item on the shopping list without a written need
+    const st = req.body && ['ordered', 'open', 'done'].includes(req.body.status) ? req.body.status : '';
+    if (!st) return bad(res, 'Choose ordered, open or done.');
+    if (nd) { nd.status = st; if (st === 'done') { nd.doneAt = now(); nd.doneBy = nameOf(req); } nd.statusBy = nameOf(req); nd.statusAt = now(); }
+    else if (it) { if (st !== 'done') d.needs.push({ id: 'nd_' + crypto.randomBytes(5).toString('hex'), itemId: it.id, text: it.name, note: '', at: now(), by: who(req), byName: nameOf(req), status: st, statusBy: nameOf(req), statusAt: now() }); }
+    else return res.status(404).json({ error: 'That line is no longer on the shopping list.' });
+    await supLog(d, { id: nd ? nd.itemId : it.id, kind: st === 'ordered' ? 'ordered' : st === 'done' ? 'need-done' : 'need-open', name: nd ? nd.text : it.name, by: who(req), byName: nameOf(req) });
+    await supplies.set(d);
+    res.json(supView());
+  });
+  app.get('/api/desk/supplies/:id/history', desk, (req, res) => {
+    const d = supplies.get();
+    const it = itemOf(d, req.params.id);
+    const rows = (d.log || []).filter((r) => r.id === req.params.id).slice(-80).reverse();
+    // How fast it goes: used in the last 7 days.
+    const used7 = rows.filter((r) => r.kind === 'use' && Date.now() - ms(r.at) < 7 * 86400e3).reduce((n, r) => n + (Number(r.qty) || 0), 0);
+    res.json({ item: it || null, rows, used7 });
+  });
+
   // Backups: the deposits and the bank ticks travel with a full backup; restoring adds what is missing.
   function addToBackup(zip) {
     zip.addFile('deposits.json', Buffer.from(JSON.stringify(deposits.get(), null, 1)));
@@ -783,6 +949,7 @@ module.exports = function cafe(x) {
     zip.addFile('handovers.json', Buffer.from(JSON.stringify(handovers.get(), null, 1)));
     zip.addFile('cash.json', Buffer.from(JSON.stringify(cash.get(), null, 1)));
     zip.addFile('bank-seen.json', Buffer.from(JSON.stringify(bankSeen.get(), null, 1)));
+    zip.addFile('supplies.json', Buffer.from(JSON.stringify(supplies.get(), null, 1)));
   }
   async function restoreFromBackup(read) {
     const out = {};
@@ -816,6 +983,13 @@ module.exports = function cafe(x) {
     }
     const b = read('bank-seen.json');
     if (b && typeof b === 'object' && !Array.isArray(b)) await bankSeen.set(Object.assign({}, b, bankSeen.get()));
+    // Build of 9 Dec 2026: supplies come back only onto a server that has none of its own yet (items are counts, not a log).
+    const sp = read('supplies.json');
+    if (sp && Array.isArray(sp.items) && sp.items.length) {
+      const d = supplies.get();
+      const own = d.items.some((it) => it.by !== 'clock') || (d.log || []).length;
+      if (!own) { await supplies.set({ items: sp.items, needs: Array.isArray(sp.needs) ? sp.needs : [], log: Array.isArray(sp.log) ? sp.log : [], seeded: true }); out.supplies = sp.items.length; }
+    }
     return out;
   }
   return { deskLog, onLowStock, photoOf, summary, summaryText, tick, duties, addToBackup, restoreFromBackup, lockedOn, inHours };

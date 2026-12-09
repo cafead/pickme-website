@@ -166,8 +166,33 @@ module.exports = function alerts(x) {
     const id = ses.staff ? ses.staff.id : ses.owner ? `owner:${ses.owner.id}` : 'owner';
     const t = Date.now();
     seen.set(id, t);
-    if (t - savedAt > 60e3) { savedAt = t; presence.set({ seen: Object.fromEntries(seen) }).catch(() => {}); }
+    if (t - savedAt > 60e3) { savedAt = t; presence.set(Object.assign({}, presence.get(), { seen: Object.fromEntries(seen) })).catch(() => {}); }
   }
+  /* ---------- build of 9 Dec 2026: Arpana's good-morning greeting, once a day in total ---------- */
+  // Owner: "on website too but once a day". The first owner login (Arpana) sees one kind line the first time she opens
+  // the staff app OR the website admin each Nepal day; seen on one = not shown on the other that day. The lines are
+  // the staff app's own list (staff/src/quotes.js), read once.
+  const QUOTES = (() => {
+    try {
+      const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'staff', 'src', 'quotes.js'), 'utf8');
+      const m = src.match(/export const QUOTES = (\[[\s\S]*?\n\]);/);
+      return m ? new Function(`return ${m[1]}`)() : []; // eslint-disable-line no-new-func
+    } catch (e) { return []; }
+  })();
+  const npDay = () => new Date(Date.now() + 5.75 * 3600e3).toISOString().slice(0, 10);
+  const quoteFor = (d) => { if (!QUOTES.length) return null; const n = Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400e3); return QUOTES[((n % QUOTES.length) + QUOTES.length) % QUOTES.length]; };
+  const isArpana = (req) => req.session && req.session.role === 'admin' && !req.session.owner;
+  app.get('/api/admin/greeting', allow('admin'), (req, res) => {
+    const d = npDay();
+    const g = (presence.get().greet || {});
+    res.json({ day: d, show: isArpana(req) && g.day !== d && Boolean(QUOTES.length), quote: quoteFor(d) });
+  });
+  app.post('/api/admin/greeting/seen', allow('admin'), json, async (req, res) => {
+    if (!isArpana(req)) return res.json({ ok: true });
+    await presence.set(Object.assign({}, presence.get(), { greet: { day: npDay(), at: now() } }));
+    res.json({ ok: true });
+  });
+
   const ONLINE_MS = 45e3;
   app.get('/api/admin/team-now', allow('admin'), (req, res) => {
     const toks = DELIV.tokens.get().filter((t) => t.kind === 'staff' || t.kind === 'driver');
