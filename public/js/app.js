@@ -2257,9 +2257,20 @@
     const t = Math.ceil(ms / 1000);
     return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   }
+  // The bank app's link with the payment in it: <scheme>://payment/?qrPayload=<QR> (Fonepay's rule). On Android an
+  // intent link also names the app's package (Fonepay asks for it) and opens the bank's Play Store page when the app
+  // is not on the phone.
+  const isAndroid = /Android/i.test(navigator.userAgent);
   function fpBankLink(b) {
     const base = String(b.scheme || '').replace(/\/+$/, '');
-    return /^[a-z][a-z0-9+.-]*:\/\//i.test(base) && FP.qr ? `${base}/?qrPayload=${encodeURIComponent(FP.qr)}` : '';
+    const m = base.match(/^([a-z][a-z0-9+.-]*):\/\/(.*)$/i);
+    if (!m || !FP.qr) return '';
+    const q = `/?qrPayload=${encodeURIComponent(FP.qr)}`;
+    if (isAndroid && b.pkg && /^[a-z][\w.]+$/i.test(b.pkg)) {
+      const store = `https://play.google.com/store/apps/details?id=${b.pkg}`;
+      return `intent://${m[2]}${q}#Intent;scheme=${m[1]};package=${b.pkg};S.browser_fallback_url=${encodeURIComponent(store)};end`;
+    }
+    return `${base}${q}`;
   }
   function fpHtml() {
     const v = FP.v || {};
@@ -2278,18 +2289,25 @@
         : over ? `<p class="fp-state fp-state--bad" role="alert">${st === 'failed' ? 'The payment did not go through.' : 'This QR has run out.'} If money did leave your account, your order is made as soon as Fonepay tells us.</p>
           <button type="button" class="btn" data-act="fp-again"><span>Make a new QR</span></button>
           <button type="button" class="btn btn--ghost" data-act="fp-instead"><span>${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</span></button>`
-        : `<div class="fp-qr"><img src="${esc(v.qrPng || '')}" alt="Fonepay QR for ${esc(rs(p.res.total))}" width="260" height="260"></div>
-          <p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
-          ${banks.length ? `<p class="fp-h">Pay in your bank app</p><div class="fp-banks">${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : ''}<span>${esc(b.name)}</span></a>`).join('')}</div>
-            <p class="hint">Bank not in the list? Take a screenshot of the QR and scan it from your gallery in your bank or wallet app.</p>`
-          : `<ol class="fp-steps"><li>Open any bank or wallet app that pays with Fonepay QR.</li><li>Scan this QR${onPhone() ? ' (take a screenshot and choose it from your gallery)' : ' with your phone'}. The amount is already filled in.</li><li>Pay. This page changes by itself once Fonepay confirms it.</li></ol>`}
+        : `<p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
+          ${banks.length ? `<p class="fp-h">Choose the app you pay with</p>
+            ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
+            <div class="fp-banks" id="fp-banks">${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}</div>
+            <p class="hint">The app opens with Pick Me Cafe and ${esc(rs(p.res.total))} already filled in: just confirm. Using eSewa, Khalti or another wallet? Save the QR below and scan it from your gallery in that app.</p>
+            <p class="fp-h">Or scan this QR</p>` : ''}
+          <div class="fp-qr"><img src="${esc(v.qrPng || '')}" alt="Fonepay QR for ${esc(rs(p.res.total))}" width="260" height="260"></div>
+          ${banks.length ? '' : `<ol class="fp-steps"><li>Open any bank or wallet app that pays with Fonepay QR.</li><li>Scan this QR${onPhone() ? ' (take a screenshot and choose it from your gallery)' : ' with your phone'}. The amount is already filled in.</li><li>Pay. This page changes by itself once Fonepay confirms it.</li></ol>`}
           <a class="btn btn--ghost" href="${esc(v.qrPng || '')}" download="pick-me-fonepay-${esc(p.res.id)}.png"><span>Save the QR</span></a>
           <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`}
         <button type="button" class="btn btn--ghost" data-act="fp-close"><span>Close</span></button>
       </div>`;
   }
   // A bank icon that does not load is left out (the bank's name stays).
-  const fpIcons = () => $$('.fp-bank img', layer()).forEach((i) => { i.addEventListener('error', () => i.remove(), { once: true }); if (i.complete && !i.naturalWidth) i.remove(); });
+  const fpIcons = () => {
+    $$('.fp-bank img', layer()).forEach((i) => { i.addEventListener('error', () => i.remove(), { once: true }); if (i.complete && !i.naturalWidth) i.remove(); });
+    const f = $('#fp-find', layer());
+    if (f) f.addEventListener('input', () => { const q = f.value.trim().toLowerCase(); $$('.fp-bank', layer()).forEach((a) => { a.hidden = Boolean(q) && !a.dataset.name.includes(q); }); });
+  };
   function fpPaint() { const l = layer(); if (!$('#fp-modal', l)) return false; openLayer(fpHtml(), { same: true }); fpIcons(); return true; }
   function fpStop() { clearInterval(FP.timer); FP.timer = 0; }
   async function fpPoll() {

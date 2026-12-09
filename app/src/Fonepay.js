@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Modal, Image, ScrollView, Linking, AppState, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, Modal, Image, ScrollView, Linking, AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
@@ -29,6 +29,7 @@ export default function FonepayPay({ onPlaced }) {
   const [v, setV] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [find, setFind] = useState('');
   const [, tick] = useState(0);
   const live = useRef(null);
   live.current = pend;
@@ -118,26 +119,28 @@ export default function FonepayPay({ onPlaced }) {
           </View>
         ) : (
           <View style={{ gap: 12, alignItems: 'center', alignSelf: 'stretch' }}>
-            <View style={s.qrBox}>
-              {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
-            </View>
             <Text style={s.wait} accessibilityLiveRegion="polite">Waiting for your payment · {left(v && v.expiresAt)} left</Text>
             {banks.length ? (
               <View style={{ alignSelf: 'stretch', gap: 8 }}>
-                <Text style={s.h}>Pay in your bank app</Text>
+                <Text style={s.h}>Choose the app you pay with</Text>
+                {banks.length > 8 ? <TextInput value={find} onChangeText={setFind} placeholder="Find your bank" placeholderTextColor="#9A8B7A" style={s.find} accessibilityLabel="Find your bank" autoCorrect={false} /> : null}
                 <View style={s.banks}>
-                  {banks.map((b) => (
+                  {banks.filter((b) => !find.trim() || b.name.toLowerCase().includes(find.trim().toLowerCase())).map((b) => (
                     <Pressable key={b.code || b.name} onPress={() => openBank(b)} accessibilityRole="button" accessibilityLabel={`Pay in ${b.name}`} style={({ pressed }) => [s.bank, pressed && { opacity: 0.7 }]}>
-                      {b.icon ? <Image source={{ uri: b.icon }} style={s.bankIcon} /> : null}
+                      {b.icon ? <Image source={{ uri: b.icon }} style={s.bankIcon} /> : <View style={s.ini}><Text style={{ fontWeight: '700', color: C.brown }}>{b.name.slice(0, 1)}</Text></View>}
                       <Text style={s.bankName} numberOfLines={2}>{b.name}</Text>
                     </Pressable>
                   ))}
                 </View>
-                <Small style={s.center}>Bank not in the list? Take a screenshot of the QR and scan it from your gallery in your bank or wallet app.</Small>
+                <Small style={s.center}>The app opens with Pick Me Cafe and {rs(pend.total)} already filled in: just confirm. Using eSewa, Khalti or another wallet? Take a screenshot of the QR below and scan it from your gallery in that app.</Small>
+                <Text style={s.h}>Or scan this QR</Text>
               </View>
             ) : (
               <Small style={s.center}>Take a screenshot of the QR and scan it from your gallery in any bank or wallet app that pays with Fonepay. The amount is already filled in.</Small>
             )}
+            <View style={s.qrBox}>
+              {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
+            </View>
             <Button title={insteadText} kind="line" onPress={instead} disabled={busy} style={{ alignSelf: 'stretch' }} />
           </View>
         )}
@@ -162,4 +165,6 @@ const s = StyleSheet.create({
   bank: { flexBasis: '48%', flexGrow: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff' },
   bankIcon: { width: 28, height: 28, resizeMode: 'contain' },
   bankName: { flex: 1, fontSize: 14, color: C.ink },
+  find: { alignSelf: 'stretch', minHeight: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff', color: C.ink, fontSize: 15 },
+  ini: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F3EBDD', alignItems: 'center', justifyContent: 'center' },
 });
