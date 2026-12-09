@@ -25,6 +25,8 @@ function fingerprint() {
   // Files app.json points to (icons, splash, notification icon) are built into the app.
   for (const f of [...new Set(String(appJson).match(/\.\/assets\/[\w./-]+/g) || [])].sort()) if (fs.existsSync(path.join(dir, f))) h.update(read(f));
   if (fs.existsSync(path.join(dir, 'google-services.json'))) h.update(read('google-services.json'));
+  // Config plugins of this app (9 Dec 2026: the Fonepay bank apps it may look for) and the list they read.
+  for (const f of ['plugins/with-bank-queries.js', 'src/fonepay-banks.json']) if (fs.existsSync(path.join(dir, f))) h.update(read(f));
   // app.config.js, without the lines that change on every build (version numbers come from the environment).
   // The test-build lines at the end (GitHub emulator / simulator tests only) are left out too.
   h.update(String(read('app.config.js')).replace(/^.*STORE_VERSION = .*$/m, '').replace(/\n\/\/ test build:[\s\S]*$/, '\n'));
