@@ -640,8 +640,10 @@ module.exports = function cafe(x) {
     const w = d.working && d.working.day === today ? d.working : { day: today };
     const was = JSON.stringify(w);
     const team = (r) => r.kind === 'staff' || r.kind === 'driver';
-    if (!w.on && t >= openAt(today) && t < closeAt(today)) {
-      w.on = now();
+    // `allOn` (not the old `on`, which the 1 Dec rule set for the cafe phone only): the first day after this build
+    // goes live, every phone is switched on at once even though the old rule already ran that morning.
+    if (!w.allOn && t >= openAt(today) && t < closeAt(today)) {
+      w.allOn = now();
       const list = DELIV.tokens.get();
       let n = 0;
       list.forEach((r) => { if (team(r) && r.off) { r.off = false; delete r.autoOff; n += 1; } });
