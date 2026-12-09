@@ -2267,8 +2267,10 @@
     if (!m || !FP.qr) return '';
     const q = `/?qrPayload=${encodeURIComponent(FP.qr)}`;
     if (isAndroid && b.pkg && /^[a-z][\w.]+$/i.test(b.pkg)) {
-      const store = `https://play.google.com/store/apps/details?id=${b.pkg}`;
-      return `intent://${m[2]}${q}#Intent;scheme=${m[1]};package=${b.pkg};S.browser_fallback_url=${encodeURIComponent(store)};end`;
+      // Not on this phone: Chrome comes back to this page (not the Play Store), the payment screen opens again and
+      // that bank is left out from then on (owner, 9 Dec 23:31: list only the apps on my phone).
+      const back = `${location.origin}/?fpmiss=${encodeURIComponent(b.code || b.name)}`;
+      return `intent://${m[2]}${q}#Intent;scheme=${m[1]};package=${b.pkg};S.browser_fallback_url=${encodeURIComponent(back)};end`;
     }
     return `${base}${q}`;
   }
@@ -2309,16 +2311,26 @@
    * share menu with the QR picture, for Khalti and any other wallet). "Show the QR" goes to the QR. */
   const ESEWA_PKG = 'com.f1soft.esewa';
   const canShareFiles = () => { try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type: 'image/png' })], 'q.png', { type: 'image/png' })] })); } catch (e) { return false; } };
-  function fpChooser(banks, p) {
+  const fpMissing = () => { try { return JSON.parse(localStorage.getItem('pm_fpmiss') || '[]'); } catch (e) { return []; } };
+  const fpMine = () => { try { return localStorage.getItem('pm_fpbank') || ''; } catch (e) { return ''; } };
+  function fpChooser(all, p) {
     const share = canShareFiles();
+    const miss = fpMissing();
+    const mine = fpMine();
+    const key = (b) => b.code || b.name;
+    // The bank used last comes first; banks found missing on this phone are left out (until "Show all banks").
+    let banks = FP.allBanks ? all.slice() : all.filter((b) => !miss.includes(key(b)));
+    banks.sort((a, b) => (key(b) === mine) - (key(a) === mine));
+    const hidden = all.length - banks.length;
     return `<p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
       <p class="fp-h">Pay ${esc(rs(p.res.total))} with</p>
       ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
       <div class="fp-banks" id="fp-banks">
         <button type="button" class="fp-bank fp-bank--esewa" data-act="fp-esewa" data-name="esewa"><span class="fp-ini fp-ini--esewa" aria-hidden="true">e</span><span>eSewa</span></button>
-        ${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}
+        ${banks.map((b) => `<a class="fp-bank${key(b) === mine ? ' fp-bank--mine' : ''}" href="${esc(fpBankLink(b))}" data-fpbank="${esc(key(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}
         ${share ? '<button type="button" class="fp-bank" data-act="fp-share" data-name="other khalti wallet"><span class="fp-ini" aria-hidden="true">⋯</span><span>Other app (Khalti, any wallet)</span></button>' : ''}
       </div>
+      ${hidden ? `<button type="button" class="link-btn" data-act="fp-allbanks">Show all banks (${hidden} not found on this phone)</button>` : ''}
       <p class="hint">A bank app opens with Pick Me Cafe and the amount filled in: just confirm. eSewa${share ? ' and other apps' : ''}: the QR is saved to your phone, then scan it from your gallery in the app.</p>
       <button type="button" class="btn btn--ghost" data-act="fp-showqr"><span>Show the QR</span></button>
       <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`;
@@ -2395,7 +2407,21 @@
     } catch (e) { /* offline: try on the next visit */ }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && FP.pend && $('#fp-modal', layer())) fpPoll(); });
+  // The bank the customer chose is remembered (first next time); a bank whose app was not on the phone comes back as ?fpmiss=.
+  document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('[data-fpbank]'); if (a) { try { localStorage.setItem('pm_fpbank', a.dataset.fpbank); } catch (err) { /* no storage */ } } }, true);
+  function fpNoteMissing(q) {
+    const code = (q.get('fpmiss') || '').slice(0, 60);
+    if (!code) return;
+    try {
+      const miss = fpMissing(); if (!miss.includes(code)) miss.push(code);
+      localStorage.setItem('pm_fpmiss', JSON.stringify(miss.slice(-60)));
+      if (fpMine() === code) localStorage.removeItem('pm_fpbank');
+      history.replaceState(null, '', location.pathname);
+    } catch (e) { /* no storage */ }
+    setTimeout(() => toast('That bank app is not on this phone. Choose another app.'), 600);
+  }
   const FP_ACT = {
+    'fp-allbanks'() { FP.allBanks = true; fpPaint(); },
     'fp-showqr'() { FP.choose = false; fpPaint(); },
     async 'fp-esewa'() {
       try {
@@ -2403,7 +2429,8 @@
         if (isAndroid) {
           fpSaveQr(blob);
           toast('QR saved. In eSewa choose Scan, then the gallery picture.');
-          setTimeout(() => { location.href = `intent://#Intent;package=${ESEWA_PKG};S.browser_fallback_url=${encodeURIComponent(`https://play.google.com/store/apps/details?id=${ESEWA_PKG}`)};end`; }, 700);
+          // Opens eSewa's own start screen (action MAIN, launcher), not its Play Store page.
+          setTimeout(() => { location.href = `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${ESEWA_PKG};S.browser_fallback_url=${encodeURIComponent(`https://play.google.com/store/apps/details?id=${ESEWA_PKG}`)};end`; }, 700);
         } else if (canShareFiles()) {
           await navigator.share({ files: [new File([blob], `pick-me-cafe-fonepay-${FP.pend.res.id}.png`, { type: 'image/png' })] });
           toast('Choose "Save Image", then open eSewa, Scan, and pick it from your photos.');
@@ -4351,7 +4378,7 @@
       const evPath = location.pathname.match(/^\/event\/([^/]+)/);
       if (evPath && !PREVIEW) openEvent(decodeURIComponent(evPath[1]));
       else if (/^#event-/.test(location.hash) && !PREVIEW) openEvent(location.hash.slice(7));
-      else if (!PREVIEW && fpPending()) resumeFonepay(); // back from the bank app while paying with Fonepay
+      else if (!PREVIEW && fpPending()) { fpNoteMissing(q); resumeFonepay(); } // back from the bank app while paying with Fonepay
       else if (!PREVIEW && (readDraft() || {}).open && cartLines().length) openCheckout(); // back from the payment app
       else showClosedNotice();
       reviewLater();
