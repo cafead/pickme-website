@@ -6,7 +6,8 @@ import { useFrame } from './frame';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
 import { useApp } from './store';
-import { placeOrder, uploadPhoto, lookup, deliveryEstimate, deliveryQuote } from './api';
+import { placeOrder, uploadPhoto, lookup, deliveryEstimate, deliveryQuote, fonepayAvailable } from './api';
+import { startFonepay } from './Fonepay';
 import { MapPicker } from './MapView';
 import { askPermission } from './notify';
 import { rs, openState, servedNow } from './logic';
@@ -34,6 +35,8 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const [cakeMessage, setCakeMessage] = useState('');
   const [occasion, setOccasion] = useState('');
   const [method, setMethod] = useState('later');
+  const [fpOn, setFpOn] = useState(false); // 9 Dec 2026: Fonepay checkout switched on by the owner
+  useEffect(() => { if (open) fonepayAvailable().then((j) => setFpOn(Boolean(j && j.customers))).catch(() => {}); }, [open]);
   const [txn, setTxn] = useState('');
   const [busy, setBusy] = useState(false);
   const [big, setBig] = useState(false);
@@ -79,7 +82,8 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const total = Math.max(0, subtotal + fee - ptsOff - welcome);
   const codOn = on('cod');
   const pinOn = on('mapPin');
-  const online = ['esewa', 'fonepay'].filter((m) => pay[m] && pay[m].enabled !== false && pay[m].qr);
+  const online = ['esewa', 'fonepay'].filter((m) => pay[m] && pay[m].enabled !== false && pay[m].qr && !(m === 'fonepay' && fpOn));
+  const screenshot = !['later', 'cod', 'fonepayapi'].includes(method); // paying now to a printed QR (staff call to confirm)
   const st = openState(c);
   // A whole-cake pre-order is picked up later, as on the website.
   useEffect(() => { if (open && hasWhole) setType((t) => (t === 'dinein' ? 'pickup' : t)); }, [open, hasWhole]);
@@ -151,7 +155,8 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
     setErr('');
     if (!type) return setErr('Please choose how you would like it: At the cafe, Pickup or Delivery.');
     if (type !== 'dinein' && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can reach you.');
-    if (!['later', 'cod'].includes(method) && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number: we call you to confirm the payment.');
+    if (screenshot && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number: we call you to confirm the payment.');
+    if (method === 'fonepayapi' && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can reach you about your order.');
     if (type === 'delivery' && address.trim().length < 5) return setErr('Please enter the delivery address.');
     if (refBusy) return setErr('The cake picture is still sending. One moment, please.');
     if (later && (!day || !time)) return setErr(hasWhole ? 'Please choose when you want the cake.' : 'Please choose a day and a time.');
@@ -163,21 +168,30 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         lines: cart.map((l) => ({ itemId: l.itemId, label: l.label, qty: l.qty, extras: l.extras || [], ...(l.addons ? { addons: l.addons } : {}) })),
         when: later ? 'later' : 'now', date: later ? day.ad : '', time: later ? time : '', dateBs: later ? day.bs : '',
         cakeMessage: hasWhole ? cakeMessage.trim() : '', occasion: hasWhole ? occasion.trim() : '',
-        notes: notes.trim(), method, txn: !['later', 'cod'].includes(method) ? txn.trim() : '',
+        notes: notes.trim(), method, txn: screenshot ? txn.trim() : '',
         device, location: type === 'delivery' && loc ? { lat: loc.lat, lng: loc.lng, acc: 0 } : null,
         change: method === 'cod' ? change : 0, usePoints: canPts && usePts ? ptsUse : 0,
         refPhoto: hasWhole && ref ? ref.file : '',
       });
       setProfile((x) => ({ ...x, name: name.trim(), phone: phone.trim() || x.phone, address: address.trim() || x.address }));
-      if (type === 'delivery' && saveAddr && address.trim() && !addresses.some((a) => a.text === address.trim()) && addresses.length < 10) {
-        saveAddresses([...addresses, { id: Math.random().toString(36).slice(2, 10), label: addresses.length ? '' : 'Home', text: address.trim(), ...(loc ? { lat: loc.lat, lng: loc.lng } : {}) }]).catch(() => {});
-      }
-      addOrder({
+      const snapshot = {
         kind: 'order', id: r.id, key: r.key, status: 'pending', total: r.total, type, tableNo: type === 'dinein' ? table.trim() : '', createdAt: new Date().toISOString(),
         lines: cart.map((l) => ({ itemId: l.itemId, name: l.name, label: l.label, qty: l.qty, extras: l.extraNames || [], extraIds: l.extras || [], whole: Boolean(l.whole) })),
         schedule: later ? { date: day.ad, time, bs: day.bs } : null, hasWhole,
         pointsAsked: canPts && usePts && !sure ? ptsUse : 0,
-      });
+      };
+      // Fonepay: not an order until Fonepay confirms the money. The pay screen (Fonepay.js) adds it and empties the cart.
+      if (r.pay === 'fonepay' && r.fonepay) {
+        const f = r.fonepay;
+        await startFonepay({ ref: f.ref, key: r.key, id: r.id, total: r.total, type, qr: f.qr, qrPng: f.qrPng, expiresAt: f.expiresAt, banks: f.banks || [], order: snapshot, at: new Date().toISOString() });
+        setBusy(false);
+        close();
+        return;
+      }
+      if (type === 'delivery' && saveAddr && address.trim() && !addresses.some((a) => a.text === address.trim()) && addresses.length < 10) {
+        saveAddresses([...addresses, { id: Math.random().toString(36).slice(2, 10), label: addresses.length ? '' : 'Home', text: address.trim(), ...(loc ? { lat: loc.lat, lng: loc.lng } : {}) }]).catch(() => {});
+      }
+      addOrder(snapshot);
       clearCart();
       askPermission();
       setStep('cart'); setNotes(''); setCakeMessage(''); setOccasion(''); setTxn(''); setDay(null); setTime(''); setWhen('now'); setMethod('later'); setType(nearRef.current ? 'dinein' : '');
@@ -289,7 +303,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       <View style={{ marginTop: 16 }}>
         <Small style={{ marginBottom: 6 }}>Ordering from abroad? Enter the name and phone of the person collecting.</Small>
         <Field label="Your name" value={name} onChangeText={setName} placeholder="Optional" maxLength={80} />
-        <Field label={!['later', 'cod'].includes(method) ? 'Phone (we call to confirm the payment)' : type === 'dinein' ? 'Phone (optional)' : 'Phone'} value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" keyboardType="phone-pad" maxLength={20} />
+        <Field label={screenshot ? 'Phone (we call to confirm the payment)' : type === 'dinein' && method !== 'fonepayapi' ? 'Phone (optional)' : 'Phone'} value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" keyboardType="phone-pad" maxLength={20} />
         {type === 'delivery' && addresses.length ? (
           <View style={{ marginBottom: 10 }}>
             <Text style={[s.h, { marginTop: 0 }]}>Saved addresses</Text>
@@ -310,6 +324,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         {type === 'delivery' && codOn
           ? <Chip text="Pay on delivery" sub="cash or QR to the rider" on={method === 'cod'} onPress={() => setMethod('cod')} />
           : <Chip text={type === 'pickup' ? 'Pay at pickup' : 'Pay later'} sub={type === 'delivery' ? 'on delivery' : type === 'pickup' ? 'cash or QR' : 'at the counter'} on={method === 'later'} onPress={() => setMethod('later')} />}
+        {fpOn ? <Chip testID="pay-fonepay" text="Fonepay" sub="QR with the amount" on={method === 'fonepayapi'} onPress={() => setMethod('fonepayapi')} /> : null}
         {online.map((m) => <Chip key={m} text={pay[m].name || m} sub="scan the QR" on={method === m} onPress={() => setMethod(m)} />)}
       </View>
       {method === 'cod' ? (
@@ -327,7 +342,8 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
           {earn > 0 ? <Small style={{ marginTop: 6 }}>{digits(phone).length >= 7 ? `This order gives ${earn} points to ${phone.trim()} when it is done.` : `Add your phone number to get ${earn} points for this order.`}</Small> : null}
         </View>
       ) : null}
-      {method !== 'later' && method !== 'cod' ? (
+      {method === 'fonepayapi' ? <Note>Next you get a Fonepay QR with the amount already in it, and your bank apps. Your order is sent to us as soon as Fonepay confirms the payment.</Note> : null}
+      {screenshot ? (
         <View style={{ marginTop: 12, alignItems: 'center' }}>
           <Pressable onPress={() => setBig(true)} accessibilityRole="button" accessibilityLabel="Show the QR code full screen" style={{ alignItems: 'center' }}>
             <Photo uri={pay[method].qr} style={{ width: 220, height: 220, borderRadius: 12 }} />
@@ -338,7 +354,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
           <View style={{ alignSelf: 'stretch', marginTop: 10 }}><Field label="Transaction code (optional)" value={txn} onChangeText={setTxn} maxLength={60} autoCapitalize="characters" /></View>
         </View>
       ) : null}
-      <Modal visible={big && method !== 'later' && method !== 'cod'} animationType="fade" onRequestClose={() => setBig(false)} statusBarTranslucent>
+      <Modal visible={big && screenshot} animationType="fade" onRequestClose={() => setBig(false)} statusBarTranslucent>
         <ScrollView style={{ flex: 1, backgroundColor: '#fff' }} contentContainerStyle={{ alignItems: 'center', padding: 18, paddingTop: 50 }}>
           <Text style={s.bigName}>{(pay[method] || {}).name || 'Pay'}{(pay[method] || {}).account ? ` · ${pay[method].account}` : ''}</Text>
           {pay[method] && imageUrl(pay[method].qr) ? <Image source={{ uri: imageUrl(pay[method].qr) }} style={{ width: Math.min(width - 36, height * 0.62, 520), height: Math.min(width - 36, height * 0.62, 520), marginVertical: 12 }} resizeMode="contain" accessibilityLabel="Payment QR code" /> : null}
