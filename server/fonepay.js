@@ -108,10 +108,14 @@ module.exports = function fonepay(x) {
   let bankCache = { at: 0, rows: [] };
   async function banks(mobile) {
     if (Date.now() - bankCache.at < 6 * 3600e3 && bankCache.rows.length) return bankCache.rows;
-    const r = await call('GET', '/banks/list', undefined, { paymentMode: 'INTENT', ...(/^9\d{9}$/.test(mobile || '') ? { mobileNo: mobile } : {}) });
+    // The full list for everyone (9 Dec 2026: with the customer's mobile number Fonepay answered an empty list, so the
+    // pay screen showed no bank apps). One list, cached for 6 hours.
+    void mobile;
+    const r = await call('GET', '/banks/list', undefined, { paymentMode: 'INTENT' });
     const list = (r.out && Array.isArray(r.out.bankDetails) ? r.out.bankDetails : []).map((b) => ({ name: str(b.bankName, 60), code: str(b.bankCode, 20), icon: /^https:\/\//.test(b.bankIcon || '') ? String(b.bankIcon).slice(0, 300) : '', pkg: str(b.packageName, 120), scheme: str(b.intentScheme, 80) })).filter((b) => b.name && b.scheme);
     if (!ok2xx(r.status)) { const err = new Error(`Fonepay bank list refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
-    bankCache = { at: Date.now(), rows: list };
+    if (!list.length) console.error(`Fonepay bank list came back empty (${r.status})`);
+    else bankCache = { at: Date.now(), rows: list };
     return list;
   }
 
