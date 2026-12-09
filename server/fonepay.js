@@ -45,6 +45,8 @@ module.exports = function fonepay(x) {
   });
   const ready = () => { const e = env(); return Boolean(e.user && e.pass && e.terminal && privateKey()); };
   const QR_MS = 10 * 60e3;
+  // Live Fonepay answers a new QR with 202 Accepted (9 Dec 2026), not 200: any 2xx is a good answer.
+  const ok2xx = (s) => s >= 200 && s < 300;
   const money = (n) => Math.round(Number(String(n == null ? '' : n).replace(/,/g, '')) * 100) / 100;
 
   /* ---------- talking to Fonepay ---------- */
@@ -70,7 +72,7 @@ module.exports = function fonepay(x) {
     logging = (async () => {
       const e = env();
       const r = await raw('POST', '/login', { username: e.user, password: e.pass }, { Authorization: `Basic ${Buffer.from(`${e.user}:${e.pass}`, 'utf8').toString('base64')}` });
-      if (r.status !== 200 || !r.out.accessToken) { const err = new Error(`Fonepay login refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
+      if (!ok2xx(r.status) || !r.out.accessToken) { const err = new Error(`Fonepay login refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
       const v = String(r.out.accessToken);
       tok = { value: /^bearer\s/i.test(v) ? v : `Bearer ${v}`, exp: Date.now() + (Number(r.out.expiresIn) || 3600) * 1000 };
       return tok.value;
@@ -95,12 +97,12 @@ module.exports = function fonepay(x) {
     const e = env();
     const r = await call('POST', '/generate-intent-qr', { amount: money(amount), billId: String(billId).slice(0, 40), terminalId: e.terminal, paymentMode: 'QR', referenceLabel: ref, qrType: 'INTENT_QR' });
     const qr = r.out && (r.out.qrMessage || r.out.qrString);
-    if (r.status !== 200 || !qr) { const err = new Error(`Fonepay QR refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
+    if (!ok2xx(r.status) || !qr) { const err = new Error(`Fonepay QR refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
     return { qr: String(qr), prn: String(r.out.prn || ref), ws: String(r.out.websocketId || '') };
   }
   async function askStatus(ref) {
     const r = await call('POST', '/thirdPartyDynamicQrGetStatus', { terminalId: env().terminal, referenceLabel: ref });
-    if (r.status !== 200) { const err = new Error(`Fonepay status refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
+    if (!ok2xx(r.status)) { const err = new Error(`Fonepay status refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
     return r.out || {};
   }
   let bankCache = { at: 0, rows: [] };
@@ -108,7 +110,7 @@ module.exports = function fonepay(x) {
     if (Date.now() - bankCache.at < 6 * 3600e3 && bankCache.rows.length) return bankCache.rows;
     const r = await call('GET', '/banks/list', undefined, { paymentMode: 'INTENT', ...(/^9\d{9}$/.test(mobile || '') ? { mobileNo: mobile } : {}) });
     const list = (r.out && Array.isArray(r.out.bankDetails) ? r.out.bankDetails : []).map((b) => ({ name: str(b.bankName, 60), code: str(b.bankCode, 20), icon: /^https:\/\//.test(b.bankIcon || '') ? String(b.bankIcon).slice(0, 300) : '', pkg: str(b.packageName, 120), scheme: str(b.intentScheme, 80) })).filter((b) => b.name && b.scheme);
-    if (r.status !== 200) { const err = new Error(`Fonepay bank list refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
+    if (!ok2xx(r.status)) { const err = new Error(`Fonepay bank list refused: ${why(r.status, r.out)}`); err.fonepay = true; throw err; }
     bankCache = { at: Date.now(), rows: list };
     return list;
   }
