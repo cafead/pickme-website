@@ -772,7 +772,7 @@ body.lock #toast.is-on { transform: translate(-50%, 0); }
 
   .modal { left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(700px, 100% - 24px); max-height: calc(100dvh - 24px); padding: clamp(18px, 3vw, 32px); border-radius: calc(var(--radius) + 4px); box-shadow: 0 40px 80px -30px rgba(59, 42, 26, .6); animation: pop .4s var(--ease); }
   .modal::before { display: none; }
-  .modal--done { width: min(460px, 100% - 24px); }
+  .modal--done, .modal--fp { width: min(460px, 100% - 24px); }
   .modal--sheet { width: min(520px, 100% - 24px); }
   .modal--event { width: min(980px, 100% - 24px); padding: 0 0 24px; gap: 18px; }
   .modal--event > :not(.ev-hero):not(.ev-close) { margin-inline: clamp(16px, 3vw, 32px); }
@@ -1671,3 +1671,22 @@ body.lock .lv-bar { display: none; }
 }
 .lv-hero-pic::after { background: linear-gradient(180deg, rgba(31, 22, 16, .5) 0%, rgba(31, 22, 16, .28) 28%, rgba(31, 22, 16, .84) 60%, var(--coffee) 100%); }
 .lv-hero .lv-kicker, .lv-hero .lv-name, .lv-hero h1 { text-shadow: 0 2px 18px rgba(31, 22, 16, .55); }
+
+/* Fonepay checkout (9 Dec 2026): QR with the amount, bank apps, a clock */
+.modal--fp { text-align: center; display: grid; gap: 12px; justify-items: center; }
+.modal--fp .fp-amount { font-size: clamp(2rem, 7vw, 2.6rem); margin: 0; font-variant-numeric: tabular-nums; }
+.modal--fp .fp-for { margin: -4px 0 0; color: var(--muted); font-size: .92rem; max-width: 34ch; }
+.fp-qr { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 12px; line-height: 0; }
+.fp-qr img { width: min(260px, 64vw); height: auto; aspect-ratio: 1; image-rendering: pixelated; }
+.fp-state { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.fp-state--bad { color: #9A2B1F; display: block; max-width: 36ch; }
+.fp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); animation: fpPulse 1.4s ease-in-out infinite; }
+@keyframes fpPulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .fp-dot { animation: none; } }
+.fp-h { margin: 6px 0 0; font-weight: 600; }
+.fp-banks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; max-height: 40vh; overflow: auto; }
+.fp-bank { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; text-align: left; font-size: .9rem; }
+.fp-bank img { width: 28px; height: 28px; object-fit: contain; flex: none; }
+.fp-bank span { min-width: 0; overflow-wrap: anywhere; }
+.fp-steps { text-align: left; margin: 0; padding-left: 1.2em; display: grid; gap: 4px; max-width: 36ch; }
+.modal--fp .btn { width: 100%; justify-content: center; }

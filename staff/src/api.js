@@ -125,7 +125,11 @@ export const driverOrders = () => get('/api/driver/orders');
 export const driverState = () => get('/api/driver/state');
 export const driverLeave = (on, driverId) => post('/api/driver/leave', { on, driverId });
 export const driverEta = (o, minutes) => post(`/api/driver/orders/${id(o)}/eta`, { minutes });
-export const driverStep = (o, step, method) => post(`/api/driver/orders/${id(o)}/step`, { step, method });
+export const driverStep = (o, step, method, fonepayRef) => post(`/api/driver/orders/${id(o)}/step`, { step, method, ...(fonepayRef ? { fonepayRef } : {}) });
+// 9 Dec 2026: a Fonepay QR made for this delivery's amount; the server checks the payment with Fonepay.
+export const driverFonepay = (o) => post(`/api/driver/orders/${id(o)}/fonepay`, {});
+export const fonepayStatus = (ref) => get(`/api/pay/fonepay/${encodeURIComponent(ref)}`);
+export const fonepayCancel = (ref) => post(`/api/desk/fonepay/${encodeURIComponent(ref)}/cancel`, {});
 // Next build (5 Dec 2026): the delivery flow.
 export const driverArrived = (o) => post(`/api/driver/orders/${id(o)}/arrived`);
 export const locationOff = (why) => post('/api/driver/location-off', { why });

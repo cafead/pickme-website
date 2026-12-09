@@ -39,6 +39,7 @@ module.exports = function billing(x) {
     frequent: [],      // item ids staff added to the "Frequent" section, next to the ten most sold
     autoHours: true,   // build of 9 Dec 2026: staff and rider phones on duty from opening to closing, off after; staff cannot switch off
     loudAll: true,     // build of 9 Dec 2026: every order ring uses the alarm volume (rings on silent too)
+    fonepayQr: false,  // 9 Dec 2026: Fonepay QR with the amount at the counter and at the door (checked with Fonepay); off until the owner's test payments
     guestPhoto: true,  // dine-in table bills offer "add a guest photo" under the bill (the photo is never stored)
     thanks: 'Thank you for giving us an opportunity to serve you!', // printed under the guest photo
   }, setup.get());
@@ -118,6 +119,7 @@ module.exports = function billing(x) {
     // Build of 9 Dec 2026: staff phones on duty by the clock (7 AM to 8 PM) and orders ringing on silent too.
     if (b.autoHours !== undefined) next.autoHours = b.autoHours !== false;
     if (b.loudAll !== undefined) next.loudAll = b.loudAll !== false;
+    if (b.fonepayQr !== undefined) next.fonepayQr = b.fonepayQr === true;
     if (b.thanks !== undefined) next.thanks = str(b.thanks, 100) || 'Thank you for giving us an opportunity to serve you!';
     if (b.maxDiscount !== undefined) { const n = Number(b.maxDiscount); if (!(n >= 0 && n <= 100)) return bad(res, 'The staff discount limit must be between 0 and 100.'); next.maxDiscount = n; }
     if (b.stock && typeof b.stock === 'object') {
@@ -294,6 +296,11 @@ module.exports = function billing(x) {
     const payment = payments.includes(req.body.payment) ? req.body.payment : '';
     if (!payment) return bad(res, 'Choose how it was paid.');
     const received = Number(req.body.received) > 0 ? money(req.body.received) : 0;
+    if (req.body.fonepayRef && x.fonepay && x.fonepay()) {
+      const u = await x.fonepay().use(str(req.body.fonepayRef, 40), 'settle', bill.id, bill.total);
+      if (u.error) return bad(res, u.error);
+      bill.fonepay = { ref: u.p.ref, trace: u.p.trace || '', checked: !u.p.manual };
+    }
     settle(bill, payment, who(req), { received, change: received > bill.total ? money(received - bill.total) : 0, paidVia: 'counter' });
     await book.set(all);
     if (bill.orderId) {
@@ -406,6 +413,13 @@ module.exports = function billing(x) {
     const ref = /^[a-z0-9]{8,40}$/i.test(b.ref || '') ? b.ref : '';
     const twin = ref && all.bills.find((v) => v.ref === ref);
     if (twin) return res.json(twin);
+    // 9 Dec 2026: paid with the Fonepay QR with the amount: only a payment Fonepay confirmed, for this total, used once.
+    let fpPaid = null;
+    if (!b.payLater && b.fonepayRef && x.fonepay && x.fonepay()) {
+      const u = await x.fonepay().use(str(b.fonepayRef, 40), 'bill', ref || str(b.fonepayRef, 40), total);
+      if (u.error) return bad(res, u.error);
+      fpPaid = { ref: u.p.ref, trace: u.p.trace || '', checked: !u.p.manual };
+    }
     const orderId = str(b.orderId, 40);
     // Version 17: "Print the bill, pay later" for a delivery or pickup order. The bill is made and printed now and
     // waits for the payment: the rider at the door (cash or QR) or the counter ("Take payment") closes it.
@@ -435,6 +449,7 @@ module.exports = function billing(x) {
       table: str(b.table, 12), note: str(b.note, 200), orderId,
       ...(delivery ? { delivery } : {}),
       ...(used || earn ? { points: { phone, used, value: pointsValue, earned: earn } } : {}),
+      ...(fpPaid ? { fonepay: fpPaid } : {}),
     };
     all.next += 1;
     all.bills.push(bill);

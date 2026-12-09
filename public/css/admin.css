@@ -304,3 +304,11 @@
 .pk-greet-by { font-size: 14px; color: #6B5D4C; }
 .pk-greet-go { margin-top: 4px; font-size: 13px; color: #8A6A2E; }
 @media (prefers-reduced-motion: reduce) { .pk-greet { transition: none; } }
+
+/* Fonepay payments list (9 Dec 2026) */
+.pk-fp-list { display: grid; gap: 6px; margin-top: 10px; max-height: 360px; overflow: auto; }
+.pk-fp-list .pk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid rgba(0,0,0,.08); font-size: 14px; }
+.pk-pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eee; font-weight: 600; }
+.pk-pill--ok { background: #e3f1e5; color: #1f6b2c; }
+.pk-pill--bad { background: #f8e1de; color: #9a2b1f; }
+.pk-pill--wait { background: #f4ecd9; color: #7a5a1c; }

@@ -516,3 +516,14 @@ html.night .sptools input { background: #1E1914; border-color: #3A3027; color: i
 .spact button { flex: 1 1 auto; }
 .spact { display: flex !important; gap: 8px; }
 html.night #sp-form input, html.night #sp-edit input, html.night #sp-edit select, html.night #sp-need input { background: #1E1914; border-color: #3A3027; color: inherit; }
+
+/* Fonepay QR with the amount (9 Dec 2026) */
+#qrbox.fpq .fpq-img { width: min(300px, 78vw); aspect-ratio: 1; image-rendering: pixelated; justify-self: center; border: 1px solid #e5dccb; border-radius: 12px; padding: 8px; background: #fff; }
+.fpq-state { margin: 4px 0; display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.fpq-state.bad { color: #9a2b1f; display: block; font-weight: 600; }
+.fpq-dot { width: 9px; height: 9px; border-radius: 50%; background: #c4a265; animation: fpqPulse 1.4s ease-in-out infinite; }
+@keyframes fpqPulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .fpq-dot { animation: none; } }
+#qrbox.fpq.paid { background: #1f7a3a; color: #fff; }
+#qrbox.fpq.paid .soft, #qrbox.fpq.paid .qr-name { color: #e7f5ea; }
+.fpq-tick { font-size: 72px; line-height: 1; margin: 0; }

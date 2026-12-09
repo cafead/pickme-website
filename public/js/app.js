@@ -1969,7 +1969,8 @@
     const earliest = nextSlot(c, hasWhole ? notice : 0.5);
     const slot = pre.date ? { date: pre.date, time: pre.time } : earliest;
     // A pay-now choice shows only when it is switched on AND its QR picture is uploaded (27 Nov 2026).
-    const methods = ['esewa', 'fonepay'].filter((m) => c.payment[m] && c.payment[m].enabled !== false && safeUrl(c.payment[m].qr));
+    // 9 Dec 2026: with Fonepay checkout on, "Pay now with Fonepay" is the QR with the amount, checked with Fonepay (no screenshot).
+    const methods = ['esewa', 'fonepay'].filter((m) => c.payment[m] && c.payment[m].enabled !== false && safeUrl(c.payment[m].qr) && !(m === 'fonepay' && S.fpOn));
     const phoneNeeded = type === 'pickup' || type === 'delivery';
     return `<div class="shade" data-act="close"></div>
       <div class="modal" role="dialog" aria-label="Your order">
@@ -2008,6 +2009,7 @@
           <fieldset class="f f--wide seg"><legend>Payment</legend>
             <input type="radio" name="method" id="co-later-pay" value="later" checked><label for="co-later-pay">Pay later</label>
             <input type="radio" name="method" id="co-cod" value="cod" hidden><label for="co-cod" hidden>Pay on delivery (cash or QR)</label>
+            ${S.fpOn ? '<input type="radio" name="method" id="co-fpapi" value="fonepayapi"><label for="co-fpapi">Pay now with Fonepay</label>' : ''}
             ${methods.map((m) => `<input type="radio" name="method" id="co-${m}" value="${m}"><label for="co-${m}">Pay now with ${esc(c.payment[m].name)}</label>`).join('')}
           </fieldset>
           <label class="f" id="co-change" hidden><span>Bring change for (optional)</span><select name="change" id="co-change-sel"><option value="0">No change needed</option><option value="500">A Rs. 500 note</option><option value="1000">A Rs. 1000 note</option></select></label>
@@ -2177,7 +2179,8 @@
       return `✓ Certificate ${j.no} is real: ${[j.name, j.course, j.date].filter(Boolean).join(', ')}.`;
     },
     async checkout(d, form) {
-      const payNow = d.method && !['later', 'cod'].includes(d.method);
+      const fpApi = d.method === 'fonepayapi';
+      const payNow = d.method && !['later', 'cod', 'fonepayapi'].includes(d.method);
       const file = payNow ? form.elements.proof.files[0] : null;
       if (!d.type) {
         // W10: say it where the choice is, mark the choices and bring them into view.
@@ -2188,6 +2191,7 @@
       }
       if (d.type !== 'dinein' && !String(d.phone || '').trim()) throw new Error('Please enter your phone number so we can reach you.');
       if (payNow && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number: we call you to confirm the payment.'); }
+      if (fpApi && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number so we can reach you about your order.'); }
       if (d.when === 'later' && (!d.date || !d.time)) throw new Error('Please choose a date and time.');
       const cartSnapshot = cartLines();
       const proof = await sendPicture(file);
@@ -2200,29 +2204,164 @@
         device: DEVICE, usePoints: form.elements.usePoints && form.elements.usePoints.checked ? Number(form.elements.usePoints.value) || 0 : 0,
         lines: cartLines().map((l) => ({ itemId: l.itemId, label: l.label, qty: l.qty, extras: l.extras, ...(l.addons ? { addons: l.addons } : {}) })),
       });
-      S.cart = [];
-      S.preset = null;
-      saveCart();
-      dropDraft();
-      try { localStorage.setItem('pm_last_order', JSON.stringify({ id: res.id, at: Date.now(), item: (cartSnapshot[0] || {}).name || '' })); } catch (e) { /* no storage */ }
-      rememberOrder(res);
-      try { if (A.me && A.me.me) A.me.me.welcomeDue = 0; } catch (e) { /* not signed in */ }
-      S.coLoc = null; S.cakePhoto = '';
-      try { sessionStorage.removeItem('pm_pin'); } catch (e) { /* no storage */ }
-      if (normPhone(d.phone)) store.set('pm_phone', normPhone(d.phone));
-      S.coPts = 0;
-      startLive();
-      if (signedIn()) loadAccount();
-      reviewLater();
-      const atCafe = d.type === 'dinein';
-      const L = LY();
-      const earn = pointsOn() && normPhone(d.phone) ? Math.floor((cartSnapshot.reduce((s, l) => s + l.price * l.qty, 0) - ((res.points && res.points.used) || 0)) * (Number(L.percent) || 0) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
-      openLayer(doneHtml(atCafe ? 'Your order is in' : 'Order received', [
-        `Your order number is ${res.id}. Total ${rs(res.total)}.`,
-        res.points && res.points.asked && !res.points.used ? `Staff will take your ${res.points.asked} points off at the counter.` : '',
-        earn > 0 ? `You get ${earn} points when it is done.` : '',
-        payNow ? `We will call you on ${d.phone} to confirm your payment, then ${atCafe ? 'bring your order to you' : 'start your order'}.` : (atCafe ? 'We are preparing it and will bring it to you.' : `We will call you if anything is unclear. ${d.type === 'delivery' ? 'Pay the rider at your door, in cash or by QR.' : d.type === 'pickup' ? 'Pay when you pick it up.' : 'You can pay later.'}`),
-      ], atCafe ? '' : res.text, payNow && (proof || d.txn) ? null : { id: res.id, key: res.key }), { reset: true });
+      // Fonepay: not an order yet. The cart stays until Fonepay confirms the payment (openFonepay -> orderDone).
+      if (res.pay === 'fonepay') {
+        const pend = { res: { id: res.id, key: res.key, total: res.total, points: res.points || null }, ref: res.fonepay.ref, d: { type: d.type, phone: d.phone }, items: cartSnapshot.reduce((n, l) => n + l.price * l.qty, 0), first: (cartSnapshot[0] || {}).name || '' };
+        try { sessionStorage.setItem('pm_fp', JSON.stringify(pend)); } catch (e) { /* no storage */ }
+        openFonepay(pend, res.fonepay);
+        return;
+      }
+      orderDone(res, d, cartSnapshot.reduce((n, l) => n + l.price * l.qty, 0), (cartSnapshot[0] || {}).name || '', { payNow, sent: payNow && (proof || d.txn) });
+    },
+  };
+  // An order is made: clear the cart, remember the order, say thank you. Also after a Fonepay payment is confirmed.
+  function orderDone(res, d, items, first, how) {
+    const payNow = how.payNow;
+    S.cart = [];
+    S.preset = null;
+    saveCart();
+    dropDraft();
+    try { localStorage.setItem('pm_last_order', JSON.stringify({ id: res.id, at: Date.now(), item: first })); } catch (e) { /* no storage */ }
+    rememberOrder(res);
+    try { if (A.me && A.me.me) A.me.me.welcomeDue = 0; } catch (e) { /* not signed in */ }
+    S.coLoc = null; S.cakePhoto = '';
+    try { sessionStorage.removeItem('pm_pin'); } catch (e) { /* no storage */ }
+    if (normPhone(d.phone)) store.set('pm_phone', normPhone(d.phone));
+    S.coPts = 0;
+    startLive();
+    if (signedIn()) loadAccount();
+    reviewLater();
+    const atCafe = d.type === 'dinein';
+    const L = LY();
+    const earn = pointsOn() && normPhone(d.phone) ? Math.floor((items - ((res.points && res.points.used) || 0)) * (Number(L.percent) || 0) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
+    openLayer(doneHtml(atCafe ? 'Your order is in' : 'Order received', [
+      `Your order number is ${res.id}. Total ${rs(res.total)}.`,
+      res.points && res.points.asked && !res.points.used ? `Staff will take your ${res.points.asked} points off at the counter.` : '',
+      earn > 0 ? `You get ${earn} points when it is done.` : '',
+      how.paidFp ? `Paid ${rs(res.total)} with Fonepay ✓ (checked with Fonepay).` : how.payNow ? `We will call you on ${d.phone} to confirm your payment, then ${atCafe ? 'bring your order to you' : 'start your order'}.` : (atCafe ? 'We are preparing it and will bring it to you.' : `We will call you if anything is unclear. ${d.type === 'delivery' ? 'Pay the rider at your door, in cash or by QR.' : d.type === 'pickup' ? 'Pay when you pick it up.' : 'You can pay later.'}`),
+    ], atCafe ? '' : res.text, how.sent || how.paidFp ? null : { id: res.id, key: res.key }), { reset: true });
+  }
+
+  /* ---------- Fonepay checkout (9 Dec 2026) ----------
+   * The order waits on the server until Fonepay itself confirms the payment; this sheet shows the QR with the amount
+   * already in it, the bank apps on phones, a 10-minute clock, and asks the server every 3 s. Paid -> orderDone.
+   * The pending payment is kept in sessionStorage (pm_fp), so coming back from the bank app opens it again. */
+  const FP = { timer: 0, pend: null, v: null, banks: [], qr: '' };
+  const fpPending = () => { try { const p = JSON.parse(sessionStorage.getItem('pm_fp') || 'null'); return p && p.ref && p.res ? p : null; } catch (e) { return null; } };
+  const fpSave = () => { try { sessionStorage.setItem('pm_fp', JSON.stringify(FP.pend)); } catch (e) { /* no storage */ } };
+  const fpDrop = () => { try { sessionStorage.removeItem('pm_fp'); } catch (e) { /* no storage */ } };
+  const onPhone = () => matchMedia('(pointer: coarse)').matches;
+  function fpLeft() {
+    const ms = Date.parse((FP.v || {}).expiresAt || 0) - Date.now();
+    if (!(ms > 0)) return '0:00';
+    const t = Math.ceil(ms / 1000);
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  }
+  function fpBankLink(b) {
+    const base = String(b.scheme || '').replace(/\/+$/, '');
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(base) && FP.qr ? `${base}/?qrPayload=${encodeURIComponent(FP.qr)}` : '';
+  }
+  function fpHtml() {
+    const v = FP.v || {};
+    const p = FP.pend;
+    const st = v.status || 'waiting';
+    const over = ['expired', 'failed', 'cancelled'].includes(st);
+    const banks = onPhone() && !over && st === 'waiting' ? FP.banks.filter(fpBankLink) : [];
+    const phone = S.c.brand && S.c.brand.phone;
+    return `<div class="shade"></div>
+      <div class="modal modal--fp" role="dialog" aria-label="Pay with Fonepay" id="fp-modal">
+        <p class="script">Pay with Fonepay</p>
+        <h2 class="fp-amount">${rs(p.res.total)}</h2>
+        <p class="fp-for">Order ${esc(p.res.id)} · it is sent to us once Fonepay confirms the payment</p>
+        ${st === 'mismatch' ? `<p class="fp-state fp-state--bad" role="alert">Fonepay shows a different amount for this payment. Please call us${phone ? ` on ${esc(phone)}` : ''}: we will sort it out.</p>${phone ? `<a class="btn" href="tel:${esc(digits(phone))}"><span>Call the cafe</span></a>` : ''}`
+        : over ? `<p class="fp-state fp-state--bad" role="alert">${st === 'failed' ? 'The payment did not go through.' : 'This QR has run out.'} If money did leave your account, your order is made as soon as Fonepay tells us.</p>
+          <button type="button" class="btn" data-act="fp-again"><span>Make a new QR</span></button>
+          <button type="button" class="btn btn--ghost" data-act="fp-instead"><span>${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</span></button>`
+        : `<div class="fp-qr"><img src="${esc(v.qrPng || '')}" alt="Fonepay QR for ${esc(rs(p.res.total))}" width="260" height="260"></div>
+          <p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
+          ${banks.length ? `<p class="fp-h">Pay in your bank app</p><div class="fp-banks">${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : ''}<span>${esc(b.name)}</span></a>`).join('')}</div>
+            <p class="hint">Bank not in the list? Take a screenshot of the QR and scan it from your gallery in your bank or wallet app.</p>`
+          : `<ol class="fp-steps"><li>Open any bank or wallet app that pays with Fonepay QR.</li><li>Scan this QR${onPhone() ? ' (take a screenshot and choose it from your gallery)' : ' with your phone'}. The amount is already filled in.</li><li>Pay. This page changes by itself once Fonepay confirms it.</li></ol>`}
+          <a class="btn btn--ghost" href="${esc(v.qrPng || '')}" download="pick-me-fonepay-${esc(p.res.id)}.png"><span>Save the QR</span></a>
+          <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`}
+        <button type="button" class="btn btn--ghost" data-act="fp-close"><span>Close</span></button>
+      </div>`;
+  }
+  // A bank icon that does not load is left out (the bank's name stays).
+  const fpIcons = () => $$('.fp-bank img', layer()).forEach((i) => { i.addEventListener('error', () => i.remove(), { once: true }); if (i.complete && !i.naturalWidth) i.remove(); });
+  function fpPaint() { const l = layer(); if (!$('#fp-modal', l)) return false; openLayer(fpHtml(), { same: true }); fpIcons(); return true; }
+  function fpStop() { clearInterval(FP.timer); FP.timer = 0; }
+  async function fpPoll() {
+    if (!FP.pend) return fpStop();
+    if (!$('#fp-modal', layer())) return fpStop();
+    let v;
+    try { const r = await fetch(`/api/pay/fonepay/${encodeURIComponent(FP.pend.ref)}`); if (!r.ok) return; v = await r.json(); } catch (e) { return; }
+    const was = (FP.v || {}).status;
+    FP.v = Object.assign({}, FP.v, v);
+    if (v.status === 'paid' && v.committed) { fpFinish(); return; }
+    if (v.status !== was) fpPaint();
+    else { const t = $('#fp-left'); if (t) t.textContent = fpLeft(); }
+  }
+  function fpFinish() {
+    fpStop();
+    const p = FP.pend;
+    fpDrop();
+    FP.pend = null;
+    orderDone(p.res, p.d, p.items || 0, p.first || '', { paidFp: true });
+  }
+  function fpStart() {
+    fpStop();
+    let n = 0;
+    FP.timer = setInterval(() => {
+      const t = $('#fp-left'); if (t) t.textContent = fpLeft();
+      n += 1;
+      if (n % 3 === 0) fpPoll();
+    }, 1000);
+  }
+  function openFonepay(pend, view) {
+    FP.pend = pend; FP.v = view; FP.banks = (view && view.banks) || pend.banks || []; FP.qr = (view && view.qr) || pend.qr || '';
+    FP.pend.banks = FP.banks; FP.pend.qr = FP.qr;
+    fpSave();
+    openLayer(fpHtml(), { reset: true });
+    fpIcons();
+    fpStart();
+  }
+  async function resumeFonepay() {
+    const p = fpPending();
+    if (!p) return;
+    try {
+      const r = await fetch(`/api/pay/fonepay/${encodeURIComponent(p.ref)}`);
+      if (!r.ok) { fpDrop(); return; }
+      const v = await r.json();
+      FP.pend = p;
+      if (v.status === 'paid' && v.committed) { FP.v = v; fpFinish(); return; }
+      if (v.committed) { fpDrop(); return; } // made as "pay later" elsewhere
+      openFonepay(p, Object.assign({}, v, { banks: p.banks, qr: p.qr }));
+    } catch (e) { /* offline: try on the next visit */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && FP.pend && $('#fp-modal', layer())) fpPoll(); });
+  const FP_ACT = {
+    async 'fp-again'(el) {
+      el.disabled = true;
+      try {
+        const v = await call('POST', '/api/pay/fonepay/again', { ref: FP.pend.ref, key: FP.pend.res.key });
+        FP.pend.ref = v.ref; FP.v = v; FP.banks = v.banks || FP.banks; FP.qr = v.qr || FP.qr; FP.pend.banks = FP.banks; FP.pend.qr = FP.qr;
+        fpSave(); fpPaint(); fpStart();
+      } catch (e) { el.disabled = false; toast(e.message); }
+    },
+    async 'fp-instead'(el) {
+      el.disabled = true;
+      try {
+        const v = await call('POST', '/api/pay/fonepay/instead', { ref: FP.pend.ref, key: FP.pend.res.key });
+        const p = FP.pend;
+        fpStop(); fpDrop(); FP.pend = null;
+        orderDone(p.res, p.d, p.items || 0, p.first || '', v.status === 'paid' ? { paidFp: true } : { payNow: false });
+      } catch (e) { el.disabled = false; toast(e.message); }
+    },
+    'fp-close'() {
+      fpStop();
+      closeLayer();
+      if (FP.pend) toast('Not paid yet, so the order is not sent. Open this page again to pay.');
     },
   };
   // Round 2 (8 Dec 2026): a missing or wrong field is said in the page's own words right under that field (the
@@ -2310,15 +2449,17 @@
       phoneRule(form);
       deliveryNote(form);
       const m = $('input[name=method]:checked', form);
-      if (m && !['later', 'cod'].includes(m.value)) $('#co-steps').innerHTML = paySteps('', payTotal());
+      if (m && !['later', 'cod', 'fonepayapi'].includes(m.value)) $('#co-steps').innerHTML = paySteps('', payTotal());
+      if (m && m.value === 'fonepayapi') $('#co-later-note').textContent = 'Next you get a Fonepay QR with the amount already in it: scan it with your bank or wallet app. Your order is sent to us as soon as Fonepay confirms the payment.';
     }
     if (e.target.name === 'when') $('#co-when').hidden = e.target.value !== 'later';
     if (e.target.name === 'method') {
-      const now = !['later', 'cod'].includes(e.target.value);
+      const now = !['later', 'cod', 'fonepayapi'].includes(e.target.value);
       paintPay(form);
       $('#co-pay').hidden = !now;
       $('#co-later-note').hidden = now;
       if (now) { $('#co-qr').innerHTML = qrHtml(e.target.value); $('#co-steps').innerHTML = paySteps('', payTotal()); }
+      if (e.target.value === 'fonepayapi') $('#co-later-note').textContent = 'Next you get a Fonepay QR with the amount already in it: scan it with your bank or wallet app. Your order is sent to us as soon as Fonepay confirms the payment.';
       phoneRule(form);
     }
     saveDraft(true);
@@ -2330,7 +2471,7 @@
     const payNow = m && !['later', 'cod'].includes(m);
     const need = t === 'pickup' || t === 'delivery' || payNow;
     $('#co-phone').required = need;
-    $('#co-phone-label').textContent = need ? (payNow ? 'Phone (we call to confirm the payment)' : 'Phone') : 'Phone (optional)';
+    $('#co-phone-label').textContent = need ? (payNow && m !== 'fonepayapi' ? 'Phone (we call to confirm the payment)' : 'Phone') : 'Phone (optional)';
   }
   let searchTimer = null;
   document.addEventListener('input', (e) => {
@@ -3595,6 +3736,7 @@
     $('#co-later-note').textContent = m === 'cod' ? `Pay the rider when your order arrives: cash, or scan the cafe's ${payApps('').split(', ').join(' / ') || 'payment'} QR on his phone.` : t === 'pickup' ? 'Pay at the counter when you collect it (cash or QR).' : 'Pay at the counter, or when your order arrives.';
     $('#co-pin-wrap').hidden = t !== 'delivery';
   }
+  Object.assign(ACT, FP_ACT);
   Object.assign(ACT, {
     'mp-open'() { openMapPicker(); },
     'mp-close'() { closeMapPicker(); },
@@ -4110,7 +4252,8 @@
     }
     try { S.cart = JSON.parse(localStorage.getItem('pm_cart') || '[]').filter((l) => l && l.itemId && l.qty > 0); } catch (e) { S.cart = []; }
     try {
-      const [c, r] = await Promise.all([fetch('/api/content').then((x) => x.json()), fetch('/api/reviews').then((x) => x.json()).catch(() => [])]);
+      const [c, r, fpa] = await Promise.all([fetch('/api/content').then((x) => x.json()), fetch('/api/reviews').then((x) => x.json()).catch(() => []), fetch('/api/pay/fonepay/available').then((x) => x.json()).catch(() => ({}))]);
+      S.fpOn = Boolean(fpa && fpa.customers);
       S.c = c;
       markSoldOut(S.c);
       S.reviews = Array.isArray(r) ? r : [];
@@ -4133,6 +4276,7 @@
       const evPath = location.pathname.match(/^\/event\/([^/]+)/);
       if (evPath && !PREVIEW) openEvent(decodeURIComponent(evPath[1]));
       else if (/^#event-/.test(location.hash) && !PREVIEW) openEvent(location.hash.slice(7));
+      else if (!PREVIEW && fpPending()) resumeFonepay(); // back from the bank app while paying with Fonepay
       else if (!PREVIEW && (readDraft() || {}).open && cartLines().length) openCheckout(); // back from the payment app
       else showClosedNotice();
       reviewLater();

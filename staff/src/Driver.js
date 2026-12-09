@@ -119,6 +119,25 @@ function PaySheet({ o, onClose, onDone }) {
   const [pay, setPay] = useState(null);
   const [qr, setQr] = useState(null); // 'esewa' | 'fonepay'
   const [busy, setBusy] = useState(false);
+  // 9 Dec 2026: Fonepay QR with the amount (Billing > Set-up switch on): { ref, qrPng, expiresAt, status }.
+  const [fq, setFq] = useState(null);
+  const [fqMsg, setFqMsg] = useState('');
+  const openFonepay = async () => {
+    setFqMsg('');
+    try { const v = await api.driverFonepay(o.id); setFq(v); } catch (e) { setFq(null); if (!(e.data && e.data.code === 'off')) setFqMsg(`${e.message} The printed QR shows instead.`); setQr('fonepay'); }
+  };
+  useEffect(() => { if (!fq) return undefined; qrBright(true); return () => qrBright(false); }, [Boolean(fq)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!fq || fq.status !== 'waiting') return undefined;
+    const t = setInterval(async () => {
+      try {
+        const v = await api.fonepayStatus(fq.ref);
+        if (v.status === 'paid') { clearInterval(t); setFq((x) => ({ ...x, ...v })); setBusy(true); await onDone(o, 'fonepay', fq.ref); setBusy(false); setFq(null); }
+        else if (v.status !== 'waiting') setFq((x) => ({ ...x, ...v }));
+      } catch (e) { /* try again */ }
+    }, 2000);
+    return () => clearInterval(t);
+  }, [fq && fq.ref, fq && fq.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useKeepAwake();
   useEffect(() => { if (o) api.driverPay().then(setPay).catch(() => setPay({})); else { setQr(null); } }, [o]);
   // Full brightness while a QR shows; the phone's own brightness again when it closes (bright.js).
@@ -131,10 +150,31 @@ function PaySheet({ o, onClose, onDone }) {
       <Sheet open={Boolean(o) && !qr} onClose={onClose} title={`Take ${rs(o.total)}`}>
         <Small>How does the customer pay?</Small>
         <Btn icon="💵" title="Cash" sub={o.payment.change ? `bring change for Rs. ${o.payment.change}` : undefined} style={{ marginTop: 12 }} busy={busy} onPress={() => Alert.alert(`Got ${rs(o.total)} in cash?`, 'The order will be marked delivered and paid.', [{ text: 'Not yet', style: 'cancel' }, { text: 'Yes, done', onPress: () => finish('cash') }])} />
-        {pay && pay.fonepay ? <Btn kind="dark" icon="▣" title="Fonepay QR" style={{ marginTop: 10 }} onPress={() => setQr('fonepay')} /> : null}
+        {pay && pay.fonepay ? <Btn kind="dark" icon="▣" title="Fonepay QR" style={{ marginTop: 10 }} onPress={openFonepay} /> : null}
+        {fqMsg ? <Note kind="warn" style={{ marginTop: 10 }}>{fqMsg}</Note> : null}
         {pay && pay.esewa ? <Btn kind="ok" icon="▣" title="eSewa QR" style={{ marginTop: 10 }} onPress={() => setQr('esewa')} /> : null}
         {pay && !pay.fonepay && !pay.esewa ? <Note kind="warn" style={{ marginTop: 10 }}>The cafe has no QR picture on the website yet (Admin › Payment). Cash only for now.</Note> : null}
       </Sheet>
+      <Modal visible={Boolean(fq)} animationType="fade" onRequestClose={() => { if (fq && fq.status === 'waiting') api.fonepayCancel(fq.ref).catch(() => {}); setFq(null); }} statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: fq && fq.status === 'paid' ? '#1F7A3A' : C.card, paddingTop: inset.top + 10, paddingBottom: inset.bottom + 14, paddingHorizontal: 18 }}>
+          {fq && fq.status === 'paid' ? (
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+              <Text style={{ fontSize: 72, color: '#fff' }}>✓</Text>
+              <Text style={{ fontSize: 40, fontWeight: '800', color: '#fff' }}>{rs(o.total)}</Text>
+              <Text style={{ fontSize: 18, color: '#fff', marginTop: 6 }}>Paid · Fonepay confirmed</Text>
+            </View>
+          ) : (
+            <>
+              <Text style={{ textAlign: 'center', fontSize: 20, fontWeight: '800', color: C.ink }}>Fonepay · scan to pay</Text>
+              <Text style={{ textAlign: 'center', fontSize: 15, color: C.muted, marginTop: 2 }}>Amount (already in the QR)</Text>
+              <Text style={{ textAlign: 'center', fontSize: 40, fontWeight: '800', color: C.ink }}>{rs(o.total)}</Text>
+              <View style={{ flex: 1, justifyContent: 'center' }}>{fq && fq.qrPng ? <Image source={{ uri: api.imageUrl(fq.qrPng) }} style={{ width: '100%', height: '100%' }} resizeMode="contain" /> : null}</View>
+              <Small style={{ textAlign: 'center', marginBottom: 10, color: fq && fq.status !== 'waiting' ? C.bad : C.muted }}>{!fq || fq.status === 'waiting' ? 'Waiting for the payment. This closes by itself when Fonepay confirms the money: no need to look at the customer\'s phone.' : fq.status === 'mismatch' ? 'Fonepay shows a different amount. Do not leave the order: call the cafe.' : 'This QR did not work (ran out or failed). Go back and make a new one, or take cash.'}</Small>
+              <Btn kind="ghost" title="Back" style={{ marginTop: 6 }} onPress={() => { if (fq && fq.status === 'waiting') api.fonepayCancel(fq.ref).catch(() => {}); setFq(null); }} />
+            </>
+          )}
+        </View>
+      </Modal>
       <Modal visible={Boolean(q)} animationType="fade" onRequestClose={() => setQr(null)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: C.card, paddingTop: inset.top + 10, paddingBottom: inset.bottom + 14, paddingHorizontal: 18 }}>
           <Text style={{ textAlign: 'center', fontSize: 20, fontWeight: '800', color: C.ink }}>{q ? q.name : ''}{q && q.account ? ` · ${q.account}` : ''}</Text>
@@ -221,7 +261,7 @@ export default function Driver({ openRecord }) {
     try { await fn(); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); if (ok) toast(ok); } catch (e) { toast(e.message, 'bad'); }
     await refresh(); setBusy('');
   };
-  const paid = async (o, method) => { await run(`done-${o.id}`, () => api.driverStep(o.id, 'delivered', method), method === 'cash' ? 'Delivered. Give the cash to the counter.' : 'Delivered and paid. Well done!'); setPaying(null); };
+  const paid = async (o, method, fonepayRef) => { await run(`done-${o.id}`, () => api.driverStep(o.id, 'delivered', method, fonepayRef), method === 'cash' ? 'Delivered. Give the cash to the counter.' : 'Delivered and paid. Well done!'); setPaying(null); };
   const setLeave = (v) => run('leave', () => api.driverLeave(v), v ? 'On leave: customers cannot order delivery' : 'Back on duty: delivery is open');
   const done = data.mine.done || [];
   return (

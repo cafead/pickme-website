@@ -17,6 +17,7 @@ import Cake from './src/Cake';
 import Book from './src/Book';
 import Orders, { OrderSheet } from './src/Orders';
 import Checkout from './src/Checkout';
+import FonepayPay from './src/Fonepay';
 import Account, { SignedOut } from './src/Account';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ChatSheet } from './src/Chat';
@@ -231,6 +232,7 @@ function Shell() {
       {pick ? <ItemSheet key={pick.n} pick={pick} onClose={() => setPick(null)} onAdded={(t) => { setPick(null); say(t); }} /> : null}
       <EventSheet event={event} onClose={() => setEvent(null)} onAdd={(it, groupId, p) => { setEvent(null); if (p.whole) go('cake', it.id); else pickItem(it, groupId, p); }} />
       <Checkout key={cartStep + (cartOpen ? '1' : '0')} open={cartOpen} startAt={cartStep} onClose={() => setCartOpen(false)} onPlaced={(id) => { setCartOpen(false); setTab('orders'); setOrderId(id); }} />
+      <FonepayPay onPlaced={(id) => { setCartOpen(false); setTab('orders'); setOrderId(id); }} />
       {/* 2.0: the chat opens once the order sheet has slid away (Android and iPhone drop a sheet that opens while another closes) */}
       <OrderSheet id={orderId} onClose={() => setOrderId(null)} openChat={(o) => { setOrderId(null); setTimeout(() => openChat(o), 450); }} />
       <ChatSheet chat={chat} onClose={() => setChat(null)} name={profile.name} phone={profile.phone} />
