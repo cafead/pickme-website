@@ -625,29 +625,37 @@ module.exports = function cafe(x) {
     await workingClock(t, today);
     await staleTabs(t);
   }
-  // Version 2.0 (owner, 1 Dec 2026): when the cafe closes (closing time, or the evening cash count if that comes first)
-  // "Working at the cafe" goes off on every staff phone; anyone can switch it on again by hand. At opening time the
-  // cafe phone (the "rings first" login) is switched on by itself; the other staff phones stay off until their owner
-  // switches them on.
+  // Build of 9 Dec 2026 (owner: "make all staff working automatically at 7 am and not working automatically at 8 pm";
+  // "staff won't be able to switch off"; riders the same; the owner's logins may switch off). Replaces the 1 Dec rule
+  // (everyone off at closing or at the evening count, only the cafe phone on at opening). At opening time every staff
+  // and rider phone is switched on (and the rider's "on leave" cleared); at closing time every one is switched off.
+  // In between, staff and rider phones cannot be switched off (`lockedOn`); after closing anyone may switch on by hand.
+  // Billing set-up `autoHours` (default on) turns all of this off again.
+  const autoHours = () => BILLS.SETUP().autoHours !== false;
+  const inHours = (t = Date.now()) => { const today = day(new Date(t).toISOString()); return t >= openAt(today) && t < closeAt(today); };
+  const lockedOn = (s) => Boolean(s && s.staff && autoHours() && inHours());
   async function workingClock(t, today) {
+    if (!autoHours()) return;
     const d = log.get();
     const w = d.working && d.working.day === today ? d.working : { day: today };
     const was = JSON.stringify(w);
-    const closedToday = cash.get().sessions.some((s) => s.closedAt && day(s.closedAt) === today && ms(s.closedAt) >= openAt(today));
-    if (!w.off && (t >= closeAt(today) || (closedToday && t >= closeAt(today) - 3 * 3600e3))) {
-      w.off = now();
-      const list = DELIV.tokens.get();
-      let n = 0;
-      list.forEach((r) => { if (r.kind === 'staff' && !r.off) { r.off = true; r.autoOff = w.off; n += 1; } });
-      if (n) await DELIV.tokens.set(list);
-    }
-    const cafeId = String((BILLS.SETUP().firstRing || {}).staffId || '');
-    if (!w.on && cafeId && t >= openAt(today) && t < closeAt(today)) {
+    const team = (r) => r.kind === 'staff' || r.kind === 'driver';
+    if (!w.on && t >= openAt(today) && t < closeAt(today)) {
       w.on = now();
       const list = DELIV.tokens.get();
       let n = 0;
-      list.forEach((r) => { if (r.kind === 'staff' && r.staffId === cafeId && r.app === 'team' && r.off) { r.off = false; delete r.autoOff; n += 1; } });
+      list.forEach((r) => { if (team(r) && r.off) { r.off = false; delete r.autoOff; n += 1; } });
       if (n) await DELIV.tokens.set(list);
+      if (x.riderBack) await Promise.resolve(x.riderBack()).catch((e) => console.error('Rider back on duty:', e.message));
+      console.log(`Working hours: ${n} phone(s) switched on at opening time`);
+    }
+    if (!w.off && t >= closeAt(today)) {
+      w.off = now();
+      const list = DELIV.tokens.get();
+      let n = 0;
+      list.forEach((r) => { if (team(r) && !r.off) { r.off = true; r.autoOff = w.off; n += 1; } });
+      if (n) await DELIV.tokens.set(list);
+      console.log(`Working hours: ${n} phone(s) switched off at closing time`);
     }
     if (JSON.stringify(w) !== was) { d.working = w; await log.set(d); }
   }
@@ -684,7 +692,9 @@ module.exports = function cafe(x) {
   app.get('/api/push/state', (req, res) => {
     const token = str(req.query.token, 400);
     const row = DELIV.tokens.get().find((r) => r.token === token && r.kind !== 'customer');
-    res.json(row ? { known: true, on: !row.off, auto: Boolean(row.autoOff) } : { known: false });
+    // Build of 9 Dec 2026: `locked` = a staff / rider phone during opening hours (the app shows "On duty until 8 PM").
+    const locked = Boolean(row && row.kind !== 'owner' && row.staffId !== 'owner' && autoHours() && inHours());
+    res.json(row ? { known: true, on: !row.off || locked, auto: Boolean(row.autoOff), locked, until: locked ? closeAt(day(now())) : 0 } : { known: false });
   });
 
   /* ---------- version 2.0: pictures for counter items ---------- */
@@ -808,5 +818,5 @@ module.exports = function cafe(x) {
     if (b && typeof b === 'object' && !Array.isArray(b)) await bankSeen.set(Object.assign({}, b, bankSeen.get()));
     return out;
   }
-  return { deskLog, onLowStock, photoOf, summary, summaryText, tick, duties, addToBackup, restoreFromBackup };
+  return { deskLog, onLowStock, photoOf, summary, summaryText, tick, duties, addToBackup, restoreFromBackup, lockedOn, inHours };
 };

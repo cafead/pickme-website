@@ -627,6 +627,9 @@ module.exports = function team(x) {
     // A driver sets his own; the counter and the owner can set any driver's.
     const id = req.session.role === 'driver' ? mine(req) : str(req.body.driverId, 60);
     if (!drivers().some((d) => d.id === id)) return bad(res, 'That driver login is switched off or removed.');
+    // Build of 9 Dec 2026 (owner: riders follow the staff rule): during opening hours the rider cannot put himself on
+    // leave; the counter and the owner still can (he is ill, he went home).
+    if (req.body.on && req.session.role === 'driver' && x.lockedOn && x.lockedOn(req.session)) return res.status(409).json({ error: 'You are on duty until closing time. Ask the counter or the owner if you must stop.', code: 'locked' });
     const s = state.get();
     s.leave = s.leave || {};
     if (req.body.on) s.leave[id] = { at: now(), by: who(req) }; else delete s.leave[id];
@@ -1653,5 +1656,13 @@ module.exports = function team(x) {
     if (o.status === 'acknowledged' && before === 'pending' && !o.ack) o.ack = { by: o.updatedBy || '', name: String(o.updatedBy || 'owner').replace(/^staff:/, ''), at: now() };
   }
 
-  return { needRefund, prepaid, noAnswerMin, onDeskStatus, deliveryOff, OFF_TEXT, onNewOrder, onDeliveryStep, onSpot, statusExtra, trackExtra, tick, plan, checkRelease, stageOf, receivedText };
+  // Build of 9 Dec 2026: at opening time every rider is back on duty.
+  async function riderBack() {
+    const s = state.get();
+    if (!s.leave || !Object.keys(s.leave).length) return;
+    s.leave = {};
+    await state.set(s);
+    audit('clock', 'driver-back', 'all (opening time)');
+  }
+  return { riderBack, needRefund, prepaid, noAnswerMin, onDeskStatus, deliveryOff, OFF_TEXT, onNewOrder, onDeliveryStep, onSpot, statusExtra, trackExtra, tick, plan, checkRelease, stageOf, receivedText };
 };

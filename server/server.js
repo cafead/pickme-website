@@ -682,6 +682,9 @@ function bookingText(b) {
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+// Build of 9 Dec 2026: every API call from a signed-in staff phone, rider phone or the counter is "seen" (owner's
+// "Team now": who is online right now).
+app.use('/api', (req, res, next) => { try { if (ALERTS) { const ses = readSession(req); if (ses) ALERTS.touch(ses); } } catch (e) { /* never stops a request */ } next(); });
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -2013,6 +2016,9 @@ DELIV = require('./delivery')({
   onStaffPush: (title, body, data) => { if (ALERTS) ALERTS.onStaffPush(title, body, data); },
   ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
   riderOnly, RIDER_ONLY_TEXT,
+  // Build of 9 Dec 2026: billing set-up switches (loudAll) and "staff are locked on duty during opening hours".
+  setup: () => (BILLS ? BILLS.SETUP() : {}),
+  lockedOn: (s) => (CAFE ? CAFE.lockedOn(s) : false),
 });
 const CK = require('./chatkit')({ app, str, limit, DATA_DIR });
 TEAM = require('./team')({
@@ -2029,6 +2035,7 @@ TEAM = require('./team')({
   firstRingId: () => (BILLS ? ((BILLS.SETUP().firstRing || {}).staffId || '') : ''),
   ownerNote: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, data) : null),
   seenAt: (id) => (ALERTS ? ALERTS.seenAt(id) : 0),
+  lockedOn: (ses) => (CAFE ? CAFE.lockedOn(ses) : false),
 });
 // Version 13: bills made at the counter (server/billing.js).
 BILLS = require('./billing')({
@@ -2057,6 +2064,7 @@ CAFE = require('./cafe')({
   needRefund: (o, why) => TEAM.needRefund(o, why),
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
   alerts: () => ALERTS,
+  riderBack: () => (TEAM ? TEAM.riderBack() : null),
 });
 GROW = require('./grow')({ app, Store, json, str, bad, limit, content, orders, admin, audit, CUST, DELIV, rawImage, sniffImage, UPLOADS, NP_OFFSET });
 CUST.useGrow(GROW);

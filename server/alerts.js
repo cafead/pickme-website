@@ -133,8 +133,64 @@ module.exports = function alerts(x) {
       staffId: t.staffId, login: names.get(t.staffId) || 'A removed login', kind: t.kind, platform: t.platform || (t.type === 'fcm' ? 'android' : 'ios'),
       app: t.app === 'team' ? `Staff app ${t.build ? vlabel(t.build) : '?'}` : "Customers' app (old staff mode)", onDuty: !t.off, tone: t.tone || '', at: t.at,
       openNow: Date.now() - (lastSeen.get(t.staffId) || 0) < 25e3,
+      // Build of 9 Dec 2026: a short id for "Test ring" and the last answer from Firebase / Expo for this phone.
+      id: DELIV.tokId(t.token), lastRing: DELIV.ringStat(t.token) || null,
     })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }
+  // Build of 9 Dec 2026: the owner sends a test ring to one phone and sees at once whether Firebase / Expo took it.
+  app.post('/api/admin/phones/test-ring', allow('admin'), json, async (req, res) => {
+    const id = String((req.body || {}).id || '');
+    const row = DELIV.tokens.get().find((t) => (t.kind === 'staff' || t.kind === 'driver') && DELIV.tokId(t.token) === id);
+    if (!row) return res.status(404).json({ error: 'That phone is no longer registered. Open the app on it and look again.' });
+    const started = Date.now();
+    DELIV.push([row], 'Test ring from Pick Me Cafe', 'If you hear this, this phone rings for new orders.', { kind: 'test', id: String(started), channel: 'alarm' });
+    let st = null;
+    for (let i = 0; i < 40; i += 1) {
+      st = DELIV.ringStat(row.token);
+      if (st && ms(st.at) >= started - 1000) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    x.audit('owner', 'test-ring', `${row.staffId} ${row.platform || ''}`);
+    if (!st || ms(st.at) < started - 1000) return res.json({ ok: false, error: 'No answer from the push service yet. Look again in a minute.' });
+    res.json({ ok: st.ok, error: st.err || '', at: st.at });
+  });
+
+  /* ---------- build of 9 Dec 2026: who is online now (owner only) ---------- */
+  // Every call to the server from a signed-in staff phone, rider phone or the counter page counts as "seen". The times
+  // are kept in presence.json (written at most once a minute) so a restart does not forget them.
+  const presence = new Store('presence.json', { seen: {} });
+  const seen = new Map(Object.entries(presence.get().seen || {}).map(([k, v]) => [k, Number(v) || 0]));
+  let savedAt = 0;
+  function touch(ses) {
+    if (!ses) return;
+    const id = ses.staff ? ses.staff.id : ses.owner ? `owner:${ses.owner.id}` : 'owner';
+    const t = Date.now();
+    seen.set(id, t);
+    if (t - savedAt > 60e3) { savedAt = t; presence.set({ seen: Object.fromEntries(seen) }).catch(() => {}); }
+  }
+  const ONLINE_MS = 45e3;
+  app.get('/api/admin/team-now', allow('admin'), (req, res) => {
+    const toks = DELIV.tokens.get().filter((t) => t.kind === 'staff' || t.kind === 'driver');
+    const a = auth.get();
+    const people = [
+      ...(a.staff || []).filter((v) => v.active !== false).map((v) => ({ id: v.id, name: v.name || v.username, role: v.role === 'driver' ? 'rider' : 'staff', phone: v.phone || '' })),
+      { id: 'owner', name: 'Owner (Arpana)', role: 'owner', phone: '' },
+      ...(a.owners || []).map((o) => ({ id: `owner:${o.id}`, name: o.name || o.username || 'Second owner', role: 'owner', phone: '' })),
+    ];
+    const t = Date.now();
+    const rows = people.map((p) => {
+      const mine = toks.filter((k) => (p.id.startsWith('owner:') ? k.staffId === 'owner' && k.oid === p.id.slice(6) : p.id === 'owner' ? k.staffId === 'owner' && !k.oid : k.staffId === p.id));
+      const last = Math.max(seen.get(p.id) || 0, lastSeen.get(p.id) || 0);
+      const newest = mine.slice().sort((m1, m2) => String(m2.at).localeCompare(String(m1.at)))[0];
+      return {
+        ...p, online: t - last < ONLINE_MS, lastSeen: last ? new Date(last).toISOString() : '',
+        working: mine.some((k) => !k.off), canRing: mine.length > 0,
+        app: newest ? (newest.app === 'team' ? `${newest.platform === 'ios' ? 'iPhone' : 'Android'} · ${newest.build ? vlabel(newest.build) : '?'}` : 'old app') : '',
+        lastRing: newest ? DELIV.ringStat(newest.token) || null : null,
+      };
+    }).sort((r1, r2) => (r2.online - r1.online) || String(r2.lastSeen).localeCompare(String(r1.lastSeen)));
+    res.json({ now: new Date(t).toISOString(), online: rows.filter((r) => r.online).length, rows });
+  });
   // The owner's choice, saved with the billing set-up (so it travels with the backup).
   app.get('/api/admin/first-ring', allow('admin'), (req, res) => {
     const logins = [{ id: 'owner', name: 'Owner login' }, ...(auth.get().staff || []).filter((s) => s.active && s.role !== 'driver').map((s) => ({ id: s.id, name: `${s.name} (${s.username})` }))];
@@ -152,5 +208,5 @@ module.exports = function alerts(x) {
     res.json({ ...setting(), logins: [{ id: 'owner', name: 'Owner login' }, ...(auth.get().staff || []).filter((s) => s.active && s.role !== 'driver').map((s) => ({ id: s.id, name: `${s.name} (${s.username})` }))], ringing: Boolean(first()), phones: phones() });
   });
 
-  return { note, onStaffPush, owner, staff, unreadOf, stamp, ringTokens, hush, waiting, tick, first, idOf, seenAt: (id) => lastSeen.get(id) || 0 };
+  return { touch, note, onStaffPush, owner, staff, unreadOf, stamp, ringTokens, hush, waiting, tick, first, idOf, seenAt: (id) => lastSeen.get(id) || 0 };
 };

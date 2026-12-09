@@ -865,6 +865,12 @@
       if (S.tab === 'phones') $('view').innerHTML = phonesView();
     } catch (e) { toast(e.message, true); }
   }
+  // Build of 9 Dec 2026: what the push service answered the last time this phone was rung.
+  function ringCell(p) {
+    const l = p.lastRing;
+    if (!l) return '<small class="soft">not rung since the server started</small>';
+    return l.ok ? `<span class="okay">Delivered to ${p.platform === 'ios' ? 'Apple' : 'Google'}</span><br><small>${esc(dayTime(l.at))}</small>` : `<b class="bad">Failed</b><br><small>${esc(l.err || '')} · ${esc(dayTime(l.at))}</small>`;
+  }
   function ringHtml() {
     const r = S.ring; if (!r) return '';
     return `<form class="box" id="ring-form" onsubmit="return false"><h2>Which phone rings first for online orders</h2>
@@ -877,7 +883,10 @@
       <p style="margin-top:14px"><button type="button" data-do="open-phones">Phones and versions: who uses which version ›</button></p>
       <h2 style="margin-top:16px">Phones that can ring</h2>
       <p class="help">Every phone that is signed in to the staff app and allowed to show notifications. A phone that is missing here cannot ring while the app is closed: open the app on it, allow notifications, and look again.</p>
-      ${(r.phones || []).length ? `<table class="tot-days deps"><tr><th>Login</th><th>Phone</th><th>On duty</th><th>Signed in</th></tr>${r.phones.map((p) => `<tr><td><b>${esc(p.login)}</b>${p.staffId === r.staffId ? '<br><small>rings first</small>' : ''}${p.kind === 'driver' ? '<br><small>rider</small>' : ''}</td><td>${p.platform === 'ios' ? 'iPhone' : 'Android'}<br><small>${esc(p.app)}${p.tone ? ` · ringtone: ${esc(p.tone)}` : ''}</small></td><td>${p.onDuty ? 'Yes' : '<b class="bad">Off duty: silent</b>'}${p.openNow ? '<br><small>app open now</small>' : ''}</td><td>${esc(dayTime(p.at))}</td></tr>`).join('')}</table>` : '<p class="soft">No phone has registered for notifications yet.</p>'}</form>`;
+      ${(r.phones || []).length ? `<table class="tot-days deps"><tr><th>Login</th><th>Phone</th><th>On duty</th><th>Last ring</th></tr>${r.phones.map((p) => `<tr><td><b>${esc(p.login)}</b>${p.staffId === r.staffId ? '<br><small>rings first</small>' : ''}${p.kind === 'driver' ? '<br><small>rider</small>' : ''}<br><small>signed in ${esc(dayTime(p.at))}</small></td><td>${p.platform === 'ios' ? 'iPhone' : 'Android'}<br><small>${esc(p.app)}${p.tone ? ` · ringtone: ${esc(p.tone)}` : ''}</small></td><td>${p.onDuty ? 'Yes' : '<b class="bad">Off duty: silent</b>'}${p.openNow ? '<br><small>app open now</small>' : ''}</td><td>${ringCell(p)}<br><button type="button" class="quiet" data-do="ring-test" data-id="${esc(p.id || '')}">Test ring</button></td></tr>`).join('')}</table>` : '<p class="soft">No phone has registered for notifications yet.</p>'}
+      <h2 style="margin-top:16px">Working hours and sound</h2>
+      <label class="check"><input type="checkbox" data-ring-opt="autoHours"${S.setup && S.setup.autoHours === false ? '' : ' checked'}> Staff and rider phones are on duty by themselves from opening to closing time and cannot switch off; off after closing</label>
+      <label class="check"><input type="checkbox" data-ring-opt="loudAll"${S.setup && S.setup.loudAll === false ? '' : ' checked'}> Orders ring on the alarm volume, also when a phone is on silent</label></form>`;
   }
   const rowHtml = (it) => `<tr><td><input data-c="name" maxlength="80" placeholder="Name" value="${esc(it.name || '')}"></td><td><input data-c="group" maxlength="40" placeholder="Group" value="${esc(it.group || '')}"></td><td style="width:96px"><input data-c="price" type="number" min="0" step="any" placeholder="Price" value="${esc(it.price ?? '')}"><input data-c="id" type="hidden" value="${esc(it.id || '')}"></td><td><button type="button" class="quiet danger" data-do="del-row" aria-label="Remove this line">✕</button></td></tr>`;
 
@@ -1653,6 +1662,17 @@
     if (d.do === 'dep-add' || d.depEdit || d.depDel) return depositDo(d);
     if (['ver-release', 'ver-testers', 'ver-reload'].includes(d.do)) return versDo(d.do);
     if (d.do === 'open-phones') return show('phones');
+    if (d.do === 'ring-test') {
+      t.disabled = true;
+      try {
+        const r = await api('POST', '/api/admin/phones/test-ring', { id: d.id });
+        toast(r.ok ? 'Sent. Google / Apple accepted it: the phone should ring now. If it does not, the phone\'s own settings stop it.' : `Not delivered: ${r.error}`);
+        S.ring = await api('GET', '/api/admin/first-ring');
+        if (S.tab === 'setup') $('view').innerHTML = setupView();
+      } catch (e) { toast(e.message); }
+      t.disabled = false;
+      return;
+    }
     if (d.do === 'hand-add' || d.handOk || d.handDiff || d.handEdit || d.handDel) return handDo(d);
     if (d.do === 'exp-add') return openExpense();
     if (d.expEdit || d.expDel) return expenseDo(d);
@@ -1753,6 +1773,12 @@
     }
   });
   document.addEventListener('change', async (e) => {
+    // Build of 9 Dec 2026: the two ring switches save at once (owner only).
+    const opt = e.target.closest && e.target.closest('[data-ring-opt]');
+    if (opt) {
+      try { S.setup = await api('PUT', '/api/admin/bill-setup', { [opt.dataset.ringOpt]: opt.checked }); toast('Saved.'); } catch (err) { opt.checked = !opt.checked; toast(err.message, true); }
+      return;
+    }
     const t = e.target;
     if (t.dataset.f === 'dKind') { S.bill.dKind = t.value; paintCart(); paintDock(); }
     if ((t.id === 'tot-from' || t.id === 'tot-to') && $('tot-from').value && $('tot-to').value) { try { await loadTotals('custom', $('tot-from').value, $('tot-to').value); if (!$('sheet').hidden) totalsSheet(); else $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
