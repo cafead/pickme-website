@@ -1,0 +1,35 @@
+# Customers' app for iPhone: builds on EAS (cloud) and sends the build to App Store Connect / TestFlight.
+# Runs on a push to the branch "customer-ios-build" only (owner 9 Dec 2026: "build evth").
+# Uses the iPhone signing and App Store Connect key that EAS keeps for the account (made during the earlier builds
+# from the owner's Mac). It never releases anything on the App Store: the owner does that in App Store Connect.
+name: Customer iPhone build (EAS)
+on:
+  push:
+    branches: [customer-ios-build]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Build for iPhone on EAS and send it to App Store Connect
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: 1
+          EAS_NO_VCS: 1
+        # BUILD_ID set: only send that finished build to App Store Connect.
+        run: |
+          BID=$(cat ../.github/customer-ios-build-id 2>/dev/null || true)
+          if [ -n "$BID" ]; then npx --yes eas-cli@latest submit -p ios --profile production --id "$BID" --non-interactive --wait
+          else npx --yes eas-cli@latest build -p ios --profile production --non-interactive --auto-submit --wait; fi

@@ -15,7 +15,21 @@ import { useFrame } from './frame';
  * the order joins the Orders tab and the cart is emptied. The pending payment is kept on the phone (pm.fp), so a
  * phone that closed the app while paying picks it up on the next start. JavaScript only (no new native code). */
 const KEY = 'pm.fp';
-const ESEWA_PKG = 'com.f1soft.esewa';
+const BANKS = require('./fonepay-banks.json');
+const ESEWA_PKG = BANKS.esewa;
+// code -> { pkg, scheme } of the bank apps this app declares (it may ask the phone only about these).
+const KNOWN = Object.fromEntries(BANKS.banks.map(([code, pkg, scheme]) => [code, { pkg, scheme: scheme.toLowerCase() }]));
+const schemeOf = (b) => String((b && b.scheme) || '').split(':')[0].toLowerCase();
+// Owner, 9 Dec 2026 23:31: "list only the apps on my phone". Declared banks are asked about; any other bank stays listed.
+async function installedOnly(list) {
+  if (Platform.OS === 'web') return list;
+  const out = await Promise.all(list.map(async (b) => {
+    const k = KNOWN[b.code];
+    if (!k || k.scheme !== schemeOf(b)) return b;
+    try { return (await Linking.canOpenURL(`${schemeOf(b)}://payment`)) ? b : null; } catch (e) { return b; }
+  }));
+  return out.filter(Boolean);
+}
 let showIt = null; // set by <FonepayPay/>
 export async function startFonepay(pend) {
   try { await AsyncStorage.setItem(KEY, JSON.stringify(pend)); } catch (e) { /* storage full */ }
@@ -33,6 +47,7 @@ export default function FonepayPay({ onPlaced }) {
   const [find, setFind] = useState('');
   const [choose, setChoose] = useState(true); // owner 9 Dec 23:20: the app chooser opens first, as soon as the QR is ready
   const [esewa, setEsewa] = useState(false);
+  const [mine, setMine] = useState(null); // the bank apps on this phone (null = still checking)
   const [, tick] = useState(0);
   const live = useRef(null);
   live.current = pend;
@@ -73,6 +88,11 @@ export default function FonepayPay({ onPlaced }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    let live = true;
+    if (pend && pend.banks) installedOnly(pend.banks).then((l) => { if (live) setMine(l); }).catch(() => {});
+    return () => { live = false; };
+  }, [pend && pend.ref]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     if (!pend) return undefined;
     let n = 0;
     const t = setInterval(() => { tick((k) => k + 1); n += 1; if (n % 3 === 0) poll(); }, 1000);
@@ -83,7 +103,7 @@ export default function FonepayPay({ onPlaced }) {
   if (!pend) return null;
   const st = (v && v.status) || 'waiting';
   const over = ['expired', 'failed', 'cancelled'].includes(st);
-  const banks = (pend.banks || []).filter((b) => bankLink(b, pend.qr));
+  const banks = (mine || pend.banks || []).filter((b) => bankLink(b, pend.qr));
   const insteadText = pend.type === 'delivery' ? 'Pay the rider at the door instead' : pend.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead';
   const size = Math.min(width - 80, height * 0.38, 300);
 
@@ -107,9 +127,10 @@ export default function FonepayPay({ onPlaced }) {
   const openBank = async (b) => {
     const url = bankLink(b, pend.qr);
     setMsg('');
-    if (Platform.OS === 'android' && b.pkg) {
-      try { await require('expo-intent-launcher').startActivityAsync('android.intent.action.VIEW', { data: url, packageName: b.pkg }); return; } catch (e) { /* not installed, or no package match */ } // eslint-disable-line global-require
-      try { await Linking.openURL(url); return; } catch (e) { store(b.pkg); return; }
+    const pkg = (KNOWN[b.code] && KNOWN[b.code].pkg) || (b.pkg && !/\.activities\./.test(b.pkg) ? b.pkg : '');
+    if (Platform.OS === 'android' && pkg) {
+      try { await require('expo-intent-launcher').startActivityAsync('android.intent.action.VIEW', { data: url, packageName: pkg }); return; } catch (e) { /* not installed, or no package match */ } // eslint-disable-line global-require
+      try { await Linking.openURL(url); return; } catch (e) { store(pkg); return; }
     }
     Linking.openURL(url).catch(() => setMsg(`${b.name} did not open. Is its app on this phone? You can also take a screenshot of the QR and scan it from your gallery.`));
   };
