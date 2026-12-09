@@ -1,0 +1,84 @@
+appId: np.com.pickmecafe.staff
+---
+# Build of 9 Dec 2026: Coming up, the small "Past" button in Messages, "Keep the app always running" in Settings,
+# Team now on the owner's dashboard, Supplies in Billing > Stock.
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 90000
+- tapOn:
+    id: "login-owner"
+- tapOn:
+    id: "login-pw"
+- inputText: "test-pass-123"
+- hideKeyboard
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible:
+      id: "tab-more"
+    timeout: 60000
+- tapOn:
+    text: "Tap to (start the day|go on)"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "coming-up"
+    timeout: 30000
+- tapOn:
+    id: "coming-up"
+- waitForAnimationToEnd
+- takeScreenshot: n01-coming-up
+- tapOn: "Close"
+- waitForAnimationToEnd
+- tapOn:
+    id: "tab-chat"
+- waitForAnimationToEnd
+- takeScreenshot: n02-messages-past-button
+- tapOn:
+    id: "past-chats"
+- waitForAnimationToEnd
+- takeScreenshot: n03-past-chats
+- tapOn:
+    id: "past-chats"
+- waitForAnimationToEnd
+- tapOn:
+    id: "tab-more"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Settings"
+    direction: DOWN
+- tapOn:
+    text: "Settings"
+- waitForAnimationToEnd
+- takeScreenshot: n04-settings-top
+- scrollUntilVisible:
+    element:
+      id: "keep-running"
+    direction: DOWN
+    optional: true
+- takeScreenshot: n05-settings-keep-running
+- back
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "owner-dash"
+    direction: UP
+- tapOn:
+    id: "owner-dash"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "team-now"
+    timeout: 30000
+- takeScreenshot: n06-owner-team-now
+- tapOn: "Shopping list"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: ".*Supplies.*"
+    timeout: 60000
+- takeScreenshot: n07-supplies

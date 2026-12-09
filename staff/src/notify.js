@@ -45,7 +45,8 @@ export async function setupNotifications() {
     const A = Notifications.AndroidImportance;
     const kept = await AsyncStorage.getItem('pms.tone').catch(() => null);
     if (kept && TONES.some((t) => t.id === kept)) tone = kept;
-    loud = (await AsyncStorage.getItem('pms.loud').catch(() => null)) === 'on';
+    // Build of 9 Dec 2026 (owner: orders ring "even if it is in silent mode"): on unless this phone switched it off.
+    loud = (await AsyncStorage.getItem('pms.loud').catch(() => null)) !== 'off';
     for (const t of TONES) {
       const base = { importance: A.MAX, sound: t.file, vibrationPattern: [0, 600, 300, 600, 300, 900], lightColor: '#C2412D', lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC };
       await Notifications.setNotificationChannelAsync(`ring-${t.id}`, { ...base, name: `Orders and table calls: ${t.name}`, audioAttributes: { usage: Notifications.AndroidAudioUsage.NOTIFICATION, contentType: Notifications.AndroidAudioContentType.SONIFICATION } });
@@ -116,15 +117,22 @@ const extra = () => ({ mute: prefs.get('mute') || [], softChat: prefs.get('softC
 let canReply = false;
 export async function sendPrefs() { if (pushToken) await registerPush(pushToken, BUILD, !(await isWorking()), Platform.OS === 'ios', tone, loud, extra()).catch(() => {}); }
 // The server may switch "Working at the cafe" (off at closing time, the cafe phone on at opening): the phone follows.
+// Build of 9 Dec 2026: the answer also says when a staff / rider phone is held on duty by the clock (`locked`, until
+// closing time).
+let lockInfo = { locked: false, until: 0 };
+export const getLock = () => lockInfo;
 export async function syncWorking() {
   if (!pushToken) return null;
   try {
     const r = await pushState(pushToken);
     if (!r || !r.known) return null;
+    lockInfo = { locked: Boolean(r.locked), until: Number(r.until) || 0 };
     await AsyncStorage.setItem('pms.working', r.on ? 'on' : 'off').catch(() => {});
     return r.on;
   } catch (e) { return null; }
 }
+export const getPushToken = () => pushToken;
+export const ringChannel = () => chan();
 // Version 2.0: opening the app clears its notifications from the phone (and the number on the app icon). The line with
 // the scooter stays while a delivery is on the road.
 export async function clearShade() {
@@ -142,9 +150,14 @@ export async function clearShade() {
 }
 
 export const isWorking = async () => (await AsyncStorage.getItem('pms.working').catch(() => null)) !== 'off';
+// Gives the state the server agreed to: a staff phone asking to go off during opening hours stays on (`locked`).
 export async function setWorking(on) {
-  await AsyncStorage.setItem('pms.working', on ? 'on' : 'off').catch(() => {});
-  if (pushToken) await pushWorking(pushToken, on).catch(() => {});
+  let now = on;
+  if (pushToken) {
+    try { const r = await pushWorking(pushToken, on); if (r && r.locked) { now = true; lockInfo = { locked: true, until: lockInfo.until }; } } catch (e) { /* kept on the phone */ }
+  }
+  await AsyncStorage.setItem('pms.working', now ? 'on' : 'off').catch(() => {});
+  return now;
 }
 // Sends this phone's Firebase token to the server (the login says whether it is staff or the driver).
 export async function registerForPush() {

@@ -125,7 +125,11 @@ export const driverOrders = () => get('/api/driver/orders');
 export const driverState = () => get('/api/driver/state');
 export const driverLeave = (on, driverId) => post('/api/driver/leave', { on, driverId });
 export const driverEta = (o, minutes) => post(`/api/driver/orders/${id(o)}/eta`, { minutes });
-export const driverStep = (o, step, method) => post(`/api/driver/orders/${id(o)}/step`, { step, method });
+export const driverStep = (o, step, method, fonepayRef) => post(`/api/driver/orders/${id(o)}/step`, { step, method, ...(fonepayRef ? { fonepayRef } : {}) });
+// 9 Dec 2026: a Fonepay QR made for this delivery's amount; the server checks the payment with Fonepay.
+export const driverFonepay = (o) => post(`/api/driver/orders/${id(o)}/fonepay`, {});
+export const fonepayStatus = (ref) => get(`/api/pay/fonepay/${encodeURIComponent(ref)}`);
+export const fonepayCancel = (ref) => post(`/api/desk/fonepay/${encodeURIComponent(ref)}/cancel`, {});
 // Next build (5 Dec 2026): the delivery flow.
 export const driverArrived = (o) => post(`/api/driver/orders/${id(o)}/arrived`);
 export const locationOff = (why) => post('/api/driver/location-off', { why });
@@ -153,3 +157,10 @@ export const pushUnregister = (t) => post('/api/push/unregister', { token: t });
 // see who uses which version on which phone.
 export const version = (phone) => post('/api/team/version/check', phone);
 export const changePassword = (current, next) => post('/api/desk/me/password', { current, next });
+
+// Build of 9 Dec 2026
+export const comingUp = () => get('/api/team/coming-up'); // bookings, later orders, cake pre-orders by day
+export const teamNow = () => get('/api/admin/team-now'); // owner: who is online now
+export const greeting = () => get('/api/admin/greeting'); // Arpana's line, once a day in total (phone or website)
+export const greetingSeen = () => post('/api/admin/greeting/seen', {});
+export const supplies = () => get('/api/desk/supplies'); // for the owner's Shopping list tile number

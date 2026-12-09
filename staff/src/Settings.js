@@ -14,6 +14,8 @@ import { vibeOn, setVibe } from './press';
 import * as printer from './printer';
 import * as prefs from './prefs';
 import { checkUpdate, sweep, fromPlay } from './update';
+import * as keep from './keepalive';
+import { getPushToken, ringChannel } from './notify';
 import { logText } from './log';
 
 // The kinds of alerts a phone can switch off (the server's push kinds). Approvals, cash for Arpana and app updates
@@ -47,7 +49,12 @@ const Group = ({ title, children }) => (
 );
 
 export default function Settings({ open, onClose, update, openUpdate, auto }) {
-  const { session, working, setWorking, pushProblem } = useApp();
+  const { session, working, setWorking, pushProblem, lock } = useApp();
+  const [keepOn, setKeepOn] = useState(keep.isOn());
+  const [checks, setChecks] = useState({ battery: true, dnd: true });
+  useEffect(() => { if (open) { setKeepOn(keep.isOn()); setChecks({ battery: keep.batteryOk(), dnd: keep.dndOk() }); } }, [open]);
+  const flipKeep = async (v) => { await prefs.set('keepRunning', v); if (v) keep.start(getPushToken(), ringChannel()); else keep.stop(); setTimeout(() => setKeepOn(keep.isOn()), 400); };
+  const untilText = lock && lock.until ? new Date(lock.until).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kathmandu' }) : '8 PM';
   const p = prefs.useP();
   const toast = useToast();
   const [info, setInfo] = useState('');
@@ -92,7 +99,9 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
   return (
     <Sheet open={open} onClose={onClose} title="Settings" tall>
       <Group title="This phone">
-        {!driver ? <Row title="Working at the cafe" info="Off: this phone does not ring for orders. At closing time it goes off on every phone by itself; the cafe phone comes on again at opening time. Switch it on by hand any time." onInfo={setInfo}><Toggle value={working} onValueChange={setWorking} /></Row> : null}
+        {!driver ? (lock && lock.locked && !owner
+          ? <Row title="Working at the cafe" info="From opening to closing time every staff phone is on duty by itself and rings for orders. It goes off at closing time and comes on again at opening time." onInfo={setInfo}><Small style={{ color: C.ok, fontWeight: '700' }}>On until {untilText}</Small></Row>
+          : <Row title="Working at the cafe" info="On from opening to closing time by itself, off after closing. Staff cannot switch it off during the day; the owner can. After closing you can switch it on by hand." onInfo={setInfo}><Toggle value={working} onValueChange={setWorking} /></Row>) : null}
         <Row title="Vibration" onInfo={setInfo}><Toggle value={vibe} onValueChange={(v) => { setVibe(v); setV(v); }} /></Row>
         <Press onPress={() => setTones((x) => !x)} style={s.row}>
           <P style={{ flex: 1, fontWeight: '700' }}>Ringtone</P>
@@ -106,7 +115,15 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
             <Btn small kind="soft" title="Test the ring" style={{ marginTop: 8 }} onPress={() => ring('Test: new order', 'This is how a new order sounds.')} />
           </View>
         ) : null}
-        {android ? <Row title="Ring on silent too" info="On: orders ring on the ALARM volume, also when the phone is on silent or vibrate. Off: like any other app, on the notification volume." onInfo={setInfo}><Toggle value={loud} onValueChange={async (v) => { setLoudState(v); await setLoud(v); playTone(tone); }} /></Row> : null}
+        {android ? <Row title="Ring on silent too" info="On (the cafe's choice): orders ring on the ALARM volume, also when the phone is on silent or vibrate. Turn the alarm volume up for it." onInfo={setInfo}><Toggle value={loud} onValueChange={async (v) => { setLoudState(v); await setLoud(v); playTone(tone); }} /></Row> : null}
+        {keep.available() ? <Row title="Keep the app always running" info="A fixed line stays in the notification pane, so Android never puts the app to sleep. It checks for new orders every 10 seconds and rings at once, also if notifications from the internet are late. Starts again by itself after the phone restarts. Meant for the cafe phone." onInfo={setInfo}><Toggle testID="keep-running" value={keepOn} onValueChange={(v) => { setKeepOn(v); flipKeep(v); }} /></Row> : null}
+        {keep.available() && (!checks.battery || !checks.dnd) ? (
+          <View style={{ paddingVertical: 8, gap: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
+            {!checks.battery ? <Btn small kind="soft" title="Let the app run without battery limits" onPress={() => keep.openBattery()} /> : null}
+            {!checks.dnd ? <Btn small kind="soft" title="Let orders ring during Do Not Disturb" onPress={() => keep.openDnd()} /> : null}
+            <Small>Some phones (Xiaomi, Oppo, Vivo, Realme, Samsung) also have their own "Autostart" or "Battery" page for each app: set Pick Me Cafe Staff to no limits there too.</Small>
+          </View>
+        ) : null}
         {!driver ? <Row title="Ring until answered" info="A new order keeps ringing on this phone every 25 seconds until someone opens it." onInfo={setInfo}><Toggle value={p.ringUntil !== false} onValueChange={(v) => prefs.set('ringUntil', v)} /></Row> : null}
         <Row title="Softer sound for chats" info="Customer and team messages get a short, soft sound, so they never sound like a new order." onInfo={setInfo} last><Toggle value={p.softChat !== false} onValueChange={async (v) => { await prefs.set('softChat', v); sendPrefs(); }} /></Row>
       </Group>

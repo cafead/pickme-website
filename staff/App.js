@@ -15,7 +15,7 @@ import * as prefs from './src/prefs';
 import { quoteFor } from './src/quotes';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ToastHost, Press, Bar, Btn, Seg, backSheet } from './src/ui';
+import { ToastHost, Press, Bar, Btn, Seg, backSheet, onSheetGone } from './src/ui';
 import { setupNotifications, onTap, quiet, clearShade } from './src/notify';
 import './src/driverTask';
 import Login from './src/Login';
@@ -77,7 +77,13 @@ function Greeting({ on }) {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!on) return;
-    AsyncStorage.getItem('pms.greetDay').then((d) => { if (d !== npDay()) setShow(true); }).catch(() => {});
+    // Build of 9 Dec 2026 (owner: "on website too but once a day"): the server keeps the day it was seen, so seen on
+    // the website = not again on the phone that day (and the other way round). Offline: the phone's own day.
+    AsyncStorage.getItem('pms.greetDay').then(async (d) => {
+      if (d === npDay()) return;
+      try { const g = await api.greeting(); if (g && g.show === false) { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); return; } } catch (e) { /* offline: show it */ }
+      setShow(true);
+    }).catch(() => {});
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   // 2.0.2: start the fade-in only once the card is on the screen. Started before (in the same moment as setShow),
   // the iPhone never showed the card: it stayed invisible but still caught the first tap after logging in
@@ -85,7 +91,7 @@ function Greeting({ on }) {
   useEffect(() => { if (show) Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 10, bounciness: 6 }).start(); }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!show) return null;
   const q = quoteFor(npDay());
-  const bye = () => { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); Animated.timing(v, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShow(false)); };
+  const bye = () => { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); api.greetingSeen().catch(() => {}); Animated.timing(v, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShow(false)); };
   const h = new Date(Date.now() + 345 * 60e3).getUTCHours();
   return (
     <Animated.View style={[s.greetWrap, { opacity: v }]}>
@@ -155,8 +161,13 @@ function Shell() {
   useEffect(() => {
     const subs = Platform.OS === 'web'
       ? [Keyboard.addListener('keyboardDidShow', () => setKb(true)), Keyboard.addListener('keyboardDidHide', () => setKb(false))]
-      : [KeyboardEvents.addListener('keyboardWillShow', () => setKb(true)), KeyboardEvents.addListener('keyboardWillHide', () => setKb(false))];
-    return () => subs.forEach((x) => x && x.remove && x.remove());
+      : [KeyboardEvents.addListener('keyboardWillShow', () => setKb(true)), KeyboardEvents.addListener('keyboardWillHide', () => setKb(false)),
+        // Build of 9 Dec 2026 (emulator run 48288691043, flow 05): a sheet (its own window) closed while its keyboard was
+        // up never told the main window the keyboard went, so the bottom bar stayed hidden. React Native's own
+        // "keyboardDidHide" comes for every window: the bar comes back on it too.
+        Keyboard.addListener('keyboardDidHide', () => setKb(false))];
+    const off = onSheetGone(() => setTimeout(() => { if (!(Keyboard.isVisible && Keyboard.isVisible())) setKb(false); }, 350));
+    return () => { subs.forEach((x) => x && x.remove && x.remove()); off(); };
   }, []);
   // The phone's Back button (1.15): one step back inside the app instead of closing it. In a conversation: the list.
   // In the owner's dashboard: More. In Billing: the page closes its sheet or order first. On any other tab: the Counter.

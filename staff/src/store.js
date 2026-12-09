@@ -5,7 +5,8 @@ import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as api from './api';
 import { lineOf } from './chatkit';
-import { ring, isWorking, setWorking as saveWorking, registerForPush, forgetPush, syncWorking } from './notify';
+import { ring, isWorking, setWorking as saveWorking, registerForPush, forgetPush, syncWorking, getLock, getPushToken, ringChannel } from './notify';
+import * as keep from './keepalive';
 import { SESSION_KEY, stopSharing } from './driverTask';
 import { TYPE, rs } from './theme';
 import * as prefs from './prefs';
@@ -35,9 +36,9 @@ export function Provider({ children }) {
     seen.current = null;
     setLoaded(false);
     setData(EMPTY);
-    if (s) { await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s)).catch(() => {}); registerForPush().then(setPushProblem); api.me().then((m) => setPhoto(m.photo || '')).catch(() => {}); } else { setPhoto(''); await AsyncStorage.removeItem(SESSION_KEY).catch(() => {}); }
+    if (s) { await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s)).catch(() => {}); registerForPush().then(setPushProblem); api.me().then((m) => { setPhoto(m.photo || ''); if (sessionRef.current) sessionRef.current.ringsFirst = Boolean(m.ringsFirst); }).catch(() => {}); } else { setPhoto(''); await AsyncStorage.removeItem(SESSION_KEY).catch(() => {}); }
   }, []);
-  const logout = useCallback(async () => { await forgetPush(); await stopSharing().catch(() => {}); api.driverStop().catch(() => {}); await setSession(null); }, [setSession]);
+  const logout = useCallback(async () => { keep.stop(); await forgetPush(); await stopSharing().catch(() => {}); api.driverStop().catch(() => {}); await setSession(null); }, [setSession]);
 
   useEffect(() => {
     (async () => {
@@ -46,7 +47,9 @@ export function Provider({ children }) {
       setReady(true);
     })();
   }, [setSession]);
-  const setWorking = useCallback(async (on) => { workRef.current = on; setWorkingState(on); await saveWorking(on); }, []);
+  // Build of 9 Dec 2026: during opening hours the server keeps staff and rider phones on duty; the switch follows it.
+  const [lock, setLock] = useState({ locked: false, until: 0 });
+  const setWorking = useCallback(async (on) => { workRef.current = on; setWorkingState(on); const now = await saveWorking(on); if (now !== on) { workRef.current = now; setWorkingState(now); } setLock({ ...getLock() }); return now; }, []);
 
   // Version 2.0.1: a new private message (the owner to this staff member, or a staff member to the owner) pings
   // also when this phone is off duty, like the team chat.
@@ -127,7 +130,12 @@ export function Provider({ children }) {
     refresh();
     // Version 2.0: the server switches "Working at the cafe" off at closing time (and the cafe phone on at opening):
     // the switch on this phone follows it.
-    const follow = () => syncWorking().then((on) => { if (on !== null && on !== workRef.current) { workRef.current = on; setWorkingState(on); } });
+    const follow = () => syncWorking().then((on) => {
+      if (on !== null && on !== workRef.current) { workRef.current = on; setWorkingState(on); }
+      setLock({ ...getLock() });
+      // Build of 9 Dec 2026: the "always running" line (Android): started with this login's token and push address.
+      if (keep.available() && keep.wanted(sessionRef.current) && getPushToken()) keep.start(getPushToken(), ringChannel());
+    });
     follow();
     const t = setInterval(() => { if (AppState.currentState === 'active') refresh(); }, 5000);
     const t2 = setInterval(() => { if (AppState.currentState === 'active') follow(); }, 60000);
@@ -135,6 +143,6 @@ export function Provider({ children }) {
     return () => { clearInterval(t); clearInterval(t2); sub.remove(); };
   }, [session, refresh]);
 
-  const value = useMemo(() => ({ photo, setPhoto, ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem }), [photo, ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem]);
+  const value = useMemo(() => ({ photo, setPhoto, ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem, lock }), [photo, ready, session, setSession, logout, data, loaded, offline, refresh, working, setWorking, pushProblem, lock]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
