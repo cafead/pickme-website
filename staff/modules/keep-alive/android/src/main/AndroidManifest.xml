@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Build of 9 Dec 2026 (owner: "a permanent notification so that app never misses any updates or orders").
+         A foreground service of type specialUse: dataSync is limited to 6 hours a day on Android 15 and may not start
+         at boot; specialUse has neither limit. Google Play asks for the reason in the Play Console. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
+    <application>
+        <service
+            android:name="expo.modules.pmkeepalive.KeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Cafe order alerts: keeps a live connection to the cafe's own server so the counter phone rings for every new customer order, also when push messages are delayed."/>
+        </service>
+        <receiver android:name="expo.modules.pmkeepalive.KeepAliveBoot" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

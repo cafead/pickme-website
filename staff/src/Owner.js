@@ -8,10 +8,16 @@ import * as api from './api';
 import { useApp } from './store';
 import { C, rs, shadow, themed } from './theme';
 import { Top, Card, Btn, Rise, Small, H2, Press, Sheet, Pulse, Field, useToast } from './ui';
+import TeamNow from './TeamNow';
 
 const ed = (titles) => `/admin#edit=${encodeURIComponent(titles)}`;
 const vw = (name) => `/admin#view=${name}`;
 const GROUPS = [
+  // Build of 9 Dec 2026: supplies (milk, coffee, cups...) that are low or asked for.
+  ['Today', [
+    ['🛒', 'Shopping list', 'Supplies that are low or asked for', '/bill#supplies', 'Supplies'],
+    ['📦', 'Supplies', 'Milk, coffee, cups: what is left', '/bill#supplies', 'Supplies'],
+  ]],
   ['Menu and what customers see', [
     ['🍰', 'Menu and prices', 'Items, prices, sizes, each item\'s photo', ed('Menu, prices'), 'Menu and prices'],
     ['🎉', 'Events', 'Add and edit events and their photos', ed('Events and specials|Event calendar'), 'Events'],
@@ -126,6 +132,7 @@ export default function Owner({ openWeb, onBack }) {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         <Approvals />
         <Handovers />
+        <TeamNow />
         <Small style={{ marginBottom: 12 }}>In Menu, Events and the other editing tools: swipe right to see the website with your changes before saving, swipe left to come back.</Small>
         {GROUPS.map(([title, tiles]) => (
           <View key={title} style={{ marginBottom: 6 }}>

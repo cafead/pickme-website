@@ -124,6 +124,24 @@ module.exports = function alerts(x) {
   }
   if (process.env.TEAM_CLOCK !== 'off') setInterval(() => tick().catch((e) => console.error('Alerts clock:', e.message)), 5e3).unref();
 
+  // Build of 9 Dec 2026: what the Android "always running" service asks every 10 seconds. It rings a new order at once
+  // even when Firebase is slow or the phone put the app to sleep. Same rules as the pushes: the cafe phone first, off
+  // duty = nothing, "New orders" switched off in Settings = nothing.
+  app.get('/api/team/pulse', allow('admin', 'staff', 'driver'), (req, res) => {
+    const me = idOf(req);
+    const t = String(req.query.t || '');
+    const row = t ? DELIV.tokens.get().find((k) => k.token === t && k.kind !== 'customer') : null;
+    if (row && (row.off || (Array.isArray(row.mute) && row.mute.includes('order')))) return res.json({ waiting: 0, ring: [], off: Boolean(row.off) });
+    const typeOf = (o) => (o.type === 'delivery' ? 'Delivery' : o.type === 'pickup' ? 'Pickup' : 'At the cafe');
+    const list = orders.get().slice(0, 200);
+    const ring = req.session.role === 'driver'
+      ? list.filter((o) => o.type === 'delivery' && o.driver && o.driver.id === me && !['done', 'cancelled'].includes(o.status) && o.delivery && o.delivery.status === 'assigned' && !o.delivery.eta)
+        .map((o) => ({ id: o.id, title: `New delivery ${o.id}`, body: `Tap to say when you can be at the cafe. Rs. ${o.total}` }))
+      : list.filter((o) => o.status === 'pending' && Date.now() - ms(o.createdAt) < 20 * 60e3 && !(waiting(o) && o.ring.first !== me))
+        .map((o) => ({ id: o.id, title: `New order ${o.id}`, body: `${o.ring && o.ring.all ? 'The cafe phone has not answered. ' : ''}${typeOf(o)}${o.tableNo ? `, table ${o.tableNo}` : ''} · Rs. ${o.total}` }));
+    res.json({ waiting: ring.length, ring });
+  });
+
   // Which phones the server can ring: one row per phone that registered for notifications, with its login, the app
   // version and whether it is on duty. The owner sees it under "Which phone rings first" (to find a silent phone).
   function phones() {

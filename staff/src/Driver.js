@@ -14,6 +14,7 @@ import { C, rs, clock, minsLeft, shadow, themed } from './theme';
 import { Top, Card, Pill, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Note, Press, Bar, Sheet, Field, Toggle, Avatar, useToast, useTick } from './ui';
 import { startSharing, stopSharing, isSharing, locState, fixLoc } from './driverTask';
 import { quiet, ring } from './notify';
+import ComingUp, { useComingUp } from './ComingUp';
 
 // Next build (owner, 5 Dec 2026): "Received, going to the cafe" with 5 / 10 / 15 / 20 / other minutes (and "Here").
 const TIMES = [5, 10, 15, 20, 0];
@@ -178,6 +179,8 @@ export default function Driver({ openRecord }) {
   const [pull, setPull] = useState(false);
   const [paying, setPaying] = useState(null);
   const [share, setShare] = useState(false);
+  const [up, reloadUp] = useComingUp(true); // build of 9 Dec 2026: deliveries booked for later
+  const [upOpen, setUpOpen] = useState(false);
   const [loc, setLoc] = useState({ ok: true, why: '' });
   const [gate, setGate] = useState(false);
   const active = data.mine.active || [];
@@ -238,6 +241,8 @@ export default function Driver({ openRecord }) {
         </View>
       </Top>
       {offline ? <View style={{ backgroundColor: C.bad, paddingVertical: 6 }}><Text style={{ color: '#fff', fontWeight: '700', textAlign: 'center' }}>No internet</Text></View> : null}
+      {up && up.rows.length ? <Press testID="coming-up" onPress={() => setUpOpen(true)} style={{ margin: 16, marginBottom: 0, minHeight: 48, borderRadius: 14, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, justifyContent: 'center' }}><Text style={{ color: C.ink, fontWeight: '800' }}>📅 Coming up: {up.rows.length} {up.rows.length === 1 ? 'delivery' : 'deliveries'} booked for later ›</Text></Press> : null}
+      <ComingUp open={upOpen} onClose={() => setUpOpen(false)} data={up} reload={reloadUp} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={pull} onRefresh={async () => { setPull(true); await refresh(); setPull(false); }} colors={[C.gold]} />}>
         {leave ? <Note kind="warn" style={{ marginBottom: 12 }}>You are on leave. Customers cannot choose delivery until you switch back to On duty.</Note> : null}
         {data.state.adminOff ? <Note kind="warn" style={{ marginBottom: 12 }}>The owner has switched delivery off on the website.</Note> : null}

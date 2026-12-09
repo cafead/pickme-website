@@ -244,8 +244,8 @@ export function ToastHost({ children }) {
   );
 }
 // An on/off switch that buzzes when it is flipped (when Vibration is on), like every button.
-export function Toggle({ value, onValueChange, color = C.gold }) {
-  return <Switch value={value} onValueChange={(v) => { tap(); onValueChange(v); }} trackColor={{ true: color, false: '#CFC4B2' }} thumbColor="#fff" />;
+export function Toggle({ value, onValueChange, color = C.gold, testID }) {
+  return <Switch testID={testID} value={value} onValueChange={(v) => { tap(); onValueChange(v); }} trackColor={{ true: color, false: '#CFC4B2' }} thumbColor="#fff" />;
 }
 // A round profile picture, or the first letter of the name.
 export function Avatar({ uri, name, size = 44, ring }) {

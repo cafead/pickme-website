@@ -77,7 +77,13 @@ function Greeting({ on }) {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!on) return;
-    AsyncStorage.getItem('pms.greetDay').then((d) => { if (d !== npDay()) setShow(true); }).catch(() => {});
+    // Build of 9 Dec 2026 (owner: "on website too but once a day"): the server keeps the day it was seen, so seen on
+    // the website = not again on the phone that day (and the other way round). Offline: the phone's own day.
+    AsyncStorage.getItem('pms.greetDay').then(async (d) => {
+      if (d === npDay()) return;
+      try { const g = await api.greeting(); if (g && g.show === false) { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); return; } } catch (e) { /* offline: show it */ }
+      setShow(true);
+    }).catch(() => {});
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   // 2.0.2: start the fade-in only once the card is on the screen. Started before (in the same moment as setShow),
   // the iPhone never showed the card: it stayed invisible but still caught the first tap after logging in
@@ -85,7 +91,7 @@ function Greeting({ on }) {
   useEffect(() => { if (show) Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 10, bounciness: 6 }).start(); }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!show) return null;
   const q = quoteFor(npDay());
-  const bye = () => { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); Animated.timing(v, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShow(false)); };
+  const bye = () => { AsyncStorage.setItem('pms.greetDay', npDay()).catch(() => {}); api.greetingSeen().catch(() => {}); Animated.timing(v, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setShow(false)); };
   const h = new Date(Date.now() + 345 * 60e3).getUTCHours();
   return (
     <Animated.View style={[s.greetWrap, { opacity: v }]}>

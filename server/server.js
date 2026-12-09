@@ -684,7 +684,7 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 // Build of 9 Dec 2026: every API call from a signed-in staff phone, rider phone or the counter is "seen" (owner's
 // "Team now": who is online right now).
-app.use('/api', (req, res, next) => { try { if (ALERTS) { const ses = readSession(req); if (ses) ALERTS.touch(ses); } } catch (e) { /* never stops a request */ } next(); });
+app.use('/api', (req, res, next) => { try { if (ALERTS && req.path !== '/team/pulse') { const ses = readSession(req); if (ses) ALERTS.touch(ses); } } catch (e) { /* never stops a request */ } next(); });
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -1604,6 +1604,8 @@ app.get('/api/auth/me', (req, res) => {
     cafe: content.get().brand.name,
     email: Boolean(process.env.RESEND_API_KEY && process.env.NOTIFY_EMAIL),
     whatsapp: Boolean(process.env.CALLMEBOT_APIKEY && process.env.NOTIFY_WHATSAPP),
+    // Build of 9 Dec 2026: the login that rings first (the cafe phone) keeps the app running by default.
+    ringsFirst: Boolean(s && BILLS && String((BILLS.SETUP().firstRing || {}).staffId || '') === (s.staff ? s.staff.id : 'owner')),
   });
 });
 

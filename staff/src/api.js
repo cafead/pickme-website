@@ -153,3 +153,10 @@ export const pushUnregister = (t) => post('/api/push/unregister', { token: t });
 // see who uses which version on which phone.
 export const version = (phone) => post('/api/team/version/check', phone);
 export const changePassword = (current, next) => post('/api/desk/me/password', { current, next });
+
+// Build of 9 Dec 2026
+export const comingUp = () => get('/api/team/coming-up'); // bookings, later orders, cake pre-orders by day
+export const teamNow = () => get('/api/admin/team-now'); // owner: who is online now
+export const greeting = () => get('/api/admin/greeting'); // Arpana's line, once a day in total (phone or website)
+export const greetingSeen = () => post('/api/admin/greeting/seen', {});
+export const supplies = () => get('/api/desk/supplies'); // for the owner's Shopping list tile number
