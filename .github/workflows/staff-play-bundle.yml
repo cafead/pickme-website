@@ -1,0 +1,40 @@
+# Google Play (internal testing): builds the staff app as an Android App Bundle (.aab) on EAS, profile "play"
+# (no install permissions, Play updates the app). Runs on a push to the branch "staff-play-bundle" only.
+# Then copies the .aab to a new branch "staff-aab-<versionCode>" so it can be uploaded to Play Console from a browser.
+# It never publishes anything to Play.
+name: Staff Play app bundle (EAS)
+on:
+  push:
+    branches: [staff-play-bundle]
+permissions:
+  contents: write
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: staff
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: staff/package-lock.json
+      - run: npm ci
+      - name: Build the app bundle on EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          npx --yes eas-cli@latest build -p android --profile play --non-interactive --wait --json > build.json || { cat build.json; exit 1; }
+          node -e "const b=require('./build.json')[0];console.log('BUILD', b.id, b.status, b.appBuildVersion, b.artifacts&&b.artifacts.applicationArchiveUrl)"
+      - name: Copy the bundle to a branch
+        run: |
+          URL=$(node -e "console.log(require('./build.json')[0].artifacts.applicationArchiveUrl)")
+          VC=$(node -e "console.log(require('./build.json')[0].appBuildVersion)")
+          mkdir -p /tmp/aab && curl -fsSL "$URL" -o /tmp/aab/pick-me-cafe-staff.aab
+          cd /tmp/aab && git init -q -b "staff-aab-$VC" && git add . && git -c user.email=actions@github.com -c user.name=actions commit -qm "Staff Play app bundle versionCode $VC"
+          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "staff-aab-$VC"
+          echo "AAB branch: staff-aab-$VC"
