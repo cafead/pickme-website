@@ -2246,7 +2246,7 @@
    * The order waits on the server until Fonepay itself confirms the payment; this sheet shows the QR with the amount
    * already in it, the bank apps on phones, a 10-minute clock, and asks the server every 3 s. Paid -> orderDone.
    * The pending payment is kept in localStorage (pm_fp), so coming back from the bank app (even in a new tab) opens it again. */
-  const FP = { timer: 0, pend: null, v: null, banks: [], qr: '' };
+  const FP = { timer: 0, pend: null, v: null, banks: [], qr: '', choose: true, blob: null };
   const fpPending = () => { try { const p = JSON.parse(localStorage.getItem('pm_fp') || 'null'); return p && p.ref && p.res && Date.now() - (p.at || 0) < 2 * 3600e3 ? p : null; } catch (e) { return null; } };
   const fpSave = () => { try { localStorage.setItem('pm_fp', JSON.stringify(FP.pend)); } catch (e) { /* no storage */ } };
   const fpDrop = () => { try { localStorage.removeItem('pm_fp'); } catch (e) { /* no storage */ } };
@@ -2289,6 +2289,7 @@
         : over ? `<p class="fp-state fp-state--bad" role="alert">${st === 'failed' ? 'The payment did not go through.' : 'This QR has run out.'} If money did leave your account, your order is made as soon as Fonepay tells us.</p>
           <button type="button" class="btn" data-act="fp-again"><span>Make a new QR</span></button>
           <button type="button" class="btn btn--ghost" data-act="fp-instead"><span>${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</span></button>`
+        : FP.choose && onPhone() ? fpChooser(banks, p)
         : `<p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
           ${banks.length ? `<p class="fp-h">Choose the app you pay with</p>
             ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
@@ -2301,6 +2302,39 @@
           <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`}
         <button type="button" class="btn btn--ghost" data-act="fp-close"><span>Close</span></button>
       </div>`;
+  }
+  /* Owner, 9 Dec 2026 23:20: "prompt the user to choose between apps as soon as the QR appears". On phones the pay
+   * screen opens on this chooser: every bank app Fonepay lists (opens with the payment filled in), eSewa (it pays
+   * Fonepay QR: the QR picture is saved, then eSewa opens to scan it from the gallery) and "Other app" (the phone's own
+   * share menu with the QR picture, for Khalti and any other wallet). "Show the QR" goes to the QR. */
+  const ESEWA_PKG = 'com.f1soft.esewa';
+  const canShareFiles = () => { try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type: 'image/png' })], 'q.png', { type: 'image/png' })] })); } catch (e) { return false; } };
+  function fpChooser(banks, p) {
+    const share = canShareFiles();
+    return `<p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
+      <p class="fp-h">Pay ${esc(rs(p.res.total))} with</p>
+      ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
+      <div class="fp-banks" id="fp-banks">
+        <button type="button" class="fp-bank fp-bank--esewa" data-act="fp-esewa" data-name="esewa"><span class="fp-ini fp-ini--esewa" aria-hidden="true">e</span><span>eSewa</span></button>
+        ${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}
+        ${share ? '<button type="button" class="fp-bank" data-act="fp-share" data-name="other khalti wallet"><span class="fp-ini" aria-hidden="true">⋯</span><span>Other app (Khalti, any wallet)</span></button>' : ''}
+      </div>
+      <p class="hint">A bank app opens with Pick Me Cafe and the amount filled in: just confirm. eSewa${share ? ' and other apps' : ''}: the QR is saved to your phone, then scan it from your gallery in the app.</p>
+      <button type="button" class="btn btn--ghost" data-act="fp-showqr"><span>Show the QR</span></button>
+      <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`;
+  }
+  async function fpQrBlob() {
+    if (FP.blob) return FP.blob;
+    const r = await fetch((FP.v || {}).qrPng);
+    FP.blob = await r.blob();
+    return FP.blob;
+  }
+  function fpSaveQr(blob) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pick-me-cafe-fonepay-${FP.pend.res.id}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
   // A bank icon that does not load is left out (the bank's name stays).
   const fpIcons = () => {
@@ -2338,6 +2372,7 @@
     }, 1000);
   }
   function openFonepay(pend, view) {
+    FP.choose = true; FP.blob = null;
     FP.pend = pend; FP.v = view; FP.banks = (view && view.banks) || pend.banks || []; FP.qr = (view && view.qr) || pend.qr || '';
     FP.pend.banks = FP.banks; FP.pend.qr = FP.qr;
     fpSave();
@@ -2361,11 +2396,31 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && FP.pend && $('#fp-modal', layer())) fpPoll(); });
   const FP_ACT = {
+    'fp-showqr'() { FP.choose = false; fpPaint(); },
+    async 'fp-esewa'() {
+      try {
+        const blob = await fpQrBlob();
+        if (isAndroid) {
+          fpSaveQr(blob);
+          toast('QR saved. In eSewa choose Scan, then the gallery picture.');
+          setTimeout(() => { location.href = `intent://#Intent;package=${ESEWA_PKG};S.browser_fallback_url=${encodeURIComponent(`https://play.google.com/store/apps/details?id=${ESEWA_PKG}`)};end`; }, 700);
+        } else if (canShareFiles()) {
+          await navigator.share({ files: [new File([blob], `pick-me-cafe-fonepay-${FP.pend.res.id}.png`, { type: 'image/png' })] });
+          toast('Choose "Save Image", then open eSewa, Scan, and pick it from your photos.');
+        } else { fpSaveQr(blob); toast('QR saved. Open eSewa, Scan, and pick it from your photos.'); }
+      } catch (e) { if (!e || e.name !== 'AbortError') toast('Could not save the QR. Take a screenshot instead.'); }
+    },
+    async 'fp-share'() {
+      try {
+        const blob = await fpQrBlob();
+        await navigator.share({ files: [new File([blob], `pick-me-cafe-fonepay-${FP.pend.res.id}.png`, { type: 'image/png' })], title: `Pay ${rs(FP.pend.res.total)} to Pick Me Cafe` });
+      } catch (e) { if (!e || e.name !== 'AbortError') toast('Could not open the share menu. Take a screenshot of the QR instead.'); }
+    },
     async 'fp-again'(el) {
       el.disabled = true;
       try {
         const v = await call('POST', '/api/pay/fonepay/again', { ref: FP.pend.ref, key: FP.pend.res.key });
-        FP.pend.ref = v.ref; FP.v = v; FP.banks = v.banks || FP.banks; FP.qr = v.qr || FP.qr; FP.pend.banks = FP.banks; FP.pend.qr = FP.qr;
+        FP.pend.ref = v.ref; FP.v = v; FP.blob = null; FP.choose = true; FP.banks = v.banks || FP.banks; FP.qr = v.qr || FP.qr; FP.pend.banks = FP.banks; FP.pend.qr = FP.qr;
         fpSave(); fpPaint(); fpStart();
       } catch (e) { el.disabled = false; toast(e.message); }
     },
