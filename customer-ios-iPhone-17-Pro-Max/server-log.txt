@@ -1,0 +1,4 @@
+Firebase push for staff phones: NOT set up (phones ring only while the app is open)
+Pick Me Cafe is running on port 3111. Data folder: /tmp/pm-test
+TEST CODE sita@example.com 698793 is your Pick Me Cafe code
+Working hours: 0 phone(s) switched on at opening time

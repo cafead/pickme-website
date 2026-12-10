@@ -1,0 +1,54 @@
+Running on iPhone 17 Pro Max - iOS 26.2 - 834851D9-F360-4B86-84CE-FB315FCCD497
+ > Flow 06-cafe-later-cancel
+Launch app "np.com.pickmecafe.app" with clear state... COMPLETED
+Assert that "Continue as a guest" is visible... COMPLETED
+Tap on "Continue as a guest"... COMPLETED
+Assert that "Menu" is visible... COMPLETED
+Tap on "Menu"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Single Rs. 140.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Add to order.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that id: view-order is visible... COMPLETED
+Tap on id: view-order... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Continue.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: how-dinein... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Table 2"... COMPLETED
+Tap on "Later"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Tomorrow.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until "10:00 AM" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "10:00 AM"... COMPLETED
+Take screenshot f01-cafe-later... COMPLETED
+Scrolling DOWN until id: f-your-name is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-your-name... COMPLETED
+Erase 30 characters... COMPLETED
+Input text Cafe Guest... COMPLETED
+Tap on (Optional) "Ordering from abroad.*"... COMPLETED
+Scrolling DOWN until "Place order" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Place order"... COMPLETED
+Assert that "Received" is visible... COMPLETED
+Wait for animation to end...WARNING: GL pipe is running in software mode (Renderer ID=0x1020400)
+ COMPLETED
+Take screenshot f02-placed... COMPLETED
+Scrolling DOWN until "Cancel this order.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Cancel this order.*"... COMPLETED
+Tap on "(?i)cancel order"... FAILED
+
+Element not found: Text matching regex: (?i)cancel order
+
+Element with Text matching regex: (?i)cancel order not found. Check the UI hierarchy in debug artifacts to verify if the element exists.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state.
+- This could be a real regression that needs to be addressed.
+
+==== Debug output (logs & screenshots) ====
+
+/Users/runner/.maestro/tests/2026-12-10_045738

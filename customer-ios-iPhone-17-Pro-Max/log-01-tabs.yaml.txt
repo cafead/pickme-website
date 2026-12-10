@@ -1,0 +1,38 @@
+Running on iPhone 17 Pro Max - iOS 26.2 - 834851D9-F360-4B86-84CE-FB315FCCD497
+ > Flow 01-tabs
+Launch app "np.com.pickmecafe.app" with clear state... COMPLETED
+Assert that "Continue as a guest" is visible... COMPLETED
+Take screenshot a00-welcome... COMPLETED
+Tap on "Create an account"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a00b-welcome-create... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Continue as a guest"... COMPLETED
+Assert that "Menu" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a01-home... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot a02-home-scrolled... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot a03-home-scrolled-more... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot a04-home-end... COMPLETED
+Tap on "Menu"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a05-menu... COMPLETED
+Swiping in LEFT direction in 400 ms... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a06-menu-swiped... COMPLETED
+Tap on "Cakes"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a07-cakes... COMPLETED
+Tap on "Book"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a08-book... COMPLETED
+Tap on "Orders"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a09-orders-empty... COMPLETED
+Tap on "Me"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a10-me... COMPLETED
