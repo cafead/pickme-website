@@ -1,19 +1,6 @@
-- The chat typing box rises with the keyboard as soon as it opens
-- New delivery steps: the barista taps "Receive and start preparing", the rider answers "Received, going to the cafe" with 5 / 10 / 15 / 20 minutes, and the customer is told only what has really happened
-- Print bill in one tap right after Receive (Android)
-- Rider: Start ride (with "I am leaving the cafe with the order" under it) works only with location on and "Allow all the time"; if location goes off during a ride, the phone rings and the counter is told
-- The ride starts by itself when the rider leaves the cafe with a prepared order; the counter can also start it for him
-- Rider: "I am at the address" tells the customer the rider has arrived
-- Cash from the rider: take all of it at once; each order closes when its cash is taken
-- Chats like WhatsApp: send photos (several at once, with a caption), take a photo, send a file (PDF, Word, Excel) or your location
-- Voice messages: hold the microphone to record, let go to send, slide left to cancel; play at 1x, 1.5x or 2x
-- Hold a message: react, reply, copy, forward to another chat, edit (15 minutes), pin, info, delete for you or for everyone
-- Ticks on your messages: ✓ sent, ✓✓ delivered, blue ✓✓ seen; Info shows who has read it in the team chat
-- See who is typing and who is online in the team chat and private chats
-- Type @ in the team chat to mention someone: their phone rings even when the chat is muted
-- Search inside a chat, pinned messages on top, a button down to the newest message, day lines and "New messages"
-- Mute a chat with the bell; links and phone numbers can be tapped; double-tap a message for a heart
-- Messages written without internet wait with a clock and go by themselves when the internet is back
-- Reply straight from the notification of a chat message
-- Short messages no longer show as thin bars; the quick answers always show their words
-- Every delivery card has Chat: it opens that customer's chat about the order
+- Same gap between every card on the Counter (Coming up, reminder cards, cash cards, orders)
+- The five tiles at the top of the Counter are the same width; "Sales" is no longer cut short
+- Settings: the three Night look choices sit on one line
+- Arpana's dashboard: tiles in a row are the same height; Team now says "Not opened the app yet"
+- "Rider" instead of "driver" on the Counter and in More
+- The payment QR tile no longer mentions eSewa
