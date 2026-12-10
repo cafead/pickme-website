@@ -3231,6 +3231,7 @@
         <label class="f"><span>Name</span><input name="name" maxlength="80" autocomplete="name" value="${esc(me.name)}"></label>
         <label class="f"><span>Phone number ${me.phone ? (me.phoneVerified ? '<small class="ok">confirmed</small>' : '<small>not confirmed yet</small>') : ''}</span><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" value="${esc(me.phone)}" placeholder="98XXXXXXXX"></label>
         <label class="f f--wide"><span>Delivery address</span><textarea name="address" rows="2" maxlength="300" placeholder="Tole, landmark, ward">${esc(me.address)}</textarea></label>
+        ${FEATURE('mapPin') ? `<div class="f f--wide" id="acct-pin">${acctPinHtml(me)}</div>` : ''}
         <div class="f"><span>Birthday ${me.birthday ? '<small>(ask us to change it)</small>' : '<small>(for birthday points; can be set once)</small>'}</span>
           <div class="row row--tight"><select name="bmonth" aria-label="Birthday month"${me.birthday ? ' disabled' : ''}><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${i + 1}"${bm === i + 1 ? ' selected' : ''}>${m}</option>`).join('')}</select>
           <select name="bday" aria-label="Birthday day"${me.birthday ? ' disabled' : ''}><option value="">Day</option>${Array.from({ length: 31 }, (x, i) => `<option${bd === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></div></div>
@@ -3255,6 +3256,19 @@
         <button type="button" class="set-row set-row--bad" data-act="deleteacct">${ICON.x}<span>Delete my account</span></button>
         <p class="hint">Deleting your account removes your login, details and points. Your past orders stay in the cafe's records without your account.</p>
       </section>${general}`;
+  }
+  // 10 Dec 2026 (15 Dec plan item 1, website part): the saved delivery address can carry a map pin, as in the app.
+  // The pin belongs to the first saved address (the one the website shows); checkout starts from it.
+  function acctPinOf(me) {
+    if (S.acctPin !== undefined && S.acctPinFor === (me && me.id)) return S.acctPin;
+    const a = me && Array.isArray(me.addresses) ? me.addresses[0] : null;
+    return a && Number.isFinite(Number(a.lat)) && (a.lat || a.lng) ? { lat: Number(a.lat), lng: Number(a.lng) } : null;
+  }
+  function acctPinHtml(me) {
+    const p = acctPinOf(me);
+    return p
+      ? `<p class="pin-set">${ICON.pin}<span>Pinned on the map · ${kmText(p)} from the cafe</span></p><div class="row"><button type="button" class="btn btn--ghost btn--small" data-act="acct-pin"><span>Move the pin</span></button><button type="button" class="btn btn--ghost btn--small" data-act="acct-unpin"><span>Remove the pin</span></button></div>`
+      : `<button type="button" class="btn btn--ghost btn--small" data-act="acct-pin">${ICON.pin}<span>Pin it on the map</span></button><p class="hint">Helps our rider find you. Press Save my details after pinning.</p>`;
   }
   function signinHtml() {
     return `<form class="form" data-form="signin" novalidate>${googleHtml()}
@@ -3379,8 +3393,19 @@
     },
     async profile(d, form) {
       const body = { name: d.name, phone: d.phone, address: d.address, username: d.username, prefs: { orderUpdates: true, offers: Boolean(form.elements.offers.checked) }, device: DEVICE };
+      if (FEATURE('mapPin')) {
+        // The first saved address follows the box and the pin; the app's other saved addresses stay as they are.
+        const list = Array.isArray(A.me.me.addresses) ? A.me.me.addresses.slice() : [];
+        const pin = acctPinOf(A.me.me);
+        const text = String(d.address || '').trim();
+        if (pin && !text) throw new Error('Please also write the address (tole, landmark) that goes with the pin.');
+        if (text) list[0] = { ...(list[0] || { label: 'Home' }), text, lat: pin ? pin.lat : undefined, lng: pin ? pin.lng : undefined };
+        else if (list.length) list.shift();
+        body.addresses = list.map((a) => { const o = { ...a }; if (o.lat === undefined) { delete o.lat; delete o.lng; } return o; });
+      }
       if (!A.me.me.birthday && d.bmonth && d.bday) body.birthday = `${String(d.bmonth).padStart(2, '0')}-${String(d.bday).padStart(2, '0')}`;
       A.me = await call('PATCH', '/api/account/me', body);
+      S.acctPin = undefined;
       if (d.phone) store.set('pm_phone', normPhone(d.phone));
       paintAccount();
       toast('Saved.');
@@ -3572,6 +3597,8 @@
     set('phone', (me && me.phone) || store.get('pm_phone', ''));
     set('name', me && me.name);
     set('address', me && me.address);
+    // A pinned saved address gives the checkout its delivery spot (the customer can still change it).
+    if (me && !S.coLoc) { const pin = acctPinOf(me); if (pin) { S.coLoc = { ...pin, acc: 0 }; paintPin(); feePaint(); } }
     S.coPts = 0;
     checkoutPoints();
   }
@@ -3711,7 +3738,8 @@
     try { G = await loadGmap(); if (!(await G.key())) return false; } catch (e) { return false; }
     closeMapRaw();
     const area = AREA();
-    const start = S.coLoc || { lat: area.lat, lng: area.lng };
+    const from = mpFrom();
+    const start = from || { lat: area.lat, lng: area.lng };
     const box = document.createElement('div');
     box.id = 'map-pick';
     box.setAttribute('role', 'dialog');
@@ -3720,7 +3748,7 @@
       <div id="mp-map"></div>
       <div class="mp-foot"><p class="hint" id="mp-info"></p>
         <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps" aria-label="Use my location">${ICON.pin}<span>My location</span></button>
-        <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
+        <button type="button" class="btn" data-act="mp-ok"><span>${S.mpFor === 'account' ? 'Pin it here' : 'Deliver here'}</span></button>
         <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
     document.body.appendChild(box);
     navPush('map', closeMapRaw);
@@ -3739,23 +3767,26 @@
       });
     };
     try {
-      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: S.coLoc ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
+      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: from ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
       S.mp = { map: h.map, pin: h.pin, acc: 0, google: true };
     } catch (e) {
       S.noGoogle = true; closeMapRaw(); return false; // the free map opens instead
     }
     info(start);
-    if (!S.coLoc) ACT['mp-gps'](true);
+    if (!from) ACT['mp-gps'](true);
     return true;
   }
   // Choose the delivery spot: a full-screen map with a pin that can be dragged, and "Use my location".
+  // Where the map starts: the checkout's pin, or the saved address's pin when the account opens it.
+  const mpFrom = () => (S.mpFor === 'account' ? acctPinOf(A.me && A.me.me) : S.coLoc);
   async function openMapPicker() {
     if (await openGooglePicker()) return;
     let L;
     try { L = await loadLeaflet(); } catch (e) { return toast(e.message); }
     closeMapRaw();
     const area = AREA();
-    const start = S.coLoc || { lat: area.lat, lng: area.lng };
+    const from = mpFrom();
+    const start = from || { lat: area.lat, lng: area.lng };
     const box = document.createElement('div');
     box.id = 'map-pick';
     box.setAttribute('role', 'dialog');
@@ -3764,11 +3795,11 @@
       <div id="mp-map"></div>
       <div class="mp-foot"><p class="hint" id="mp-info"></p>
         <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps" aria-label="Use my location">${ICON.pin}<span>My location</span></button>
-        <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
+        <button type="button" class="btn" data-act="mp-ok"><span>${S.mpFor === 'account' ? 'Pin it here' : 'Deliver here'}</span></button>
         <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
     document.body.appendChild(box);
     navPush('map', closeMapRaw);
-    const map = L.map('mp-map', { zoomControl: true }).setView([start.lat, start.lng], S.coLoc ? 17 : 14);
+    const map = L.map('mp-map', { zoomControl: true }).setView([start.lat, start.lng], from ? 17 : 14);
     tiles(L).addTo(map);
     L.circle([area.lat, area.lng], { radius: (Number(area.radiusKm) || 7) * 1000, color: '#A8843A', weight: 1.5, fillOpacity: 0.04 }).addTo(map);
     L.marker([area.lat, area.lng], { icon: pinIcon(L, 'cafe', '☕'), interactive: false }).addTo(map);
@@ -3791,7 +3822,7 @@
     S.mp = { map, pin, acc: 0 };
     info();
     setTimeout(() => map.invalidateSize(), 50);
-    if (!S.coLoc) ACT['mp-gps'](true);
+    if (!from) ACT['mp-gps'](true);
   }
   function closeMapRaw() {
     const b = $('#map-pick');
@@ -3840,11 +3871,20 @@
   }
   Object.assign(ACT, FP_ACT);
   Object.assign(ACT, {
-    'mp-open'() { openMapPicker(); },
+    'mp-open'() { S.mpFor = 'checkout'; openMapPicker(); },
+    'acct-pin'() { S.mpFor = 'account'; openMapPicker(); },
+    'acct-unpin'() { S.acctPin = null; S.acctPinFor = A.me && A.me.me && A.me.me.id; const b = $('#acct-pin'); if (b) b.innerHTML = acctPinHtml(A.me.me); },
     'mp-close'() { closeMapPicker(); },
     'mp-ok'() {
       if (!S.mp) return;
       const p = S.mp.pin.getLatLng();
+      if (S.mpFor === 'account') {
+        S.acctPin = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 }; S.acctPinFor = A.me && A.me.me && A.me.me.id;
+        S.mpFor = 'checkout';
+        closeMapPicker();
+        const b = $('#acct-pin'); if (b) b.innerHTML = acctPinHtml(A.me.me);
+        return;
+      }
       S.coLoc = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6, acc: Math.round(S.mp.acc || 0) };
       setTimeout(() => { const f = $('form[data-form=checkout]', layer()); if (f) deliveryNote(f); }, 400);
       try { sessionStorage.setItem('pm_pin', JSON.stringify(S.coLoc)); } catch (e) { /* no storage */ }
