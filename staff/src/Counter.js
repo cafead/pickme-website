@@ -488,7 +488,7 @@ function Stat({ n, label, hot, wide, onPress }) {
   if (onPress) return <View style={[box, { padding: 0, overflow: 'hidden' }]}><Press onPress={onPress} scale={0.95} style={s.statIn}>{inner}</Press></View>;
   // 10 Dec 2026: every tile has its padding inside, so all five are the same width (the tappable Sales tile was 20 px
   // narrower, and its label was cut to "S…" on a 360 px phone).
-  return <View style={[box, { padding: 0 }]}><View style={s.statIn}>{inner}</View></View>;
+  return <View style={[box, { padding: 0 }]}><View style={s.statPad}>{inner}</View></View>;
 }
 const s = themed(() => ({
   upRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginBottom: 12, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
@@ -497,6 +497,7 @@ const s = themed(() => ({
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
   statIn: { flex: 1, paddingVertical: 10, paddingHorizontal: 8 },
+  statPad: { paddingVertical: 10, paddingHorizontal: 8 }, // no flex: flex 1 in a box of no set height came out 0 high on Android (run 30: empty tiles)
   statN: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'], alignSelf: 'stretch' },
   // 4 Dec iPhone run: "Sales" showed as "Sal..." in its tappable tile. Both lines take the tile's full width and shrink a little rather than cut.
   statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700', alignSelf: 'stretch' },
