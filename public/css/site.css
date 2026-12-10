@@ -1690,3 +1690,10 @@ body.lock .lv-bar { display: none; }
 .fp-bank span { min-width: 0; overflow-wrap: anywhere; }
 .fp-steps { text-align: left; margin: 0; padding-left: 1.2em; display: grid; gap: 4px; max-width: 36ch; }
 .modal--fp .btn { width: 100%; justify-content: center; }
+.fp-find { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font: inherit; }
+.fp-bank[hidden] { display: none; }
+.fp-ini { width: 28px; height: 28px; border-radius: 50%; background: var(--tint); display: grid; place-items: center; font-weight: 600; flex: none; }
+.modal--fp .fp-banks { max-height: 46vh; }
+button.fp-bank { font: inherit; cursor: pointer; }
+.fp-ini--esewa { background: #60BB46; color: #fff; }
+.fp-bank--mine { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
