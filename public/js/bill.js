@@ -719,13 +719,13 @@
     if (!o) return toast('That order is not in the list any more.', true);
     try {
       if (o.billNo) { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(o.billNo)}`); openPaper(billRows(bl, true), { label: bl.no, printNow, bill: bl }); return; }
-      if (o.paid) { billOrder(o.id); await saveBill(printNow, false, false); return; }
-      billOrder(o.id);
+      if (o.paid) { billOrder(o); await saveBill(printNow, false, false); if (S.bills) loadBills(S.bills.date).then(() => S.tab === 'bills' && $('sheet').hidden && ($('view').innerHTML = billsView())).catch(() => {}); return; }
+      billOrder(o);
       if (printNow && ['delivery', 'pickup'].includes(o.type)) await saveBill(true, false, true);
     } catch (e) { toast(e.message, true); }
   }
   function billOrder(id) {
-    const o = S.orders.find((v) => v.id === id);
+    const o = typeof id === 'object' ? id : S.orders.find((v) => v.id === id);
     if (!o) return;
     const b = fresh();
     b.lines = o.lines.map((l) => ({ key: '', name: l.name + (l.extras && l.extras.length ? ` + ${l.extras.join(', ')}` : ''), label: l.label || '', price: Number(l.price), qty: Number(l.qty) }));
@@ -771,7 +771,7 @@
     const grp = (x, n) => { const good = x.rows.filter((b) => !b.cancelled && !b.unpaid); return `<details class="bgroup"${n === 0 || q || f !== 'all' ? ' open' : ''}><summary><span>${x.g}</span><span class="soft">${x.rows.length} bill${x.rows.length === 1 ? '' : 's'} · ${rs(good.reduce((m, b) => m + b.total, 0))}</span></summary>${x.rows.map(row).join('')}</details>`; };
     const pays = Object.entries(s.byPayment || {});
     const chip = (k, label) => `<button type="button" class="chip${f === k ? ' on' : ''}" data-bf="${esc(k)}">${esc(label)}</button>`;
-    const noBill = d.date === today ? S.orders.filter((o) => !o.billNo && ['done', 'cancelled'].includes(o.status) && nepalDay(o.createdAt) === today) : [];
+    const noBill = d.orders || (d.date === today ? S.orders.filter((o) => !o.billNo && nepalDay(o.createdAt) === today) : []);
     return `<div class="card daycard">
         <div class="dayhead"><button type="button" class="quiet" data-day="${esc(shiftDay(d.date, -1))}" aria-label="The day before">‹</button><label class="dayname"><b>${esc(dayName(d.date))}</b><input type="date" id="day" value="${esc(d.date)}" max="${esc(today)}" aria-label="Choose a day"></label><button type="button" class="quiet" data-day="${esc(shiftDay(d.date, 1))}" aria-label="The next day"${d.date >= today ? ' disabled' : ''}>›</button></div>
         <div class="bignum num">${rs(s.total)}</div>
@@ -783,7 +783,7 @@
       <input type="search" id="bq" class="bq" placeholder="Bill no., name, phone or item" value="${esc(S.bq || '')}" autocomplete="off">
       <div class="chips bchips">${chip('all', 'All')}${chip('dinein', 'Dine-in')}${chip('pickup', 'Pickup')}${chip('delivery', 'Delivery')}${pays.map(([k]) => chip(`p:${k}`, k)).join('')}${chip('cancelled', 'Cancelled')}<button type="button" class="chip quiet" data-do="show-items">${S.showItems ? 'Hide items' : 'Show items'}</button></div>
       <div class="bgroups">${groupsOf.length ? groupsOf.map(grp).join('') : `<p class="empty">${d.bills.length ? 'No bill matches.' : 'No bills on this day.'}</p>`}</div>
-      ${noBill.length ? `<details class="bgroup"><summary><span>Online orders without a bill</span><span class="soft">${noBill.length}</span></summary>${noBill.map((o) => `<div class="brow plain"><span class="bt soft num">${timeOf(o.createdAt)}</span><span class="bw"><b>${esc(o.id)}</b> · ${esc(TYPE[o.type] || o.type)}${o.name ? ` · ${esc(o.name)}` : ''}</span><span class="tag${o.status === 'cancelled' ? ' bad' : ''}">${o.status === 'cancelled' ? 'Cancelled' : 'Done'}</span><b class="num">${money(o.total).toLocaleString('en-IN')}</b></div>`).join('')}</details>` : ''}`;
+      ${noBill.length ? `<details class="bgroup" open><summary><span>Online orders without a bill</span><span class="soft">${noBill.length}</span></summary>${noBill.map((o) => `<div class="brow plain"><span class="bt soft num">${timeOf(o.createdAt)}</span><span class="bw"><b>${esc(o.id)}</b> · ${esc(TYPE[o.type] || o.type)}${o.name ? ` · ${esc(o.name)}` : ''}</span>${o.status === 'cancelled' ? '<span class="tag bad">Cancelled</span>' : `<button type="button" class="main small" data-print-order="${esc(o.id)}">Print the bill</button>`}<b class="num">${money(o.total).toLocaleString('en-IN')}</b></div>`).join('')}</details>` : ''}`;
   }
   function waitingSheet() {
     const w = (S.bills && S.bills.summary.waiting) || [];
@@ -1807,7 +1807,7 @@
     if (d.pay) { S.bill.payment = d.pay; return paintCart(); }
     if (d.tabOpen) { if (await leaveBill()) openTab(d.tabOpen); return; }
     if (d.billOrder) return billOrder(d.billOrder);
-    if (d.printOrder) return printOrderBill(S.orders.find((v) => v.id === d.printOrder), true);
+    if (d.printOrder) return printOrderBill(S.orders.find((v) => v.id === d.printOrder) || ((S.bills && S.bills.orders) || []).find((v) => v.id === d.printOrder), true);
     if (d.print) return print(paperRows(), d.print, S.open.label);
     if (d.open) { try { const b = await api('GET', `/api/desk/bills/${d.open}`); openPaper(billRows(b, true), { label: b.no, bill: b, cancelId: S.me.role === 'admin' && !b.cancelled ? b.id : '' }); } catch (err) { toast(err.message, true); } return; }
     if (d.cancel) {

@@ -431,4 +431,5 @@ The website of Pick Me Cafe, Sigreni, Hetauda-12, Makawanpur, Nepal (open 7 AM t
 
 ## Print = the bill (owner, 10 Dec 2026)
 - "We print nothing but the bill for now" (a kitchen ticket / KOT is a future feature). The "ORDER (not a bill)" slip is gone: `printOrderBill(o, printNow)` in bill.js. An order with a bill reprints that bill (Copy); an order already paid (Fonepay, eSewa, the rider) gets its bill made at once with how it was paid (POST /api/desk/bills with its orderId and no payment: server `paidOrder` / `paidHow`, `paidVia` 'online' | 'rider', `order.billNo` set, never counted twice, a second bill answers 409 with `billNo`, the same `ref` returns the same bill); an unpaid one as before (delivery / pickup "pay later" when printed).
+- Past days (owner, 10 Dec): Billing > Bills, ‹ › to any day: the bills of that day (tap = the bill with Print) and "Online orders without a bill" for that day (`orders` in GET /api/desk/bills?date=) with "Print the bill". A bill made later for a paid order keeps `paidAt` = when the customer paid, so it counts on that day.
 

@@ -327,7 +327,9 @@ module.exports = function billing(x) {
     const good = book.get().bills.filter((b) => counts(b) && payDay(b) === d);
     const byPay = {};
     good.forEach((b) => { byPay[b.payment] = money((byPay[b.payment] || 0) + b.total); });
-    res.json({ date: d, bills: list, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), deliveryFees: money(good.reduce((n, b) => n + feeOfBill(b), 0)), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
+    // 10 Dec 2026 (owner): that day's website / app orders that have no bill yet, so their bill can be printed any day.
+    const noBill = orders.get().filter((o) => !o.billNo && day(o.createdAt) === d).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    res.json({ date: d, bills: list, orders: noBill, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), deliveryFees: money(good.reduce((n, b) => n + feeOfBill(b), 0)), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
   });
   // Totals between two days (version 14): today, this week, this month or any dates; cash apart from online.
   app.get('/api/desk/bills-summary', desk, (req, res) => {
@@ -455,7 +457,7 @@ module.exports = function billing(x) {
       id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req), byName: nameOf(req),
       lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: str(b.discount && b.discount.reason, 80) }, total,
       payment: later ? 'Pay later' : paidOrder ? paidHow(paidOrder) : fpPaid ? (payments.find((v) => /fone/i.test(v)) || 'Fonepay') : payment, received: later || paidOrder ? 0 : received, change: !later && !paidOrder && received > total ? money(received - total) : 0,
-      ...(paidOrder ? { paidVia: paidOrder.payment && paidOrder.payment.collected && paidOrder.payment.collected.driverId ? 'rider' : 'online' } : {}),
+      ...(paidOrder ? { paidAt: (paidOrder.payment && (paidOrder.payment.paidAt || paidOrder.payment.at || (paidOrder.payment.collected && paidOrder.payment.collected.at))) || paidOrder.paidAt || paidOrder.createdAt, paidVia: paidOrder.payment && paidOrder.payment.collected && paidOrder.payment.collected.driverId ? 'rider' : 'online' } : {}),
       ...(later ? { unpaid: true, payWhen: later } : {}),
       ...(laterAddr ? { address: laterAddr } : {}),
       customer: { name: str(b.customer && b.customer.name, 80), pan, phone: str(b.customer && b.customer.phone, 20) },
