@@ -160,12 +160,12 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
   );
   const tools = [
     ...(!driver ? [['🚫', 'Sold out today', () => openWeb('/counter#soldout', 'Sold out today')], ['⭐', 'Points lookup', () => openWeb('/counter#points', 'Points lookup')]] : []),
-    ['🛵', driver ? 'My deliveries record' : 'Driver record', openRecord],
+    ['🛵', driver ? 'My deliveries record' : 'Rider record', openRecord],
     ...(!driver && !owner ? [['🌐', 'The website', () => Linking.openURL(api.BASE)]] : []),
   ];
   return (
     <View style={{ flex: 1 }}>
-      <Top sub={owner ? 'Owner' : driver ? 'Delivery driver' : 'Counter staff'} title={name} right={(
+      <Top sub={owner ? 'Owner' : driver ? 'Rider' : 'Counter staff'} title={name} right={(
         <Press onPress={choosePhoto} scale={0.92} style={{ alignItems: 'center' }}>
           <Avatar uri={photo ? api.imageUrl(photo) : ''} name={name} size={56} ring />
           <Text style={{ color: '#D9BF86', fontSize: 11, fontWeight: '700', marginTop: 4 }}>{photoBusy ? 'Saving…' : 'Change photo'}</Text>
