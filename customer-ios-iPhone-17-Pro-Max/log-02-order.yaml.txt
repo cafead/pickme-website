@@ -1,0 +1,78 @@
+Running on iPhone 17 Pro Max - iOS 26.2 - 87301251-DB3F-44DC-9821-6427A2A2DB90
+ > Flow 02-order
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... WARNED
+Assert that "Menu" is visible... COMPLETED
+Tap on "Menu"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Single Rs. 140.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b01-item-sheet... COMPLETED
+Tap on "Less sugar"... COMPLETED
+Tap on "Add to order.*"... COMPLETED
+Wait for animation to end...WARNING: GL pipe is running in software mode (Renderer ID=0x1020400)
+ COMPLETED
+Take screenshot b02-added... COMPLETED
+Assert that id: view-order is visible... COMPLETED
+Tap on id: view-order... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b03-cart... COMPLETED
+Tap on "Continue.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b04-details... COMPLETED
+Tap on "Place order"... COMPLETED
+Take screenshot b05-nothing-chosen-message... COMPLETED
+Tap on id: how-delivery... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b06-delivery... COMPLETED
+Scrolling DOWN until id: f-your-name is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: f-your-name... COMPLETED
+Wait for animation to end... COMPLETED
+Erase 40 characters... COMPLETED
+Input text Test Guest... COMPLETED
+Take screenshot b07-name-keyboard-up... COMPLETED
+Scrolling DOWN until id: f-phone is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: f-phone... COMPLETED
+Wait for animation to end... COMPLETED
+Erase 40 characters... COMPLETED
+Input text 9800000011... COMPLETED
+Scrolling DOWN until id: f-delivery-address is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: f-delivery-address... COMPLETED
+Wait for animation to end... COMPLETED
+Erase 40 characters... COMPLETED
+Input text Near the pipal tree, Sigreni... COMPLETED
+Take screenshot b08-address-keyboard-up... COMPLETED
+Run flow when Platform is IOS...
+  Tap on (Optional) "(DELIVERY ADDRESS|Delivery address)"... COMPLETED
+Run flow when Platform is IOS... COMPLETED
+Run flow when Platform is ANDROID...
+Run flow when Platform is ANDROID... SKIPPED
+Scrolling DOWN until id: f-note-for-the-cafe is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: f-note-for-the-cafe... COMPLETED
+Wait for animation to end... COMPLETED
+Erase 40 characters... COMPLETED
+Input text Testing... COMPLETED
+Take screenshot b09-note-keyboard-up... COMPLETED
+Tap on (Optional) "(?i)payment"... COMPLETED
+Scrolling UP until id: how-pickup is visible with speed 40, visibility percentage 50%, timeout 20000 ms, with centering disabled... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: how-pickup... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b10-pickup... COMPLETED
+Tap on (Optional) "Ordering from abroad.*"... COMPLETED
+Tap on "Place order"... COMPLETED
+Assert that ".*Help \(Chat with us\).*" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b11-placed... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot b12-order-scrolled... COMPLETED
+Tap on ".*Help \(Chat with us\).*"... COMPLETED
+Assert that ".*Cafe usually replies.*" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: chat-input... COMPLETED
+Input text Can you make it less sweet?... COMPLETED
+Take screenshot b13-chat-keyboard-up... COMPLETED
