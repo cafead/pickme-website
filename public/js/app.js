@@ -2296,7 +2296,7 @@
           ${banks.length ? `<p class="fp-h">Choose the app you pay with</p>
             ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
             <div class="fp-banks" id="fp-banks">${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}</div>
-            <p class="hint">The app opens with Pick Me Cafe and ${esc(rs(p.res.total))} already filled in: just confirm. Using eSewa, Khalti or another wallet? Save the QR below and scan it from your gallery in that app.</p>
+            <p class="hint">The app opens with Pick Me Cafe and ${esc(rs(p.res.total))} already filled in: just confirm. Using ${payOn('esewa') ? 'eSewa, ' : ''}Khalti or another wallet? Save the QR below and scan it from your gallery in that app.</p>
             <p class="fp-h">Or scan this QR</p>` : ''}
           <div class="fp-qr"><img src="${esc(v.qrPng || '')}" alt="Fonepay QR for ${esc(rs(p.res.total))}" width="260" height="260"></div>
           ${banks.length ? '' : `<ol class="fp-steps"><li>Open any bank or wallet app that pays with Fonepay QR.</li><li>Scan this QR${onPhone() ? ' (take a screenshot and choose it from your gallery)' : ' with your phone'}. The amount is already filled in.</li><li>Pay. This page changes by itself once Fonepay confirms it.</li></ol>`}
@@ -2326,12 +2326,12 @@
       <p class="fp-h">Pay ${esc(rs(p.res.total))} with</p>
       ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
       <div class="fp-banks" id="fp-banks">
-        <button type="button" class="fp-bank fp-bank--esewa" data-act="fp-esewa" data-name="esewa"><span class="fp-ini fp-ini--esewa" aria-hidden="true">e</span><span>eSewa</span></button>
+        ${payOn('esewa') ? '<button type="button" class="fp-bank fp-bank--esewa" data-act="fp-esewa" data-name="esewa"><span class="fp-ini fp-ini--esewa" aria-hidden="true">e</span><span>eSewa</span></button>' : ''}
         ${banks.map((b) => `<a class="fp-bank${key(b) === mine ? ' fp-bank--mine' : ''}" href="${esc(fpBankLink(b))}" data-fpbank="${esc(key(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}
         ${share ? '<button type="button" class="fp-bank" data-act="fp-share" data-name="other khalti wallet"><span class="fp-ini" aria-hidden="true">⋯</span><span>Other app (Khalti, any wallet)</span></button>' : ''}
       </div>
       ${hidden ? `<button type="button" class="link-btn" data-act="fp-allbanks">Show all banks (${hidden} not found on this phone)</button>` : ''}
-      <p class="hint">A bank app opens with Pick Me Cafe and the amount filled in: just confirm. eSewa${share ? ' and other apps' : ''}: the QR is saved to your phone, then scan it from your gallery in the app.</p>
+      <p class="hint">A bank app opens with Pick Me Cafe and the amount filled in: just confirm. ${payOn('esewa') ? `eSewa${share ? ' and other apps' : ''}` : share ? 'Other apps' : 'Other wallets'}: the QR is saved to your phone, then scan it from your gallery in the app.</p>
       <button type="button" class="btn btn--ghost" data-act="fp-showqr"><span>Show the QR</span></button>
       <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`;
   }
