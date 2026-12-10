@@ -1,0 +1,79 @@
+Running on test
+ > Flow 02-owner-screens
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Tap on (Optional) "Wait"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Wait
+Assert that "Log in" is visible... COMPLETED
+Tap on id: login-owner... COMPLETED
+Tap on id: login-pw... COMPLETED
+Input text test-pass-123... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Log in"... COMPLETED
+Assert that id: tab-more is visible... COMPLETED
+Tap on (Optional) "Tap to (start the day|go on)"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Tap to (start the day|go on)
+Assert that ".*Take a new order.*" is visible... COMPLETED
+Take screenshot b01-home... COMPLETED
+Run flow when "Other amount" is visible...
+Run flow when "Other amount" is visible... SKIPPED
+Scroll vertically... COMPLETED
+Take screenshot b04-home-scrolled... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot b05-home-scrolled-more... COMPLETED
+Tap on id: tab-chat... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b06-chats-customers... COMPLETED
+Tap on id: seg-team... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b07-chats-team... COMPLETED
+Tap on id: tab-more... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b08-more... COMPLETED
+Scrolling DOWN until "Settings" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Settings"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b09-settings... COMPLETED
+Tap on "Ringtone"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b09b-settings-ringtones... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot b10-settings-scrolled... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot b10b-settings-end... COMPLETED
+Scrolling DOWN until "Report a problem" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Report a problem"... COMPLETED
+Wait for animation to end... COMPLETED
+Input text test from the emulator... COMPLETED
+Take screenshot b10c-report-keyboard-up... COMPLETED
+Hide Keyboard... COMPLETED
+Press back... COMPLETED
+Press back... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b11-more-end... COMPLETED
+Tap on id: logout... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b12-log-out-asks... COMPLETED
+Tap on "Stay logged in"... COMPLETED
+Scrolling UP until id: owner-dash is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: owner-dash... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b13-owner-dashboard... COMPLETED
+Press back... COMPLETED
+Take screenshot b14-back-to-more... COMPLETED
+Press back... COMPLETED
+Take screenshot b15-back-to-counter... COMPLETED
+Tap on id: bell... COMPLETED
+Assert that "Notifications" is visible... COMPLETED
+Take screenshot b16-bell... COMPLETED
+Press back... COMPLETED
+Assert that id: tab-home is visible... COMPLETED
+Tap on id: tab-home... COMPLETED
+Assert that id: take-order is visible... COMPLETED
+Tap on id: take-order... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot b17-new-order-sheet... COMPLETED
+Tap on id: sheet-x... COMPLETED
