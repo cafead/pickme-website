@@ -401,8 +401,18 @@ module.exports = function billing(x) {
     }
     const fee = delivery ? delivery.fee : 0;
     const payments = SETUP().payments;
+    // 10 Dec 2026 (owner: "print means final bill"): an order already paid (Fonepay, eSewa, the rider) gets its bill
+    // with the way it was paid; nothing is chosen at the counter and no money is counted twice.
+    const po0 = !b.payLater && str(b.orderId, 40) ? orders.get().find((v) => v.id === str(b.orderId, 40)) : null;
+    const paidOrder = po0 && po0.paid && !po0.billNo ? po0 : null;
+    if (po0 && po0.billNo) {
+      const same = /^[a-z0-9]{8,40}$/i.test(b.ref || '') && book.get().bills.find((v) => v.ref === b.ref);
+      if (same) return res.json(same); // a retry of the bill just made
+      return res.status(409).json({ error: `This order already has bill ${po0.billNo}.`, billNo: po0.billNo });
+    }
+    const paidHow = (o) => { const m = String((o.payment && ((o.payment.collected && o.payment.collected.method) || o.payment.method)) || '').toLowerCase(); return payments.find((v) => v.toLowerCase().includes(m === 'fonepay' ? 'fone' : m || '~')) || LABEL[m] || 'Online'; };
     // Version 18: how it was paid is always chosen (cash stays in the drawer, online money goes to the bank).
-    if (!b.payLater && !payments.includes(b.payment)) return bad(res, 'Choose how it was paid: cash or one of the online ways.');
+    if (!b.payLater && !paidOrder && !payments.includes(b.payment)) return bad(res, 'Choose how it was paid: cash or one of the online ways.');
     const payment = payments.includes(b.payment) ? b.payment : payments[0];
     const total = money(subtotal - dAmount - pointsValue + fee);
     const received = Number(b.received) > 0 ? money(b.received) : 0;
@@ -432,7 +442,7 @@ module.exports = function billing(x) {
     // 9 Dec 2026: paid with the Fonepay QR with the amount: only a payment Fonepay confirmed, for this total, used once
     // (for this bill's own ref: a retry of the same bill is the twin above). Checked after every refusal above.
     let fpPaid = null;
-    if (!b.payLater && b.fonepayRef && x.fonepay && x.fonepay()) {
+    if (!b.payLater && !paidOrder && b.fonepayRef && x.fonepay && x.fonepay()) {
       if (!ref) return bad(res, 'This bill has no reference. Please try again.');
       const u = await x.fonepay().use(str(b.fonepayRef, 40), 'bill', ref, total);
       if (u.error) return bad(res, u.error);
@@ -444,7 +454,8 @@ module.exports = function billing(x) {
     const bill = {
       id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req), byName: nameOf(req),
       lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: str(b.discount && b.discount.reason, 80) }, total,
-      payment: later ? 'Pay later' : fpPaid ? (payments.find((v) => /fone/i.test(v)) || 'Fonepay') : payment, received: later ? 0 : received, change: !later && received > total ? money(received - total) : 0,
+      payment: later ? 'Pay later' : paidOrder ? paidHow(paidOrder) : fpPaid ? (payments.find((v) => /fone/i.test(v)) || 'Fonepay') : payment, received: later || paidOrder ? 0 : received, change: !later && !paidOrder && received > total ? money(received - total) : 0,
+      ...(paidOrder ? { paidVia: paidOrder.payment && paidOrder.payment.collected && paidOrder.payment.collected.driverId ? 'rider' : 'online' } : {}),
       ...(later ? { unpaid: true, payWhen: later } : {}),
       ...(laterAddr ? { address: laterAddr } : {}),
       customer: { name: str(b.customer && b.customer.name, 80), pan, phone: str(b.customer && b.customer.phone, 20) },
@@ -468,6 +479,7 @@ module.exports = function billing(x) {
       const list = orders.get();
       const o = list.find((v) => v.id === orderId);
       if (o && later) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed, to be paid ${later === 'delivery' ? 'at the door' : 'at pickup'}` }); await orders.set(list); }
+      else if (o && o.paid && !o.billNo) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} printed (already paid)` }); await orders.set(list); }
       else if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(list); }
     }
     if (x.onBill) Promise.resolve(x.onBill(bill)).catch(() => {}); // version 16: the Google review ask after a visit

@@ -712,6 +712,18 @@
       <div class="listhead"><span>Online orders to finish or pay</span></div>
       <div class="olist">${online.length ? online.map(onRow).join('') : '<p class="empty">None right now.</p>'}</div>`;
   }
+  // 10 Dec 2026 (owner: "we print nothing but the bill"): every print of an online order is its bill. Already
+  // billed: that bill again. Already paid (Fonepay, eSewa, the rider): its bill is made now with how it was paid.
+  // Not paid yet: the bill as before (delivery and pickup "pay later" when printNow).
+  async function printOrderBill(o, printNow) {
+    if (!o) return toast('That order is not in the list any more.', true);
+    try {
+      if (o.billNo) { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(o.billNo)}`); openPaper(billRows(bl, true), { label: bl.no, printNow, bill: bl }); return; }
+      if (o.paid) { billOrder(o.id); await saveBill(printNow, false, false); return; }
+      billOrder(o.id);
+      if (printNow && ['delivery', 'pickup'].includes(o.type)) await saveBill(true, false, true);
+    } catch (e) { toast(e.message, true); }
+  }
   function billOrder(id) {
     const o = S.orders.find((v) => v.id === id);
     if (!o) return;
@@ -1137,7 +1149,7 @@
   function orderRows(o) {
     const rows = [];
     head(rows);
-    rows.push(['b', 'ORDER (not a bill)'], ['rule'], ['two', 'Order', o.id]);
+    rows.push(['b', 'ORDER'], ['rule'], ['two', 'Order', o.id]);
     dateRows(rows, o.createdAt);
     rows.push(['two', 'Type', (TYPE[o.type] || o.type) + (o.tableNo ? `, table ${o.tableNo}` : '')]);
     if (o.name) rows.push(['two', 'Customer', o.name]);
@@ -1795,7 +1807,7 @@
     if (d.pay) { S.bill.payment = d.pay; return paintCart(); }
     if (d.tabOpen) { if (await leaveBill()) openTab(d.tabOpen); return; }
     if (d.billOrder) return billOrder(d.billOrder);
-    if (d.printOrder) { const o = S.orders.find((v) => v.id === d.printOrder); if (o) openPaper(orderRows(o), { label: o.id, printNow: true }); return; }
+    if (d.printOrder) return printOrderBill(S.orders.find((v) => v.id === d.printOrder), true);
     if (d.print) return print(paperRows(), d.print, S.open.label);
     if (d.open) { try { const b = await api('GET', `/api/desk/bills/${d.open}`); openPaper(billRows(b, true), { label: b.no, bill: b, cancelId: S.me.role === 'admin' && !b.cancelled ? b.id : '' }); } catch (err) { toast(err.message, true); } return; }
     if (d.cancel) {
@@ -2076,12 +2088,10 @@
       // takes the money). Anything else opens as before.
       if (first) await Promise.all([loadOrders(), loadTabs()]).catch(() => {});
       const o = S.orders.find((v) => v.id === decodeURIComponent(pr[1]));
-      if (o && toBill(o) && ['delivery', 'pickup'].includes(o.type)) { billOrder(o.id); await saveBill(true, false, true); }
-      else if (o && toBill(o)) billOrder(o.id);
-      else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); else toast('That order is not in the list any more.', true); }
+      if (!o) { await show('orders'); toast('That order is not in the list any more.', true); } else await printOrderBill(o, true);
     } else if (m) {
       const o = S.orders.find((v) => v.id === m[1]);
-      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
+      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) await printOrderBill(o, false); }
     } else if (hash === 'supplies' || hash === 'shopping') { S.stockPart = 'supplies'; await show('stock'); } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (['setup', 'phones'].includes(hash) && S.me.role === 'admin')) await show(hash);
     else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
     else if (hash === 'handover') { await show('cash'); if (S.me.role !== 'admin') handDo({ do: 'hand-add' }); }
