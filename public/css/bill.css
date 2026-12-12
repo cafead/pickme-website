@@ -37,7 +37,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .wrap { width: min(1280px, 100% - 20px); margin: 12px auto 90px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 /* Phones: one row of tabs that slides sideways (two rows took a tenth of the screen). */
-@media (max-width: 560px) { .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 5px; margin-right: -10px; padding-right: 10px; } .tabs::-webkit-scrollbar { display: none; } .tabs button { flex: 0 0 auto; padding-left: 13px; padding-right: 13px; } }
+@media (max-width: 560px) { .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 5px; margin-right: -12px; padding-right: 12px; } .tabs::-webkit-scrollbar { display: none; } .tabs button { flex: 0 0 auto; padding-left: 13px; padding-right: 13px; } }
 /* Inside the staff app: no second title bar. */
 html.inapp header.bar { display: none; }
 .tabs button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
@@ -527,20 +527,3 @@ html.night #sp-form input, html.night #sp-edit input, html.night #sp-edit select
 #qrbox.fpq.paid { background: #1f7a3a; color: #fff; }
 #qrbox.fpq.paid .soft, #qrbox.fpq.paid .qr-name { color: #e7f5ea; }
 .fpq-tick { font-size: 72px; line-height: 1; margin: 0; }
-
-/* 10 Dec 2026 spacing pass (owner: "many inconsistencies"): nothing past a box edge at 360 to 412 px, same gaps. */
-details.box.fold { padding: 4px 14px; }
-.fields { align-items: start; }
-.fields label.check { grid-column: 1 / -1; align-items: flex-start; }
-label.check { align-items: flex-start; }
-label.check > input[type=checkbox], label.check > input[type=radio] { margin-top: 1px; }
-button, .btn { max-width: 100%; white-space: normal; }
-#setup-form .actions { margin-top: 14px; }
-.box .help + .fields, .box .fields + .help { margin-top: 8px; }
-@media (max-width: 560px) {
-  .btnrow > button.small { flex: 1 1 0; padding: 0 6px; }
-  .brow.plain { flex-wrap: wrap; row-gap: 6px; }
-  .brow.plain .bw { flex: 1 1 calc(100% - 52px); display: block; }
-  .brow.plain > button, .brow.plain > .tag { margin-left: 52px; }
-  .brow.plain > b.num { margin-left: auto; }
-}

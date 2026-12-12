@@ -384,7 +384,6 @@ let TEAM = null;
 let ALERTS = null; // version 18: the bell's list and "the cafe phone rings first" (server/alerts.js)
 let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summaries (server/cafe.js) // version 14: driver times, chat, door payments (server/team.js)
 let FP = null; // 9 Dec 2026: Fonepay dynamic QR (server/fonepay.js)
-let LETTERS = null; // 12 Dec 2026: letters on the letterhead, scanned letters (server/letters.js)
 
 /* ---------- activity log ---------- */
 function audit(by, action, ref) {
@@ -719,7 +718,6 @@ const stamp = (html) => html
   .replace('</head>', `<script>window.PM_V = '${BUILD}';</script>\n</head>`);
 const PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'));
 const PRINT_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'print-menu.html'), 'utf8'));
-const LETTERS_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'letters.html'), 'utf8'));
 const COUNTER_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'counter.html'), 'utf8'));
 app.get(['/counter', '/counter/', '/counter.html'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.type('html').send(COUNTER_PAGE); });
 // The delivery driver's page (version 12): his deliveries, steps, and live location while the page is open.
@@ -873,12 +871,6 @@ app.get(['/admin/print-menu', '/admin/print-menu/'], (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.set('X-Robots-Tag', 'noindex, nofollow');
   res.type('html').send(PRINT_PAGE);
-});
-// Letters on the Pick Me letterhead (12 Dec 2026, owner only; the page asks for the password when needed).
-app.get(['/admin/letters', '/admin/letters/'], (req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.set('X-Robots-Tag', 'noindex, nofollow');
-  res.type('html').send(LETTERS_PAGE);
 });
 // Privacy policy, for the website and the phone app (the App Store asks for one). Names and numbers come from Cafe details.
 app.get(['/privacy', '/privacy/'], (req, res) => {
@@ -2173,8 +2165,6 @@ FP = require('./fonepay')({
   },
   ownerNote: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, data) : null),
 });
-// Letters on the letterhead (12 Dec 2026): owner only, page /admin/letters.
-LETTERS = require('./letters')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR });
 function makeBackup(full) {
   const zip = new AdmZip();
   zip.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: BACKUP_KIND, format: 1, createdAt: new Date().toISOString(), full: Boolean(full), cafe: content.get().brand.name }, null, 1)));
@@ -2188,7 +2178,6 @@ function makeBackup(full) {
     BILLS.addToBackup(zip);
     CAFE.addToBackup(zip);
     FP.addToBackup(zip);
-    LETTERS.addToBackup(zip);
   }
   return zip.toBuffer();
 }
@@ -2229,7 +2218,6 @@ async function restoreBackup(buf, by) {
   Object.assign(out, await BILLS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await FP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
-  Object.assign(out, await LETTERS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   const saved = read('content.json');
   if (saved && saved.brand && saved.menu) {
     delete saved.soldOut;

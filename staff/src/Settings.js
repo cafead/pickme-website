@@ -135,8 +135,7 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
       <Group title="Screen">
         <Row title="Keep the screen on" info="While the app is open the screen does not go dark. Meant for the cafe phone at the counter." onInfo={setInfo}><Toggle value={Boolean(p.awake)} onValueChange={(v) => prefs.set('awake', v)} /></Row>
         <View style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Text size</P><Chip text="Normal" on={!p.large} onPress={() => prefs.set('large', false)} /><Chip text="Large" on={Boolean(p.large)} onPress={() => prefs.set('large', true)} /></View>
-        {/* 10 Dec 2026: the label sits above its three choices, so "After 6 PM" no longer drops to a line of its own at 360 px. */}
-        <View style={[s.row, { borderBottomWidth: 0, flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}><P style={{ fontWeight: '700' }}>Night look</P><View style={{ flexDirection: 'row', gap: 8 }}><Chip text="Off" on={p.night === 'off' || !p.night} onPress={() => prefs.set('night', 'off')} /><Chip text="On" on={p.night === 'on'} onPress={() => prefs.set('night', 'on')} /><Chip text="After 6 PM" on={p.night === 'auto'} onPress={() => prefs.set('night', 'auto')} /></View></View>
+        <View style={[s.row, { borderBottomWidth: 0, flexWrap: 'wrap' }]}><P style={{ flex: 1, fontWeight: '700', minWidth: 90 }}>Night look</P><Chip text="Off" on={p.night === 'off' || !p.night} onPress={() => prefs.set('night', 'off')} /><Chip text="On" on={p.night === 'on'} onPress={() => prefs.set('night', 'on')} /><Chip text="After 6 PM" on={p.night === 'auto'} onPress={() => prefs.set('night', 'auto')} /></View>
       </Group>
       {!driver ? (
         <Group title="Printing">

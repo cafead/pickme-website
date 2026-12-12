@@ -102,7 +102,6 @@
       "expo-apple-authentication",
       "expo-web-browser",
       "expo-updates",
-      "./plugins/with-bank-queries",
       [
         "expo-local-authentication",
         {

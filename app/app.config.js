@@ -2,7 +2,7 @@
 // The APKs built on GitHub get 2.0.<build> (1.0.<build> before 2.0); the build number keeps rising, so a new APK installs over the old one.
 // Over-the-air updates (EAS Update, version 16): phones with the same native parts get JavaScript updates without a
 // new app. The runtime label is in native.json ("n1", ...); scripts/native-hash.js says when it must change.
-const STORE_VERSION = '2.1.0';
+const STORE_VERSION = '2.0.0';
 const fs = require('fs');
 const path = require('path');
 const NATIVE = JSON.parse(fs.readFileSync(path.join(__dirname, 'native.json'), 'utf8'));

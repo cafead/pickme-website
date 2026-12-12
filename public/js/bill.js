@@ -712,20 +712,8 @@
       <div class="listhead"><span>Online orders to finish or pay</span></div>
       <div class="olist">${online.length ? online.map(onRow).join('') : '<p class="empty">None right now.</p>'}</div>`;
   }
-  // 10 Dec 2026 (owner: "we print nothing but the bill"): every print of an online order is its bill. Already
-  // billed: that bill again. Already paid (Fonepay, eSewa, the rider): its bill is made now with how it was paid.
-  // Not paid yet: the bill as before (delivery and pickup "pay later" when printNow).
-  async function printOrderBill(o, printNow) {
-    if (!o) return toast('That order is not in the list any more.', true);
-    try {
-      if (o.billNo) { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(o.billNo)}`); openPaper(billRows(bl, true), { label: bl.no, printNow, bill: bl }); return; }
-      if (o.paid) { billOrder(o); await saveBill(printNow, false, false); if (S.bills) loadBills(S.bills.date).then(() => S.tab === 'bills' && $('sheet').hidden && ($('view').innerHTML = billsView())).catch(() => {}); return; }
-      billOrder(o);
-      if (printNow && ['delivery', 'pickup'].includes(o.type)) await saveBill(true, false, true);
-    } catch (e) { toast(e.message, true); }
-  }
   function billOrder(id) {
-    const o = typeof id === 'object' ? id : S.orders.find((v) => v.id === id);
+    const o = S.orders.find((v) => v.id === id);
     if (!o) return;
     const b = fresh();
     b.lines = o.lines.map((l) => ({ key: '', name: l.name + (l.extras && l.extras.length ? ` + ${l.extras.join(', ')}` : ''), label: l.label || '', price: Number(l.price), qty: Number(l.qty) }));
@@ -771,7 +759,7 @@
     const grp = (x, n) => { const good = x.rows.filter((b) => !b.cancelled && !b.unpaid); return `<details class="bgroup"${n === 0 || q || f !== 'all' ? ' open' : ''}><summary><span>${x.g}</span><span class="soft">${x.rows.length} bill${x.rows.length === 1 ? '' : 's'} · ${rs(good.reduce((m, b) => m + b.total, 0))}</span></summary>${x.rows.map(row).join('')}</details>`; };
     const pays = Object.entries(s.byPayment || {});
     const chip = (k, label) => `<button type="button" class="chip${f === k ? ' on' : ''}" data-bf="${esc(k)}">${esc(label)}</button>`;
-    const noBill = d.orders || (d.date === today ? S.orders.filter((o) => !o.billNo && nepalDay(o.createdAt) === today) : []);
+    const noBill = d.date === today ? S.orders.filter((o) => !o.billNo && ['done', 'cancelled'].includes(o.status) && nepalDay(o.createdAt) === today) : [];
     return `<div class="card daycard">
         <div class="dayhead"><button type="button" class="quiet" data-day="${esc(shiftDay(d.date, -1))}" aria-label="The day before">‹</button><label class="dayname"><b>${esc(dayName(d.date))}</b><input type="date" id="day" value="${esc(d.date)}" max="${esc(today)}" aria-label="Choose a day"></label><button type="button" class="quiet" data-day="${esc(shiftDay(d.date, 1))}" aria-label="The next day"${d.date >= today ? ' disabled' : ''}>›</button></div>
         <div class="bignum num">${rs(s.total)}</div>
@@ -783,7 +771,7 @@
       <input type="search" id="bq" class="bq" placeholder="Bill no., name, phone or item" value="${esc(S.bq || '')}" autocomplete="off">
       <div class="chips bchips">${chip('all', 'All')}${chip('dinein', 'Dine-in')}${chip('pickup', 'Pickup')}${chip('delivery', 'Delivery')}${pays.map(([k]) => chip(`p:${k}`, k)).join('')}${chip('cancelled', 'Cancelled')}<button type="button" class="chip quiet" data-do="show-items">${S.showItems ? 'Hide items' : 'Show items'}</button></div>
       <div class="bgroups">${groupsOf.length ? groupsOf.map(grp).join('') : `<p class="empty">${d.bills.length ? 'No bill matches.' : 'No bills on this day.'}</p>`}</div>
-      ${noBill.length ? `<details class="bgroup" open><summary><span>Online orders without a bill</span><span class="soft">${noBill.length}</span></summary>${noBill.map((o) => `<div class="brow plain"><span class="bt soft num">${timeOf(o.createdAt)}</span><span class="bw"><b>${esc(o.id)}</b> · ${esc(TYPE[o.type] || o.type)}${o.name ? ` · ${esc(o.name)}` : ''}</span>${o.status === 'cancelled' ? '<span class="tag bad">Cancelled</span>' : `<button type="button" class="main small" data-print-order="${esc(o.id)}">Print the bill</button>`}<b class="num">${money(o.total).toLocaleString('en-IN')}</b></div>`).join('')}</details>` : ''}`;
+      ${noBill.length ? `<details class="bgroup"><summary><span>Online orders without a bill</span><span class="soft">${noBill.length}</span></summary>${noBill.map((o) => `<div class="brow plain"><span class="bt soft num">${timeOf(o.createdAt)}</span><span class="bw"><b>${esc(o.id)}</b> · ${esc(TYPE[o.type] || o.type)}${o.name ? ` · ${esc(o.name)}` : ''}</span><span class="tag${o.status === 'cancelled' ? ' bad' : ''}">${o.status === 'cancelled' ? 'Cancelled' : 'Done'}</span><b class="num">${money(o.total).toLocaleString('en-IN')}</b></div>`).join('')}</details>` : ''}`;
   }
   function waitingSheet() {
     const w = (S.bills && S.bills.summary.waiting) || [];
@@ -1062,21 +1050,22 @@
   function ringHtml() {
     const r = S.ring; if (!r) return '';
     return `<form class="box" id="ring-form" onsubmit="return false"><h2>Which phone rings first for online orders</h2>
-      <details class="hint"><summary aria-label="What is this?">i</summary><p>Choose the login that is signed in on the cafe phone. A new website or app order rings only that login first. If nobody acknowledges it in the waiting time, every other staff phone rings too. If that login is off duty or not signed in anywhere, every phone rings at once.</p></details>
+      <p class="help">Choose the login that is signed in on the cafe phone. A new website or app order rings only that login first. If nobody acknowledges it in the waiting time, every other staff phone rings too. If that login is off duty or not signed in anywhere, every phone rings at once.</p>
       <div class="fields"><label class="wide">Rings first<select name="staffId"><option value="">Nobody: every phone rings at once</option>${r.logins.map((l) => `<option value="${esc(l.id)}"${l.id === r.staffId ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
         <label>The other phones wait (seconds)<input name="sec" type="number" min="15" max="600" step="5" value="${esc(r.sec)}"></label>
-        <label class="check"><input type="checkbox" name="driver"${r.driver ? ' checked' : ''}> The rider's phone waits too</label></div>
+        <label class="check"><input type="checkbox" name="driver"${r.driver ? ' checked' : ''}> The rider's phone waits too (he is rung once the order is acknowledged, or after the wait)</label></div>
       ${r.staffId ? `<p class="help">${r.ringing ? 'That login is signed in on a phone and on duty: it rings first now.' : '<b>That login is not signed in on any phone, or is off duty: every phone rings at once until it is.</b>'}</p>` : ''}
       <p style="margin-top:10px"><button type="button" class="main" data-do="ring-save">Save</button></p>
-      <p style="margin-top:14px"><button type="button" data-do="open-phones">Phones and versions ›</button></p>
+      <p style="margin-top:14px"><button type="button" data-do="open-phones">Phones and versions: who uses which version ›</button></p>
       <h2 style="margin-top:16px">Phones that can ring</h2>
-      <details class="hint"><summary aria-label="What is this?">i</summary><p>Every phone that is signed in to the staff app and allowed to show notifications. A phone that is missing here cannot ring while the app is closed: open the app on it, allow notifications, and look again. The rider's phone, when it waits too, is rung once the order is received or after the wait.</p></details>
+      <p class="help">Every phone that is signed in to the staff app and allowed to show notifications. A phone that is missing here cannot ring while the app is closed: open the app on it, allow notifications, and look again.</p>
       ${(r.phones || []).length ? `<table class="tot-days deps"><tr><th>Login</th><th>Phone</th><th>On duty</th><th>Last ring</th></tr>${r.phones.map((p) => `<tr><td><b>${esc(p.login)}</b>${p.staffId === r.staffId ? '<br><small>rings first</small>' : ''}${p.kind === 'driver' ? '<br><small>rider</small>' : ''}<br><small>signed in ${esc(dayTime(p.at))}</small></td><td>${p.platform === 'ios' ? 'iPhone' : 'Android'}<br><small>${esc(p.app)}${p.tone ? ` · ringtone: ${esc(p.tone)}` : ''}</small></td><td>${p.onDuty ? 'Yes' : '<b class="bad">Off duty: silent</b>'}${p.openNow ? '<br><small>app open now</small>' : ''}</td><td>${ringCell(p)}<br><button type="button" class="quiet" data-do="ring-test" data-id="${esc(p.id || '')}">Test ring</button></td></tr>`).join('')}</table>` : '<p class="soft">No phone has registered for notifications yet.</p>'}
-      <h2 style="margin-top:16px">Working hours and sound</h2><details class="hint"><summary aria-label="What is this?">i</summary><p>On duty by the clock: staff and rider phones are on duty by themselves from opening to closing time and cannot switch off; they go off after closing. Ring on silent too: orders ring on the alarm volume, also when a phone is on silent.</p></details>
-      <label class="check"><input type="checkbox" data-ring-opt="autoHours"${S.setup && S.setup.autoHours === false ? '' : ' checked'}> On duty by the clock</label>
-      <label class="check"><input type="checkbox" data-ring-opt="loudAll"${S.setup && S.setup.loudAll === false ? '' : ' checked'}> Ring on silent too</label>
-      <h2 style="margin-top:16px">Fonepay</h2><details class="hint"><summary aria-label="What is this?">i</summary><p>On: choosing Fonepay shows a QR made for the bill's total, and the bill saves itself once Fonepay confirms the money (also the rider's QR at the door). Off: the printed Fonepay QR, as before. If Fonepay does not answer, the printed QR shows by itself.</p></details>
-      <label class="check"><input type="checkbox" data-ring-opt="fonepayQr"${S.setup && S.setup.fonepayQr === true ? ' checked' : ''}> Fonepay QR with the amount</label></form>`;
+      <h2 style="margin-top:16px">Working hours and sound</h2>
+      <label class="check"><input type="checkbox" data-ring-opt="autoHours"${S.setup && S.setup.autoHours === false ? '' : ' checked'}> Staff and rider phones are on duty by themselves from opening to closing time and cannot switch off; off after closing</label>
+      <label class="check"><input type="checkbox" data-ring-opt="loudAll"${S.setup && S.setup.loudAll === false ? '' : ' checked'}> Orders ring on the alarm volume, also when a phone is on silent</label>
+      <h2 style="margin-top:16px">Fonepay</h2>
+      <label class="check"><input type="checkbox" data-ring-opt="fonepayQr"${S.setup && S.setup.fonepayQr === true ? ' checked' : ''}> Fonepay QR with the amount: choosing Fonepay shows a QR made for the bill's total, and the bill saves itself once Fonepay confirms the money (also the rider's QR at the door)</label>
+      <p class="help">Off: the printed Fonepay QR, as before. If Fonepay does not answer, the printed QR shows by itself.</p></form>`;
   }
   const rowHtml = (it) => `<tr><td><input data-c="name" maxlength="80" placeholder="Name" value="${esc(it.name || '')}"></td><td><input data-c="group" maxlength="40" placeholder="Group" value="${esc(it.group || '')}"></td><td style="width:96px"><input data-c="price" type="number" min="0" step="any" placeholder="Price" value="${esc(it.price ?? '')}"><input data-c="id" type="hidden" value="${esc(it.id || '')}"></td><td><button type="button" class="quiet danger" data-do="del-row" aria-label="Remove this line">✕</button></td></tr>`;
 
@@ -1148,7 +1137,7 @@
   function orderRows(o) {
     const rows = [];
     head(rows);
-    rows.push(['b', 'ORDER'], ['rule'], ['two', 'Order', o.id]);
+    rows.push(['b', 'ORDER (not a bill)'], ['rule'], ['two', 'Order', o.id]);
     dateRows(rows, o.createdAt);
     rows.push(['two', 'Type', (TYPE[o.type] || o.type) + (o.tableNo ? `, table ${o.tableNo}` : '')]);
     if (o.name) rows.push(['two', 'Customer', o.name]);
@@ -1806,7 +1795,7 @@
     if (d.pay) { S.bill.payment = d.pay; return paintCart(); }
     if (d.tabOpen) { if (await leaveBill()) openTab(d.tabOpen); return; }
     if (d.billOrder) return billOrder(d.billOrder);
-    if (d.printOrder) return printOrderBill(S.orders.find((v) => v.id === d.printOrder) || ((S.bills && S.bills.orders) || []).find((v) => v.id === d.printOrder), true);
+    if (d.printOrder) { const o = S.orders.find((v) => v.id === d.printOrder); if (o) openPaper(orderRows(o), { label: o.id, printNow: true }); return; }
     if (d.print) return print(paperRows(), d.print, S.open.label);
     if (d.open) { try { const b = await api('GET', `/api/desk/bills/${d.open}`); openPaper(billRows(b, true), { label: b.no, bill: b, cancelId: S.me.role === 'admin' && !b.cancelled ? b.id : '' }); } catch (err) { toast(err.message, true); } return; }
     if (d.cancel) {
@@ -2087,10 +2076,12 @@
       // takes the money). Anything else opens as before.
       if (first) await Promise.all([loadOrders(), loadTabs()]).catch(() => {});
       const o = S.orders.find((v) => v.id === decodeURIComponent(pr[1]));
-      if (!o) { await show('orders'); toast('That order is not in the list any more.', true); } else await printOrderBill(o, true);
+      if (o && toBill(o) && ['delivery', 'pickup'].includes(o.type)) { billOrder(o.id); await saveBill(true, false, true); }
+      else if (o && toBill(o)) billOrder(o.id);
+      else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); else toast('That order is not in the list any more.', true); }
     } else if (m) {
       const o = S.orders.find((v) => v.id === m[1]);
-      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) await printOrderBill(o, false); }
+      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
     } else if (hash === 'supplies' || hash === 'shopping') { S.stockPart = 'supplies'; await show('stock'); } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (['setup', 'phones'].includes(hash) && S.me.role === 'admin')) await show(hash);
     else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
     else if (hash === 'handover') { await show('cash'); if (S.me.role !== 'admin') handDo({ do: 'hand-add' }); }
