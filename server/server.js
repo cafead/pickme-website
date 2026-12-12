@@ -84,7 +84,7 @@ function markFood(data) {
 }
 if (markFood(content.data)) content.set(content.data);
 // Version 6: new sections (Guest moments) and "where it shows" for menu, cake and gallery.
-const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery' };
+const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery', school: '/school' };
 function ensureSections(data) {
   if (!Array.isArray(data.sections)) return false;
   let touched = false;
@@ -383,6 +383,7 @@ let DELIV = null;
 let TEAM = null;
 let ALERTS = null; // version 18: the bell's list and "the cafe phone rings first" (server/alerts.js)
 let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summaries (server/cafe.js) // version 14: driver times, chat, door payments (server/team.js)
+let FP = null; // 9 Dec 2026: Fonepay dynamic QR (server/fonepay.js)
 
 /* ---------- activity log ---------- */
 function audit(by, action, ref) {
@@ -682,6 +683,9 @@ function bookingText(b) {
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+// Build of 9 Dec 2026: every API call from a signed-in staff phone, rider phone or the counter is "seen" (owner's
+// "Team now": who is online right now).
+app.use('/api', (req, res, next) => { try { if (ALERTS && req.path !== '/team/pulse') { const ses = readSession(req); if (ses) ALERTS.touch(ses); } } catch (e) { /* never stops a request */ } next(); });
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -822,7 +826,7 @@ const sendPage = (res, html) => { res.set('Cache-Control', 'no-cache'); res.type
 // LAUNCH_AT (Railway variable) can move the time; default Saturday 28 Nov 2026, 3 PM Nepal time.
 const LAUNCH_AT = Date.parse(process.env.LAUNCH_AT || '2026-11-28T15:00:00+05:45');
 const PREVIEW_KEY = String(process.env.PREVIEW_KEY || '').trim();
-const SOON_PATHS = /^\/(?:index\.html|menu|cake|gallery|event\/[^/]+)?\/?$/;
+const SOON_PATHS = /^\/(?:index\.html|menu|cake|gallery|school|event\/[^/]+)?\/?$/;
 const previewMark = () => sign('preview:' + PREVIEW_KEY);
 const hasPreview = (req) => {
   if (!PREVIEW_KEY) return false;
@@ -905,13 +909,24 @@ const PAGES = {
   menu: { title: 'Menu', description: 'The Pick Me Cafe menu with prices in NPR: coffee, cheesecake, mocktails, cakes, ice cream and snacks. Order for pickup, delivery in Hetauda, or at your table.' },
   cake: { title: 'Order a Cake', description: 'Pre-order a whole cake from Pick Me Cafe, Hetauda: cheesecakes, black forest, red velvet and more, with a name or message on top.' },
   gallery: { title: 'Gallery', description: 'Photos from Pick Me Cafe in Sigreni, Hetauda, and our guests.' },
+  school: { title: 'Barista School', description: 'Barista School at Pick Me Cafe, Hetauda: three levels from beginner to cafe professional, plus mocktail and service classes. Learn in a working cafe and get a certificate.' },
 };
 for (const [key, pg] of Object.entries(PAGES)) {
   app.get([`/${key}`, `/${key}/`], (req, res) => {
     const c = content.get();
-    sendPage(res, renderPage(req, { title: `${pg.title} | ${c.brand.name}`, description: pg.description, url: `${siteBase(req)}/${key}`, ...(key === 'cake' && c.cake.image ? { image: c.cake.image } : {}) }));
+    if (key === 'school' && !schoolLive(c) && !isOwnerReq(req)) return res.redirect(302, '/');
+    const image = key === 'cake' ? c.cake.image : key === 'school' ? (c.school || {}).image : '';
+    sendPage(res, renderPage(req, { title: `${pg.title} | ${c.brand.name}`, description: pg.description, url: `${siteBase(req)}/${key}`, ...(image ? { image } : {}) }));
   });
 }
+// Each level of the Barista School has its own page (hidden with the school until it is live).
+app.get('/school/:id', (req, res) => {
+  const c = content.get();
+  if (!schoolLive(c) && !isOwnerReq(req)) return res.redirect(302, '/');
+  const lv = ((c.school || {}).levels || []).find((x) => x.id === req.params.id);
+  if (!lv) return res.redirect(302, '/school');
+  sendPage(res, renderPage(req, { title: `${lv.name} | Barista School | ${c.brand.name}`, description: lv.text || PAGES.school.description, url: `${siteBase(req)}/school/${encodeURIComponent(lv.id)}`, ...(lv.image ? { image: lv.image } : {}) }));
+});
 // Round 2 (8 Dec 2026): browsers and phones ask for these by their fixed names even with <link rel="icon"> on the page
 // (the one unexplained 404 in the checkout run); they get the cafe's logo instead of "Not found".
 app.get(['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'], (req, res) => {
@@ -923,7 +938,7 @@ app.get('/robots.txt', (req, res) => {
 });
 app.get('/sitemap.xml', (req, res) => {
   const base = siteBase(req);
-  const urls = [`${base}/`, ...Object.keys(PAGES).map((k) => `${base}/${k}`), `${base}/app`, ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
+  const urls = [`${base}/`, ...Object.keys(PAGES).filter((k) => k !== 'school' || schoolLive(content.get())).map((k) => `${base}/${k}`), ...(schoolLive(content.get()) ? ((content.get().school || {}).levels || []).map((l) => `${base}/school/${encodeURIComponent(l.id)}`) : []), `${base}/app`, ...liveEvents(content.get(), true).map((e) => `${base}/event/${encodeURIComponent(e.id)}`)];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${attr(u)}</loc></url>`).join('\n')}\n</urlset>\n`);
 });
 // Lets people add the website to their phone's home screen like an app.
@@ -941,7 +956,23 @@ app.get('/manifest.webmanifest', (req, res) => {
 const soldOutNow = () => [...new Set([...(CUST ? CUST.soldOutIds() : []), ...(BILLS ? BILLS.stockOutIds() : [])])];
 // tables: how many tables the cafe has (billing set-up), for the table number chooser on the website and in the app.
 const tableCount = () => { try { return Math.max(1, Math.min(60, Number(BILLS && BILLS.SETUP().tables) || 5)); } catch (e) { return 5; } };
-app.get('/api/content', (req, res) => res.json(Object.assign({}, content.get(), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
+// Barista School certificates stay private: only the owner's login gets the list (the editor saves it back).
+// Until the owner switches `school.live` on, the school section, its page and "Work at Pick Me" are hidden from
+// everyone but the owner's login (the owner sees them with `schoolHidden: true`, so the site can say so).
+const schoolLive = (c) => Boolean(c.school && c.school.live === true);
+const isOwnerReq = (req) => { const s = readSession(req); return Boolean(s && s.role === 'admin'); };
+const publicContent = (req) => {
+  const c = content.get();
+  if (isOwnerReq(req)) return schoolLive(c) ? c : Object.assign({}, c, { schoolHidden: true });
+  if (!c.school) return c;
+  const out = Object.assign({}, c, { school: Object.assign({}, c.school, { certificates: [] }) });
+  if (!schoolLive(c)) {
+    out.sections = (c.sections || []).map((x) => (x.id === 'school' ? Object.assign({}, x, { show: false }) : x));
+    out.jobs = Object.assign({}, c.jobs || {}, { show: false });
+  }
+  return out;
+};
+app.get('/api/content', (req, res) => res.json(Object.assign({}, publicContent(req), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
 app.get('/api/reviews', (req, res) => {
   res.json(reviews.get().filter((r) => r.approved).map(({ id, name, rating, text, favorite, source, createdAt }) => ({ id, name, rating, text, favorite, source, createdAt })));
 });
@@ -961,10 +992,25 @@ app.post('/api/reviews', limit('review', 20, 30 * 60e3), json, async (req, res) 
 /* public: messages */
 app.post('/api/messages', limit('message', 30, 30 * 60e3), json, async (req, res) => {
   const m = { id: newCode('MS'), createdAt: new Date().toISOString(), read: false, name: str(req.body.name, 80), phone: str(req.body.phone, 20), text: str(req.body.text, 1500) };
+  // Barista School (8 Dec 2026): 'class' = asks about a class (topic = which one), 'job' = wants to work at Pick Me (topic = role).
+  const kind = ['class', 'job'].includes(req.body.kind) ? req.body.kind : '';
+  if (kind) { m.kind = kind; m.topic = str(req.body.topic, 80); }
   if (!m.text) return bad(res, 'Please write your message.');
+  if (kind && !m.phone) return bad(res, 'Please enter your phone number so we can reach you.');
   await messages.set([m, ...messages.get()]);
-  notify(`New message from ${m.name || 'a guest'}`, `${m.phone}\n${m.text}`);
+  const what = kind === 'class' ? `Class enquiry${m.topic ? ` (${m.topic})` : ''}` : kind === 'job' ? `Job application${m.topic ? ` (${m.topic})` : ''}` : 'New message';
+  notify(`${what} from ${m.name || 'a guest'}`, `${m.phone}\n${m.text}`);
   res.json({ ok: true });
+});
+
+/* public: check a Barista School certificate number (the list itself is never sent) */
+app.get('/api/school/certificate', limit('cert', 30, 30 * 60e3), (req, res) => {
+  const no = String(req.query.no || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!no || no.length > 30) return bad(res, 'Please type the certificate number.');
+  const list = ((content.get().school || {}).certificates || []);
+  const hit = list.find((x) => x && String(x.no || '').trim().toUpperCase().replace(/\s+/g, '') === no);
+  if (!hit) return res.status(404).json({ error: 'We could not find that number. Please check it, or call us.' });
+  res.json({ no: hit.no, name: hit.name || '', course: hit.course || '', date: hit.date || '' });
 });
 
 /* public: payment screenshot or cake reference photo */
@@ -1205,9 +1251,12 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
 
   // Paying online is optional. Without it the order is "pay later" (at the counter or on delivery).
   let method = str(b.method, 20);
+  // Fonepay checkout (dynamic QR with the amount, checked with Fonepay): `fonepayapi`. Off, or not set up: pay later.
+  const fpAsked = method === 'fonepayapi' && FP && FP.customerOn(req);
+  if (method === 'fonepayapi') method = fpAsked ? 'fonepay' : 'later';
   // Cash on delivery (version 12) is for deliveries; the guest can ask us to bring change for one note.
   const cod = method === 'cod' && type === 'delivery' && ((c.features || {}).cod !== false);
-  if (!cod && (!['esewa', 'fonepay'].includes(method) || !c.payment[method] || c.payment[method].enabled === false)) method = 'later';
+  if (!cod && !fpAsked && (!['esewa', 'fonepay'].includes(method) || !c.payment[method] || c.payment[method].enabled === false)) method = 'later';
   const change = cod && [500, 1000].includes(Number(b.change)) ? Number(b.change) : 0;
   // Staff call the guest to confirm every online payment, so paying now needs a phone number.
   if (method !== 'later' && !PHONE.test(phone)) return bad(res, 'Please enter your phone number: we call you to confirm the payment.');
@@ -1243,6 +1292,26 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   // Account and points (server/customers.js): links the order to a signed-in customer and takes points off.
   const pointsError = await CUST.onPlace(order, b, req);
   if (pointsError) return bad(res, pointsError);
+  // Fonepay checkout (9 Dec 2026): the order waits as a draft until Fonepay itself says the money arrived.
+  if (fpAsked) {
+    if (!(order.total >= 1)) { order.payment = { method: 'later', proof: '', txn: '' }; }
+    else {
+      try {
+        const p = await FP.startDraft(order);
+        p.lookAt = Date.now();
+        audit('public', 'order-fonepay-started', `${order.id} ${p.ref}`);
+        return res.json({ ok: true, pay: 'fonepay', id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, fonepay: await FP.withBanks(p, order.phone) });
+      } catch (e) {
+        console.error(`Fonepay start ${order.id}: ${e.message}`);
+        return res.status(502).json({ error: 'Fonepay is not answering right now. Choose "Pay later" (at the counter or to the rider), or try again in a minute.', code: 'fonepay' });
+      }
+    }
+  }
+  await commitOrder(order);
+  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
+});
+// Saves a new website / app order and tells everyone (also used when a Fonepay draft is paid or switched to pay later).
+async function commitOrder(order) {
   // Version 18: with a "cafe phone" chosen, it rings first; the other phones (and the rider) wait for it.
   if (ALERTS) ALERTS.stamp(order);
   await orders.set([order, ...orders.get()]);
@@ -1251,9 +1320,8 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   DELIV.onNewOrder(order);
   if (TEAM && !(order.ring && order.ring.driverHeld)) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
   audit('public', 'order-placed', order.id);
-  notify(`New order ${order.id}: Rs. ${order.total}`, orderText(order));
-  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
-});
+  notify(`New order ${order.id}: Rs. ${order.total}${order.payment && order.payment.api ? ' (paid with Fonepay)' : ''}`, orderText(order));
+}
 
 /* Version 2.0.1 (owner, 3 Dec 2026): "staff should be able to select delivery location by typing and searching or via
  * pinning in map and start a delivery order, since some people call the cafe to make a delivery order. Such rides will
@@ -1419,6 +1487,47 @@ app.get('/api/bookings/:id/status', limit('status', 600, 15 * 60e3), (req, res) 
 });
 
 /* public: table bookings */
+// Build of 9 Dec 2026 (owner: "there is no place to see future bookings and future delivery in app"): everything
+// that is coming, by day: table bookings, online orders for a later time (deliveries, pickups, cake pre-orders) and
+// counter orders for later (takeaway for later). Staff and the owner see all; the rider sees only deliveries.
+app.get('/api/team/coming-up', allow('admin', 'staff', 'driver'), (req, res) => {
+  const rider = req.session.role === 'driver';
+  const t0 = Date.now() - 30 * 60e3; // still shown for half an hour after its time
+  const at = (d, tm) => Date.parse(`${d}T${tm || '00:00'}:00+05:45`) || 0;
+  const rows = [];
+  for (const o of orders.get().slice(0, 600)) {
+    if (!o.schedule || !o.schedule.date || ['done', 'cancelled'].includes(o.status)) continue;
+    if (rider && o.type !== 'delivery') continue;
+    const when = at(o.schedule.date, o.schedule.time);
+    if (when < t0) continue;
+    const cake = Boolean(o.hasWhole);
+    rows.push({ kind: 'order', id: o.id, at: when, date: o.schedule.date, time: o.schedule.time, bs: o.schedule.bs || '', type: o.type, cake,
+      name: o.name || '', phone: rider && o.type !== 'delivery' ? '' : (o.phone || ''), address: o.type === 'delivery' ? (o.address || '') : '',
+      what: (o.lines || o.items || []).map((l) => `${l.qty}× ${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ').slice(0, 300),
+      total: o.total || 0, paid: Boolean(o.paid), status: o.status, note: [o.cakeMessage && `On the cake: ${o.cakeMessage}`, o.occasion, o.notes].filter(Boolean).join(' · ').slice(0, 300) });
+  }
+  if (!rider) {
+    for (const b of bookings.get().slice(0, 600)) {
+      if (!b.date || ['declined', 'done', 'cancelled'].includes(b.status)) continue;
+      const when = at(b.date, b.time);
+      if (when < t0) continue;
+      rows.push({ kind: 'booking', id: b.id, at: when, date: b.date, time: b.time, bs: b.bs || '', type: 'table', name: b.name, phone: b.phone,
+        what: `Table for ${b.people}${b.seating ? ` · ${b.seating}` : ''}${b.cakeName ? ` · cake: ${b.cakeName}` : ''}`.slice(0, 300),
+        note: [b.food, b.decoration, b.remarks].filter(Boolean).join(' · ').slice(0, 300), status: b.status, people: b.people });
+    }
+    for (const tab of (BILLS ? BILLS.tabs.get() : [])) {
+      if (!tab.schedule || !tab.schedule.date || tab.collected) continue;
+      const when = at(tab.schedule.date, tab.schedule.time);
+      if (when < t0) continue;
+      const total = (tab.lines || []).reduce((n, l) => n + (Number(l.price) || 0) * (Number(l.qty) || 0), 0);
+      rows.push({ kind: 'tab', id: tab.id, at: when, date: tab.schedule.date, time: tab.schedule.time, type: tab.kind === 'delivery' ? 'delivery' : 'pickup',
+        name: tab.name || tab.title || '', phone: tab.phone || '', what: (tab.lines || []).map((l) => `${l.qty}× ${l.name}`).join(', ').slice(0, 300),
+        total, paid: Boolean(tab.paid), status: 'counter', by: tab.byName || '' });
+    }
+  }
+  rows.sort((a, b) => a.at - b.at);
+  res.json({ now: new Date().toISOString(), today: new Date(Date.now() + NP_OFFSET).toISOString().slice(0, 10), rows: rows.slice(0, 200).map((r) => Object.assign(r, { at: new Date(r.at).toISOString() })) });
+});
 app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, async (req, res) => {
   const b = req.body || {};
   const c = content.get();
@@ -1518,6 +1627,8 @@ app.get('/api/auth/me', (req, res) => {
     cafe: content.get().brand.name,
     email: Boolean(process.env.RESEND_API_KEY && process.env.NOTIFY_EMAIL),
     whatsapp: Boolean(process.env.CALLMEBOT_APIKEY && process.env.NOTIFY_WHATSAPP),
+    // Build of 9 Dec 2026: the login that rings first (the cafe phone) keeps the app running by default.
+    ringsFirst: Boolean(s && BILLS && String((BILLS.SETUP().firstRing || {}).staffId || '') === (s.staff ? s.staff.id : 'owner')),
   });
 });
 
@@ -1532,9 +1643,13 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   if (c._rev !== current._rev && req.query.force !== '1') {
     return res.status(409).json({ error: 'The website was saved from another device after you opened this editor.', rev: current._rev });
   }
+  // A page that never saw the certificate list (staff, older editor) must not wipe it.
+  if (current.school && Array.isArray(current.school.certificates) && !(c.school && Array.isArray(c.school.certificates))) {
+    c.school = Object.assign({}, c.school || {}, { certificates: current.school.certificates });
+  }
   const next = fillDefaults(c, freshDefaults());
   delete next.soldOut;
-  delete next.deliveryOff; delete next.tables;
+  delete next.deliveryOff; delete next.tables; delete next.schoolHidden;
   next.fixes = Object.assign({}, current.fixes, next.fixes);
   tidyEvents(next);
   ensurePrintMenu(next);
@@ -1713,8 +1828,7 @@ app.post('/api/admin/fonepay-key', admin, json, (req, res) => {
   res.json(fonepayPublic(k));
 });
 // Signs a Fonepay request body (used by the Dynamic QR integration once Fonepay sends the merchant login).
-const fonepaySign = (payload) => { const k = fonepayKey(); if (!k) return ''; return crypto.createSign('RSA-SHA256').update(String(payload)).sign(k.privateKeyPem, 'base64'); };
-void fonepaySign;
+// Signing lives in server/fonepay.js (the key above is its private key).
 app.get('/api/admin/owners', admin, (req, res) => res.json((auth.get().owners || []).map(ownerPublic)));
 app.post('/api/admin/owners', admin, json, async (req, res) => {
   const a = auth.get();
@@ -1967,6 +2081,10 @@ DELIV = require('./delivery')({
   onStaffPush: (title, body, data) => { if (ALERTS) ALERTS.onStaffPush(title, body, data); },
   ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
   riderOnly, RIDER_ONLY_TEXT,
+  // Build of 9 Dec 2026: billing set-up switches (loudAll) and "staff are locked on duty during opening hours".
+  setup: () => (BILLS ? BILLS.SETUP() : {}),
+  lockedOn: (s) => (CAFE ? CAFE.lockedOn(s) : false),
+  fonepay: () => FP,
 });
 const CK = require('./chatkit')({ app, str, limit, DATA_DIR });
 TEAM = require('./team')({
@@ -1982,7 +2100,9 @@ TEAM = require('./team')({
   // Version 21: test phones first. The cafe phone ("rings first") is a test phone by default; the owner is told about a new build.
   firstRingId: () => (BILLS ? ((BILLS.SETUP().firstRing || {}).staffId || '') : ''),
   ownerNote: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, data) : null),
+  fonepay: () => FP,
   seenAt: (id) => (ALERTS ? ALERTS.seenAt(id) : 0),
+  lockedOn: (ses) => (CAFE ? CAFE.lockedOn(ses) : false),
 });
 // Version 13: bills made at the counter (server/billing.js).
 BILLS = require('./billing')({
@@ -1996,6 +2116,7 @@ BILLS = require('./billing')({
   ownerOk: (req, pw) => { if (loginBlocked(req)) return false; const ok = checkHash(auth.get(), pw); if (!ok) loginFailed(req); return ok; },
   loyalty: { on: () => CUST.pointsOn(), rules: () => CUST.loyaltyRules(), normPhone: (p) => CUST.normPhone(p), balance: (p) => CUST.pointsOf(p).balance, add: (...a) => CUST.addPoints(...a) },
   riderOnly, RIDER_ONLY_TEXT,
+  fonepay: () => FP,
 });
 ALERTS = require('./alerts')({
   app, Store, json, orders, auth, audit, allow, DELIV, BILLS,
@@ -2011,9 +2132,39 @@ CAFE = require('./cafe')({
   needRefund: (o, why) => TEAM.needRefund(o, why),
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
   alerts: () => ALERTS,
+  riderBack: () => (TEAM ? TEAM.riderBack() : null),
 });
 GROW = require('./grow')({ app, Store, json, str, bad, limit, content, orders, admin, audit, CUST, DELIV, rawImage, sniffImage, UPLOADS, NP_OFFSET });
 CUST.useGrow(GROW);
+// Fonepay dynamic QR (server/fonepay.js, 9 Dec 2026).
+FP = require('./fonepay')({
+  app, Store, json, str, bad, limit, orders, allow, audit, who,
+  privateKey: () => { const k = fonepayKey(); return k ? k.privateKeyPem : ''; },
+  customerOn: (req) => { const s = readSession(req); return (content.get().features || {}).fonepayCheckout === true || Boolean(s && s.role === 'admin'); },
+  counterOn: () => Boolean(BILLS && BILLS.SETUP().fonepayQr === true),
+  codOn: () => (content.get().features || {}).cod !== false,
+  myId: (req) => (req.session && req.session.staff ? req.session.staff.id : 'owner'),
+  orderExists: (id) => orders.get().some((o) => o.id === id),
+  orderById: (id) => orders.get().find((o) => o.id === id) || null,
+  isStaff: (req) => { const s = readSession(req); return Boolean(s && ['admin', 'staff', 'driver'].includes(s.role)); },
+  // What the rider takes at the door: the waiting bill's total (a discount on the bill), else the order's total.
+  dueOf: (o) => { const b = BILLS && o && o.billNo ? BILLS.book.get().bills.find((v) => v.no === o.billNo && !v.cancelled) : null; return b && b.unpaid ? b.total : o.total; },
+  orderPaid: (id) => Boolean((orders.get().find((o) => o.id === id) || {}).paid),
+  commit: (order) => commitOrder(order),
+  // A Fonepay payment that came after the order was made "pay later": the order is now paid.
+  markPaidLate: async (id, p) => {
+    const list = orders.get();
+    const o = list.find((v) => v.id === id);
+    if (!o || o.paid) return;
+    o.paid = true; o.paidAt = new Date().toISOString();
+    o.payment = Object.assign({}, o.payment, { method: 'fonepay', api: true, ref: p.ref, trace: p.trace || '', amount: p.amount });
+    (o.log = o.log || []).push({ at: o.paidAt, by: 'fonepay', what: `Paid Rs ${p.amount} with Fonepay (checked with Fonepay, after the order was made)` });
+    await orders.set(list);
+    // Its waiting "pay later" bill is paid too, so the counter does not take the money again.
+    if (BILLS) await BILLS.settleForOrder(o, 'fonepay', 'fonepay').catch(() => {});
+  },
+  ownerNote: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, data) : null),
+});
 function makeBackup(full) {
   const zip = new AdmZip();
   zip.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: BACKUP_KIND, format: 1, createdAt: new Date().toISOString(), full: Boolean(full), cafe: content.get().brand.name }, null, 1)));
@@ -2026,6 +2177,7 @@ function makeBackup(full) {
     GROW.addToBackup(zip);
     BILLS.addToBackup(zip);
     CAFE.addToBackup(zip);
+    FP.addToBackup(zip);
   }
   return zip.toBuffer();
 }
@@ -2065,6 +2217,7 @@ async function restoreBackup(buf, by) {
   Object.assign(out, await GROW.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await BILLS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
+  Object.assign(out, await FP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   const saved = read('content.json');
   if (saved && saved.brand && saved.menu) {
     delete saved.soldOut;

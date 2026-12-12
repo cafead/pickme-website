@@ -70,6 +70,7 @@ flow 04-billing.yaml
 flow 05-staff.yaml
 flow 06-rider.yaml
 flow 07-second-owner.yaml
+flow 08-build-9dec.yaml
 maestro hierarchy > "$OUT/hierarchy-last.json" 2>/dev/null || true
 adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200 > "$OUT/logcat.txt"
 ls -la "$OUT" | head -80

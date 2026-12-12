@@ -10,6 +10,7 @@ import { Top, Card, Pill, Chip, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2,
 import { Approvals, Handovers } from './Owner';
 import { quiet } from './notify';
 import { holdHint } from './rules';
+import ComingUp, { useComingUp } from './ComingUp';
 
 const NP_DAY = (iso) => new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(0, 10);
 export const QUICK = [5, 10, 15, 20, 30];
@@ -236,6 +237,9 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
   useEffect(() => { if (toTop && listRef.current) listRef.current.scrollTo({ y: 0, animated: true }); }, [toTop]);
   const { data, loaded, refresh, session, working, setWorking, offline, photo } = useApp();
   const [pick, setPick] = useState(false);
+  // Build of 9 Dec 2026: bookings, later orders and cake pre-orders, day by day.
+  const [up, reloadUp] = useComingUp(true);
+  const [upOpen, setUpOpen] = useState(false);
   const [bell, setBell] = useState(false);
   const [qrOpen, setQrOpen] = useState(false); // 2.0.1: the cafe's Fonepay QR, full screen
   const [readAt, setReadAt] = useState(0); // the bell was opened: its number goes away until something new comes
@@ -338,7 +342,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
         </ScrollView>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" ref={listRef} testID="counter-list" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
-        {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 2 }}><Approvals /><Handovers /></View> : null}
+        {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View><Approvals /><Handovers /></View> : null}
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (
           <>
@@ -346,6 +350,14 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
               <Text style={s.takeIcon}>＋</Text>
               <View style={{ flex: 1 }}><Text style={s.takeT}>Take a new order</Text><Text style={s.takeS}>A table, a takeaway, later, or a delivery</Text></View>
               <Text style={{ color: '#fff', fontSize: 22 }}>›</Text>
+            </Press>
+            <Press testID="coming-up" onPress={() => setUpOpen(true)} style={s.upRow} scale={0.98} accessibilityRole="button" accessibilityLabel="Coming up: bookings and orders for later">
+              <Text style={{ fontSize: 22 }}>📅</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={s.upT}>Coming up</Text>
+                <Text style={s.upS} numberOfLines={1}>{!up ? 'Bookings and orders for later' : !up.rows.length ? 'Nothing booked ahead' : `${up.rows.filter((r) => r.date === up.today).length} today · ${up.rows.filter((r) => r.date !== up.today).length} later`}</Text>
+              </View>
+              <Text style={{ color: C.muted, fontSize: 22 }}>›</Text>
             </Press>
             {du.staleCash || du.openCash || du.closeCash ? (
               <Card style={{ backgroundColor: C.badSoft }} accent={C.bad} onPress={() => openWeb('/bill#cash', 'Cash')}>
@@ -362,7 +374,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
         ) : null}
         {loaded && data.cash.total > 0 && view === 'live' ? (
           <Rise><Card style={{ backgroundColor: C.amberSoft }}>
-            <H2>💵 Cash with the driver: {rs(data.cash.total)}</H2>
+            <H2>💵 Cash with the rider: {rs(data.cash.total)}</H2>
             <Small style={{ marginTop: 2 }}>Each order closes when you take its cash.</Small>
             {riders.map((g) => (
               <View key={g.id || g.name}>
@@ -370,7 +382,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
                 {g.rows.map((r) => (
                   <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 }}>
                     <P style={{ flex: 1 }}>{r.id} · {rs(r.total)}{r.driver ? ` · ${r.driver}` : ''}</P>
-                    <Btn small kind="ok" title="Cash received" onPress={() => act(() => api.cashReceived(r.id), 'Cash received from the driver')} />
+                    <Btn small kind="ok" title="Cash received" onPress={() => act(() => api.cashReceived(r.id), 'Cash received from the rider')} />
                   </View>
                 ))}
               </View>
@@ -425,6 +437,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
       </ScrollView>
       <Bell open={bell} onClose={() => setBell(false)} onSeen={() => { setReadAt(Date.now()); refresh(); }} />
       <PayQr open={qrOpen} onClose={() => setQrOpen(false)} />
+      <ComingUp open={upOpen} onClose={() => setUpOpen(false)} data={up} reload={reloadUp} />
       <Sheet open={Boolean(gone)} onClose={() => setGone(null)} title={gone && gone.kind === 'online' ? 'Cancel this order?' : 'Delete this order?'}>
         {gone ? <Small style={{ marginBottom: 12 }}>{gone.title} · {rs(gone.total)}. {gone.kind === 'online' ? `The customer sees the reason.${gone.paid ? ' It is paid: only the owner can cancel it.' : ''}` : 'Everything on it is removed.'} Why?</Small> : null}
         {gone && gone.kind === 'online' ? <><Btn kind="line" title="Customer did not answer" style={{ marginBottom: 8 }} onPress={() => cancelWith('noanswer')} /><Btn kind="line" title="Customer asked" style={{ marginBottom: 8 }} onPress={() => cancelWith('asked')} /><Btn kind="line" title="Item not available" style={{ marginBottom: 12 }} onPress={() => cancelWith('nostock')} /></> : <><Btn kind="line" title="Customer left" style={{ marginBottom: 8 }} onPress={() => cancelWith('left')} /><Btn kind="line" title="Entered by mistake" style={{ marginBottom: 8 }} onPress={() => cancelWith('mistake')} /><Btn kind="line" title="Customer asked" style={{ marginBottom: 12 }} onPress={() => cancelWith('asked')} /></>}
@@ -473,12 +486,18 @@ function Stat({ n, label, hot, wide, onPress }) {
   // button fills it from the inside.
   const box = [s.stat, wide && { flex: 1.5 }, hot && { backgroundColor: C.bad }];
   if (onPress) return <View style={[box, { padding: 0, overflow: 'hidden' }]}><Press onPress={onPress} scale={0.95} style={s.statIn}>{inner}</Press></View>;
-  return <View style={box}>{inner}</View>;
+  // 10 Dec 2026: every tile has its padding inside, so all five are the same width (the tappable Sales tile was 20 px
+  // narrower, and its label was cut to "S…" on a 360 px phone).
+  return <View style={[box, { padding: 0 }]}><View style={s.statPad}>{inner}</View></View>;
 }
 const s = themed(() => ({
+  upRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginBottom: 12, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
+  upT: { color: C.ink, fontWeight: '800', fontSize: 16 },
+  upS: { color: C.muted, fontSize: 13, marginTop: 1 },
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
-  statIn: { flex: 1, paddingVertical: 10, paddingHorizontal: 10 },
+  statIn: { flex: 1, paddingVertical: 10, paddingHorizontal: 8 },
+  statPad: { paddingVertical: 10, paddingHorizontal: 8 }, // no flex: flex 1 in a box of no set height came out 0 high on Android (run 30: empty tiles)
   statN: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'], alignSelf: 'stretch' },
   // 4 Dec iPhone run: "Sales" showed as "Sal..." in its tappable tile. Both lines take the tile's full width and shrink a little rather than cut.
   statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700', alignSelf: 'stretch' },
@@ -510,7 +529,7 @@ const s = themed(() => ({
   bell: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   bellN: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   bellT: { color: '#fff', fontSize: 11, fontWeight: '800' },
-  take: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.gold, borderRadius: 20, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 10, elevation: 5, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+  take: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.gold, borderRadius: 20, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 12, elevation: 5, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   takeIcon: { color: '#fff', fontSize: 30, fontWeight: '300', marginTop: -2 },
   takeT: { color: '#fff', fontSize: 19, fontWeight: '800' },
   takeS: { color: 'rgba(255,255,255,0.88)', fontSize: 12.5, marginTop: 1 },
@@ -520,7 +539,7 @@ const s = themed(() => ({
   qI: { fontSize: 22 },
   qT: { color: C.ink, fontWeight: '800', fontSize: 13, marginTop: 4, textAlign: 'center' },
   qS: { color: C.muted, fontSize: 11, marginTop: 1, textAlign: 'center' },
-  doneHead: { marginTop: 4, marginBottom: 10 },
+  doneHead: { marginTop: 4, marginBottom: 12 },
   note: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 12, paddingHorizontal: 10, borderRadius: 14, borderBottomWidth: 1, borderBottomColor: C.line },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.bad, marginTop: 6 },
   tbl: { width: 74, height: 74, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },

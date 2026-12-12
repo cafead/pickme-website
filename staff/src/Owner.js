@@ -8,10 +8,16 @@ import * as api from './api';
 import { useApp } from './store';
 import { C, rs, shadow, themed } from './theme';
 import { Top, Card, Btn, Rise, Small, H2, Press, Sheet, Pulse, Field, useToast } from './ui';
+import TeamNow from './TeamNow';
 
 const ed = (titles) => `/admin#edit=${encodeURIComponent(titles)}`;
 const vw = (name) => `/admin#view=${name}`;
 const GROUPS = [
+  // Build of 9 Dec 2026: supplies (milk, coffee, cups...) that are low or asked for.
+  ['Today', [
+    ['🛒', 'Shopping list', 'Supplies that are low or asked for', '/bill#supplies', 'Supplies'],
+    ['📦', 'Supplies', 'Milk, coffee, cups: what is left', '/bill#supplies', 'Supplies'],
+  ]],
   ['Menu and what customers see', [
     ['🍰', 'Menu and prices', 'Items, prices, sizes, each item\'s photo', ed('Menu, prices'), 'Menu and prices'],
     ['🎉', 'Events', 'Add and edit events and their photos', ed('Events and specials|Event calendar'), 'Events'],
@@ -19,12 +25,12 @@ const GROUPS = [
     ['📸', 'Guest moments', 'Albums of guests\' photos', ed('Guest moments'), 'Guest moments'],
     ['⭐', 'Reviews shown', 'Choose the reviews on the website', ed('Reviews section'), 'Reviews on the website'],
     ['🚪', 'Closed notice', 'Holiday or emergency notice', ed('Closed notice'), 'Closed notice'],
-    ['📱', 'Payment QR codes', 'eSewa and Fonepay pictures, delivery charge', ed('Payment QR'), 'Payment QR codes'],
+    ['📱', 'Payment QR codes', 'Fonepay picture, delivery charge', ed('Payment QR'), 'Payment QR codes'],
     ['🔗', 'Social media', 'The round buttons next to WhatsApp', ed('Social media'), 'Social media buttons'],
   ]],
   ['Ordering rules', [
     ['🕖', 'Hours and cafe details', 'Opening hours, phone, address, logo', ed('Cafe details'), 'Cafe details'],
-    ['🛵', 'Delivery', 'On or off, area, drivers', ed('Delivery area'), 'Delivery'],
+    ['🛵', 'Delivery', 'On or off, area, riders', ed('Delivery area'), 'Delivery'],
     ['🥤', 'Drink extras', 'Less sugar, extra shot and their rules', ed('Drink extras|Goes well with'), 'Drink extras'],
     ['🎂', 'Cake pre-order', 'Notice hours and cake options', ed('Cake pre-order'), 'Cake pre-order'],
     ['📅', 'Table booking', 'What the booking form asks', ed('Table booking'), 'Table booking'],
@@ -126,6 +132,7 @@ export default function Owner({ openWeb, onBack }) {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         <Approvals />
         <Handovers />
+        <TeamNow />
         <Small style={{ marginBottom: 12 }}>In Menu, Events and the other editing tools: swipe right to see the website with your changes before saving, swipe left to come back.</Small>
         {GROUPS.map(([title, tiles]) => (
           <View key={title} style={{ marginBottom: 6 }}>
@@ -158,7 +165,7 @@ export default function Owner({ openWeb, onBack }) {
 const s = themed(() => ({
   group: { color: C.muted, fontSize: 13, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 8, marginTop: 6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginBottom: 10 },
-  tile: { backgroundColor: C.card, borderRadius: 20, padding: 14, minHeight: 112, ...shadow },
+  tile: { flex: 1, height: '100%', backgroundColor: C.card, borderRadius: 20, padding: 14, minHeight: 112, ...shadow }, // flex 1: both tiles of a row are the same height (10 Dec 2026)
   tileT: { color: C.ink, fontWeight: '800', fontSize: 15, marginTop: 6 },
   tileS: { color: C.muted, fontSize: 12, marginTop: 2, lineHeight: 16 },
 }));

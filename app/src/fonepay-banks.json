@@ -1,0 +1,27 @@
+{
+  "note": "Bank apps that Fonepay listed on 9 Dec 2026 (GET /api/admin/fonepay/test). The app may ask the phone whether these are installed only if they are declared in the app itself (iPhone LSApplicationQueriesSchemes, Android <queries>), so this list is built into the app (plugins/with-bank-queries.js). A bank Fonepay adds later still shows, just without the installed check, until the next app build adds it here.",
+  "esewa": "com.f1soft.esewa",
+  "banks": [
+    ["ADBLNPKA", "com.f1soft.banksmart.adbl", "adblfonepay"],
+    ["CTZNNPKA", "com.f1soft.citizensmobilebanking", "citizensfonepay"],
+    ["EVBLNPKA", "com.everestbankltd.mbanking", "everestfonepay"],
+    ["FONEPAYAPP", "com.fonepay", "fonepayApp"],
+    ["GRDBLNPKA", "com.f1soft.garimamobilebanking", "garimafonepay"],
+    ["JBBLNPKA", "com.f1soft.jyotimobilebanking", "jyotifonepay"],
+    ["KSKFNPKA", "com.f1soft.kaskimobilebanking", "kamanasewafonepay"],
+    ["KMBLNPKA", "com.f1soft.kumarimobilebanking", "kumarifonepay"],
+    ["LXBLNPKA", "com.laxmibank.mobilemoney", "laxmisunrisefonepay"],
+    ["MBLNNPKA", "com.f1soft.machmobilebanking", "mblfonepay"],
+    ["MBBLNPKA", "com.f1soft.mallikamobilebanking", "mahalaxmifonepay"],
+    ["MFILNPKA", "com.f1soft.manjushreefinance", "manjushreefonepay"],
+    ["MNBBLNPKA", "com.f1soft.muktinathmobilebanking", "muktinathfonepay"],
+    ["NARBNPKA", "com.f1soft.nabilmbank", "nabilfonepay"],
+    ["NIBLNPKT", "com.f1soft.megafonebank", "nimbfonepay"],
+    ["PRVUNPKA", "com.f1soft.kistmobilebanking", "prabhufonepay"],
+    ["PCBLNPKA", "com.f1soft.primemobilebanking", "primefonepay"],
+    ["RBBANPKA", "com.f1soft.rastriyabanijyamobilebanking", "rbbfonepay"],
+    ["SNMANPKA", "com.f1soft.sanimamobilebanking", "sanimafonepay"],
+    ["SRDBNPKA", "com.f1soft.shineresungamobilebanking", "shinefonepay"],
+    ["SIDDNPKA", "com.f1soft.banksmart.siddhartha", "siddharthafonepay"]
+  ]
+}

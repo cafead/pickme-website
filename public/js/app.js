@@ -12,8 +12,10 @@
   // Version 16: a friend's share link (?ref=PMXXXXX) keeps the code for the sign-up form.
   (() => { const r = (new URLSearchParams(location.search).get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); try { if (r) localStorage.setItem('pm_ref', JSON.stringify(r)); } catch (e) { /* private mode */ } })();
   // Which page this is: the home page, or the menu, cake or gallery page.
-  const PAGE = (() => { const m = location.pathname.match(/^\/(menu|cake|gallery)\/?$/); return m ? m[1] : 'home'; })();
-  const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery' };
+  const PAGE = (() => { const m = location.pathname.match(/^\/(menu|cake|gallery|school)\/?$/) || location.pathname.match(/^\/(school)\/[\w-]+\/?$/); return m ? m[1] : 'home'; })();
+  // A level of the Barista School has its own page: /school/<level id>.
+  const LEVEL = (location.pathname.match(/^\/school\/([\w-]+)\/?$/) || [])[1] || '';
+  const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery', school: '/school' };
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -233,8 +235,9 @@
     let out = '<option value="">Choose a time</option>';
     for (let m = oh * 60 + om; m <= ch * 60 + cm; m += 30) {
       const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      const bad = tooEarly(v, day, min);
-      out += `<option value="${v}"${v === chosen && !bad ? ' selected' : ''}${bad ? ' hidden disabled' : ''}>${t12(v)}</option>`;
+      // Build of 9 Dec 2026: times before the earliest slot are left out (iPhone Safari shows hidden options greyed).
+      if (tooEarly(v, day, min)) continue;
+      out += `<option value="${v}"${v === chosen ? ' selected' : ''}>${t12(v)}</option>`;
     }
     return out;
   }
@@ -242,16 +245,18 @@
     if (!sel || !sel.dataset.min) return;
     const [d, t] = sel.dataset.min.split('T');
     const min = { date: d, time: t };
-    for (const o of sel.options) {
-      if (!o.value) continue;
-      const bad = tooEarly(o.value, date, min);
-      o.hidden = bad; o.disabled = bad;
-    }
-    const cur = sel.selectedOptions[0];
-    if (cur && cur.disabled) {
-      const first = Array.from(sel.options).find((o) => o.value && !o.disabled);
-      sel.value = first ? first.value : '';
-    }
+    // Build of 9 Dec 2026: the list is made again without the too-early times (iPhone Safari greys out hidden options
+    // instead of hiding them). The choice is kept when it is still allowed, else the first allowed time.
+    const was = sel.value;
+    const all = [];
+    if (S.c && S.c.brand && S.c.brand.open) {
+      const [oh, om] = S.c.brand.open.split(':').map(Number);
+      const [ch, cm] = S.c.brand.close.split(':').map(Number);
+      for (let m = oh * 60 + om; m <= ch * 60 + cm; m += 30) { const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; all.push([v, t12(v)]); }
+    } else Array.from(sel.options).filter((o) => o.value).forEach((o) => all.push([o.value, o.textContent]));
+    const ok = all.filter(([v]) => !tooEarly(v, date, min));
+    sel.innerHTML = `<option value="">${sel.options[0] && !sel.options[0].value ? sel.options[0].textContent : 'Choose a time'}</option>${ok.map(([v, txt]) => `<option value="${v}">${txt}</option>`).join('')}`;
+    sel.value = ok.some(([v]) => v === was) ? was : (ok[0] ? ok[0][0] : '');
   }
   document.addEventListener('bs-change', (e) => {
     const form = e.target.closest && e.target.closest('form');
@@ -287,7 +292,7 @@
   function pageSections(c) {
     const on = (s) => s.show !== false && R[s.id];
     if (PAGE === 'home') return c.sections.filter((s) => on(s) && !(s.id in PAGEABLE && placeOf(c, s.id) === 'page'));
-    const want = PAGE === 'menu' ? ['menu'] : PAGE === 'cake' ? ['cake'] : ['gallery', 'moments'];
+    const want = PAGE === 'menu' ? ['menu'] : PAGE === 'cake' ? ['cake'] : PAGE === 'school' ? ['school'] : ['gallery', 'moments'];
     const list = c.sections.filter((s) => on(s) && want.includes(s.id));
     if (PAGE === 'menu' && c.menu.showEvents !== false && visible(c, 'events')) list.push({ id: 'events' });
     return list;
@@ -454,6 +459,503 @@
         </a>`).join('')}
       </div></div></section>`;
   };
+
+  /* Barista School (owner, 8 Dec 2026): a short section on the home page, the full page at /school.
+     The fee is never shown: guests ask by the website message box or WhatsApp. Lists in admin are one item a line. */
+  const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  function batchHtml(c) {
+    const b = (c.school && c.school.batch) || {};
+    if (b.show === false) return '';
+    const seats = Number(b.seats);
+    return `<p class="sc-batch rv">${ICON.calendar}<span><strong${ed('school.batch.title')}>${esc(b.title || 'Next batch')}</strong>
+      ${b.date ? `<span${ed('school.batch.date')}>${esc(b.date)}</span>` : `<span${ed('school.batch.text')}>${esc(b.text)}</span>`}
+      ${seats > 0 ? `<b class="sc-seats">${seats} seat${seats === 1 ? '' : 's'} left</b>` : ''}</span></p>`;
+  }
+  const jobOn = (c) => Boolean(c.jobs && c.jobs.show !== false);
+  // Not live yet: only the owner's login gets the school (the server hides it from everyone else).
+  const ownerOnly = (c) => (c.schoolHidden ? `<p class="sc-owner">${ICON.lock}<span>Only you can see this, because you are signed in as admin. Customers will see it once it goes live.</span></p>` : '');
+  R.school = (c) => (PAGE !== 'school' ? schoolHome(c) : LEVEL && levelOf(c) ? levelPage(c, levelOf(c)) : schoolPage(c));
+  function schoolHome(c) {
+    const s = c.school;
+    const border = siteBorder(c);
+    return `<section id="school" class="sec sec--tint school-home"><div class="wrap">
+      ${ownerOnly(c)}
+      ${head(s, 'school')}
+      <p class="lede sc-lede rv"${ed('school.text')}>${esc(s.text)}</p>
+      ${batchHtml(c)}
+      <div class="trio">${(s.levels || []).length ? s.levels.map((k, i) => `
+        <a class="arch rv" style="--d:${i * 90}ms" href="/school/${esc(k.id)}">
+          ${deco(pic(k.image, k.name, 'arch-pic'), border, 'deco--arch')}
+          <h3>${esc(k.name)}</h3>
+          <p>${esc(k.level)} · ${esc(k.tag)}</p>
+          ${k.length ? `<span class="from">${esc(k.length)}</span>` : ''}
+        </a>`).join('') : (s.classes || []).map((k, i) => `
+        <a class="arch rv" style="--d:${i * 90}ms" href="/school#cls-${esc(k.id || i)}">
+          ${deco(pic(k.image, k.title, 'arch-pic'), border, 'deco--arch')}
+          <h3${ed(`school.classes.${i}.title`)}>${esc(k.title)}</h3>
+          <p${ed(`school.classes.${i}.text`)}>${esc(k.text)}</p>
+          ${k.length ? `<span class="from">${esc(k.length)}</span>` : ''}
+        </a>`).join('')}
+      </div>
+      <div class="row row--center">
+        <a class="btn" href="/school"><span>See the classes</span>${ICON.arrow}</a>
+        <a class="btn btn--ghost" href="/school#ask"><span>Ask the fee</span></a>
+      </div>
+      ${jobOn(c) ? `<p class="job-strip rv"><span${ed('jobs.strip')}>${esc(c.jobs.strip || 'Want to work at Pick Me?')}</span> <button type="button" class="link-btn" data-act="job">${esc(c.jobs.title || 'Work at Pick Me')}</button></p>` : ''}
+    </div></section>`;
+  }
+  function classOptions(c, chosen) {
+    const s = c.school;
+    const names = (s.levels || []).map((k) => k.name).concat((s.classes || []).map((k) => k.title), (s.more || []).map((k) => k.title)).filter(Boolean);
+    return names.concat('Not sure yet').map((n) => `<option${n === chosen ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  }
+  function twoWays() {
+    return `<input type="hidden" name="way" value="wa">
+      <div class="sc-ways f--wide">
+        <button class="btn" type="submit" data-way="wa">${ICON.whatsapp}<span>Send on WhatsApp</span></button>
+        <button class="btn btn--ghost" type="submit" data-way="site">${ICON.chat}<span>Send from the website</span></button>
+      </div>`;
+  }
+  /* Page polish (owner, 8 Dec 2026: "too generic, simple and boring"): a numbers band, bigger class cards with a coloured
+     badge, a "Which class is for me?" quiz, the 10 days as a path with a cup that fills as you scroll, drawings of the
+     latte art you will pour, tools you can tap, a certificate drawn on the page, dark coffee bands and, on phones,
+     an "Ask the fee" bar that stays at the bottom of the screen. Every text is editable in admin. */
+  const SC_ICON = {
+    bean: '<ellipse cx="12" cy="12" rx="5.5" ry="8.5" transform="rotate(30 12 12)"/><path d="M9.5 5.5c3 3.500 2 9.500 5 13"/>',
+    machine: '<rect x="4" y="3.500" width="16" height="6" rx="1.500"/><path d="M6 9.500V20.500h12V9.500M9 12.500h6M12 12.500v2M9.500 17.500h5"/>',
+    grinder: '<path d="M8 3.500h8l-1.500 5h-5z"/><rect x="7" y="8.500" width="10" height="8" rx="1.500"/><path d="M9 20.500h6M10 16.500v4M14 16.500v4"/>',
+    shot: '<path d="M7 10h9v4a4.500 4.500 0 0 1-9 0z"/><path d="M16 11h1.500a2 2 0 0 1 0 4H16M5 20.500h13M10 3.500c-1 1.500 1 2.500 0 4M13 3.500c-1 1.500 1 2.500 0 4"/>',
+    cup: '<path d="M5 9h12v5a6 6 0 0 1-12 0z"/><path d="M17 10.500h1.500a2.500 2.500 0 0 1 0 5H16.500M8 3.500c-1 1.500 1 2.500 0 4M12 3.500c-1 1.500 1 2.500 0 4"/>',
+    jug: '<path d="M6.500 5h10l-1 15h-8z"/><path d="M16.500 5l3-1M16 8h1.500a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2"/>',
+    latte: '<circle cx="12" cy="12" r="8.500"/><path d="M12 15.500s-3.500-2-3.500-4.300a1.800 1.800 0 0 1 3.500-.600 1.800 1.800 0 0 1 3.500.600c0 2.300-3.500 4.300-3.500 4.300z"/>',
+    ice: '<path d="M6 4h12l-1.500 16h-9z"/><rect x="8.500" y="8" width="3.500" height="3.500" rx=".600"/><rect x="12" y="11.500" width="3.500" height="3.500" rx=".600"/>',
+    clean: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18"/>',
+    cert: '<circle cx="12" cy="9" r="5.500"/><path d="M9 13.500L7.500 21l4.500-2.500 4.500 2.500-1.500-7.500"/>',
+    tamper: '<rect x="10" y="3.500" width="4" height="8" rx="1"/><path d="M6 11.500h12v3H6zM5 18.500h14"/>',
+    scale: '<rect x="3.500" y="12" width="17" height="7" rx="1.500"/><path d="M6 12V9.500h12V12"/><circle cx="12" cy="15.500" r="1.200"/>',
+    shaker: '<path d="M8 9h8l-1 11.500H9z"/><path d="M8.500 9V7h7v2M10 7V5a2 2 0 0 1 4 0v2"/>',
+  };
+  const scIcon = (k) => svg(SC_ICON[k] || SC_ICON.cup);
+  const DAY_ICONS = ['bean', 'machine', 'shot', 'cup', 'jug', 'cup', 'latte', 'ice', 'clean', 'cert'];
+  const WEEK_ICONS = ['bean', 'jug', 'latte', 'shaker', 'cup', 'scale', 'clean', 'cert'];
+  // Class badges: their own colour per kind of class (coffee, fruit drinks, service); other classes are gold.
+  const CLASS_TAG = { barista: ['Coffee', 'coffee'], mocktail: ['Drinks', 'fruit'], waiter: ['Service', 'service'] };
+  // The three latte art patterns, drawn from above in a cup.
+  function pourArt(kind) {
+    const milk = '#F7EBDD';
+    const heart = (y, w) => `<path fill="${milk}" d="M60 ${y + 26 * w}C${60 - 22 * w} ${y + 13 * w} ${60 - 25 * w} ${y} ${60 - 17 * w} ${y - 6 * w}C${60 - 10 * w} ${y - 11 * w} ${60 - 2 * w} ${y - 8 * w} 60 ${y - 1 * w}C${60 + 2 * w} ${y - 8 * w} ${60 + 10 * w} ${y - 11 * w} ${60 + 17 * w} ${y - 6 * w}C${60 + 25 * w} ${y} ${60 + 22 * w} ${y + 13 * w} 60 ${y + 26 * w}Z"/>`;
+    let art = '';
+    if (kind === 0) art = heart(50, 1.05);
+    else if (kind === 1) {
+      art = `<ellipse fill="${milk}" cx="60" cy="80" rx="21" ry="9"/><ellipse fill="${milk}" stroke="#7A4A2A" stroke-width="2" cx="60" cy="67" rx="17" ry="8"/>${heart(48, .55)}<path d="M60 44v44" stroke="#7A4A2A" stroke-width="1.6"/>`;
+    } else {
+      for (let i = 0; i < 8; i += 1) art += `<ellipse fill="${milk}" stroke="#7A4A2A" stroke-width="1.4" cx="60" cy="${46 + i * 5.2}" rx="${9 + i * 2.1}" ry="3.6"/>`;
+      art += `${heart(34, .32)}<path d="M60 34v58" stroke="#7A4A2A" stroke-width="1.6"/>`;
+    }
+    return `<svg class="sc-pour-art" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57" fill="#FFFDF9" stroke="var(--gold)" stroke-width="2"/><circle cx="60" cy="60" r="47" fill="#7A4A2A"/><circle cx="60" cy="60" r="47" fill="none" stroke="#A8743F" stroke-width="5" opacity=".55"/>${art}</svg>`;
+  }
+  // The quiz: three questions; each answer adds points to classes. The keys taster and pro are the "More ways to learn"
+  // cards whose names contain "taster" and "professional".
+  const QUIZ = [
+    { q: 'What sounds most fun?', a: [['Making coffee and latte art', { foundation: 2, professional: 1 }], ['Colourful fruit drinks', { mocktail: 2 }], ['Looking after guests', { waiter: 2 }], ['Running the whole cafe', { cafe: 3 }]] },
+    { q: 'How much time do you have?', a: [['Just one day', { taster: 4 }], ['About two weeks', { foundation: 1, mocktail: 1, waiter: 1 }], ['About a month', { professional: 2 }], ['Two months', { cafe: 2 }]] },
+    { q: 'What is your goal?', a: [['A job in a cafe or hotel', { professional: 2 }], ['Just for fun', { taster: 2, foundation: 1 }], ['Opening my own cafe', { cafe: 3 }], ['Working abroad', { professional: 2, cafe: 1 }]] },
+  ];
+  function quizPick(c) {
+    const s = c.school;
+    const score = {};
+    (S.quiz.a || []).forEach((n, i) => { const add = QUIZ[i] && QUIZ[i].a[n] ? QUIZ[i].a[n][1] : {}; Object.keys(add).forEach((k) => { score[k] = (score[k] || 0) + add[k]; }); });
+    const lv = (id) => { const l = (s.levels || []).find((k) => k.id === id); return l ? { title: l.name, length: l.length, text: l.text, href: `/school/${l.id}` } : null; };
+    const cl = (id) => { const k = (s.classes || []).find((x) => x.id === id); return k ? { title: k.title, length: k.length, text: k.text, href: `#cls-${k.id}` } : null; };
+    const taster = (s.more || []).find((k) => /taster/i.test(k.title || ''));
+    const found = { foundation: lv('foundation') || cl('barista'), professional: lv('professional'), cafe: lv('cafe'), mocktail: cl('mocktail'), waiter: cl('waiter'), taster: taster ? { title: taster.title, text: taster.text } : null };
+    const order = ['foundation', 'professional', 'cafe', 'mocktail', 'waiter', 'taster'].filter((k) => found[k]);
+    const best = order.reduce((a, k) => ((score[k] || 0) > (score[a] || 0) ? k : a), order[0]);
+    return best ? { key: best, k: found[best] } : null;
+  }
+  function quizHtml(c) {
+    const q = S.quiz || (S.quiz = { a: [] });
+    const n = q.a.length;
+    if (n >= QUIZ.length) {
+      const r = quizPick(c);
+      if (!r) return '';
+      const isClass = Boolean(r.k.href);
+      return `<div class="sc-quiz-res" aria-live="polite">
+        <p class="sc-quiz-step">We suggest</p>
+        <h3>${esc(r.k.title)}</h3>
+        ${r.k.length ? `<p class="sc-quiz-len">${ICON.clock}<span>${esc(r.k.length)}</span></p>` : ''}
+        <p>${esc(r.k.text)}</p>
+        <div class="row row--center">
+          ${isClass ? `<a class="btn btn--light" href="${esc(r.k.href)}"><span>See it</span>${ICON.arrow}</a>` : ''}
+          <button type="button" class="btn ${isClass ? 'btn--glass' : 'btn--light'}" data-act="schoolask" data-id="${esc(r.k.title)}"><span>Ask about it</span></button>
+        </div>
+        <button type="button" class="link-btn sc-quiz-again" data-act="quizagain">Start again</button>
+      </div>`;
+    }
+    const Q = QUIZ[n];
+    return `<p class="sc-quiz-step">Question ${n + 1} of ${QUIZ.length}</p>
+      <div class="sc-quiz-dots" aria-hidden="true">${QUIZ.map((_, i) => `<i class="${i < n ? 'is-done' : i === n ? 'is-now' : ''}"></i>`).join('')}</div>
+      <h3 aria-live="polite">${esc(Q.q)}</h3>
+      <div class="sc-quiz-opts">${Q.a.map(([t], i) => `<button type="button" class="sc-quiz-opt" data-act="quiz" data-id="${i}">${esc(t)}</button>`).join('')}</div>
+      ${n ? '<button type="button" class="link-btn sc-quiz-again" data-act="quizback">‹ Back</button>' : ''}`;
+  }
+  function toolsHtml(c) {
+    const tools = (c.school.tools || []).filter((t) => t && t.name);
+    if (!tools.length) return '';
+    const on = Math.min(S.tool || 0, tools.length - 1);
+    return `<div class="sc-tools" role="tablist" aria-label="${esc(c.school.toolsTitle || 'Tools')}">${tools.map((t, i) => `
+        <button type="button" class="sc-tool${i === on ? ' is-on' : ''}" role="tab" aria-selected="${i === on}" aria-controls="sc-tool-text" data-act="tool" data-id="${i}">${scIcon(t.icon)}<span>${esc(t.name)}</span></button>`).join('')}
+      </div>
+      <div class="sc-tool-text" id="sc-tool-text" role="tabpanel" aria-live="polite"><h3>${esc(tools[on].name)}</h3><p>${esc(tools[on].text)}</p></div>`;
+  }
+  // A certificate drawn on the page when no photo of the real one is chosen in admin.
+  function certPaper(c, course) {
+    const s = c.school;
+    return `<div class="sc-paper" role="img" aria-label="A sample certificate of the ${esc(s.title)}">
+      <p class="sc-paper-brand">${esc(c.brand.name)}</p>
+      <p class="sc-paper-kind">Certificate of completion</p>
+      <p class="sc-paper-small">This is to certify that</p>
+      <p class="sc-paper-name">Your name here</p>
+      <p class="sc-paper-small">has completed ${esc(course || 'the Barista class')} at ${esc(s.title)}, Hetauda</p>
+      <div class="sc-paper-foot"><span>No. PMBS-0001</span>${svg(SC_ICON.cert)}<span>Trainer</span></div>
+    </div>`;
+  }
+  /* A level's own page, /school/<id> (owner, 8 Dec 2026: "flows like Apple's product pages"): a full-screen opening,
+     a bar with the level's name and "Ask the fee" that stays on top, highlight cards to swipe, chapters whose photo
+     stays still while the words change, big numbers, "Take a closer look" tabs, the days as a path, and the ask form. */
+  const levelOf = (c) => ((c.school && c.school.levels) || []).find((l) => l.id === LEVEL);
+  function looksHtml(lv) {
+    const looks = (lv.looks || []).filter((k) => k && k.name);
+    if (!looks.length) return '';
+    const on = Math.min(S.look || 0, looks.length - 1);
+    return `<div class="lv-look-stage">${looks.map((k, i) => pic(k.image, k.name, 'lv-look-pic' + (i === on ? ' is-on' : ''))).join('')}
+        <p class="lv-look-text" aria-live="polite"><b>${esc(looks[on].name)}.</b> ${esc(looks[on].text)}</p></div>
+      <div class="lv-look-tabs" role="tablist" aria-label="${esc(lv.looksTitle || 'Take a closer look')}">${looks.map((k, i) => `<button type="button" role="tab" aria-selected="${i === on}" class="lv-look-tab${i === on ? ' is-on' : ''}" data-act="look" data-id="${i}">${esc(k.name)}</button>`).join('')}</div>`;
+  }
+  function levelPage(c, lv) {
+    const s = c.school;
+    const li = (s.levels || []).indexOf(lv);
+    const p = `school.levels.${li}`;
+    const hl = (lv.highlights || []).filter((h) => h && h.title);
+    const ch = (lv.chapters || []).filter((h) => h && h.title);
+    const stats = lines(lv.stats);
+    const days = lines(lv.path);
+    const inc = lines(lv.includes);
+    const unit = lv.pathUnit || 'Day';
+    const next = (s.levels || [])[li + 1];
+    return `<section id="school" class="school level">
+      ${ownerOnly(c)}
+      <div class="lv-bar"><div class="lv-bar-in">
+        <a class="lv-bar-back" href="/school" aria-label="All levels of the ${esc(s.title)}">‹<span> All levels</span></a>
+        <b>${esc(lv.name)}</b>
+        <a class="btn btn--small" href="#ask"><span>Ask the fee</span></a>
+      </div></div>
+      <div class="lv-hero sc-dark">
+        ${pic(lv.image, lv.name, 'lv-hero-pic', true)}
+        <div class="lv-hero-body">
+          <p class="lv-kicker"><span${ed(p + '.level')}>${esc(lv.level)}</span>${lv.tag ? ` · <span${ed(p + '.tag')}>${esc(lv.tag)}</span>` : ''}</p>
+          <p class="lv-name"${ed(p + '.name')}>${esc(lv.name)}</p>
+          <h1${ed(p + '.headline')}>${esc(lv.headline)}</h1>
+          <p class="lv-hero-text"${ed(p + '.text')}>${esc(lv.text)}</p>
+          ${lv.length ? `<p class="lv-len">${ICON.clock}<span${ed(p + '.length')}>${esc(lv.length)}</span></p>` : ''}
+          <div class="row sc-top-btns"><a class="btn btn--light" href="#ask"><span>Ask the fee and dates</span>${ICON.arrow}</a></div>
+        </div>
+      </div>
+      ${hl.length ? `<div class="lv-hl">
+        <div class="wrap lv-hl-head"><h2${ed(p + '.highlightsTitle')}>${esc(lv.highlightsTitle || 'Get the highlights.')}</h2>
+          <div class="lv-hl-nav"><button type="button" class="icon-btn" data-act="hlmove" data-id="-1" aria-label="Earlier highlights">‹</button><button type="button" class="icon-btn" data-act="hlmove" data-id="1" aria-label="More highlights">›</button></div></div>
+        <div class="lv-hl-row" id="lv-hl-row" tabindex="0" role="group" aria-label="Highlights, swipe sideways">${hl.map((h, i) => `
+          <article class="lv-hl-card">${pic(h.image, h.title, 'lv-hl-pic')}<div><h3${ed(`${p}.highlights.${i}.title`)}>${esc(h.title)}</h3><p${ed(`${p}.highlights.${i}.text`)}>${esc(h.text)}</p></div></article>`).join('')}
+        </div></div>` : ''}
+      ${ch.length ? `<div class="lv-story"><div class="lv-story-in">
+        <div class="lv-story-pics" aria-hidden="true">${ch.map((h, i) => pic(h.image, '', 'lv-story-pic' + (i ? '' : ' is-on'))).join('')}</div>
+        <div class="lv-story-text">${ch.map((h, i) => `
+          <div class="lv-chap${i ? '' : ' is-on'}">
+            <p class="lv-kicker"${ed(`${p}.chapters.${i}.kicker`)}>${esc(h.kicker)}</p>
+            <h2${ed(`${p}.chapters.${i}.title`)}>${esc(h.title)}</h2>
+            <p${ed(`${p}.chapters.${i}.text`)}>${esc(h.text)}</p>
+            ${lines(h.facts).length ? `<ul class="lv-facts">${lines(h.facts).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+          </div>`).join('')}</div>
+      </div></div>` : ''}
+      ${stats.length ? `<div class="sc-dark lv-nums-band"><ul class="wrap lv-nums">${stats.map((t) => {
+        const m = t.match(/^(\S+)\s+(.*)$/);
+        return `<li class="rv"><b data-n="${esc(m ? m[1] : t)}">${esc(m ? m[1] : t)}</b>${m ? `<span>${esc(m[2])}</span>` : ''}</li>`;
+      }).join('')}</ul></div>` : ''}
+      ${(lv.looks || []).length ? `<div class="sec lv-looks"><div class="wrap">
+        <h2 class="lv-h2 rv"${ed(p + '.looksTitle')}>${esc(lv.looksTitle || 'Take a closer look.')}</h2>
+        <div id="lv-looks" class="lv-look rv">${looksHtml(lv)}</div>
+      </div></div>` : ''}
+      ${days.length ? `<div class="sec sec--tint sc-journey"><div class="wrap">
+        <h2 class="lv-h2 rv"${ed(p + '.pathTitle')}>${esc(lv.pathTitle)}</h2>
+        <div class="sc-path-wrap">
+          <div class="sc-mug-col" aria-hidden="true"><div class="sc-mug"><div class="sc-mug-cup"><i></i></div><span class="sc-mug-day">${esc(unit)} 1</span></div></div>
+          <ol class="sc-path" data-unit="${esc(unit)}">${days.map((d, i) => `<li class="rv"><span class="sc-node">${scIcon(unit === 'Day' ? DAY_ICONS[i] : WEEK_ICONS[i])}</span><div><b>${esc(unit)} ${i + 1}</b><span>${esc(d)}</span></div></li>`).join('')}</ol>
+        </div>
+      </div></div>` : ''}
+      <div class="sec"><div class="wrap sc-two">
+        <div class="rv">
+          <h2 class="lv-h2 lv-h2--left"${ed(p + '.includesTitle')}>${esc(lv.includesTitle)}</h2>
+          <ul class="sc-ticks lv-inc">${inc.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+          <p class="sc-fee"${ed('school.feeText')}>${esc(s.feeText)}</p>
+        </div>
+        <div class="rv">${safeUrl(s.certImage) ? pic(s.certImage, 'A Pick Me Barista School certificate', 'sc-cert-pic') : certPaper(c, lv.name)}</div>
+      </div></div>
+      <div class="sc-dark sec lv-end"><div class="wrap sc-narrow">
+        <h2 class="lv-h2 rv"${ed(p + '.endTitle')}>${esc(lv.endTitle)}</h2>
+        ${batchHtml(c)}
+        <form class="form form--solo rv" id="ask" data-form="classask" novalidate>
+          <h3${ed('school.askTitle')}>${esc(s.askTitle)}</h3>
+          <p class="hint"${ed('school.askText')}>${esc(s.askText)}</p>
+          <label class="f"><span>Your name</span><input name="name" id="sa-name" autocomplete="name" maxlength="80" required></label>
+          <label class="f"><span>Phone</span><input name="phone" id="sa-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX" required></label>
+          <label class="f"><span>Which class?</span><select name="topic" id="sa-class">${classOptions(c, lv.name)}</select></label>
+          <label class="f"><span>Message (optional)</span><textarea name="text" id="sa-text" rows="2" maxlength="600"></textarea></label>
+          <p class="form-msg" role="alert"></p>
+          ${twoWays()}
+        </form>
+        ${next ? `<a class="lv-next rv" href="/school/${esc(next.id)}">${pic(next.image, next.name, 'lv-next-pic')}<span><small>Next · ${esc(next.level)}</small><b>${esc(next.name)}</b><em>${esc(next.length)}</em></span>${ICON.arrow}</a>` : ''}
+        <p class="lv-all"><a href="/school#levels">‹ Compare all levels</a></p>
+      </div></div>
+    </section>`;
+  }
+  // The line-up: one card for each level (tags, three bars, no price), then the levels side by side.
+  const BARS = [['hands', 'Hands-on'], ['career', 'Career boost'], ['difficulty', 'Difficulty']];
+  function levelsHtml(c) {
+    const s = c.school;
+    const L = s.levels || [];
+    const tags = (l) => String(l.tags || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const row = (label, fn) => `<tr><th scope="row">${label}</th>${L.map((l) => `<td>${fn(l)}</td>`).join('')}</tr>`;
+    return `<div class="sec sc-levels" id="levels"><div class="wrap">
+      <header class="head rv"><h2${ed('school.levelsTitle')}>${esc(s.levelsTitle || 'Pick your level')}</h2>${s.levelsText ? `<p class="lede"${ed('school.levelsText')}>${esc(s.levelsText)}</p>` : ''}</header>
+      <div class="sc-tiers">${L.map((l, i) => `
+        <article class="sc-tier${i === 1 ? ' sc-tier--mid' : ''} rv" style="--d:${i * 110}ms">
+          <a class="sc-tier-media" href="/school/${esc(l.id)}" tabindex="-1" aria-hidden="true">${pic(l.image, l.name, 'sc-tier-pic')}<span class="sc-tier-n">${esc(l.level)}</span></a>
+          <div class="sc-tier-body">
+            <p class="sc-tier-top"><span class="sc-tier-tag"${ed(`school.levels.${i}.tag`)}>${esc(l.tag)}</span><span class="sc-tier-len">${esc(l.length)}</span></p>
+            <h3${ed(`school.levels.${i}.name`)}>${esc(l.name)}</h3>
+            <ul class="sc-tier-tags">${tags(l).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+            <dl class="sc-bars">${BARS.map(([k, label]) => { const v = Math.max(0, Math.min(100, Number((l.bars || {})[k]) || 0)); return `<div><dt>${label}</dt><dd><span class="sc-bar" role="img" aria-label="${label}: ${v} out of 100"><i style="--v:${v}%"></i></span><b>${v}%</b></dd></div>`; }).join('')}</dl>
+            <div class="sc-tier-btns"><a class="btn" href="/school/${esc(l.id)}"><span>Explore</span>${ICON.arrow}</a><button type="button" class="btn btn--ghost" data-act="schoolask" data-id="${esc(l.name)}"><span>Ask the fee</span></button></div>
+          </div>
+        </article>`).join('')}
+      </div>
+      <div class="sc-compare rv">
+        <h3${ed('school.compareTitle')}>${esc(s.compareTitle || 'Which level is right for you?')}</h3>
+        <div class="sc-compare-scroll" tabindex="0" role="group" aria-label="The levels side by side"><table>
+          <thead><tr><td></td>${L.map((l) => `<th scope="col"><small>${esc(l.level)}</small>${esc(l.name)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${row('Length', (l) => esc(l.length))}
+            ${row('For', (l) => esc(l.tag))}
+            ${row('You learn', (l) => `<ul>${tags(l).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`)}
+            ${row('Includes', (l) => { const n = L.indexOf(l); return n ? esc(L.slice(0, n).map((x) => x.level).join(' and ')) + ' inside' : 'Starts from zero'; })}
+            ${row('Certificate', () => 'Yes, numbered')}
+            ${row('Fee', () => '<button type="button" class="link-btn" data-act="schoolask">Ask us</button>')}
+            <tr><th scope="row"></th>${L.map((l) => `<td><a class="btn btn--small" href="/school/${esc(l.id)}"><span>Explore</span></a></td>`).join('')}</tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div></div>`;
+  }
+  function schoolPage(c) {
+    const s = c.school;
+    const steps = lines(s.enroll);
+    const days = lines(s.outline);
+    const careers = lines(s.careers);
+    const stats = lines(s.stats);
+    const pours = lines(s.pours).slice(0, 3);
+    const levels = s.levels || [];
+    const grads = (s.graduates || []).filter((g) => safeUrl(g.image)).map((g) => ({ src: g.image, cap: g.caption || '' }));
+    const faq = (s.faq || []).filter((q) => q && String(q.q || '').trim());
+    const sub = (key, extra) => `<header class="head rv">${s[key] || PREVIEW ? `<h2${ed('school.' + key)}>${esc(s[key])}</h2>` : ''}${extra || ''}</header>`;
+    const askWa = waLink(c, `Hello ${c.brand.name}, I want to know about the barista classes.`);
+    return `<section id="school" class="school">
+      ${ownerOnly(c)}
+      <div class="sc-top">
+        ${pic(s.image, 'Learning at ' + c.brand.name, 'sc-top-pic', true)}
+        <div class="sc-top-body">
+          ${s.script || PREVIEW ? `<p class="script"${ed('school.script')}>${esc(s.script)}</p>` : ''}
+          <h1${ed('school.title')}>${esc(s.title)}</h1>
+          <p${ed('school.text')}>${esc(s.text)}</p>
+          ${batchHtml(c)}
+          <div class="row sc-top-btns">${levels.length ? `<a class="btn" href="#levels"><span>See the three levels</span>${ICON.arrow}</a>` : `<a class="btn" href="#ask"><span>Ask the fee and dates</span>${ICON.arrow}</a>`}
+          <a class="btn btn--ghost" href="${esc(askWa)}" target="_blank" rel="noopener">${ICON.whatsapp}<span>WhatsApp us</span></a></div>
+        </div>
+      </div>
+      ${stats.length ? `<div class="sc-dark sc-stats-band"><ul class="wrap sc-stats"${ed('school.stats')}>${stats.map((t, i) => {
+        const m = t.match(/^(\S+)\s+(.*)$/);
+        return `<li class="rv" style="--d:${i * 80}ms"><b>${esc(m ? m[1] : t)}</b>${m ? `<span>${esc(m[2])}</span>` : ''}</li>`;
+      }).join('')}</ul></div>` : ''}
+      ${levels.length ? levelsHtml(c) : ''}
+      <div class="sec"${levels.length ? ' id="short"' : ''}><div class="wrap">
+        ${sub(levels.length ? 'shortTitle' : 'classesTitle')}
+        <div class="sc-classes">${(s.classes || []).map((k, i) => {
+          if (levels.length && k.id === 'barista') return '';
+          const tag = CLASS_TAG[k.id] || [k.tag || 'Class', 'gold'];
+          return `
+          <article class="sc-class sc-class--${tag[1]} rv" id="cls-${esc(k.id || i)}">
+            <div class="sc-class-media">${pic(k.image, k.title, 'sc-class-pic')}<span class="sc-tag">${esc(k.tag || tag[0])}</span></div>
+            <div class="sc-class-body">
+              <h3${ed(`school.classes.${i}.title`)}>${esc(k.title)}</h3>
+              ${k.length ? `<p class="sc-len">${ICON.clock}<span${ed(`school.classes.${i}.length`)}>${esc(k.length)}</span></p>` : ''}
+              <p${ed(`school.classes.${i}.text`)}>${esc(k.text)}</p>
+              ${lines(k.learn).length ? `<p class="sc-what">What you learn</p><ul class="sc-ticks">${lines(k.learn).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+              <button type="button" class="btn btn--small" data-act="schoolask" data-id="${esc(k.title)}"><span>Ask about this class</span>${ICON.arrow}</button>
+            </div>
+          </article>`;
+        }).join('')}
+        </div>
+      </div></div>
+      <div class="sc-dark sec"><div class="wrap sc-narrow sc-quiz-wrap rv">
+        <p class="script">Not sure?</p>
+        <h2${ed('school.quizTitle')}>${esc(s.quizTitle || 'Which class is for me?')}</h2>
+        ${s.quizText ? `<p class="sc-quiz-sub"${ed('school.quizText')}>${esc(s.quizText)}</p>` : ''}
+        <div class="sc-quiz" id="sc-quiz">${quizHtml(c)}</div>
+      </div></div>
+      ${days.length && !levels.length ? `<div class="sec sec--tint sc-journey"><div class="wrap">
+        ${sub('outlineTitle')}
+        <div class="sc-path-wrap">
+          <div class="sc-mug-col" aria-hidden="true"><div class="sc-mug"><div class="sc-mug-cup"><i></i></div><span class="sc-mug-day">Day 1</span></div></div>
+          <ol class="sc-path">${days.map((d, i) => `<li class="rv"><span class="sc-node">${scIcon(DAY_ICONS[i])}</span><div><b>Day ${i + 1}</b><span>${esc(d)}</span></div></li>`).join('')}</ol>
+        </div>
+        ${pours.length ? `<div class="sc-pours">${s.poursTitle || PREVIEW ? `<h3${ed('school.poursTitle')}>${esc(s.poursTitle)}</h3>` : ''}
+          <ul>${pours.map((t, i) => `<li class="rv" style="--d:${i * 120}ms">${pourArt(i)}<span>${esc(t)}</span></li>`).join('')}</ul></div>` : ''}
+      </div></div>` : ''}
+      ${(s.tools || []).length ? `<div class="sec"><div class="wrap sc-narrow">
+        ${sub('toolsTitle')}
+        <div id="sc-tools-box" class="rv">${toolsHtml(c)}</div>
+      </div></div>` : ''}
+      ${(s.more || []).length ? `<div class="sec sec--tint"><div class="wrap">
+        ${sub('moreTitle')}
+        <div class="sc-cards">${s.more.filter((k) => !(levels.length && /professional/i.test(k.title || ''))).map((k, i) => `<div class="sc-card rv" style="--d:${i * 90}ms"><span class="sc-card-n">${String(i + 1).padStart(2, '0')}</span><h3${ed(`school.more.${i}.title`)}>${esc(k.title)}</h3><p${ed(`school.more.${i}.text`)}>${esc(k.text)}</p><button type="button" class="link-btn" data-act="schoolask" data-id="${esc(k.title)}">Ask about it ›</button></div>`).join('')}</div>
+      </div></div>` : ''}
+      <div class="sec"><div class="wrap sc-two">
+        <div class="rv">
+          ${sub('enrollTitle')}
+          <ol class="sc-steps">${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+          <p class="sc-fee"${ed('school.feeText')}>${esc(s.feeText)}</p>
+        </div>
+        <div class="rv">
+          ${sub('certTitle')}
+          ${safeUrl(s.certImage) ? pic(s.certImage, 'A Pick Me Barista School certificate', 'sc-cert-pic') : certPaper(c)}
+          <p${ed('school.certText')}>${esc(s.certText)}</p>
+        </div>
+      </div></div>
+      ${careers.length ? `<div class="sc-dark sec"><div class="wrap sc-narrow">
+        ${sub('careersTitle')}
+        <ul class="sc-careers rv">${careers.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+        ${s.welcome ? `<p class="sc-note rv">${ICON.heart}<span${ed('school.welcome')}>${esc(s.welcome)}</span></p>` : ''}
+        ${s.refer ? `<p class="sc-note rv">${ICON.star}<span${ed('school.refer')}>${esc(s.refer)}</span></p>` : ''}
+      </div></div>` : ''}
+      ${grads.length ? `<div class="sec sec--tint"><div class="wrap">${sub('graduatesTitle')}${slider('grads', grads, s.graduatesTitle || 'Our graduates')}</div></div>` : ''}
+      <div class="sec"><div class="wrap sc-two">
+        <div class="rv">
+          ${faq.length ? `${sub('faqTitle')}<div class="faq">${faq.map((q) => `<details class="faq-q"><summary>${esc(q.q)}</summary><p>${esc(q.a)}</p></details>`).join('')}</div>` : ''}
+          <form class="form form--solo sc-check" data-form="certcheck" novalidate>
+            <h3${ed('school.checkTitle')}>${esc(s.checkTitle || 'Check a certificate')}</h3>
+            <label class="f"><span>Certificate number</span><input name="no" id="cert-no" maxlength="30" autocomplete="off" placeholder="PMBS-0001" required></label>
+            <p class="form-msg" role="alert"></p>
+            <button class="btn btn--ghost" type="submit">${ICON.search}<span>Check</span></button>
+          </form>
+        </div>
+        <form class="form form--solo rv" id="ask" data-form="classask" novalidate>
+          <h3${ed('school.askTitle')}>${esc(s.askTitle)}</h3>
+          <p class="hint"${ed('school.askText')}>${esc(s.askText)}</p>
+          <label class="f"><span>Your name</span><input name="name" id="sa-name" autocomplete="name" maxlength="80" required></label>
+          <label class="f"><span>Phone</span><input name="phone" id="sa-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX" required></label>
+          <label class="f"><span>Which class?</span><select name="topic" id="sa-class">${classOptions(c, '')}</select></label>
+          <label class="f"><span>Message (optional)</span><textarea name="text" id="sa-text" rows="2" maxlength="600"></textarea></label>
+          <p class="form-msg" role="alert"></p>
+          ${twoWays()}
+        </form>
+      </div></div>
+      ${jobOn(c) ? `<div class="sec sec--tint"><div class="wrap sc-narrow sc-jobs rv">
+        <h2${ed('jobs.title')}>${esc(c.jobs.title)}</h2>
+        <p${ed(c.jobs.hiring === false ? 'jobs.closedText' : 'jobs.text')}>${esc(c.jobs.hiring === false ? c.jobs.closedText : c.jobs.text)}</p>
+        <button type="button" class="btn" data-act="job"><span>Apply to work with us</span>${ICON.arrow}</button>
+      </div></div>` : ''}
+      <div class="sc-askbar" aria-hidden="true">
+        <a class="btn" href="#ask" tabindex="-1"><span>Ask the fee</span>${ICON.arrow}</a>
+        <a class="sc-askbar-wa" href="${esc(askWa)}" target="_blank" rel="noopener" tabindex="-1" aria-label="WhatsApp us">${ICON.whatsapp}</a>
+      </div>
+    </section>`;
+  }
+  // The day-by-day path fills as it scrolls past the middle of the screen; the cup beside it (computers and tablets)
+  // fills with it and says which day you are reading. On phones the "Ask the fee" bar shows only while neither the
+  // top buttons nor the ask form are on the screen.
+  function schoolScroll() {
+    if (PAGE !== 'school') return;
+    const path = $('.sc-path');
+    const vh = window.innerHeight;
+    if (path) {
+      const r = path.getBoundingClientRect();
+      const mid = vh * 0.62;
+      const fill = Math.max(0, Math.min(1, (mid - r.top) / Math.max(1, r.height)));
+      const box = path.closest('.sc-journey');
+      box.style.setProperty('--fill', fill.toFixed(3));
+      let day = 1;
+      $$('li', path).forEach((li, i) => { const on = li.getBoundingClientRect().top < mid; li.classList.toggle('is-on', on); if (on) day = i + 1; });
+      const d = $('.sc-mug-day', box);
+      if (d) d.textContent = fill >= 0.999 ? 'Ready to serve!' : `${path.dataset.unit || 'Day'} ${day}`;
+      box.classList.toggle('is-full', fill >= 0.999);
+    }
+    // level pages: the chapter nearest the middle of the screen shows its photo; the opening photo eases back
+    const chaps = $$('.lv-chap');
+    if (chaps.length) {
+      let best = 0; let gap = Infinity;
+      chaps.forEach((el, i) => { const r = el.getBoundingClientRect(); const g = Math.abs(r.top + r.height / 2 - vh * 0.6); if (g < gap) { gap = g; best = i; } });
+      chaps.forEach((el, i) => el.classList.toggle('is-on', i === best));
+      $$('.lv-story-pic').forEach((el, i) => el.classList.toggle('is-on', i === best));
+    }
+    const hero = $('.lv-hero');
+    if (hero) hero.style.setProperty('--hz', Math.max(0, Math.min(1, window.scrollY / vh)).toFixed(3));
+    const lbar = $('.lv-bar');
+    if (lbar && hero) lbar.classList.toggle('is-on', hero.getBoundingClientRect().bottom < vh * 0.55);
+    const bar = $('.sc-askbar');
+    if (bar) {
+      const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; };
+      const show = !vis($('.sc-top-btns')) && !vis($('#ask'));
+      bar.classList.toggle('is-on', show);
+      bar.setAttribute('aria-hidden', String(!show));
+      $$('a', bar).forEach((a) => a.setAttribute('tabindex', show ? '0' : '-1'));
+    }
+  }
+  window.addEventListener('scroll', () => { if (schoolScroll.f) return; schoolScroll.f = requestAnimationFrame(() => { schoolScroll.f = 0; schoolScroll(); }); }, { passive: true });
+  window.addEventListener('resize', () => schoolScroll());
+  // "Work at Pick Me": a sheet with a short form, from the footer of every page, the home page and the school page.
+  function jobHtml() {
+    const c = S.c;
+    const j = c.jobs || {};
+    const roles = String(j.roles || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return `<div class="shade" data-act="close"></div>
+      <div class="modal modal--sheet modal--job" role="dialog" aria-label="${esc(j.title || 'Work at Pick Me')}">
+        <header><h2>${esc(j.title || 'Work at Pick Me')}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>
+        <p class="hint">${esc(j.hiring === false ? j.closedText : j.text)}</p>
+        <form class="form" data-form="job" novalidate>
+          <label class="f"><span>Your name</span><input name="name" id="jb-name" autocomplete="name" maxlength="80" required></label>
+          <label class="f"><span>Phone</span><input name="phone" id="jb-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX" required></label>
+          ${roles.length ? `<label class="f"><span>Which work?</span><select name="topic" id="jb-role">${roles.map((r) => `<option>${esc(r)}</option>`).join('')}</select></label>` : ''}
+          <label class="f"><span>About you (optional)</span><textarea name="text" id="jb-text" rows="3" maxlength="800" placeholder="Your experience, your age, when you can start"></textarea></label>
+          <p class="hint">Have a CV or photo? Send it to us on WhatsApp.</p>
+          <p class="form-msg" role="alert"></p>
+          ${twoWays()}
+        </form>
+      </div>`;
+  }
+  // Sends a class question or a job application: WhatsApp opens at once (so the browser does not block it), and a copy
+  // always goes to the cafe's Messages; "Send from the website" only saves it there.
+  function sendAsk(kind, d, form) {
+    const name = String(d.name || '').trim();
+    const phone = String(d.phone || '').trim();
+    if (!name) throw new Error('Please enter your name.');
+    if (!/^\+?[\d\s-]{7,20}$/.test(phone)) throw new Error('Please enter your phone number so we can reach you.');
+    const topic = String(d.topic || '').trim();
+    const head = kind === 'job' ? `I would like to work at ${S.c.brand.name}${topic ? ` (${topic})` : ''}.` : `I would like to know the fee and dates for the ${topic && topic !== 'Not sure yet' ? topic : 'barista classes'}.`;
+    const text = [head, String(d.text || '').trim()].filter(Boolean).join('\n');
+    const wa = form.elements.way && form.elements.way.value !== 'site';
+    if (wa) window.open(waLink(S.c, `Hello ${S.c.brand.name}, this is ${name} (${phone}).\n${text}`), '_blank', 'noopener');
+    const sent = post('/api/messages', { kind, topic, name, phone, text });
+    return { wa, sent };
+  }
 
   function activeEvents(c) {
     const today = BS.todayAD();
@@ -965,7 +1467,7 @@
       </div>
       <p class="foot-line">${ICON.heart}<span${ed('footer.line')}>${esc(c.footer.line)}</span></p>
       ${c.footer.note ? `<p class="foot-note"${ed('footer.note')}>${esc(c.footer.note)}</p>` : ''}
-      <p class="foot-links"><a href="/app">Get the Pick Me app</a> · <a href="/privacy">Privacy</a></p>
+      <p class="foot-links">${visible(c, 'school') ? `<a href="/school">${esc((c.school && c.school.title) || 'Barista School')}</a> · ` : ''}${jobOn(c) ? `<button type="button" class="link-btn foot-job" data-act="job">${esc(c.jobs.title || 'Work at Pick Me')}</button> · ` : ''}<a href="/app">Get the Pick Me app</a> · <a href="/privacy">Privacy</a></p>
       <p class="foot-staff"><button type="button" class="lock-btn" data-act="lock" aria-label="Staff login: tap twice">${ICON.lock}</button></p>
     </footer>
     ${bar.show !== false && (links.length || wa) ? `<div class="float-bar">${links.map((s) => icon(s, 'fb')).join('')}${wa ? waIcon('fb') : ''}</div>` : ''}
@@ -1055,6 +1557,7 @@
     }
     startSlides();
     if (PREVIEW) window.scrollTo(0, y);
+    schoolScroll();
     navHeight();
   }
   // The top bar is taller when the closed notice or the table bar shows; the menu tabs stick just under it.
@@ -1466,7 +1969,8 @@
     const earliest = nextSlot(c, hasWhole ? notice : 0.5);
     const slot = pre.date ? { date: pre.date, time: pre.time } : earliest;
     // A pay-now choice shows only when it is switched on AND its QR picture is uploaded (27 Nov 2026).
-    const methods = ['esewa', 'fonepay'].filter((m) => c.payment[m] && c.payment[m].enabled !== false && safeUrl(c.payment[m].qr));
+    // 9 Dec 2026: with Fonepay checkout on, "Pay now with Fonepay" is the QR with the amount, checked with Fonepay (no screenshot).
+    const methods = ['esewa', 'fonepay'].filter((m) => c.payment[m] && c.payment[m].enabled !== false && safeUrl(c.payment[m].qr) && !(m === 'fonepay' && S.fpOn));
     const phoneNeeded = type === 'pickup' || type === 'delivery';
     return `<div class="shade" data-act="close"></div>
       <div class="modal" role="dialog" aria-label="Your order">
@@ -1505,6 +2009,7 @@
           <fieldset class="f f--wide seg"><legend>Payment</legend>
             <input type="radio" name="method" id="co-later-pay" value="later" checked><label for="co-later-pay">Pay later</label>
             <input type="radio" name="method" id="co-cod" value="cod" hidden><label for="co-cod" hidden>Pay on delivery (cash or QR)</label>
+            ${S.fpOn ? '<input type="radio" name="method" id="co-fpapi" value="fonepayapi"><label for="co-fpapi">Pay now with Fonepay</label>' : ''}
             ${methods.map((m) => `<input type="radio" name="method" id="co-${m}" value="${m}"><label for="co-${m}">Pay now with ${esc(c.payment[m].name)}</label>`).join('')}
           </fieldset>
           <label class="f" id="co-change" hidden><span>Bring change for (optional)</span><select name="change" id="co-change-sel"><option value="0">No change needed</option><option value="500">A Rs. 500 note</option><option value="1000">A Rs. 1000 note</option></select></label>
@@ -1651,8 +2156,31 @@
       form.reset();
       return 'WhatsApp is opening with your message. Press send there.';
     },
+    async classask(d, form) {
+      const r = sendAsk('class', d, form);
+      if (r.wa) { r.sent.catch(() => {}); form.reset(); return 'WhatsApp is opening with your question. Press send there.'; }
+      await r.sent;
+      form.reset();
+      return 'Sent. We will call or message you soon.';
+    },
+    async job(d, form) {
+      const r = sendAsk('job', d, form);
+      if (r.wa) { r.sent.catch(() => {}); form.reset(); return 'WhatsApp is opening with your details. Press send there.'; }
+      await r.sent;
+      form.reset();
+      return 'Thank you. We will call you if there is a place for you.';
+    },
+    async certcheck(d) {
+      const no = String(d.no || '').trim();
+      if (!no) throw new Error('Please type the certificate number.');
+      const r = await fetch(`/api/school/certificate?no=${encodeURIComponent(no)}`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Please try again.');
+      return `✓ Certificate ${j.no} is real: ${[j.name, j.course, j.date].filter(Boolean).join(', ')}.`;
+    },
     async checkout(d, form) {
-      const payNow = d.method && !['later', 'cod'].includes(d.method);
+      const fpApi = d.method === 'fonepayapi';
+      const payNow = d.method && !['later', 'cod', 'fonepayapi'].includes(d.method);
       const file = payNow ? form.elements.proof.files[0] : null;
       if (!d.type) {
         // W10: say it where the choice is, mark the choices and bring them into view.
@@ -1663,6 +2191,7 @@
       }
       if (d.type !== 'dinein' && !String(d.phone || '').trim()) throw new Error('Please enter your phone number so we can reach you.');
       if (payNow && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number: we call you to confirm the payment.'); }
+      if (fpApi && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number so we can reach you about your order.'); }
       if (d.when === 'later' && (!d.date || !d.time)) throw new Error('Please choose a date and time.');
       const cartSnapshot = cartLines();
       const proof = await sendPicture(file);
@@ -1675,29 +2204,266 @@
         device: DEVICE, usePoints: form.elements.usePoints && form.elements.usePoints.checked ? Number(form.elements.usePoints.value) || 0 : 0,
         lines: cartLines().map((l) => ({ itemId: l.itemId, label: l.label, qty: l.qty, extras: l.extras, ...(l.addons ? { addons: l.addons } : {}) })),
       });
-      S.cart = [];
-      S.preset = null;
-      saveCart();
-      dropDraft();
-      try { localStorage.setItem('pm_last_order', JSON.stringify({ id: res.id, at: Date.now(), item: (cartSnapshot[0] || {}).name || '' })); } catch (e) { /* no storage */ }
-      rememberOrder(res);
-      try { if (A.me && A.me.me) A.me.me.welcomeDue = 0; } catch (e) { /* not signed in */ }
-      S.coLoc = null; S.cakePhoto = '';
-      try { sessionStorage.removeItem('pm_pin'); } catch (e) { /* no storage */ }
-      if (normPhone(d.phone)) store.set('pm_phone', normPhone(d.phone));
-      S.coPts = 0;
-      startLive();
-      if (signedIn()) loadAccount();
-      reviewLater();
-      const atCafe = d.type === 'dinein';
-      const L = LY();
-      const earn = pointsOn() && normPhone(d.phone) ? Math.floor((cartSnapshot.reduce((s, l) => s + l.price * l.qty, 0) - ((res.points && res.points.used) || 0)) * (Number(L.percent) || 0) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
-      openLayer(doneHtml(atCafe ? 'Your order is in' : 'Order received', [
-        `Your order number is ${res.id}. Total ${rs(res.total)}.`,
-        res.points && res.points.asked && !res.points.used ? `Staff will take your ${res.points.asked} points off at the counter.` : '',
-        earn > 0 ? `You get ${earn} points when it is done.` : '',
-        payNow ? `We will call you on ${d.phone} to confirm your payment, then ${atCafe ? 'bring your order to you' : 'start your order'}.` : (atCafe ? 'We are preparing it and will bring it to you.' : `We will call you if anything is unclear. ${d.type === 'delivery' ? 'Pay the rider at your door, in cash or by QR.' : d.type === 'pickup' ? 'Pay when you pick it up.' : 'You can pay later.'}`),
-      ], atCafe ? '' : res.text, payNow && (proof || d.txn) ? null : { id: res.id, key: res.key }), { reset: true });
+      // Fonepay: not an order yet. The cart stays until Fonepay confirms the payment (openFonepay -> orderDone).
+      if (res.pay === 'fonepay') {
+        const pend = { at: Date.now(), res: { id: res.id, key: res.key, total: res.total, points: res.points || null }, ref: res.fonepay.ref, d: { type: d.type, phone: d.phone }, items: cartSnapshot.reduce((n, l) => n + l.price * l.qty, 0), first: (cartSnapshot[0] || {}).name || '' };
+        try { localStorage.setItem('pm_fp', JSON.stringify(pend)); } catch (e) { /* no storage */ }
+        openFonepay(pend, res.fonepay);
+        return;
+      }
+      orderDone(res, d, cartSnapshot.reduce((n, l) => n + l.price * l.qty, 0), (cartSnapshot[0] || {}).name || '', { payNow, sent: payNow && (proof || d.txn) });
+    },
+  };
+  // An order is made: clear the cart, remember the order, say thank you. Also after a Fonepay payment is confirmed.
+  function orderDone(res, d, items, first, how) {
+    const payNow = how.payNow;
+    S.cart = [];
+    S.preset = null;
+    saveCart();
+    dropDraft();
+    try { localStorage.setItem('pm_last_order', JSON.stringify({ id: res.id, at: Date.now(), item: first })); } catch (e) { /* no storage */ }
+    rememberOrder(res);
+    try { if (A.me && A.me.me) A.me.me.welcomeDue = 0; } catch (e) { /* not signed in */ }
+    S.coLoc = null; S.cakePhoto = '';
+    try { sessionStorage.removeItem('pm_pin'); } catch (e) { /* no storage */ }
+    if (normPhone(d.phone)) store.set('pm_phone', normPhone(d.phone));
+    S.coPts = 0;
+    startLive();
+    if (signedIn()) loadAccount();
+    reviewLater();
+    const atCafe = d.type === 'dinein';
+    const L = LY();
+    const earn = pointsOn() && normPhone(d.phone) ? Math.floor((items - ((res.points && res.points.used) || 0)) * (Number(L.percent) || 0) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
+    openLayer(doneHtml(atCafe ? 'Your order is in' : 'Order received', [
+      `Your order number is ${res.id}. Total ${rs(res.total)}.`,
+      res.points && res.points.asked && !res.points.used ? `Staff will take your ${res.points.asked} points off at the counter.` : '',
+      earn > 0 ? `You get ${earn} points when it is done.` : '',
+      how.paidFp ? `Paid ${rs(res.total)} with Fonepay ✓ (checked with Fonepay).` : how.payNow ? `We will call you on ${d.phone} to confirm your payment, then ${atCafe ? 'bring your order to you' : 'start your order'}.` : (atCafe ? 'We are preparing it and will bring it to you.' : `We will call you if anything is unclear. ${d.type === 'delivery' ? 'Pay the rider at your door, in cash or by QR.' : d.type === 'pickup' ? 'Pay when you pick it up.' : 'You can pay later.'}`),
+    ], atCafe ? '' : res.text, how.sent || how.paidFp ? null : { id: res.id, key: res.key }), { reset: true });
+  }
+
+  /* ---------- Fonepay checkout (9 Dec 2026) ----------
+   * The order waits on the server until Fonepay itself confirms the payment; this sheet shows the QR with the amount
+   * already in it, the bank apps on phones, a 10-minute clock, and asks the server every 3 s. Paid -> orderDone.
+   * The pending payment is kept in localStorage (pm_fp), so coming back from the bank app (even in a new tab) opens it again. */
+  const FP = { timer: 0, pend: null, v: null, banks: [], qr: '', choose: true, blob: null };
+  const fpPending = () => { try { const p = JSON.parse(localStorage.getItem('pm_fp') || 'null'); return p && p.ref && p.res && Date.now() - (p.at || 0) < 2 * 3600e3 ? p : null; } catch (e) { return null; } };
+  const fpSave = () => { try { localStorage.setItem('pm_fp', JSON.stringify(FP.pend)); } catch (e) { /* no storage */ } };
+  const fpDrop = () => { try { localStorage.removeItem('pm_fp'); } catch (e) { /* no storage */ } };
+  const onPhone = () => matchMedia('(pointer: coarse)').matches;
+  function fpLeft() {
+    const ms = Date.parse((FP.v || {}).expiresAt || 0) - Date.now();
+    if (!(ms > 0)) return '0:00';
+    const t = Math.ceil(ms / 1000);
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  }
+  // The bank app's link with the payment in it: <scheme>://payment/?qrPayload=<QR> (Fonepay's rule). On Android an
+  // intent link also names the app's package (Fonepay asks for it) and opens the bank's Play Store page when the app
+  // is not on the phone.
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  function fpBankLink(b) {
+    const base = String(b.scheme || '').replace(/\/+$/, '');
+    const m = base.match(/^([a-z][a-z0-9+.-]*):\/\/(.*)$/i);
+    if (!m || !FP.qr) return '';
+    const q = `/?qrPayload=${encodeURIComponent(FP.qr)}`;
+    if (isAndroid && b.pkg && /^[a-z][\w.]+$/i.test(b.pkg)) {
+      // Not on this phone: Chrome comes back to this page (not the Play Store), the payment screen opens again and
+      // that bank is left out from then on (owner, 9 Dec 23:31: list only the apps on my phone).
+      const back = `${location.origin}/?fpmiss=${encodeURIComponent(b.code || b.name)}`;
+      return `intent://${m[2]}${q}#Intent;scheme=${m[1]};package=${b.pkg};S.browser_fallback_url=${encodeURIComponent(back)};end`;
+    }
+    return `${base}${q}`;
+  }
+  function fpHtml() {
+    const v = FP.v || {};
+    const p = FP.pend;
+    const st = v.status || 'waiting';
+    const over = ['expired', 'failed', 'cancelled'].includes(st);
+    const banks = onPhone() && !over && st === 'waiting' ? FP.banks.filter(fpBankLink) : [];
+    const phone = S.c.brand && S.c.brand.phone;
+    return `<div class="shade"></div>
+      <div class="modal modal--fp" role="dialog" aria-label="Pay with Fonepay" id="fp-modal">
+        <p class="script">Pay with Fonepay</p>
+        <h2 class="fp-amount">${rs(p.res.total)}</h2>
+        <p class="fp-for">Order ${esc(p.res.id)} · it is sent to us once Fonepay confirms the payment</p>
+        ${st === 'mismatch' ? `<p class="fp-state fp-state--bad" role="alert">Fonepay shows a different amount for this payment. Please call us${phone ? ` on ${esc(phone)}` : ''}: we will sort it out.</p>${phone ? `<a class="btn" href="tel:${esc(digits(phone))}"><span>Call the cafe</span></a>` : ''}`
+        : st === 'paid' ? '<p class="fp-state" aria-live="polite">Paid ✓ Sending your order to the cafe…</p>'
+        : over ? `<p class="fp-state fp-state--bad" role="alert">${st === 'failed' ? 'The payment did not go through.' : 'This QR has run out.'} If money did leave your account, your order is made as soon as Fonepay tells us.</p>
+          <button type="button" class="btn" data-act="fp-again"><span>Make a new QR</span></button>
+          <button type="button" class="btn btn--ghost" data-act="fp-instead"><span>${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</span></button>`
+        : FP.choose && onPhone() ? fpChooser(banks, p)
+        : `<p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
+          ${banks.length ? `<p class="fp-h">Choose the app you pay with</p>
+            ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
+            <div class="fp-banks" id="fp-banks">${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}</div>
+            <p class="hint">The app opens with Pick Me Cafe and ${esc(rs(p.res.total))} already filled in: just confirm. Using ${payOn('esewa') ? 'eSewa, ' : ''}Khalti or another wallet? Save the QR below and scan it from your gallery in that app.</p>
+            <p class="fp-h">Or scan this QR</p>` : ''}
+          <div class="fp-qr"><img src="${esc(v.qrPng || '')}" alt="Fonepay QR for ${esc(rs(p.res.total))}" width="260" height="260"></div>
+          ${banks.length ? '' : `<ol class="fp-steps"><li>Open any bank or wallet app that pays with Fonepay QR.</li><li>Scan this QR${onPhone() ? ' (take a screenshot and choose it from your gallery)' : ' with your phone'}. The amount is already filled in.</li><li>Pay. This page changes by itself once Fonepay confirms it.</li></ol>`}
+          <a class="btn btn--ghost" href="${esc(v.qrPng || '')}" download="pick-me-fonepay-${esc(p.res.id)}.png"><span>Save the QR</span></a>
+          <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`}
+        <button type="button" class="btn btn--ghost" data-act="fp-close"><span>Close</span></button>
+      </div>`;
+  }
+  /* Owner, 9 Dec 2026 23:20: "prompt the user to choose between apps as soon as the QR appears". On phones the pay
+   * screen opens on this chooser: every bank app Fonepay lists (opens with the payment filled in), eSewa (it pays
+   * Fonepay QR: the QR picture is saved, then eSewa opens to scan it from the gallery) and "Other app" (the phone's own
+   * share menu with the QR picture, for Khalti and any other wallet). "Show the QR" goes to the QR. */
+  const ESEWA_PKG = 'com.f1soft.esewa';
+  const canShareFiles = () => { try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type: 'image/png' })], 'q.png', { type: 'image/png' })] })); } catch (e) { return false; } };
+  const fpMissing = () => { try { return JSON.parse(localStorage.getItem('pm_fpmiss') || '[]'); } catch (e) { return []; } };
+  const fpMine = () => { try { return localStorage.getItem('pm_fpbank') || ''; } catch (e) { return ''; } };
+  function fpChooser(all, p) {
+    const share = canShareFiles();
+    const miss = fpMissing();
+    const mine = fpMine();
+    const key = (b) => b.code || b.name;
+    // The bank used last comes first; banks found missing on this phone are left out (until "Show all banks").
+    let banks = FP.allBanks ? all.slice() : all.filter((b) => !miss.includes(key(b)));
+    banks.sort((a, b) => (key(b) === mine) - (key(a) === mine));
+    const hidden = all.length - banks.length;
+    return `<p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
+      <p class="fp-h">Pay ${esc(rs(p.res.total))} with</p>
+      ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
+      <div class="fp-banks" id="fp-banks">
+        ${payOn('esewa') ? '<button type="button" class="fp-bank fp-bank--esewa" data-act="fp-esewa" data-name="esewa"><span class="fp-ini fp-ini--esewa" aria-hidden="true">e</span><span>eSewa</span></button>' : ''}
+        ${banks.map((b) => `<a class="fp-bank${key(b) === mine ? ' fp-bank--mine' : ''}" href="${esc(fpBankLink(b))}" data-fpbank="${esc(key(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}
+        ${share ? '<button type="button" class="fp-bank" data-act="fp-share" data-name="other khalti wallet"><span class="fp-ini" aria-hidden="true">⋯</span><span>Other app (Khalti, any wallet)</span></button>' : ''}
+      </div>
+      ${hidden ? `<button type="button" class="link-btn" data-act="fp-allbanks">Show all banks (${hidden} not found on this phone)</button>` : ''}
+      <p class="hint">A bank app opens with Pick Me Cafe and the amount filled in: just confirm. ${payOn('esewa') ? `eSewa${share ? ' and other apps' : ''}` : share ? 'Other apps' : 'Other wallets'}: the QR is saved to your phone, then scan it from your gallery in the app.</p>
+      <button type="button" class="btn btn--ghost" data-act="fp-showqr"><span>Show the QR</span></button>
+      <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`;
+  }
+  async function fpQrBlob() {
+    if (FP.blob) return FP.blob;
+    const r = await fetch((FP.v || {}).qrPng);
+    FP.blob = await r.blob();
+    return FP.blob;
+  }
+  function fpSaveQr(blob) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pick-me-cafe-fonepay-${FP.pend.res.id}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  // A bank icon that does not load is left out (the bank's name stays).
+  const fpIcons = () => {
+    $$('.fp-bank img', layer()).forEach((i) => { i.addEventListener('error', () => i.remove(), { once: true }); if (i.complete && !i.naturalWidth) i.remove(); });
+    const f = $('#fp-find', layer());
+    if (f) f.addEventListener('input', () => { const q = f.value.trim().toLowerCase(); $$('.fp-bank', layer()).forEach((a) => { a.hidden = Boolean(q) && !a.dataset.name.includes(q); }); });
+  };
+  function fpPaint() { const l = layer(); if (!$('#fp-modal', l)) return false; openLayer(fpHtml(), { same: true }); fpIcons(); return true; }
+  function fpStop() { clearInterval(FP.timer); FP.timer = 0; }
+  async function fpPoll() {
+    if (!FP.pend) return fpStop();
+    if (!$('#fp-modal', layer())) return fpStop();
+    let v;
+    try { const r = await fetch(`/api/pay/fonepay/${encodeURIComponent(FP.pend.ref)}?key=${encodeURIComponent(FP.pend.res.key)}`); if (!r.ok) return; v = await r.json(); } catch (e) { return; }
+    const was = (FP.v || {}).status;
+    FP.v = Object.assign({}, FP.v, v);
+    if (v.status === 'paid' && v.committed) { fpFinish(); return; }
+    if (v.status !== was) fpPaint();
+    else { const t = $('#fp-left'); if (t) t.textContent = fpLeft(); }
+  }
+  function fpFinish() {
+    fpStop();
+    const p = FP.pend;
+    fpDrop();
+    FP.pend = null;
+    orderDone(p.res, p.d, p.items || 0, p.first || '', { paidFp: true });
+  }
+  function fpStart() {
+    fpStop();
+    let n = 0;
+    FP.timer = setInterval(() => {
+      const t = $('#fp-left'); if (t) t.textContent = fpLeft();
+      n += 1;
+      if (n % 3 === 0) fpPoll();
+    }, 1000);
+  }
+  function openFonepay(pend, view) {
+    FP.choose = true; FP.blob = null;
+    FP.pend = pend; FP.v = view; FP.banks = (view && view.banks) || pend.banks || []; FP.qr = (view && view.qr) || pend.qr || '';
+    FP.pend.banks = FP.banks; FP.pend.qr = FP.qr;
+    fpSave();
+    openLayer(fpHtml(), { reset: true });
+    fpIcons();
+    fpStart();
+  }
+  async function resumeFonepay() {
+    const p = fpPending();
+    if (!p) return;
+    try {
+      const r = await fetch(`/api/pay/fonepay/${encodeURIComponent(p.ref)}?key=${encodeURIComponent(p.res.key)}`);
+      if (r.status === 404) { fpDrop(); return; }
+      if (!r.ok) return; // busy or restarting: try again on the next visit
+      const v = await r.json();
+      FP.pend = p;
+      if (v.status === 'paid' && v.committed) { FP.v = v; fpFinish(); return; }
+      if (v.committed) { fpDrop(); return; } // made as "pay later" elsewhere
+      openFonepay(p, Object.assign({}, v, { banks: p.banks, qr: p.qr }));
+    } catch (e) { /* offline: try on the next visit */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && FP.pend && $('#fp-modal', layer())) fpPoll(); });
+  // The bank the customer chose is remembered (first next time); a bank whose app was not on the phone comes back as ?fpmiss=.
+  document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('[data-fpbank]'); if (a) { try { localStorage.setItem('pm_fpbank', a.dataset.fpbank); } catch (err) { /* no storage */ } } }, true);
+  function fpNoteMissing(q) {
+    const code = (q.get('fpmiss') || '').slice(0, 60);
+    if (!code) return;
+    try {
+      const miss = fpMissing(); if (!miss.includes(code)) miss.push(code);
+      localStorage.setItem('pm_fpmiss', JSON.stringify(miss.slice(-60)));
+      if (fpMine() === code) localStorage.removeItem('pm_fpbank');
+      history.replaceState(null, '', location.pathname);
+    } catch (e) { /* no storage */ }
+    setTimeout(() => toast('That bank app is not on this phone. Choose another app.'), 600);
+  }
+  const FP_ACT = {
+    'fp-allbanks'() { FP.allBanks = true; fpPaint(); },
+    'fp-showqr'() { FP.choose = false; fpPaint(); },
+    async 'fp-esewa'() {
+      try {
+        const blob = await fpQrBlob();
+        if (isAndroid) {
+          fpSaveQr(blob);
+          toast('QR saved. In eSewa choose Scan, then the gallery picture.');
+          // Opens eSewa's own start screen (action MAIN, launcher), not its Play Store page.
+          setTimeout(() => { location.href = `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${ESEWA_PKG};S.browser_fallback_url=${encodeURIComponent(`https://play.google.com/store/apps/details?id=${ESEWA_PKG}`)};end`; }, 700);
+        } else if (canShareFiles()) {
+          await navigator.share({ files: [new File([blob], `pick-me-cafe-fonepay-${FP.pend.res.id}.png`, { type: 'image/png' })] });
+          toast('Choose "Save Image", then open eSewa, Scan, and pick it from your photos.');
+        } else { fpSaveQr(blob); toast('QR saved. Open eSewa, Scan, and pick it from your photos.'); }
+      } catch (e) { if (!e || e.name !== 'AbortError') toast('Could not save the QR. Take a screenshot instead.'); }
+    },
+    async 'fp-share'() {
+      try {
+        const blob = await fpQrBlob();
+        await navigator.share({ files: [new File([blob], `pick-me-cafe-fonepay-${FP.pend.res.id}.png`, { type: 'image/png' })], title: `Pay ${rs(FP.pend.res.total)} to Pick Me Cafe` });
+      } catch (e) { if (!e || e.name !== 'AbortError') toast('Could not open the share menu. Take a screenshot of the QR instead.'); }
+    },
+    async 'fp-again'(el) {
+      el.disabled = true;
+      try {
+        const v = await call('POST', '/api/pay/fonepay/again', { ref: FP.pend.ref, key: FP.pend.res.key });
+        FP.pend.ref = v.ref; FP.v = v; FP.blob = null; FP.choose = true; FP.banks = v.banks || FP.banks; FP.qr = v.qr || FP.qr; FP.pend.banks = FP.banks; FP.pend.qr = FP.qr;
+        fpSave(); fpPaint(); fpStart();
+      } catch (e) { el.disabled = false; toast(e.message); }
+    },
+    async 'fp-instead'(el) {
+      el.disabled = true;
+      try {
+        const v = await call('POST', '/api/pay/fonepay/instead', { ref: FP.pend.ref, key: FP.pend.res.key });
+        const p = FP.pend;
+        fpStop(); fpDrop(); FP.pend = null;
+        orderDone(p.res, p.d, p.items || 0, p.first || '', v.status === 'paid' ? { paidFp: true } : { payNow: false });
+      } catch (e) { el.disabled = false; toast(e.message); }
+    },
+    'fp-close'() {
+      fpStop();
+      closeLayer();
+      if (FP.pend) toast('Not paid yet, so the order is not sent. Open this page again to pay.');
     },
   };
   // Round 2 (8 Dec 2026): a missing or wrong field is said in the page's own words right under that field (the
@@ -1742,6 +2508,11 @@
     const note = box && $('.field-err.is-auto', box);
     if (note) note.remove();
   });
+  // Forms with two ways to send (WhatsApp or the website) remember which button was pressed.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button[data-way]');
+    if (b && b.form && b.form.elements.way) b.form.elements.way.value = b.dataset.way;
+  }, true);
   document.addEventListener('submit', async (e) => {
     const form = e.target.closest('form[data-form]');
     if (!form) return;
@@ -1751,8 +2522,8 @@
     if (PREVIEW) return say('This is the preview. Forms work on the real website.');
     if (!form.checkValidity()) { showInvalid(form); return; }
     const d = Object.fromEntries(Array.from(new FormData(form).entries()).filter(([, v]) => typeof v === 'string'));
-    const button = $('button[type=submit]', form);
-    button.disabled = true;
+    const buttons = Array.from(form.querySelectorAll('button[type=submit]'));
+    buttons.forEach((x) => { x.disabled = true; });
     say('');
     try {
       const ok = await FORMS[form.dataset.form](d, form);
@@ -1760,7 +2531,7 @@
     } catch (err) {
       say(err.message);
     } finally {
-      button.disabled = false;
+      buttons.forEach((x) => { x.disabled = false; });
     }
   });
   document.addEventListener('change', (e) => {
@@ -1780,15 +2551,17 @@
       phoneRule(form);
       deliveryNote(form);
       const m = $('input[name=method]:checked', form);
-      if (m && !['later', 'cod'].includes(m.value)) $('#co-steps').innerHTML = paySteps('', payTotal());
+      if (m && !['later', 'cod', 'fonepayapi'].includes(m.value)) $('#co-steps').innerHTML = paySteps('', payTotal());
+      if (m && m.value === 'fonepayapi') $('#co-later-note').textContent = 'Next you get a Fonepay QR with the amount already in it: scan it with your bank or wallet app. Your order is sent to us as soon as Fonepay confirms the payment.';
     }
     if (e.target.name === 'when') $('#co-when').hidden = e.target.value !== 'later';
     if (e.target.name === 'method') {
-      const now = !['later', 'cod'].includes(e.target.value);
+      const now = !['later', 'cod', 'fonepayapi'].includes(e.target.value);
       paintPay(form);
       $('#co-pay').hidden = !now;
       $('#co-later-note').hidden = now;
       if (now) { $('#co-qr').innerHTML = qrHtml(e.target.value); $('#co-steps').innerHTML = paySteps('', payTotal()); }
+      if (e.target.value === 'fonepayapi') $('#co-later-note').textContent = 'Next you get a Fonepay QR with the amount already in it: scan it with your bank or wallet app. Your order is sent to us as soon as Fonepay confirms the payment.';
       phoneRule(form);
     }
     saveDraft(true);
@@ -1800,7 +2573,7 @@
     const payNow = m && !['later', 'cod'].includes(m);
     const need = t === 'pickup' || t === 'delivery' || payNow;
     $('#co-phone').required = need;
-    $('#co-phone-label').textContent = need ? (payNow ? 'Phone (we call to confirm the payment)' : 'Phone') : 'Phone (optional)';
+    $('#co-phone-label').textContent = need ? (payNow && m !== 'fonepayapi' ? 'Phone (we call to confirm the payment)' : 'Phone') : 'Phone (optional)';
   }
   let searchTimer = null;
   document.addEventListener('input', (e) => {
@@ -1836,6 +2609,22 @@
     lock() {
       const now = Date.now();
       if (now - (S.lockTap || 0) < 450) { S.lockTap = 0; openStaffLogin(); } else S.lockTap = now;
+    },
+    job() { openLayer(jobHtml()); },
+    // Barista School page: the quiz and the tools redraw only their own box.
+    quiz(el) { S.quiz.a.push(Number(el.dataset.id)); const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('button, a', b); if (f) f.focus({ preventScroll: true }); } },
+    quizback() { S.quiz.a.pop(); const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('.sc-quiz-opt', b); if (f) f.focus({ preventScroll: true }); } },
+    quizagain() { S.quiz = { a: [] }; const b = $('#sc-quiz'); if (b) { b.innerHTML = quizHtml(S.c); const f = $('.sc-quiz-opt', b); if (f) f.focus({ preventScroll: true }); } },
+    look(el) { S.look = Number(el.dataset.id) || 0; const b = $('#lv-looks'); const lv = levelOf(S.c); if (b && lv) { b.innerHTML = looksHtml(lv); const f = $('.lv-look-tab.is-on', b); if (f) f.focus({ preventScroll: true }); } },
+    hlmove(el) { const r = $('#lv-hl-row'); const card = r && $('.lv-hl-card', r); if (card) r.scrollBy({ left: Number(el.dataset.id) * (card.offsetWidth + 16), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+    tool(el) { S.tool = Number(el.dataset.id) || 0; const b = $('#sc-tools-box'); if (b) { b.innerHTML = toolsHtml(S.c); const f = $('.sc-tool.is-on', b); if (f) f.focus({ preventScroll: true }); } },
+    schoolask(el) {
+      const f = $('#ask');
+      if (!f) return;
+      const sel = $('#sa-class', f);
+      if (sel && el.dataset.id) sel.value = el.dataset.id;
+      f.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      setTimeout(() => { const n = $('#sa-name', f); if (n) n.focus({ preventScroll: true }); }, 500);
     },
     loginkind(el) { if (!el.dataset.id && navBack('step')) return; openStaffLogin(el.dataset.id || ''); },
     qrbig(el) { openQrFull(el.dataset.id); },
@@ -1973,6 +2762,9 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('#map-pick')) closeMapPicker();
     else if (e.key === 'Escape' && $('#qr-full')) closeQrFull();
+    // Build of 9 Dec 2026: Escape closes the chat on a computer (not while a voice message is being recorded: that
+    // Escape cancels the recording, handled by the chat box itself).
+    else if (e.key === 'Escape' && $('#chatbox') && !(typeof CHAT !== 'undefined' && CHAT.rec)) closeChat();
     else if (e.key === 'Escape' && layer().innerHTML) closeLayer();
     if (e.key === 'Enter' && S.inline && e.target.closest && e.target.closest('[data-edit]')) { e.preventDefault(); e.target.blur(); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd' && !PREVIEW) { e.preventDefault(); location.hash = '#admin'; }
@@ -2439,6 +3231,7 @@
         <label class="f"><span>Name</span><input name="name" maxlength="80" autocomplete="name" value="${esc(me.name)}"></label>
         <label class="f"><span>Phone number ${me.phone ? (me.phoneVerified ? '<small class="ok">confirmed</small>' : '<small>not confirmed yet</small>') : ''}</span><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" value="${esc(me.phone)}" placeholder="98XXXXXXXX"></label>
         <label class="f f--wide"><span>Delivery address</span><textarea name="address" rows="2" maxlength="300" placeholder="Tole, landmark, ward">${esc(me.address)}</textarea></label>
+        ${FEATURE('mapPin') ? `<div class="f f--wide" id="acct-pin">${acctPinHtml(me)}</div>` : ''}
         <div class="f"><span>Birthday ${me.birthday ? '<small>(ask us to change it)</small>' : '<small>(for birthday points; can be set once)</small>'}</span>
           <div class="row row--tight"><select name="bmonth" aria-label="Birthday month"${me.birthday ? ' disabled' : ''}><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${i + 1}"${bm === i + 1 ? ' selected' : ''}>${m}</option>`).join('')}</select>
           <select name="bday" aria-label="Birthday day"${me.birthday ? ' disabled' : ''}><option value="">Day</option>${Array.from({ length: 31 }, (x, i) => `<option${bd === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></div></div>
@@ -2463,6 +3256,19 @@
         <button type="button" class="set-row set-row--bad" data-act="deleteacct">${ICON.x}<span>Delete my account</span></button>
         <p class="hint">Deleting your account removes your login, details and points. Your past orders stay in the cafe's records without your account.</p>
       </section>${general}`;
+  }
+  // 10 Dec 2026 (15 Dec plan item 1, website part): the saved delivery address can carry a map pin, as in the app.
+  // The pin belongs to the first saved address (the one the website shows); checkout starts from it.
+  function acctPinOf(me) {
+    if (S.acctPin !== undefined && S.acctPinFor === (me && me.id)) return S.acctPin;
+    const a = me && Array.isArray(me.addresses) ? me.addresses[0] : null;
+    return a && Number.isFinite(Number(a.lat)) && (a.lat || a.lng) ? { lat: Number(a.lat), lng: Number(a.lng) } : null;
+  }
+  function acctPinHtml(me) {
+    const p = acctPinOf(me);
+    return p
+      ? `<p class="pin-set">${ICON.pin}<span>Pinned on the map · ${kmText(p)} from the cafe</span></p><div class="row"><button type="button" class="btn btn--ghost btn--small" data-act="acct-pin"><span>Move the pin</span></button><button type="button" class="btn btn--ghost btn--small" data-act="acct-unpin"><span>Remove the pin</span></button></div>`
+      : `<button type="button" class="btn btn--ghost btn--small" data-act="acct-pin">${ICON.pin}<span>Pin it on the map</span></button><p class="hint">Helps our rider find you. Press Save my details after pinning.</p>`;
   }
   function signinHtml() {
     return `<form class="form" data-form="signin" novalidate>${googleHtml()}
@@ -2587,8 +3393,19 @@
     },
     async profile(d, form) {
       const body = { name: d.name, phone: d.phone, address: d.address, username: d.username, prefs: { orderUpdates: true, offers: Boolean(form.elements.offers.checked) }, device: DEVICE };
+      if (FEATURE('mapPin')) {
+        // The first saved address follows the box and the pin; the app's other saved addresses stay as they are.
+        const list = Array.isArray(A.me.me.addresses) ? A.me.me.addresses.slice() : [];
+        const pin = acctPinOf(A.me.me);
+        const text = String(d.address || '').trim();
+        if (pin && !text) throw new Error('Please also write the address (tole, landmark) that goes with the pin.');
+        if (text) list[0] = { ...(list[0] || { label: 'Home' }), text, lat: pin ? pin.lat : undefined, lng: pin ? pin.lng : undefined };
+        else if (list.length) list.shift();
+        body.addresses = list.map((a) => { const o = { ...a }; if (o.lat === undefined) { delete o.lat; delete o.lng; } return o; });
+      }
       if (!A.me.me.birthday && d.bmonth && d.bday) body.birthday = `${String(d.bmonth).padStart(2, '0')}-${String(d.bday).padStart(2, '0')}`;
       A.me = await call('PATCH', '/api/account/me', body);
+      S.acctPin = undefined;
       if (d.phone) store.set('pm_phone', normPhone(d.phone));
       paintAccount();
       toast('Saved.');
@@ -2780,6 +3597,8 @@
     set('phone', (me && me.phone) || store.get('pm_phone', ''));
     set('name', me && me.name);
     set('address', me && me.address);
+    // A pinned saved address gives the checkout its delivery spot (the customer can still change it).
+    if (me && !S.coLoc) { const pin = acctPinOf(me); if (pin) { S.coLoc = { ...pin, acc: 0 }; paintPin(); feePaint(); } }
     S.coPts = 0;
     checkoutPoints();
   }
@@ -2919,7 +3738,8 @@
     try { G = await loadGmap(); if (!(await G.key())) return false; } catch (e) { return false; }
     closeMapRaw();
     const area = AREA();
-    const start = S.coLoc || { lat: area.lat, lng: area.lng };
+    const from = mpFrom();
+    const start = from || { lat: area.lat, lng: area.lng };
     const box = document.createElement('div');
     box.id = 'map-pick';
     box.setAttribute('role', 'dialog');
@@ -2928,7 +3748,7 @@
       <div id="mp-map"></div>
       <div class="mp-foot"><p class="hint" id="mp-info"></p>
         <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps" aria-label="Use my location">${ICON.pin}<span>My location</span></button>
-        <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
+        <button type="button" class="btn" data-act="mp-ok"><span>${S.mpFor === 'account' ? 'Pin it here' : 'Deliver here'}</span></button>
         <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
     document.body.appendChild(box);
     navPush('map', closeMapRaw);
@@ -2947,23 +3767,26 @@
       });
     };
     try {
-      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: S.coLoc ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
+      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: from ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
       S.mp = { map: h.map, pin: h.pin, acc: 0, google: true };
     } catch (e) {
       S.noGoogle = true; closeMapRaw(); return false; // the free map opens instead
     }
     info(start);
-    if (!S.coLoc) ACT['mp-gps'](true);
+    if (!from) ACT['mp-gps'](true);
     return true;
   }
   // Choose the delivery spot: a full-screen map with a pin that can be dragged, and "Use my location".
+  // Where the map starts: the checkout's pin, or the saved address's pin when the account opens it.
+  const mpFrom = () => (S.mpFor === 'account' ? acctPinOf(A.me && A.me.me) : S.coLoc);
   async function openMapPicker() {
     if (await openGooglePicker()) return;
     let L;
     try { L = await loadLeaflet(); } catch (e) { return toast(e.message); }
     closeMapRaw();
     const area = AREA();
-    const start = S.coLoc || { lat: area.lat, lng: area.lng };
+    const from = mpFrom();
+    const start = from || { lat: area.lat, lng: area.lng };
     const box = document.createElement('div');
     box.id = 'map-pick';
     box.setAttribute('role', 'dialog');
@@ -2972,11 +3795,11 @@
       <div id="mp-map"></div>
       <div class="mp-foot"><p class="hint" id="mp-info"></p>
         <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps" aria-label="Use my location">${ICON.pin}<span>My location</span></button>
-        <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
+        <button type="button" class="btn" data-act="mp-ok"><span>${S.mpFor === 'account' ? 'Pin it here' : 'Deliver here'}</span></button>
         <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
     document.body.appendChild(box);
     navPush('map', closeMapRaw);
-    const map = L.map('mp-map', { zoomControl: true }).setView([start.lat, start.lng], S.coLoc ? 17 : 14);
+    const map = L.map('mp-map', { zoomControl: true }).setView([start.lat, start.lng], from ? 17 : 14);
     tiles(L).addTo(map);
     L.circle([area.lat, area.lng], { radius: (Number(area.radiusKm) || 7) * 1000, color: '#A8843A', weight: 1.5, fillOpacity: 0.04 }).addTo(map);
     L.marker([area.lat, area.lng], { icon: pinIcon(L, 'cafe', '☕'), interactive: false }).addTo(map);
@@ -2999,7 +3822,7 @@
     S.mp = { map, pin, acc: 0 };
     info();
     setTimeout(() => map.invalidateSize(), 50);
-    if (!S.coLoc) ACT['mp-gps'](true);
+    if (!from) ACT['mp-gps'](true);
   }
   function closeMapRaw() {
     const b = $('#map-pick');
@@ -3046,12 +3869,22 @@
     $('#co-later-note').textContent = m === 'cod' ? `Pay the rider when your order arrives: cash, or scan the cafe's ${payApps('').split(', ').join(' / ') || 'payment'} QR on his phone.` : t === 'pickup' ? 'Pay at the counter when you collect it (cash or QR).' : 'Pay at the counter, or when your order arrives.';
     $('#co-pin-wrap').hidden = t !== 'delivery';
   }
+  Object.assign(ACT, FP_ACT);
   Object.assign(ACT, {
-    'mp-open'() { openMapPicker(); },
+    'mp-open'() { S.mpFor = 'checkout'; openMapPicker(); },
+    'acct-pin'() { S.mpFor = 'account'; openMapPicker(); },
+    'acct-unpin'() { S.acctPin = null; S.acctPinFor = A.me && A.me.me && A.me.me.id; const b = $('#acct-pin'); if (b) b.innerHTML = acctPinHtml(A.me.me); },
     'mp-close'() { closeMapPicker(); },
     'mp-ok'() {
       if (!S.mp) return;
       const p = S.mp.pin.getLatLng();
+      if (S.mpFor === 'account') {
+        S.acctPin = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 }; S.acctPinFor = A.me && A.me.me && A.me.me.id;
+        S.mpFor = 'checkout';
+        closeMapPicker();
+        const b = $('#acct-pin'); if (b) b.innerHTML = acctPinHtml(A.me.me);
+        return;
+      }
       S.coLoc = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6, acc: Math.round(S.mp.acc || 0) };
       setTimeout(() => { const f = $('form[data-form=checkout]', layer()); if (f) deliveryNote(f); }, 400);
       try { sessionStorage.setItem('pm_pin', JSON.stringify(S.coLoc)); } catch (e) { /* no storage */ }
@@ -3561,7 +4394,8 @@
     }
     try { S.cart = JSON.parse(localStorage.getItem('pm_cart') || '[]').filter((l) => l && l.itemId && l.qty > 0); } catch (e) { S.cart = []; }
     try {
-      const [c, r] = await Promise.all([fetch('/api/content').then((x) => x.json()), fetch('/api/reviews').then((x) => x.json()).catch(() => [])]);
+      const [c, r, fpa] = await Promise.all([fetch('/api/content').then((x) => x.json()), fetch('/api/reviews').then((x) => x.json()).catch(() => []), fetch('/api/pay/fonepay/available').then((x) => x.json()).catch(() => ({}))]);
+      S.fpOn = Boolean(fpa && fpa.customers);
       S.c = c;
       markSoldOut(S.c);
       S.reviews = Array.isArray(r) ? r : [];
@@ -3584,6 +4418,7 @@
       const evPath = location.pathname.match(/^\/event\/([^/]+)/);
       if (evPath && !PREVIEW) openEvent(decodeURIComponent(evPath[1]));
       else if (/^#event-/.test(location.hash) && !PREVIEW) openEvent(location.hash.slice(7));
+      else if (!PREVIEW && fpPending()) { fpNoteMissing(q); resumeFonepay(); } // back from the bank app while paying with Fonepay
       else if (!PREVIEW && (readDraft() || {}).open && cartLines().length) openCheckout(); // back from the payment app
       else showClosedNotice();
       reviewLater();

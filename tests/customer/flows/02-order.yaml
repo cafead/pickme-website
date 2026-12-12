@@ -127,10 +127,9 @@ appId: np.com.pickmecafe.app
 - scroll
 - takeScreenshot: b12-order-scrolled
 - tapOn: ".*Help \\(Chat with us\\).*"
-# the chat's title by its test name (an iPhone may read the header as one element)
+# the chat's line under the title: an iPhone hides the title's test name inside the header (9 Dec run 12)
 - extendedWaitUntil:
-    visible:
-      id: "chat-title"
+    visible: ".*Cafe usually replies.*"
     timeout: 20000
 - waitForAnimationToEnd
 # by its test name: an iPhone reads this box by its label ("Your message"), not its grey hint (4 Dec run)

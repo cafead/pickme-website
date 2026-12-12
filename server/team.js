@@ -257,10 +257,16 @@ module.exports = function team(x) {
     if (!method) return bad(res, 'Choose cash, eSewa or Fonepay.');
     if (x.riderOnly && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' });
     if (prepaid(o)) return bad(res, `${o.id} was paid online. Do not take money for it.`);
+    let fp = null;
+    if (!o.paid && method === 'fonepay' && req.body.fonepayRef && x.fonepay && x.fonepay()) {
+      const u = await x.fonepay().use(str(req.body.fonepayRef, 40), 'rider', o.id, o.total);
+      if (u.error) return bad(res, u.error);
+      fp = u.p;
+    }
     if (!o.paid) {
       o.paid = true;
-      o.payment.collected = { method, amount: o.total, at: now(), by: who(req), driverId: o.driver.id };
-      if (method === 'cash') o.payment.cashHeld = true; else o.payment.toCheck = true;
+      o.payment.collected = { method, amount: o.total, at: now(), by: who(req), driverId: o.driver.id, ...(fp ? { api: true, ref: fp.ref, trace: fp.trace || '' } : {}) };
+      if (method === 'cash') o.payment.cashHeld = true; else if (!fp) o.payment.toCheck = true;
       paidHook(o, method, who(req));
       logLine(o, who(req), method === 'cash' ? `Cash collected by the driver: Rs. ${o.total}` : `Paid to the cafe's ${method === 'esewa' ? 'eSewa' : 'Fonepay'} QR at the door (driver saw the customer's success screen)`);
       await orders.set(list);
@@ -467,7 +473,9 @@ module.exports = function team(x) {
         o.paid = true;
         o.payment.collected = { method: m, amount: o.total, at: now(), by: who(req), driverId: o.driver.id };
         // Cash stays "with the rider" until the counter takes it; a QR payment waits for staff to see it in the statement.
-        if (m === 'cash') o.payment.cashHeld = true; else o.payment.toCheck = true;
+        if (m === 'cash') o.payment.cashHeld = true;
+        else if (req.fpChecked) Object.assign(o.payment.collected, { api: true, ref: req.fpChecked.ref, trace: req.fpChecked.trace || '' });
+        else o.payment.toCheck = true;
         paidHook(o, m, who(req));
       } else if (o.paid && req && req.body && req.body.cash && !o.payment.collected) {
         // The older driver page: "cash collected" ticked on Delivered.
@@ -627,6 +635,9 @@ module.exports = function team(x) {
     // A driver sets his own; the counter and the owner can set any driver's.
     const id = req.session.role === 'driver' ? mine(req) : str(req.body.driverId, 60);
     if (!drivers().some((d) => d.id === id)) return bad(res, 'That driver login is switched off or removed.');
+    // Build of 9 Dec 2026 (owner: riders follow the staff rule): during opening hours the rider cannot put himself on
+    // leave; the counter and the owner still can (he is ill, he went home).
+    if (req.body.on && req.session.role === 'driver' && x.lockedOn && x.lockedOn(req.session)) return res.status(409).json({ error: 'You are on duty until closing time. Ask the counter or the owner if you must stop.', code: 'locked' });
     const s = state.get();
     s.leave = s.leave || {};
     if (req.body.on) s.leave[id] = { at: now(), by: who(req) }; else delete s.leave[id];
@@ -1653,5 +1664,13 @@ module.exports = function team(x) {
     if (o.status === 'acknowledged' && before === 'pending' && !o.ack) o.ack = { by: o.updatedBy || '', name: String(o.updatedBy || 'owner').replace(/^staff:/, ''), at: now() };
   }
 
-  return { needRefund, prepaid, noAnswerMin, onDeskStatus, deliveryOff, OFF_TEXT, onNewOrder, onDeliveryStep, onSpot, statusExtra, trackExtra, tick, plan, checkRelease, stageOf, receivedText };
+  // Build of 9 Dec 2026: at opening time every rider is back on duty.
+  async function riderBack() {
+    const s = state.get();
+    if (!s.leave || !Object.keys(s.leave).length) return;
+    s.leave = {};
+    await state.set(s);
+    audit('clock', 'driver-back', 'all (opening time)');
+  }
+  return { riderBack, needRefund, prepaid, noAnswerMin, onDeskStatus, deliveryOff, OFF_TEXT, onNewOrder, onDeliveryStep, onSpot, statusExtra, trackExtra, tick, plan, checkRelease, stageOf, receivedText };
 };

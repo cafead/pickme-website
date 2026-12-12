@@ -37,6 +37,9 @@ module.exports = function billing(x) {
     lowStock: 3,       // a counted item at or under this number rings the staff phones once
     stockGroups: null, // menu sections whose items are counted; null = the ones that come in pieces (cakes, pastries, ramen...)
     frequent: [],      // item ids staff added to the "Frequent" section, next to the ten most sold
+    autoHours: true,   // build of 9 Dec 2026: staff and rider phones on duty from opening to closing, off after; staff cannot switch off
+    loudAll: true,     // build of 9 Dec 2026: every order ring uses the alarm volume (rings on silent too)
+    fonepayQr: false,  // 9 Dec 2026: Fonepay QR with the amount at the counter and at the door (checked with Fonepay); off until the owner's test payments
     guestPhoto: true,  // dine-in table bills offer "add a guest photo" under the bill (the photo is never stored)
     thanks: 'Thank you for giving us an opportunity to serve you!', // printed under the guest photo
   }, setup.get());
@@ -113,6 +116,10 @@ module.exports = function billing(x) {
     if (b.lowStock !== undefined) { const n = Math.round(Number(b.lowStock)); if (!(n >= 0 && n <= 999)) return bad(res, 'The low-stock number must be between 0 and 999.'); next.lowStock = n; }
     if (Array.isArray(b.stockGroups)) next.stockGroups = [...new Set(b.stockGroups.map((v) => str(v, 60)).filter(Boolean))].slice(0, 60);
     if (b.guestPhoto !== undefined) next.guestPhoto = b.guestPhoto !== false;
+    // Build of 9 Dec 2026: staff phones on duty by the clock (7 AM to 8 PM) and orders ringing on silent too.
+    if (b.autoHours !== undefined) next.autoHours = b.autoHours !== false;
+    if (b.loudAll !== undefined) next.loudAll = b.loudAll !== false;
+    if (b.fonepayQr !== undefined) next.fonepayQr = b.fonepayQr === true;
     if (b.thanks !== undefined) next.thanks = str(b.thanks, 100) || 'Thank you for giving us an opportunity to serve you!';
     if (b.maxDiscount !== undefined) { const n = Number(b.maxDiscount); if (!(n >= 0 && n <= 100)) return bad(res, 'The staff discount limit must be between 0 and 100.'); next.maxDiscount = n; }
     if (b.stock && typeof b.stock === 'object') {
@@ -289,7 +296,12 @@ module.exports = function billing(x) {
     const payment = payments.includes(req.body.payment) ? req.body.payment : '';
     if (!payment) return bad(res, 'Choose how it was paid.');
     const received = Number(req.body.received) > 0 ? money(req.body.received) : 0;
-    settle(bill, payment, who(req), { received, change: received > bill.total ? money(received - bill.total) : 0, paidVia: 'counter' });
+    if (req.body.fonepayRef && x.fonepay && x.fonepay()) {
+      const u = await x.fonepay().use(str(req.body.fonepayRef, 40), 'settle', bill.id, bill.total);
+      if (u.error) return bad(res, u.error);
+      bill.fonepay = { ref: u.p.ref, trace: u.p.trace || '', checked: !u.p.manual };
+    }
+    settle(bill, bill.fonepay ? (payments.find((v) => /fone/i.test(v)) || 'Fonepay') : payment, who(req), { received, change: received > bill.total ? money(received - bill.total) : 0, paidVia: 'counter' });
     await book.set(all);
     if (bill.orderId) {
       const list = orders.get();
@@ -315,7 +327,9 @@ module.exports = function billing(x) {
     const good = book.get().bills.filter((b) => counts(b) && payDay(b) === d);
     const byPay = {};
     good.forEach((b) => { byPay[b.payment] = money((byPay[b.payment] || 0) + b.total); });
-    res.json({ date: d, bills: list, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), deliveryFees: money(good.reduce((n, b) => n + feeOfBill(b), 0)), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
+    // 10 Dec 2026 (owner): that day's website / app orders that have no bill yet, so their bill can be printed any day.
+    const noBill = orders.get().filter((o) => !o.billNo && day(o.createdAt) === d).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    res.json({ date: d, bills: list, orders: noBill, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), deliveryFees: money(good.reduce((n, b) => n + feeOfBill(b), 0)), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
   });
   // Totals between two days (version 14): today, this week, this month or any dates; cash apart from online.
   app.get('/api/desk/bills-summary', desk, (req, res) => {
@@ -389,8 +403,18 @@ module.exports = function billing(x) {
     }
     const fee = delivery ? delivery.fee : 0;
     const payments = SETUP().payments;
+    // 10 Dec 2026 (owner: "print means final bill"): an order already paid (Fonepay, eSewa, the rider) gets its bill
+    // with the way it was paid; nothing is chosen at the counter and no money is counted twice.
+    const po0 = !b.payLater && str(b.orderId, 40) ? orders.get().find((v) => v.id === str(b.orderId, 40)) : null;
+    const paidOrder = po0 && po0.paid && !po0.billNo ? po0 : null;
+    if (po0 && po0.billNo) {
+      const same = /^[a-z0-9]{8,40}$/i.test(b.ref || '') && book.get().bills.find((v) => v.ref === b.ref);
+      if (same) return res.json(same); // a retry of the bill just made
+      return res.status(409).json({ error: `This order already has bill ${po0.billNo}.`, billNo: po0.billNo });
+    }
+    const paidHow = (o) => { const m = String((o.payment && ((o.payment.collected && o.payment.collected.method) || o.payment.method)) || '').toLowerCase(); return payments.find((v) => v.toLowerCase().includes(m === 'fonepay' ? 'fone' : m || '~')) || LABEL[m] || 'Online'; };
     // Version 18: how it was paid is always chosen (cash stays in the drawer, online money goes to the bank).
-    if (!b.payLater && !payments.includes(b.payment)) return bad(res, 'Choose how it was paid: cash or one of the online ways.');
+    if (!b.payLater && !paidOrder && !payments.includes(b.payment)) return bad(res, 'Choose how it was paid: cash or one of the online ways.');
     const payment = payments.includes(b.payment) ? b.payment : payments[0];
     const total = money(subtotal - dAmount - pointsValue + fee);
     const received = Number(b.received) > 0 ? money(b.received) : 0;
@@ -417,19 +441,30 @@ module.exports = function billing(x) {
     }
     // A delivery paid at the door is paid and closed by its rider: staff print its bill as "pay later".
     if (orderId && !b.payLater && x.riderOnly) { const o = orders.get().find((v) => v.id === orderId); if (o && !o.paid && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' }); }
+    // 9 Dec 2026: paid with the Fonepay QR with the amount: only a payment Fonepay confirmed, for this total, used once
+    // (for this bill's own ref: a retry of the same bill is the twin above). Checked after every refusal above.
+    let fpPaid = null;
+    if (!b.payLater && !paidOrder && b.fonepayRef && x.fonepay && x.fonepay()) {
+      if (!ref) return bad(res, 'This bill has no reference. Please try again.');
+      const u = await x.fonepay().use(str(b.fonepayRef, 40), 'bill', ref, total);
+      if (u.error) return bad(res, u.error);
+      fpPaid = { ref: u.p.ref, trace: u.p.trace || '', checked: !u.p.manual };
+    }
     const tabId = /^t_[a-z0-9]{6,30}$/.test(b.tabId || '') ? b.tabId : '';
     // A bill for a website or app order earns its points through the order itself, not twice.
     const earn = L && phone && !orderId ? Math.floor((total - fee) * Number(L.percent) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
     const bill = {
       id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req), byName: nameOf(req),
       lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: str(b.discount && b.discount.reason, 80) }, total,
-      payment: later ? 'Pay later' : payment, received: later ? 0 : received, change: !later && received > total ? money(received - total) : 0,
+      payment: later ? 'Pay later' : paidOrder ? paidHow(paidOrder) : fpPaid ? (payments.find((v) => /fone/i.test(v)) || 'Fonepay') : payment, received: later || paidOrder ? 0 : received, change: !later && !paidOrder && received > total ? money(received - total) : 0,
+      ...(paidOrder ? { paidAt: (paidOrder.payment && (paidOrder.payment.paidAt || paidOrder.payment.at || (paidOrder.payment.collected && paidOrder.payment.collected.at))) || paidOrder.paidAt || paidOrder.createdAt, paidVia: paidOrder.payment && paidOrder.payment.collected && paidOrder.payment.collected.driverId ? 'rider' : 'online' } : {}),
       ...(later ? { unpaid: true, payWhen: later } : {}),
       ...(laterAddr ? { address: laterAddr } : {}),
       customer: { name: str(b.customer && b.customer.name, 80), pan, phone: str(b.customer && b.customer.phone, 20) },
       table: str(b.table, 12), note: str(b.note, 200), orderId,
       ...(delivery ? { delivery } : {}),
       ...(used || earn ? { points: { phone, used, value: pointsValue, earned: earn } } : {}),
+      ...(fpPaid ? { fonepay: fpPaid } : {}),
     };
     all.next += 1;
     all.bills.push(bill);
@@ -446,6 +481,7 @@ module.exports = function billing(x) {
       const list = orders.get();
       const o = list.find((v) => v.id === orderId);
       if (o && later) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed, to be paid ${later === 'delivery' ? 'at the door' : 'at pickup'}` }); await orders.set(list); }
+      else if (o && o.paid && !o.billNo) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} printed (already paid)` }); await orders.set(list); }
       else if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(list); }
     }
     if (x.onBill) Promise.resolve(x.onBill(bill)).catch(() => {}); // version 16: the Google review ask after a visit

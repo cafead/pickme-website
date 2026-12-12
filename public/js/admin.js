@@ -128,6 +128,63 @@
         f('title', 'Title'), f('text', 'Text', 'area'), f('image', 'Photo', 'image'), f('category', 'Opens this menu group', 'select', { options: catOptions }),
       ] }),
     ] },
+    { title: 'Barista School', scroll: 'school', note: 'A short section on the home page and the full page at pickmecafe.com.np/school. The fee is never shown: people ask by WhatsApp or the website (their questions arrive in Messages, marked "Class"). In the boxes marked "one a line", press Enter between items.', fields: [
+      f('school.live', 'LIVE: customers can see the Barista School and "Work at Pick Me" (off = only you, signed in as admin)', 'toggle', { def: false }),
+      f('', 'Show the Barista School (home page section, page and footer link)', 'section', { id: 'school' }),
+      f('school.script', 'Handwritten line'), f('school.title', 'Title'), f('school.text', 'Short text', 'area'), f('school.image', 'Big photo', 'image'),
+      f('school.batch.show', 'Show the next batch line', 'toggle'), f('school.batch.title', 'Next batch: label'),
+      f('school.batch.date', 'Next batch: start date, as you want it shown (for example 1 Poush 2083, 10 AM). Empty = the text below'),
+      f('school.batch.text', 'Text when there is no date yet'), f('school.batch.seats', 'Seats left (empty = not shown)', 'number'),
+      f('school.levelsTitle', 'Levels: title'), f('school.levelsText', 'Levels: line under the title'), f('school.compareTitle', 'Side-by-side table: title'),
+      f('school.levels', 'The three levels (each has its own page)', 'list', { title: (k) => `${k.level || ''} · ${k.name || ''}`, add: 'Add level', blank: () => ({ id: 'level-' + Date.now().toString(36), level: 'Level', tag: '', name: 'New level', length: '', headline: '', text: '', image: '', tags: '', bars: { hands: 50, career: 50, difficulty: 50 }, highlightsTitle: 'Get the highlights.', highlights: [], chapters: [], stats: '', looksTitle: 'Take a closer look.', looks: [], pathTitle: '', pathUnit: 'Day', path: '', includesTitle: 'Everything is included.', includes: '', endTitle: '' }), fields: [
+        f('level', 'Level label (Level 1)'), f('tag', 'For whom (Beginner)'), f('name', 'Name'), f('length', 'Length'),
+        f('headline', 'Big headline on its page'), f('text', 'Short text', 'area'), f('image', 'Big photo', 'image'),
+        f('tags', 'Skill tags, with commas between'),
+        f('bars.hands', 'Bar: Hands-on (0 to 100)', 'number'), f('bars.career', 'Bar: Career boost (0 to 100)', 'number'), f('bars.difficulty', 'Bar: Difficulty (0 to 100)', 'number'),
+        f('highlightsTitle', 'Highlights: title'),
+        f('highlights', 'Highlight cards (swiped sideways)', 'list', { title: (h) => h.title, add: 'Add card', blank: () => ({ title: 'New', text: '', image: '' }), fields: [f('title', 'Title'), f('text', 'Text'), f('image', 'Photo', 'image')] }),
+        f('chapters', 'Chapters (the photo stays, the words scroll)', 'list', { title: (h) => h.title, add: 'Add chapter', blank: () => ({ kicker: '', title: 'New chapter', text: '', facts: '', image: '' }), fields: [f('kicker', 'Small word above'), f('title', 'Headline'), f('text', 'Text', 'area'), f('facts', 'Small tags, one a line', 'area'), f('image', 'Photo', 'image')] }),
+        f('stats', 'Big numbers, one a line (the first word shows big)', 'area'),
+        f('looksTitle', 'Closer look: title'),
+        f('looks', 'Closer look tabs', 'list', { title: (h) => h.name, add: 'Add tab', blank: () => ({ name: 'New', text: '', image: '' }), fields: [f('name', 'Tab name'), f('text', 'Text', 'area'), f('image', 'Photo', 'image')] }),
+        f('pathTitle', 'Path: title'), f('pathUnit', 'Path counts in', 'select', { options: () => [['Day', 'Days'], ['Week', 'Weeks']] }), f('path', 'Path, one day or week a line', 'area'),
+        f('includesTitle', 'Included: title'), f('includes', 'Included, one a line', 'area'), f('endTitle', 'Last headline, above the ask form')] }),
+      f('school.shortTitle', 'Short courses: title (the classes below; the Barista class is not shown while there are levels)'),
+      f('school.classesTitle', 'Classes: title'),
+      f('school.classes', 'Classes', 'list', { title: (k) => k.title, add: 'Add class', blank: () => ({ id: 'class-' + Date.now().toString(36), title: 'New class', length: '', text: '', image: '', learn: '' }), fields: [
+        f('title', 'Name'), f('length', 'How long (for example 10 days · 2 hours a day)'), f('text', 'Short text', 'area'), f('image', 'Photo', 'image'), f('learn', 'What you learn, one a line', 'area'),
+      ] }),
+      f('school.stats', 'Numbers band, one a line (the first word shows big, for example "10 days")', 'area'),
+      f('school.quizTitle', '"Which class is for me?" quiz: title'), f('school.quizText', 'Quiz: short line under the title'),
+      f('school.poursTitle', 'Latte art drawings: title'), f('school.pours', 'Latte art drawings: three lines (heart, tulip, rosetta)', 'area'),
+      f('school.toolsTitle', 'Tools: title'),
+      f('school.tools', 'Tools (tap one on the page to read about it)', 'list', { title: (t) => t.name, add: 'Add tool', blank: () => ({ icon: 'cup', name: 'New tool', text: '' }), fields: [
+        f('icon', 'Drawing', 'select', { options: () => [['machine', 'Espresso machine'], ['grinder', 'Grinder'], ['tamper', 'Tamper'], ['jug', 'Milk jug'], ['scale', 'Scale'], ['shaker', 'Shaker'], ['cup', 'Cup']] }),
+        f('name', 'Name'), f('text', 'What it does', 'area')] }),
+      f('school.outlineTitle', 'Day by day: title'), f('school.outline', 'Day by day, one day a line (Day 1, Day 2… are added for you)', 'area'),
+      f('school.moreTitle', 'More ways to learn: title'),
+      f('school.more', 'More ways to learn (taster, package, group visits)', 'list', { title: (k) => k.title, add: 'Add one', blank: () => ({ title: 'New', text: '' }), fields: [f('title', 'Name'), f('text', 'Text', 'area')] }),
+      f('school.enrollTitle', 'How to join: title'), f('school.enroll', 'How to join: steps, one a line', 'area'), f('school.feeText', 'Line about the fee', 'area'),
+      f('school.certTitle', 'Certificate: title'), f('school.certText', 'Certificate: text', 'area'), f('school.certImage', 'Certificate: sample photo (optional)', 'image'),
+      f('school.careersTitle', 'Careers: title'), f('school.careers', 'Careers, one a line', 'area'),
+      f('school.welcome', 'Everyone is welcome line', 'area'), f('school.refer', 'Refer a student line (give the points by hand in Customers and points)', 'area'),
+      f('school.graduatesTitle', 'Graduates: title'),
+      f('school.graduates', 'Graduate photos (the section shows once there is one)', 'list', { title: (g) => g.caption || 'Photo', add: 'Add photo', blank: () => ({ image: '', caption: '' }), fields: [f('image', 'Photo', 'image'), f('caption', 'Caption (for example Batch 1, Poush 2083)')] }),
+      f('school.faqTitle', 'Questions: title'),
+      f('school.faq', 'Questions and answers', 'list', { title: (q) => q.q, add: 'Add question', blank: () => ({ q: 'New question', a: '' }), fields: [f('q', 'Question'), f('a', 'Answer', 'area')] }),
+      f('school.askTitle', 'Ask box: title'), f('school.askText', 'Ask box: text', 'area'),
+      f('school.checkTitle', 'Certificate check box: title'),
+    ] },
+    { title: 'Barista School certificates', scroll: 'school', note: 'Every certificate you give, with its number. This list is private: visitors only type a number on the school page and see the name, class and date if it is real.', fields: [
+      f('school.certificates', 'Certificates', 'list', { title: (x) => `${x.no || 'No number'} · ${x.name || ''}`, add: 'Add certificate', blank: () => ({ no: '', name: '', course: 'Barista class', date: '' }), fields: [
+        f('no', 'Certificate number (for example PMBS-0001)'), f('name', 'Student name'), f('course', 'Class'), f('date', 'Date (for example 15 Poush 2083)'),
+      ] }),
+    ] },
+    { title: 'Work at Pick Me', scroll: 'school', note: 'The "Work at Pick Me" form: a link in the footer of every page, a line under the Barista School section and a block on the school page. Applications arrive in Messages, marked "Job", and on WhatsApp when the person chooses it.', fields: [
+      f('jobs.show', 'Show "Work at Pick Me"', 'toggle'), f('jobs.hiring', 'We are hiring now (off = the "not hiring right now" text shows, the form stays)', 'toggle'),
+      f('jobs.title', 'Title'), f('jobs.text', 'Text while hiring', 'area'), f('jobs.closedText', 'Text when not hiring', 'area'),
+      f('jobs.roles', 'Kinds of work, separated by commas'), f('jobs.strip', 'Line on the home page before the link'),
+    ] },
     { title: 'Events and specials', scroll: 'events', note: 'Tick the events you want: each shows from its start date for the number of days you set, then hides itself. The section is one slideshow: every photo of an event is a slide with its own heading and description on the left. Events that are on at the same time join the same slideshow (two events with 5 photos each make 10 slides). If an event has more photos, a message or special items, its button opens its own page where customers can order. Special items also appear first in the menu while the event shows. The photo border is chosen under "Colours, fonts and sizes".', fields: [
       f('', 'Show the events section', 'section', { id: 'events' }),
       f('', 'Which events show (each only between its dates)', 'eventticks'),
@@ -242,6 +299,7 @@
       f('features.cod', 'Cash on delivery (with change for one note)', 'toggle'),
       f('features.mapPin', 'Customers choose the delivery spot on a map', 'toggle'),
       f('features.googleMap', 'Use the Google map (with satellite and place search) when it is set up; off = the free OpenStreetMap map', 'toggle'),
+      f('features.fonepayCheckout', 'Customers pay with Fonepay: a QR with the amount, the order is sent once Fonepay confirms the payment (while off, only you see it, to try it)', 'toggle'),
       f('features.driverTracking', 'Customers see the rider on a map while he is on the way', 'toggle'),
     ] },
     { title: 'Delivery area and riders', scroll: 'visit', note: 'Map pins outside this circle are refused (Hetauda only). The centre is the cafe. Find the numbers in Google Maps: press and hold on the cafe, the first line is latitude, longitude. Add driver logins in Security (role: Delivery driver). Drivers use yourwebsite/driver on their phone, or the app once it is updated.', fields: [
@@ -1078,10 +1136,10 @@
           </footer>
         </article>`).join('') : '<p class="pk-empty">No reviews yet.</p>');
     } else if (kind === 'messages') {
-      box.innerHTML = `<h2>Messages</h2><p class="pk-note">Messages sent from the "Send us a message" box. The customer also sends the same text to your WhatsApp.</p>`
+      box.innerHTML = `<h2>Messages</h2><p class="pk-note">Messages sent from the website: the "Send us a message" box, Barista School questions (Class) and job applications (Job). When they choose WhatsApp, the same text also comes to your WhatsApp.</p>`
         + (A.messages.length ? A.messages.map((m) => `
         <article class="pk-card${m.read ? '' : ' is-new'}">
-          <header><strong>${esc(m.name || 'Guest')}</strong><span>${when(m.createdAt)}</span></header>
+          <header><strong>${m.kind ? `<span class="pk-tag">${m.kind === 'job' ? 'Job' : 'Class'}${m.topic ? ` · ${esc(m.topic)}` : ''}</span> ` : ''}${esc(m.name || 'Guest')}</strong><span>${when(m.createdAt)}</span></header>
           <p>${esc(m.text)}</p>
           ${m.phone ? `<p>${contact(m)}</p>` : ''}
           <footer>
@@ -1268,6 +1326,12 @@
             <a class="pk-btn pk-btn--quiet" download="pick-me-cafe-fonepay-public-key.pem" href="data:application/x-pem-file;charset=utf-8,${encodeURIComponent(A.fonepay.publicKeyPem)}">Download .pem</a>
             <span class="pk-note">Made ${when(A.fonepay.createdAt)}</span></footer>` : '<footer><button class="pk-btn" type="button" data-do="fp-make">Make the key</button></footer>'}
         </div>
+        <div class="pk-card">
+          <header><strong>Fonepay payments (QR with the amount)</strong></header>
+          <p class="pk-note">Only a payment that Fonepay itself confirms is marked paid. Switches: Edit website > New features ("Customers pay with Fonepay") and Billing > Set-up ("Fonepay QR with the amount"). While the customers' switch is off, only you see it on the website: try it with a small order first.</p>
+          <footer><button class="pk-btn" type="button" data-do="fp-test">Test the connection</button><span class="pk-note" id="pk-fp-test">${esc(A.fpTest || '')}</span></footer>
+          ${(A.fpPays || []).length ? `<div class="pk-fp-list">${A.fpPays.slice(0, 30).map((p) => `<div class="pk-row"><span>${esc(when(p.createdAt))} · ${esc(p.for === 'order' ? `Order ${p.orderId}` : p.for === 'rider' ? `At the door ${p.orderId}` : 'Counter')} · Rs ${esc(p.amount)}</span><b class="pk-pill pk-pill--${p.status === 'paid' ? 'ok' : p.status === 'mismatch' ? 'bad' : 'wait'}">${esc(p.status === 'paid' ? (p.manual ? 'paid (by hand)' : p.late ? 'paid late' : 'paid') : p.status === 'mismatch' ? 'amount differs' : p.status)}</b>${p.problem ? `<span class="pk-note">${esc(p.problem)}</span>` : ''}${p.trace ? `<span class="pk-note">Trace ${esc(p.trace)}</span>` : ''}${['expired', 'cancelled', 'failed', 'mismatch'].includes(p.status) ? `<button class="pk-btn pk-btn--quiet" type="button" data-do="fp-mark" data-ref="${esc(p.ref)}">Seen in the bank: mark paid</button>` : ''}</div>`).join('')}</div>` : '<p class="pk-note">No Fonepay payments yet.</p>'}
+        </div>
         <p class="pk-note">Backups and the activity log are under History and backup.</p>`;
     }
     return box;
@@ -1298,6 +1362,7 @@
     [A.staff, A.owners, A.me] = await Promise.all([api('GET', '/api/admin/staff'), api('GET', '/api/admin/owners').catch(() => []), api('GET', '/api/auth/me').catch(() => ({}))]);
     A.second = Boolean(A.me && A.me.second);
     A.fonepay = await api('GET', '/api/admin/fonepay-key').catch(() => null);
+    A.fpPays = ((await api('GET', '/api/admin/fonepay/payments').catch(() => null)) || {}).rows || [];
   }
   async function loadHistory() {
     [A.history, A.bin, A.log, A.auto] = await Promise.all([api('GET', '/api/admin/history'), api('GET', '/api/admin/bin'), api('GET', '/api/admin/audit'), api('GET', '/api/admin/auto-backups').catch(() => null)]);
@@ -1332,9 +1397,24 @@
     return h('div', { class: 'pk-home' },
       h('h1', {}, hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'),
       h('p', { class: 'pk-home-date' }, `${BS.label(BS.todayAD())} · You see everything. Staff see only orders and billing.`),
+      h('div', { id: 'pk-greet' }),
       h('div', { class: 'pk-tiles' }, ...TILES.map(tile)),
       h('h2', { class: 'pk-home-sub' }, 'Owner only'),
       h('div', { class: 'pk-tiles' }, ...OWNER_TILES.map(tile)));
+  }
+  // Build of 9 Dec 2026: Arpana's daily greeting on the website too, once a day in total (the staff app shares it).
+  async function greet() {
+    try {
+      const g = await api('GET', '/api/admin/greeting');
+      const box = document.getElementById('pk-greet');
+      if (!g.show || !g.quote || !box) return;
+      const card = h('button', { type: 'button', class: 'pk-greet', onclick: () => { card.classList.add('is-going'); setTimeout(() => card.remove(), 220); api('POST', '/api/admin/greeting/seen', {}).catch(() => {}); } },
+        h('span', { class: 'pk-greet-hi' }, 'Hello, Arpana'),
+        h('span', { class: 'pk-greet-q' }, g.quote.text),
+        g.quote.by && h('span', { class: 'pk-greet-by' }, `– ${g.quote.by}`),
+        h('span', { class: 'pk-greet-go' }, Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kathmandu' })) < 12 ? 'Tap to start the day' : 'Tap to go on'));
+      box.append(card);
+    } catch (e) { /* only a nicety */ }
   }
   function show(view, force) {
     A.view = view;
@@ -1346,7 +1426,7 @@
       const t = document.getElementById('pk-where');
       if (t) t.textContent = view === 'home' ? 'Pick Me Cafe admin' : (TITLE[view] || '');
     }
-    if (view === 'home') { body.replaceChildren(homeView()); window.scrollTo(0, 0); return; }
+    if (view === 'home') { body.replaceChildren(homeView()); window.scrollTo(0, 0); greet(); return; }
     if (view === 'edit') { if (!body.querySelector('.pk-split')) body.replaceChildren(editView()); return; }
     const busy = !force && body.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (!busy || !body.querySelector('.pk-page')) body.replaceChildren(listView(view));
@@ -1530,6 +1610,16 @@
         await api('POST', '/api/admin/fonepay-key', {});
         await reload('security');
         flash('Fonepay key made. Copy the public key and email it to the bank.');
+      } else if (doIt && doIt.dataset.do === 'fp-test') {
+        const r = await api('GET', '/api/admin/fonepay/test');
+        A.fpTest = r.ok ? `Working: logged in to Fonepay, ${r.banks} bank apps listed.` : `Not working: ${r.error}`;
+        const n = document.getElementById('pk-fp-test'); if (n) n.textContent = A.fpTest;
+      } else if (doIt && doIt.dataset.do === 'fp-mark') {
+        const reason = window.prompt('Only if you SAW this money in the bank statement. Write what you saw (for example: Nabil statement 9 Dec, Rs 280):');
+        if (!reason) return;
+        await api('POST', `/api/admin/fonepay/${encodeURIComponent(doIt.dataset.ref)}/mark-paid`, { reason });
+        await reload('security');
+        flash('Marked paid.');
       } else if (doIt && doIt.dataset.do === 'fp-copy') {
         const t = document.getElementById('pk-fp-key');
         try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); }

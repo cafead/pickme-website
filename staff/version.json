@@ -1,6 +1,6 @@
 {
   "v2From": 17,
-  "note": "Version names: GitHub build numbers below v2From are 1.<build>; from v2From on they are 2.<build - v2From> (owner, 1 Dec 2026: the new version is 2.0). Used by app.config.js, the app, the server and the APK workflow. \"names\" gives a build a chosen name (owner, 2 Dec 2026: build 18 is still \"2.0\"). Build 19 is \"2.0.1\" (owner, 2 Dec 2026). Build 20 is \"2.0.2\" (3 Dec 2026: second owner login, Back closes a sheet, quick answers readable). Build 22 is \"2.0.3\" (run 21 was stopped before it finished) (4 Dec 2026: order cards let their buttons be reached on iPhone, Sales tile). Build 23 is \"2.0.4\" (4 Dec 2026: rider sees road km from the cafe). Build 24 is \"2.1.0\" (next build, owner 5 Dec 2026: chats like WhatsApp, with the rider and account work of the same build; change the number if the GitHub run is not 24).",
+  "note": "Version names: GitHub build numbers below v2From are 1.<build>; from v2From on they are 2.<build - v2From> (owner, 1 Dec 2026: the new version is 2.0). Used by app.config.js, the app, the server and the APK workflow. \"names\" gives a build a chosen name (owner, 2 Dec 2026: build 18 is still \"2.0\"). Build 19 is \"2.0.1\" (owner, 2 Dec 2026). Build 20 is \"2.0.2\" (3 Dec 2026: second owner login, Back closes a sheet, quick answers readable). Build 22 is \"2.0.3\" (run 21 was stopped before it finished) (4 Dec 2026: order cards let their buttons be reached on iPhone, Sales tile). Build 23 is \"2.0.4\" (4 Dec 2026: rider sees road km from the cafe). Build 24 is \"2.1.0\" (next build, owner 5 Dec 2026: chats like WhatsApp, with the rider and account work of the same build; change the number if the GitHub run is not 24). Build 27 is \"2.2.0\" (9 Dec 2026: working hours by the clock, rings on silent, always running, Coming up, Team now, Supplies, past chats button). Build 28 is \"2.2.1\" (10 Dec 2026: spacing pass, same gaps between Counter cards, all five Counter tiles the same width, Night look choices on one line, rider wording, no eSewa on the payment tile).",
   "names": {
     "18": "2.0",
     "19": "2.0.1",
@@ -9,6 +9,9 @@
     "23": "2.0.4",
     "24": "2.1.0",
     "25": "2.1.0",
-    "26": "2.1.0"
+    "26": "2.1.0",
+    "27": "2.2.0",
+    "28": "2.2.1",
+    "29": "2.2.1"
   }
 }

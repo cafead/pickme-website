@@ -542,15 +542,81 @@
       <div class="pay big">${payList().map((x) => `<button type="button" data-paym="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
       ${bankNote(m)}
       ${cashy ? `<div class="fields"><label>Money received<input id="pay-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.received)}" placeholder="${t.total}"></label><label>Change to give<input id="pay-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div><div class="askopts">${notes.map((v) => `<button type="button" data-rec="${v}">${v === t.total ? 'Exact' : v}</button>`).join('')}</div>` : ''}
-      ${!cashy && !qr && /esewa|fone/i.test(m) ? `<p class="warn">There is no ${esc(m)} QR picture on the website yet (Admin, Payment). Take the payment the usual way, then tap Paid.</p>` : ''}
+      ${!cashy && !qr && !fpOnCounter(m) && /esewa|fone/i.test(m) ? `<p class="warn">There is no ${esc(m)} QR picture on the website yet (Admin, Payment). Take the payment the usual way, then tap Paid.</p>` : ''}
       ${b.orderId && ['delivery', 'pickup'].includes(b.orderType) ? `<button type="button" class="paylater" data-do="pay-later">🧾 Print the bill, pay later<small>${b.orderType === 'delivery' ? 'The rider takes cash or shows the QR at the door' : 'The customer pays when collecting it'}</small></button>` : ''}
       ${b.kind === 'later' ? `<label class="check"><input type="checkbox" id="pay-keep"${S.pay.keep ? ' checked' : ''}> The customer collects it later (keep it on the list as PAID)</label>` : ''}
-      <div class="btns">${!m ? '' : qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}${m ? '<button type="button" data-do="pay-noprint">Paid: save without printing</button>' : ''}<button type="button" data-do="close-sheet">Back</button></div></div>`;
+      <div class="btns">${!m ? '' : fpOnCounter(m) ? `<button type="button" class="main" data-do="pay-qr">Show the Fonepay QR with ${rs(t.total)}</button>` : qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}${m ? '<button type="button" data-do="pay-noprint">Paid: save without printing</button>' : ''}<button type="button" data-do="close-sheet">Back</button></div></div>`;
     $('sheet').hidden = false;
   }
-  function closeQr() { const q = $('qrbox'); if (q) q.remove(); if (IN_APP) toApp({ type: 'bright', on: false }); }
-  function openQr(amount, doneDo, method) {
-    const b = S.bill; const t = amount != null ? { total: amount } : totals(b); const p = qrOf(method || S.pay.method);
+  function closeQr() { fpQrStop(); const q = $('qrbox'); if (q) q.remove(); if (IN_APP) toApp({ type: 'bright', on: false }); }
+  /* 9 Dec 2026 (owner: "while staff carry their phone for accepting payment, it should automatically show the qr code
+   * with the amount already written in it"): with Billing > Set-up "Fonepay QR with the amount" on, choosing Fonepay
+   * shows a Fonepay QR made for this exact amount. The page asks the server every 2 s; when Fonepay confirms the money
+   * the box turns green and the bill is saved (and printed) by itself, carrying the payment's reference (the server
+   * checks it once more and uses it only once). Fonepay not answering: the printed QR, as before. */
+  const FPQ = { ref: '', timer: 0, done: '', total: 0, n: 0 };
+  function fpQrStop() { clearInterval(FPQ.timer); FPQ.timer = 0; }
+  const fpOnCounter = (m) => /fone/i.test(m || '') && S.setup && S.setup.fonepayQr === true;
+  function fpQrLeft(exp) { const ms = Date.parse(exp) - Date.now(); if (!(ms > 0)) return '0:00'; const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }
+  async function openFpQr(total, doneDo, method) {
+    closeQr();
+    const box = document.createElement('div');
+    box.id = 'qrbox';
+    box.className = 'fpq';
+    box.innerHTML = `<div><p class="qr-name">Fonepay</p><p class="soft">Amount to pay</p><p class="qr-amt">${rs(total)}</p><p class="soft">Making the QR with the amount…</p><div class="btns"><button type="button" data-do="fpq-back">Back</button></div></div>`;
+    document.body.appendChild(box);
+    if (IN_APP) toApp({ type: 'bright', on: true });
+    let v;
+    try {
+      v = await api('POST', '/api/desk/fonepay/start', { amount: total, purpose: doneDo === 'settle-done' ? 'settle' : 'bill', billId: (S.settle && doneDo === 'settle-done' && S.settle.bill.no) || 'COUNTER' });
+    } catch (e) {
+      if (!$('qrbox')) return;
+      toast(`${e.message || 'Fonepay is not answering.'} Showing the printed QR.`, true);
+      return openQr(total, doneDo, method, true);
+    }
+    if (!$('qrbox')) { api('POST', `/api/desk/fonepay/${encodeURIComponent(v.ref)}/cancel`, {}).catch(() => {}); return; }
+    Object.assign(FPQ, { ref: v.ref, done: doneDo || 'qr-done', total, n: 0, exp: v.expiresAt });
+    box.innerHTML = `<div><p class="qr-name">Fonepay · scan to pay</p><p class="soft">Amount (already in the QR)</p><p class="qr-amt">${rs(total)}</p>
+      <img src="${esc(v.qrPng)}" alt="Fonepay QR for ${esc(rs(total))}" class="fpq-img">
+      <p class="fpq-state" id="fpq-state" aria-live="polite"><span class="fpq-dot"></span>Waiting for the payment · <span id="fpq-left">${fpQrLeft(v.expiresAt)}</span></p>
+      <p class="soft">The bill is saved by itself when Fonepay confirms the money.</p>
+      <div class="btns"><button type="button" data-do="fpq-back">Back</button><button type="button" data-do="fpq-printed">Use the printed QR</button></div></div>`;
+    FPQ.timer = setInterval(fpQrTick, 1000);
+  }
+  async function fpQrTick() {
+    const l = $('fpq-left'); if (l) l.textContent = fpQrLeft(FPQ.exp);
+    FPQ.n += 1;
+    if (FPQ.n % 2) return;
+    if (!$('qrbox')) return fpQrStop();
+    let v; try { v = await api('GET', `/api/pay/fonepay/${encodeURIComponent(FPQ.ref)}`); } catch (e) { return; }
+    if (!$('qrbox') || !FPQ.timer) return;
+    if (v.status === 'paid') return fpQrPaid(v);
+    if (['expired', 'failed', 'mismatch'].includes(v.status)) {
+      fpQrStop();
+      const st = $('fpq-state');
+      if (st) { st.className = 'fpq-state bad'; st.textContent = v.status === 'mismatch' ? 'Fonepay shows a different amount. Do not hand over the order: ask the owner.' : v.status === 'failed' ? 'The payment did not go through.' : 'This QR has run out.'; }
+      const btns = $('qrbox').querySelector('.btns');
+      if (btns && v.status !== 'mismatch') btns.innerHTML = `<button type="button" data-do="fpq-back">Back</button><button type="button" class="main" data-do="fpq-new">Make a new QR</button>`;
+    }
+  }
+  function fpQrPaid(v) {
+    fpQrStop();
+    const box = $('qrbox'); if (!box) return;
+    box.classList.add('paid');
+    box.innerHTML = `<div><p class="fpq-tick" aria-hidden="true">✓</p><p class="qr-amt">${rs(v.amount)}</p><p class="qr-name">Paid · Fonepay confirmed</p>${v.trace ? `<p class="soft">Trace ${esc(v.trace)}</p>` : ''}<p class="soft">Saving the bill…</p></div>`;
+    if (IN_APP) toApp({ type: 'tap' }); else if (navigator.vibrate) { try { navigator.vibrate([60, 80, 60]); } catch (e) { /* not allowed */ } }
+    const ref = FPQ.ref;
+    setTimeout(() => {
+      if (FPQ.done === 'settle-done') { if (S.settle) S.settle.fonepayRef = ref; doSettle(); return; }
+      closeQr();
+      const b0 = S.bill; b0.payment = S.pay.method; b0.fonepayRef = ref; $('sheet').hidden = true;
+      saveBill(true, S.pay.keep);
+    }, 1200);
+  }
+  function openQr(amount, doneDo, method, printedOnly) {
+    const b = S.bill; const t = amount != null ? { total: amount } : totals(b);
+    if (!printedOnly && fpOnCounter(method || S.pay.method)) return openFpQr(t.total, doneDo, method);
+    const p = qrOf(method || S.pay.method);
     if (!p) return;
     closeQr();
     const box = document.createElement('div');
@@ -588,7 +654,7 @@
       <div class="pay big">${payList().map((x) => `<button type="button" data-setm="${esc(x)}" class="${m === x ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
       ${bankNote(m)}
       ${cashy ? `<div class="fields"><label>Money received<input id="set-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(st.received)}" placeholder="${b.total}"></label><label>Change to give<input id="set-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div>` : ''}
-      <div class="btns">${!m ? '' : qr ? `<button type="button" class="main" data-do="settle-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="settle-done">Paid: close the bill</button>`}<button type="button" data-do="close-sheet">Back</button></div></div>`;
+      <div class="btns">${!m ? '' : fpOnCounter(m) ? `<button type="button" class="main" data-do="settle-qr">Show the Fonepay QR with ${rs(b.total)}</button>` : qr ? `<button type="button" class="main" data-do="settle-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="settle-done">Paid: close the bill</button>`}<button type="button" data-do="close-sheet">Back</button></div></div>`;
     $('sheet').hidden = false;
     const rec = $('set-rec');
     if (rec) rec.addEventListener('input', () => { st.received = rec.value; const c = Number(rec.value) > b.total ? money(Number(rec.value) - b.total) : 0; $('set-change').value = c ? rs(c) : ''; });
@@ -599,7 +665,7 @@
     const r = $('set-rec'); if (r) st.received = r.value;
     S.busy = true;
     try {
-      const bill = await api('POST', `/api/desk/bills/${encodeURIComponent(st.bill.id)}/settle`, { payment: st.method, received: Number(st.received) || 0 });
+      const bill = await api('POST', `/api/desk/bills/${encodeURIComponent(st.bill.id)}/settle`, { payment: st.method, received: Number(st.received) || 0, ...(st.fonepayRef ? { fonepayRef: st.fonepayRef } : {}) });
       closeQr(); $('sheet').hidden = true; S.settle = null;
       toast(`Bill ${bill.no} paid (${bill.payment}).`);
       openPaper(billRows(bill, true), { label: bill.no, done: 'Done', bill });
@@ -646,8 +712,20 @@
       <div class="listhead"><span>Online orders to finish or pay</span></div>
       <div class="olist">${online.length ? online.map(onRow).join('') : '<p class="empty">None right now.</p>'}</div>`;
   }
+  // 10 Dec 2026 (owner: "we print nothing but the bill"): every print of an online order is its bill. Already
+  // billed: that bill again. Already paid (Fonepay, eSewa, the rider): its bill is made now with how it was paid.
+  // Not paid yet: the bill as before (delivery and pickup "pay later" when printNow).
+  async function printOrderBill(o, printNow) {
+    if (!o) return toast('That order is not in the list any more.', true);
+    try {
+      if (o.billNo) { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(o.billNo)}`); openPaper(billRows(bl, true), { label: bl.no, printNow, bill: bl }); return; }
+      if (o.paid) { billOrder(o); await saveBill(printNow, false, false); if (S.bills) loadBills(S.bills.date).then(() => S.tab === 'bills' && $('sheet').hidden && ($('view').innerHTML = billsView())).catch(() => {}); return; }
+      billOrder(o);
+      if (printNow && ['delivery', 'pickup'].includes(o.type)) await saveBill(true, false, true);
+    } catch (e) { toast(e.message, true); }
+  }
   function billOrder(id) {
-    const o = S.orders.find((v) => v.id === id);
+    const o = typeof id === 'object' ? id : S.orders.find((v) => v.id === id);
     if (!o) return;
     const b = fresh();
     b.lines = o.lines.map((l) => ({ key: '', name: l.name + (l.extras && l.extras.length ? ` + ${l.extras.join(', ')}` : ''), label: l.label || '', price: Number(l.price), qty: Number(l.qty) }));
@@ -693,7 +771,7 @@
     const grp = (x, n) => { const good = x.rows.filter((b) => !b.cancelled && !b.unpaid); return `<details class="bgroup"${n === 0 || q || f !== 'all' ? ' open' : ''}><summary><span>${x.g}</span><span class="soft">${x.rows.length} bill${x.rows.length === 1 ? '' : 's'} · ${rs(good.reduce((m, b) => m + b.total, 0))}</span></summary>${x.rows.map(row).join('')}</details>`; };
     const pays = Object.entries(s.byPayment || {});
     const chip = (k, label) => `<button type="button" class="chip${f === k ? ' on' : ''}" data-bf="${esc(k)}">${esc(label)}</button>`;
-    const noBill = d.date === today ? S.orders.filter((o) => !o.billNo && ['done', 'cancelled'].includes(o.status) && nepalDay(o.createdAt) === today) : [];
+    const noBill = d.orders || (d.date === today ? S.orders.filter((o) => !o.billNo && nepalDay(o.createdAt) === today) : []);
     return `<div class="card daycard">
         <div class="dayhead"><button type="button" class="quiet" data-day="${esc(shiftDay(d.date, -1))}" aria-label="The day before">‹</button><label class="dayname"><b>${esc(dayName(d.date))}</b><input type="date" id="day" value="${esc(d.date)}" max="${esc(today)}" aria-label="Choose a day"></label><button type="button" class="quiet" data-day="${esc(shiftDay(d.date, 1))}" aria-label="The next day"${d.date >= today ? ' disabled' : ''}>›</button></div>
         <div class="bignum num">${rs(s.total)}</div>
@@ -705,7 +783,7 @@
       <input type="search" id="bq" class="bq" placeholder="Bill no., name, phone or item" value="${esc(S.bq || '')}" autocomplete="off">
       <div class="chips bchips">${chip('all', 'All')}${chip('dinein', 'Dine-in')}${chip('pickup', 'Pickup')}${chip('delivery', 'Delivery')}${pays.map(([k]) => chip(`p:${k}`, k)).join('')}${chip('cancelled', 'Cancelled')}<button type="button" class="chip quiet" data-do="show-items">${S.showItems ? 'Hide items' : 'Show items'}</button></div>
       <div class="bgroups">${groupsOf.length ? groupsOf.map(grp).join('') : `<p class="empty">${d.bills.length ? 'No bill matches.' : 'No bills on this day.'}</p>`}</div>
-      ${noBill.length ? `<details class="bgroup"><summary><span>Online orders without a bill</span><span class="soft">${noBill.length}</span></summary>${noBill.map((o) => `<div class="brow plain"><span class="bt soft num">${timeOf(o.createdAt)}</span><span class="bw"><b>${esc(o.id)}</b> · ${esc(TYPE[o.type] || o.type)}${o.name ? ` · ${esc(o.name)}` : ''}</span><span class="tag${o.status === 'cancelled' ? ' bad' : ''}">${o.status === 'cancelled' ? 'Cancelled' : 'Done'}</span><b class="num">${money(o.total).toLocaleString('en-IN')}</b></div>`).join('')}</details>` : ''}`;
+      ${noBill.length ? `<details class="bgroup" open><summary><span>Online orders without a bill</span><span class="soft">${noBill.length}</span></summary>${noBill.map((o) => `<div class="brow plain"><span class="bt soft num">${timeOf(o.createdAt)}</span><span class="bw"><b>${esc(o.id)}</b> · ${esc(TYPE[o.type] || o.type)}${o.name ? ` · ${esc(o.name)}` : ''}</span>${o.status === 'cancelled' ? '<span class="tag bad">Cancelled</span>' : `<button type="button" class="main small" data-print-order="${esc(o.id)}">Print the bill</button>`}<b class="num">${money(o.total).toLocaleString('en-IN')}</b></div>`).join('')}</details>` : ''}`;
   }
   function waitingSheet() {
     const w = (S.bills && S.bills.summary.waiting) || [];
@@ -736,7 +814,117 @@
   async function loadBills(date) { S.bills = await api('GET', '/api/desk/bills' + (date ? `?date=${date}` : '')); }
 
   /* ---------- Stock: things that are counted ---------- */
+  // Build of 9 Dec 2026: Stock has two parts, the menu's counted items (as before) and Supplies (milk, coffee, cups...).
+  const stockSwitch = () => `<div class="chips spswitch"><button type="button" class="chip${S.stockPart === 'supplies' ? '' : ' on'}" data-sp-part="menu">Menu items</button><button type="button" class="chip${S.stockPart === 'supplies' ? ' on' : ''}" data-sp-part="supplies">Supplies${S.sup && S.sup.shopping.length ? ` <span class="count">${S.sup.shopping.length}</span>` : ''}</button></div>`;
   function stockView() {
+    if (S.stockPart === 'supplies') return stockSwitch() + suppliesView();
+    return stockSwitch() + menuStockView();
+  }
+  /* ---------- build of 9 Dec 2026: Supplies ---------- */
+  const spNum = (n) => (Number.isFinite(n) ? String(Math.round(n * 100) / 100) : '');
+  const spLeft = (it) => (Number.isFinite(it.left) ? `${spNum(it.left)} ${it.unit}` : 'not counted');
+  async function loadSup() { try { S.sup = await api('GET', '/api/desk/supplies'); } catch (e) { toast(e.message, true); } }
+  function suppliesView() {
+    const d = S.sup;
+    if (!d) return '<p class="box soft">Loading…</p>';
+    const q = (S.spq || '').trim().toLowerCase();
+    const needs = d.needs.filter((n) => n.status !== 'done');
+    const shopIds = new Set(d.shopping.map((x) => x.id));
+    const extra = needs.filter((n) => !n.itemId || !shopIds.has(n.itemId));
+    const shop = d.shopping.length || extra.length ? `<div class="box shop"><h2>Shopping list <span class="soft">(${d.shopping.length + extra.length})</span></h2>
+      <details class="hint"><summary aria-label="What is this?">i</summary><p>Everything at or under its low level, and what staff asked for. Tick Ordered when you order it; tap Arrived when it comes (the count goes up).</p></details>
+      ${d.shopping.map((x) => `<div class="sprow${x.left <= 0 ? ' out' : ''}"><button type="button" class="spname" data-sp-open="${esc(x.id)}"><b>${esc(x.name)}</b><small>${esc(spNum(x.left))} ${esc(x.unit)} left · low at ${esc(spNum(x.low))}${x.buy ? ` · buy ${esc(spNum(x.buy))}` : ''}${x.where ? ` · ${esc(x.where)}` : ''}</small></button>${x.ordered ? '<span class="tag blue">Ordered</span>' : `<button type="button" class="quiet" data-sp-need="${esc(x.id)}" data-st="ordered">Ordered</button>`}<button type="button" data-sp-arrive="${esc(x.id)}">Arrived</button></div>`).join('')}
+      ${extra.map((n) => `<div class="sprow"><span class="spname"><b>${esc(n.text)}</b><small>${esc(n.byName)} · ${esc(dayTime(n.at))}${n.note ? ` · ${esc(n.note)}` : ''}</small></span>${n.status === 'ordered' ? '<span class="tag blue">Ordered</span>' : `<button type="button" class="quiet" data-sp-need="${esc(n.id)}" data-st="ordered">Ordered</button>`}${n.itemId ? `<button type="button" data-sp-arrive="${esc(n.itemId)}">Arrived</button>` : `<button type="button" class="quiet" data-sp-need="${esc(n.id)}" data-st="done">Done</button>`}</div>`).join('')}</div>` : '';
+    const groups = [];
+    d.items.forEach((it) => { if (q && !`${it.name} ${it.group}`.toLowerCase().includes(q)) return; let g = groups.find((v) => v.name === it.group); if (!g) { g = { name: it.group, rows: [] }; groups.push(g); } g.rows.push(it); });
+    const list = groups.map((g) => `<div class="box"><h2>${esc(g.name)}</h2>${g.rows.map((it) => `<div class="sprow${it.out ? ' out' : it.lowNow ? ' low' : ''}"><button type="button" class="spname" data-sp-open="${esc(it.id)}"><b>${esc(it.name)}</b><small>${esc(spLeft(it))}${it.lowNow ? (it.out ? ' · finished' : ' · running low') : ''}${it.ordered ? ' · ordered' : ''}</small></button>${Number.isFinite(it.left) ? `<button type="button" class="spuse" data-sp-use="${esc(it.id)}" aria-label="Used 1 ${esc(it.unit)} of ${esc(it.name)}">−1</button>` : `<button type="button" class="quiet" data-sp-count="${esc(it.id)}">Count</button>`}</div>`).join('')}</div>`).join('');
+    return `<div class="setup supplies">${shop}
+      <div class="sptools"><input type="search" id="spq" placeholder="Find an item" value="${esc(S.spq || '')}" aria-label="Find an item"><button type="button" data-sp-needsheet="1">We need…</button></div>
+      ${list || '<p class="box soft">Nothing matches.</p>'}
+      <p style="margin:6px 0 30px"><button type="button" class="main" data-sp-add="1">+ Add an item</button></p></div>`;
+  }
+  const spItem = (id) => (S.sup ? S.sup.items.find((it) => it.id === id) : null);
+  const spPaint = () => { if (S.tab === 'stock' && S.stockPart === 'supplies' && $('sheet').hidden) $('view').innerHTML = stockView(); };
+  async function spCall(method, url, body, msg) {
+    try { S.sup = await api(method, url, body); if (msg) toast(msg); $('sheet').hidden = true; spPaint(); return true; } catch (e) { toast(e.message, true); return false; }
+  }
+  // One item: what is left, who changed it, how fast it goes, and every action.
+  async function spOpen(id) {
+    const it = spItem(id); if (!it) return;
+    $('sheet').innerHTML = `<div><h2>${esc(it.name)}</h2><p class="soft">${esc(spLeft(it))} · changed by ${esc(it.byName)} · ${esc(dayTime(it.at))}</p>
+      <div class="btns spact">${Number.isFinite(it.left) ? `<button type="button" class="main" data-sp-usesheet="${esc(it.id)}">Used…</button>` : ''}<button type="button" data-sp-count="${esc(it.id)}">Count</button><button type="button" data-sp-arrive="${esc(it.id)}">Arrived</button><button type="button" data-sp-needit="${esc(it.id)}">We need this</button><button type="button" class="quiet" data-sp-edit="${esc(it.id)}">Change</button></div>
+      ${it.note ? `<p class="soft">${esc(it.note)}</p>` : ''}<div id="sp-hist"><p class="soft">Loading the history…</p></div>
+      <div class="btns"><button type="button" class="quiet danger" data-sp-del="${esc(it.id)}">Remove from the list</button><button type="button" data-close-sheet="1">Close</button></div></div>`;
+    $('sheet').hidden = false;
+    try {
+      const h = await api('GET', `/api/desk/supplies/${encodeURIComponent(id)}/history`);
+      const W = { use: 'used', set: 'counted', arrived: 'arrived', new: 'added to the list', edit: 'changed', need: 'asked for it', ordered: 'ordered it', 'need-done': 'marked done', 'need-open': 'opened again' };
+      const box = $('sp-hist');
+      if (box) box.innerHTML = `<h3 class="sph">History${h.used7 ? ` · used ${esc(spNum(h.used7))} ${esc(it.unit)} in 7 days` : ''}</h3>${h.rows.length ? `<ul class="sphist">${h.rows.slice(0, 30).map((r) => `<li><b>${esc(r.byName || '')}</b> ${esc(W[r.kind] || r.kind)}${r.qty !== undefined && r.kind !== 'set' ? ` ${esc(spNum(r.qty))}` : ''}${r.left !== undefined && r.left !== null ? ` → ${esc(spNum(r.left))} left` : ''}${r.note ? ` · ${esc(r.note)}` : ''}<small>${esc(dayTime(r.at))}</small></li>`).join('')}</ul>` : '<p class="soft">Nothing yet.</p>'}`;
+    } catch (e) { /* the actions still work */ }
+  }
+  // A small form in the sheet: one number (and for Arrived, the cash paid).
+  function spForm(id, kind) {
+    const it = spItem(id); if (!it) return;
+    const T = { use: ['Used how much?', 'Used', '1'], set: ['How much is in the cafe now?', 'Save the count', spNum(it.left)], arrived: ['How much arrived?', 'Add it', it.buy ? spNum(it.buy) : ''] }[kind];
+    $('sheet').innerHTML = `<div><form id="sp-form" onsubmit="return false"><h2>${esc(it.name)}</h2><p class="soft">${esc(T[0])} Now: ${esc(spLeft(it))}.</p>
+      <label class="f">${esc(it.unit)}<input name="qty" type="number" min="0" step="any" inputmode="decimal" value="${esc(T[2])}" required></label>
+      ${kind === 'arrived' ? '<label class="f">Paid with cash from the cafe (Rs, optional)<input name="paid" type="number" min="0" step="any" inputmode="decimal" placeholder="Leave empty if not paid from the drawer"></label>' : ''}
+      <div class="btns"><button type="button" class="main" data-sp-save="${esc(kind)}" data-id="${esc(it.id)}">${esc(T[1])}</button><button type="button" data-close-sheet="1">Cancel</button></div></form></div>`;
+    $('sheet').hidden = false;
+    const inp = $('sp-form').qty; if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 120);
+  }
+  function spEdit(id) {
+    const it = id ? spItem(id) : null;
+    const groups = [...new Set((S.sup.items || []).map((v) => v.group))];
+    $('sheet').innerHTML = `<div><form id="sp-edit" onsubmit="return false"><h2>${it ? `Change ${esc(it.name)}` : 'Add an item'}</h2>
+      <label class="f">Name<input name="name" maxlength="60" value="${esc(it ? it.name : '')}" placeholder="For example: Oat milk" required></label>
+      <div class="fields"><label class="f">Counted in<select name="unit">${S.sup.units.map((u) => `<option${(it ? it.unit : 'piece') === u ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
+        <label class="f">Group<input name="group" list="sp-groups" maxlength="40" value="${esc(it ? it.group : 'Other')}"></label></div>
+      <datalist id="sp-groups">${groups.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
+      ${it ? '' : '<label class="f">In the cafe now (optional)<input name="left" type="number" min="0" step="any" inputmode="decimal"></label>'}
+      <div class="fields"><label class="f">Running low at<input name="low" type="number" min="0" step="any" inputmode="decimal" value="${esc(it ? spNum(it.low) : '')}" placeholder="e.g. 2"></label>
+        <label class="f">Usual amount to buy<input name="buy" type="number" min="0" step="any" inputmode="decimal" value="${esc(it ? spNum(it.buy) : '')}"></label></div>
+      <label class="f">Where it is bought (optional)<input name="where" maxlength="80" value="${esc(it ? it.where : '')}"></label>
+      <label class="f">Note (optional)<input name="note" maxlength="160" value="${esc(it ? it.note : '')}"></label>
+      <div class="btns"><button type="button" class="main" data-sp-editsave="${esc(it ? it.id : '')}">${it ? 'Save' : 'Add it'}</button><button type="button" data-close-sheet="1">Cancel</button></div></form></div>`;
+    $('sheet').hidden = false;
+  }
+  function spNeedSheet(itemId) {
+    const it = itemId ? spItem(itemId) : null;
+    $('sheet').innerHTML = `<div><form id="sp-need" onsubmit="return false"><h2>${it ? `We need ${esc(it.name)}` : 'We need…'}</h2><p class="soft">It goes on the shopping list and the owner is told.</p>
+      ${it ? `<input type="hidden" name="itemId" value="${esc(it.id)}">` : '<label class="f">What?<input name="text" maxlength="80" placeholder="For example: Oat milk" required></label>'}
+      <label class="f">Note (optional)<input name="note" maxlength="160" placeholder="How much, which brand, by when"></label>
+      <div class="btns"><button type="button" class="main" data-sp-needsave="1">Send</button><button type="button" data-close-sheet="1">Cancel</button></div></form></div>`;
+    $('sheet').hidden = false;
+  }
+  async function spClick(d, t) {
+    if (d.spPart) { S.stockPart = d.spPart; if (d.spPart === 'supplies') { $('view').innerHTML = stockView(); await loadSup(); } $('view').innerHTML = stockView(); return true; }
+    if (d.spOpen) { spOpen(d.spOpen); return true; }
+    if (d.spUse) { const it = spItem(d.spUse); await spCall('POST', `/api/desk/supplies/${encodeURIComponent(d.spUse)}/use`, {}, it ? `${it.name}: 1 ${it.unit} used.` : ''); return true; }
+    if (d.spUsesheet) { spForm(d.spUsesheet, 'use'); return true; }
+    if (d.spCount) { spForm(d.spCount, 'set'); return true; }
+    if (d.spArrive) { spForm(d.spArrive, 'arrived'); return true; }
+    if (d.spSave) {
+      const f = $('sp-form'); if (!f) return true;
+      const body = d.spSave === 'set' ? { left: f.qty.value } : { qty: f.qty.value, ...(f.paid && f.paid.value ? { paid: f.paid.value } : {}) };
+      t.disabled = true; await spCall('POST', `/api/desk/supplies/${encodeURIComponent(d.id)}/${d.spSave}`, body, 'Saved.'); t.disabled = false; return true;
+    }
+    if (d.spEdit) { spEdit(d.spEdit); return true; }
+    if (d.spAdd) { spEdit(''); return true; }
+    if (d.spEditsave !== undefined) {
+      const f = $('sp-edit'); if (!f) return true;
+      const body = { name: f.name.value, unit: f.unit.value, group: f.group.value, low: f.low.value, buy: f.buy.value, where: f.where.value, note: f.note.value, ...(f.left ? { left: f.left.value } : {}) };
+      t.disabled = true; await spCall(d.spEditsave ? 'PATCH' : 'POST', d.spEditsave ? `/api/desk/supplies/${encodeURIComponent(d.spEditsave)}` : '/api/desk/supplies', body, d.spEditsave ? 'Saved.' : 'Added.'); t.disabled = false; return true;
+    }
+    if (d.spDel) { const it = spItem(d.spDel); if (it && (await ask({ title: `Remove ${it.name} from the list?`, text: 'Its history stays in the desk log.', options: ['Remove', 'Keep it'] })) === 'Remove') await spCall('DELETE', `/api/desk/supplies/${encodeURIComponent(d.spDel)}`, null, 'Removed.'); return true; }
+    if (d.spNeedsheet) { spNeedSheet(''); return true; }
+    if (d.spNeedit) { spNeedSheet(d.spNeedit); return true; }
+    if (d.spNeedsave) { const f = $('sp-need'); if (!f) return true; t.disabled = true; await spCall('POST', '/api/desk/supplies-need', { itemId: f.itemId ? f.itemId.value : '', text: f.text ? f.text.value : '', note: f.note.value }, 'Sent: it is on the shopping list.'); t.disabled = false; return true; }
+    if (d.spNeed) { await spCall('POST', `/api/desk/supplies-need/${encodeURIComponent(d.spNeed)}`, { status: d.st }, d.st === 'ordered' ? 'Marked as ordered.' : 'Done.'); return true; }
+    return false;
+  }
+  function menuStockView() {
     const st = S.setup.stock || {};
     const all = [];
     // Only things that come in pieces are counted (cakes, pastries, ramen...), never drinks made to order.
@@ -865,19 +1053,30 @@
       if (S.tab === 'phones') $('view').innerHTML = phonesView();
     } catch (e) { toast(e.message, true); }
   }
+  // Build of 9 Dec 2026: what the push service answered the last time this phone was rung.
+  function ringCell(p) {
+    const l = p.lastRing;
+    if (!l) return '<small class="soft">not rung since the server started</small>';
+    return l.ok ? `<span class="okay">Delivered to ${p.platform === 'ios' ? 'Apple' : 'Google'}</span><br><small>${esc(dayTime(l.at))}</small>` : `<b class="bad">Failed</b><br><small>${esc(l.err || '')} · ${esc(dayTime(l.at))}</small>`;
+  }
   function ringHtml() {
     const r = S.ring; if (!r) return '';
     return `<form class="box" id="ring-form" onsubmit="return false"><h2>Which phone rings first for online orders</h2>
-      <p class="help">Choose the login that is signed in on the cafe phone. A new website or app order rings only that login first. If nobody acknowledges it in the waiting time, every other staff phone rings too. If that login is off duty or not signed in anywhere, every phone rings at once.</p>
+      <details class="hint"><summary aria-label="What is this?">i</summary><p>Choose the login that is signed in on the cafe phone. A new website or app order rings only that login first. If nobody acknowledges it in the waiting time, every other staff phone rings too. If that login is off duty or not signed in anywhere, every phone rings at once.</p></details>
       <div class="fields"><label class="wide">Rings first<select name="staffId"><option value="">Nobody: every phone rings at once</option>${r.logins.map((l) => `<option value="${esc(l.id)}"${l.id === r.staffId ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
         <label>The other phones wait (seconds)<input name="sec" type="number" min="15" max="600" step="5" value="${esc(r.sec)}"></label>
-        <label class="check"><input type="checkbox" name="driver"${r.driver ? ' checked' : ''}> The rider's phone waits too (he is rung once the order is acknowledged, or after the wait)</label></div>
+        <label class="check"><input type="checkbox" name="driver"${r.driver ? ' checked' : ''}> The rider's phone waits too</label></div>
       ${r.staffId ? `<p class="help">${r.ringing ? 'That login is signed in on a phone and on duty: it rings first now.' : '<b>That login is not signed in on any phone, or is off duty: every phone rings at once until it is.</b>'}</p>` : ''}
       <p style="margin-top:10px"><button type="button" class="main" data-do="ring-save">Save</button></p>
-      <p style="margin-top:14px"><button type="button" data-do="open-phones">Phones and versions: who uses which version ›</button></p>
+      <p style="margin-top:14px"><button type="button" data-do="open-phones">Phones and versions ›</button></p>
       <h2 style="margin-top:16px">Phones that can ring</h2>
-      <p class="help">Every phone that is signed in to the staff app and allowed to show notifications. A phone that is missing here cannot ring while the app is closed: open the app on it, allow notifications, and look again.</p>
-      ${(r.phones || []).length ? `<table class="tot-days deps"><tr><th>Login</th><th>Phone</th><th>On duty</th><th>Signed in</th></tr>${r.phones.map((p) => `<tr><td><b>${esc(p.login)}</b>${p.staffId === r.staffId ? '<br><small>rings first</small>' : ''}${p.kind === 'driver' ? '<br><small>rider</small>' : ''}</td><td>${p.platform === 'ios' ? 'iPhone' : 'Android'}<br><small>${esc(p.app)}${p.tone ? ` · ringtone: ${esc(p.tone)}` : ''}</small></td><td>${p.onDuty ? 'Yes' : '<b class="bad">Off duty: silent</b>'}${p.openNow ? '<br><small>app open now</small>' : ''}</td><td>${esc(dayTime(p.at))}</td></tr>`).join('')}</table>` : '<p class="soft">No phone has registered for notifications yet.</p>'}</form>`;
+      <details class="hint"><summary aria-label="What is this?">i</summary><p>Every phone that is signed in to the staff app and allowed to show notifications. A phone that is missing here cannot ring while the app is closed: open the app on it, allow notifications, and look again. The rider's phone, when it waits too, is rung once the order is received or after the wait.</p></details>
+      ${(r.phones || []).length ? `<table class="tot-days deps"><tr><th>Login</th><th>Phone</th><th>On duty</th><th>Last ring</th></tr>${r.phones.map((p) => `<tr><td><b>${esc(p.login)}</b>${p.staffId === r.staffId ? '<br><small>rings first</small>' : ''}${p.kind === 'driver' ? '<br><small>rider</small>' : ''}<br><small>signed in ${esc(dayTime(p.at))}</small></td><td>${p.platform === 'ios' ? 'iPhone' : 'Android'}<br><small>${esc(p.app)}${p.tone ? ` · ringtone: ${esc(p.tone)}` : ''}</small></td><td>${p.onDuty ? 'Yes' : '<b class="bad">Off duty: silent</b>'}${p.openNow ? '<br><small>app open now</small>' : ''}</td><td>${ringCell(p)}<br><button type="button" class="quiet" data-do="ring-test" data-id="${esc(p.id || '')}">Test ring</button></td></tr>`).join('')}</table>` : '<p class="soft">No phone has registered for notifications yet.</p>'}
+      <h2 style="margin-top:16px">Working hours and sound</h2><details class="hint"><summary aria-label="What is this?">i</summary><p>On duty by the clock: staff and rider phones are on duty by themselves from opening to closing time and cannot switch off; they go off after closing. Ring on silent too: orders ring on the alarm volume, also when a phone is on silent.</p></details>
+      <label class="check"><input type="checkbox" data-ring-opt="autoHours"${S.setup && S.setup.autoHours === false ? '' : ' checked'}> On duty by the clock</label>
+      <label class="check"><input type="checkbox" data-ring-opt="loudAll"${S.setup && S.setup.loudAll === false ? '' : ' checked'}> Ring on silent too</label>
+      <h2 style="margin-top:16px">Fonepay</h2><details class="hint"><summary aria-label="What is this?">i</summary><p>On: choosing Fonepay shows a QR made for the bill's total, and the bill saves itself once Fonepay confirms the money (also the rider's QR at the door). Off: the printed Fonepay QR, as before. If Fonepay does not answer, the printed QR shows by itself.</p></details>
+      <label class="check"><input type="checkbox" data-ring-opt="fonepayQr"${S.setup && S.setup.fonepayQr === true ? ' checked' : ''}> Fonepay QR with the amount</label></form>`;
   }
   const rowHtml = (it) => `<tr><td><input data-c="name" maxlength="80" placeholder="Name" value="${esc(it.name || '')}"></td><td><input data-c="group" maxlength="40" placeholder="Group" value="${esc(it.group || '')}"></td><td style="width:96px"><input data-c="price" type="number" min="0" step="any" placeholder="Price" value="${esc(it.price ?? '')}"><input data-c="id" type="hidden" value="${esc(it.id || '')}"></td><td><button type="button" class="quiet danger" data-do="del-row" aria-label="Remove this line">✕</button></td></tr>`;
 
@@ -949,7 +1148,7 @@
   function orderRows(o) {
     const rows = [];
     head(rows);
-    rows.push(['b', 'ORDER (not a bill)'], ['rule'], ['two', 'Order', o.id]);
+    rows.push(['b', 'ORDER'], ['rule'], ['two', 'Order', o.id]);
     dateRows(rows, o.createdAt);
     rows.push(['two', 'Type', (TYPE[o.type] || o.type) + (o.tableNo ? `, table ${o.tableNo}` : '')]);
     if (o.name) rows.push(['two', 'Customer', o.name]);
@@ -1225,7 +1424,7 @@
     else if (tab === 'orders') { v.innerHTML = ordersView(); }
     else if (tab === 'bills') { v.innerHTML = billsView(); try { await Promise.all([loadCash(), loadBills(S.bills && S.bills.date), loadTotals(S.range || 'today', (S.totals || {}).from, (S.totals || {}).to)]); if (S.tab === 'bills') v.innerHTML = billsView(); } catch (e) { toast(e.message, true); } }
     else if (tab === 'cash') { v.innerHTML = cashView(); try { await loadMoney(); if (S.tab === 'cash') v.innerHTML = cashView(); } catch (e) { toast(e.message, true); } }
-    else if (tab === 'stock') { v.innerHTML = stockView(); }
+    else if (tab === 'stock') { v.innerHTML = stockView(); if (S.stockPart === 'supplies' || !S.sup) { await loadSup(); if (S.tab === 'stock' && $('sheet').hidden) v.innerHTML = stockView(); } }
     else if (tab === 'phones') { v.innerHTML = phonesView(); try { S.vers = await api('GET', '/api/admin/team/versions'); if (S.tab === 'phones') v.innerHTML = phonesView(); } catch (e) { toast(e.message, true); } }
     else if (tab === 'setup') { v.innerHTML = setupView(); if (S.me.role === 'admin') { try { S.ring = await api('GET', '/api/admin/first-ring'); if (S.tab === 'setup') v.innerHTML = setupView(); } catch (e) { /* the rest of the set-up still works */ } } }
   }
@@ -1256,6 +1455,7 @@
       orderId: b.orderId, tabId: keepPaid ? '' : b.tabId, usePoints: Math.floor(Number(b.usePoints) || 0),
       ...(b.kind === 'delivery' && !b.orderId ? { delivery: { fee: money(Number(b.fee) || 0), address: b.address } } : {}),
       ...(payLater ? { payLater: true } : {}),
+      ...(!payLater && b.fonepayRef ? { fonepayRef: b.fonepayRef } : {}),
     };
     try {
       let saved;
@@ -1275,7 +1475,7 @@
       // Round 2 (8 Dec 2026): say what really happened: "printed" only when the paper really goes to the printer by
       // itself (the same test as openPaper's auto print); otherwise the paper is only shown.
       const goesOut = andPrint && PREF.autoPrint !== false && !NO_PRINT && (IN_APP || (navigator.bluetooth && BT.device));
-      if (saved.unpaid) toast(goesOut ? `Bill ${saved.no} saved and sent to the printer. It waits for the payment.` : `Bill ${saved.no} saved. It waits for the payment. Press Print on the paper to print it.`);
+      if (saved.unpaid) toast(goesOut ? `Bill ${saved.no} saved and sent to the printer. It waits for the payment.` : `Bill ${saved.no} saved. It waits for the payment. To print it, use a Print button under the paper.`);
       else toast(`Bill ${saved.no} saved.`);
       openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved, guestOk: true });
       loadOrders(); loadTabs(); refresh(); loadFreq();
@@ -1556,6 +1756,8 @@
     buzz();
     const d = t.dataset;
     if (d.ask !== undefined) { if (S.askDone) S.askDone(d.ask); return; }
+    if (Object.keys(d).some((k) => k.startsWith('sp')) && (await spClick(d, t))) return;
+    if (d.closeSheet) { $('sheet').hidden = true; return; }
     if (d.tab) { if (S.tab === 'new' && d.tab !== 'new' && !(await leaveBill())) return; return show(d.tab); }
     if (d.go) { $('sheet').hidden = true; return route(d.go, false); }
     if (d.do === 'pick-order') return openPicker();
@@ -1576,7 +1778,7 @@
     }
     if (d.edit) return openLine(Number(d.edit));
     if (d.openTab) { if (S.tab === 'new' && S.bill.tabId !== d.openTab && !(await leaveBill())) return; await show('new'); openTab(d.openTab); S.cartOpen = true; paintDock(); paintPicker(); return; }
-    if (d.paym) { S.pay.method = d.paym; const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return paintPay(); }
+    if (d.paym) { S.pay.method = d.paym; const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; paintPay(); if (fpOnCounter(d.paym)) openQr(); return; }
     if (d.rec) { S.bill.received = d.rec; return paintPay(); }
     // Version 2.0.1: the delivery fee chips of a phone / WhatsApp delivery.
     if (d.fee !== undefined) {
@@ -1604,7 +1806,7 @@
     if (d.pay) { S.bill.payment = d.pay; return paintCart(); }
     if (d.tabOpen) { if (await leaveBill()) openTab(d.tabOpen); return; }
     if (d.billOrder) return billOrder(d.billOrder);
-    if (d.printOrder) { const o = S.orders.find((v) => v.id === d.printOrder); if (o) openPaper(orderRows(o), { label: o.id, printNow: true }); return; }
+    if (d.printOrder) return printOrderBill(S.orders.find((v) => v.id === d.printOrder) || ((S.bills && S.bills.orders) || []).find((v) => v.id === d.printOrder), true);
     if (d.print) return print(paperRows(), d.print, S.open.label);
     if (d.open) { try { const b = await api('GET', `/api/desk/bills/${d.open}`); openPaper(billRows(b, true), { label: b.no, bill: b, cancelId: S.me.role === 'admin' && !b.cancelled ? b.id : '' }); } catch (err) { toast(err.message, true); } return; }
     if (d.cancel) {
@@ -1617,10 +1819,13 @@
     if (d.do === 'pay') return openPay();
     if (d.do === 'pay-qr') { const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return openQr(); }
     if (d.do === 'qr-back') return closeQr();
+    if (d.do === 'fpq-back') { const r = FPQ.ref; closeQr(); if (r) api('POST', `/api/desk/fonepay/${encodeURIComponent(r)}/cancel`, {}).catch(() => {}); FPQ.ref = ''; return; }
+    if (d.do === 'fpq-printed') { const r = FPQ.ref; const t = FPQ.total; const dd = FPQ.done; closeQr(); if (r) api('POST', `/api/desk/fonepay/${encodeURIComponent(r)}/cancel`, {}).catch(() => {}); return openQr(t, dd === 'qr-done' ? undefined : dd, dd === 'settle-done' && S.settle ? S.settle.method : undefined, true); }
+    if (d.do === 'fpq-new') { const t = FPQ.total; const dd = FPQ.done; return openFpQr(t, dd, dd === 'settle-done' && S.settle ? S.settle.method : S.pay.method); }
     if (d.do === 'qr-done') { closeQr(); const b0 = S.bill; b0.payment = S.pay.method; $('sheet').hidden = true; return saveBill(true, S.pay.keep); }
     if (d.do === 'pay-later') { closeQr(); $('sheet').hidden = true; return saveBill(true, false, true); }
     if (d.settle) return openSettle(d.settle);
-    if (d.setm) { S.settle.method = d.setm; return paintSettle(); }
+    if (d.setm) { S.settle.method = d.setm; paintSettle(); if (fpOnCounter(d.setm)) openQr(S.settle.bill.total, 'settle-done', d.setm); return; }
     if (d.do === 'settle-qr') { const r = $('set-rec'); if (r) S.settle.received = r.value; return openQr(S.settle.bill.total, 'settle-done', S.settle.method); }
     if (d.do === 'settle-done') return doSettle();
     if (d.do === 'pay-done') return doPay(true);
@@ -1653,6 +1858,17 @@
     if (d.do === 'dep-add' || d.depEdit || d.depDel) return depositDo(d);
     if (['ver-release', 'ver-testers', 'ver-reload'].includes(d.do)) return versDo(d.do);
     if (d.do === 'open-phones') return show('phones');
+    if (d.do === 'ring-test') {
+      t.disabled = true;
+      try {
+        const r = await api('POST', '/api/admin/phones/test-ring', { id: d.id });
+        toast(r.ok ? 'Sent. Google / Apple accepted it: the phone should ring now. If it does not, the phone\'s own settings stop it.' : `Not delivered: ${r.error}`);
+        S.ring = await api('GET', '/api/admin/first-ring');
+        if (S.tab === 'setup') $('view').innerHTML = setupView();
+      } catch (e) { toast(e.message); }
+      t.disabled = false;
+      return;
+    }
     if (d.do === 'hand-add' || d.handOk || d.handDiff || d.handEdit || d.handDel) return handDo(d);
     if (d.do === 'exp-add') return openExpense();
     if (d.expEdit || d.expDel) return expenseDo(d);
@@ -1741,6 +1957,7 @@
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t.id === 'q') { S.q = t.value; S.sec = 0; return paintItems(); }
+    if (t.id === 'spq') { S.spq = t.value; const pos = t.selectionStart; $('view').innerHTML = stockView(); const n = $('spq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) { /* search box */ } } return; }
     if (t.id === 'bq') { S.bq = t.value; const pos = t.selectionStart; $('view').innerHTML = billsView(); const n = $('bq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { /* old web view */ } } return; }
     if (t.id === 'pay-rec') { const tot = totals(S.bill).total; const c = $('pay-change'); if (c) c.value = Number(t.value) > tot ? rs(money(Number(t.value) - tot)) : ''; return; }
     if (t.dataset.f) {
@@ -1753,6 +1970,12 @@
     }
   });
   document.addEventListener('change', async (e) => {
+    // Build of 9 Dec 2026: the two ring switches save at once (owner only).
+    const opt = e.target.closest && e.target.closest('[data-ring-opt]');
+    if (opt) {
+      try { S.setup = await api('PUT', '/api/admin/bill-setup', { [opt.dataset.ringOpt]: opt.checked }); toast('Saved.'); } catch (err) { opt.checked = !opt.checked; toast(err.message, true); }
+      return;
+    }
     const t = e.target;
     if (t.dataset.f === 'dKind') { S.bill.dKind = t.value; paintCart(); paintDock(); }
     if ((t.id === 'tot-from' || t.id === 'tot-to') && $('tot-from').value && $('tot-to').value) { try { await loadTotals('custom', $('tot-from').value, $('tot-to').value); if (!$('sheet').hidden) totalsSheet(); else $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
@@ -1864,13 +2087,11 @@
       // takes the money). Anything else opens as before.
       if (first) await Promise.all([loadOrders(), loadTabs()]).catch(() => {});
       const o = S.orders.find((v) => v.id === decodeURIComponent(pr[1]));
-      if (o && toBill(o) && ['delivery', 'pickup'].includes(o.type)) { billOrder(o.id); await saveBill(true, false, true); }
-      else if (o && toBill(o)) billOrder(o.id);
-      else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); else toast('That order is not in the list any more.', true); }
+      if (!o) { await show('orders'); toast('That order is not in the list any more.', true); } else await printOrderBill(o, true);
     } else if (m) {
       const o = S.orders.find((v) => v.id === m[1]);
-      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) openPaper(orderRows(o), { label: o.id }); }
-    } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (['setup', 'phones'].includes(hash) && S.me.role === 'admin')) await show(hash);
+      if (o && toBill(o)) billOrder(m[1]); else { await show('orders'); if (o) await printOrderBill(o, false); }
+    } else if (hash === 'supplies' || hash === 'shopping') { S.stockPart = 'supplies'; await show('stock'); } else if (['stock', 'bills', 'orders', 'cash'].includes(hash) || (['setup', 'phones'].includes(hash) && S.me.role === 'admin')) await show(hash);
     else if (hash === 'deposit') { await show('cash'); depositDo({ do: 'dep-add' }); }
     else if (hash === 'handover') { await show('cash'); if (S.me.role !== 'admin') handDo({ do: 'hand-add' }); }
     else if (hash === 'expense') { await show('cash'); openExpense(); }

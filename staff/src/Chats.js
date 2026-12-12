@@ -48,14 +48,15 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
           {thread ? <Press testID="chat-back" onPress={() => onThread('')} style={s.back}><Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>‹</Text></Press> : null}
           <View style={{ flex: 1 }}>
             {!thread ? <Text style={{ color: '#D9BF86', fontSize: 13, fontWeight: '600' }}>From customers</Text> : null}
-            <Text style={{ color: '#fff', fontSize: thread ? 20 : 26, fontWeight: '800' }} numberOfLines={1}>{thread ? name : 'Messages'}</Text>
+            <Text style={{ color: '#fff', fontSize: thread ? 20 : 26, fontWeight: '800' }} numberOfLines={1}>{thread ? name : past ? 'Past chats' : 'Messages'}</Text>
             {thread && t && t.name && !/^g-/.test(thread) ? <Text style={{ color: '#D9BF86', fontSize: 13 }} numberOfLines={1}>{t.name}</Text> : null}
           </View>
+          {!thread ? <Press testID="past-chats" onPress={() => showPast(!past)} style={s.pastBtn} scale={0.94} accessibilityRole="button" accessibilityLabel={past ? 'Show open chats' : 'Show past chats'}><Text style={s.pastT}>{past ? 'Open chats' : `Past${data.chats.pastCount ? ` · ${data.chats.pastCount}` : ''}`}</Text></Press> : null}
           {thread && phone ? <Btn small kind="soft" icon="📞" title="Call" onPress={() => Linking.openURL(`tel:${phone}`)} /> : null}
           {thread && t ? (t.closed ? <Btn small kind="soft" title="Open again" onPress={reopen} /> : <Btn testID="chat-close" small kind="soft" icon="✓" title="Close" onPress={closeIt} />) : null}
         </View>
         {!thread ? switcher || null : null}
-        {!thread ? <Seg style={{ marginTop: 8 }} value={past ? 'past' : 'open'} onChange={(v) => showPast(v === 'past')} items={[{ key: 'open', label: 'Open', count: data.chats.unread }, { key: 'past', label: `Past chats${data.chats.pastCount ? ` (${data.chats.pastCount})` : ''}` }]} /> : null}
+        {/* Build of 9 Dec 2026 (owner): no wide Open / Past bar; past chats behind a small button in the top right corner. */}
       </View>
       {!thread ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: pad + 30 }}>
@@ -91,6 +92,8 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
   );
 }
 const s = themed(() => ({
+  pastBtn: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(217,191,134,0.55)', alignItems: 'center', justifyContent: 'center' },
+  pastT: { color: '#F3E9D2', fontSize: 13, fontWeight: '700' },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   top: { backgroundColor: C.dark, paddingHorizontal: 14, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   back: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
