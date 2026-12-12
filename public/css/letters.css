@@ -88,6 +88,7 @@ button, input, select { font: inherit; }
 .lt-stampbox { width: 58mm; position: relative; margin-bottom: 27mm; }
 .lt-stampbox .lt-line { width: auto; }
 .lt-stamp { position: absolute; right: -3mm; bottom: -9mm; width: 37mm; height: 37mm; transform: rotate(-9deg); opacity: .9; mix-blend-mode: multiply; }
+.lt-stamp--scan { transform: rotate(-4deg); opacity: .95; }
 .lt-noasset { position: absolute; left: 0; bottom: 2mm; font: 9pt 'Jost', sans-serif; color: #b0a07a; }
 .lt-stampbox .lt-noasset { bottom: 8mm; }
 .lt-page.no-sig .lt-sig, .lt-page.no-stamp .lt-stamp { visibility: hidden; }

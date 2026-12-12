@@ -25,7 +25,7 @@ module.exports = function letters(x) {
   const now = () => new Date().toISOString();
   const gone = (res) => res.status(404).json({ error: 'That letter is not here any more.' });
   const KEEP_DELETED = 30 * 86400e3;
-  const ASSETS = { signature: 'signature', stamp: 'stamp' };
+  const ASSETS = { signature: 'signature', stamp: 'stamp', stampScan: 'stamp-scan' };
   const PARTS = /^[a-z][a-zA-Z0-9]{0,30}$/;
   const FILE = /^[a-z0-9-]{6,60}\.(pdf|jpg|png|webp|svg)$/;
 
@@ -73,7 +73,7 @@ module.exports = function letters(x) {
       if (doc.date !== undefined) l.date = plain(doc.date).slice(0, 80);
       if (doc.to !== undefined) l.to = plain(doc.to).replace(/^To,?\s*/i, '').slice(0, 160);
     }
-    if (b.opts && typeof b.opts === 'object') l.opts = { sig: b.opts.sig !== false, stamp: b.opts.stamp !== false, ink: b.opts.ink === 'black' ? 'black' : 'blue' };
+    if (b.opts && typeof b.opts === 'object') l.opts = { sig: b.opts.sig !== false, stamp: b.opts.stamp !== false, ink: b.opts.ink === 'black' ? 'black' : 'blue', stampKind: b.opts.stampKind === 'scan' ? 'scan' : 'vector' };
     for (const k of ['ref', 'subject', 'date', 'to']) if (typeof b[k] === 'string' && !(b.doc && b.doc[k] !== undefined)) l[k] = str(b[k], k === 'subject' ? 200 : 160);
   }
   const live = () => store.get().letters.filter((l) => !l.deletedAt);
@@ -208,7 +208,7 @@ module.exports = function letters(x) {
     const old = assetOf(k);
     if (old) await fs.promises.rename(old.p, path.join(DIR, `${ASSETS[k]}-old-${Date.now().toString(36)}.${old.ext}`)).catch(() => {});
     await fs.promises.writeFile(path.join(DIR, `${ASSETS[k]}.${t.ext}`), req.body, { mode: 0o600 });
-    audit(who(req), k === 'signature' ? 'letters-signature-changed' : 'letters-stamp-changed');
+    audit(who(req), k === 'signature' ? 'letters-signature-changed' : 'letters-stamp-changed', k);
     const a = assetOf(k);
     res.json({ url: `/api/admin/letters/asset/${k}?v=${a.v}` });
   });
@@ -227,7 +227,7 @@ module.exports = function letters(x) {
   // Full backups carry the letters, their scans, the signature and the stamp. A restore adds what is missing.
   function addToBackup(zip) {
     zip.addFile('letters.json', Buffer.from(JSON.stringify(store.get(), null, 1)));
-    for (const f of fs.readdirSync(DIR)) if (FILE.test(f) || /^(signature|stamp)\.(svg|png|jpg|webp)$/.test(f)) zip.addLocalFile(path.join(DIR, f), 'letters/');
+    for (const f of fs.readdirSync(DIR)) if (FILE.test(f) || /^(signature|stamp|stamp-scan)\.(svg|png|jpg|webp)$/.test(f)) zip.addLocalFile(path.join(DIR, f), 'letters/');
   }
   async function restoreFromBackup(read, readFile) {
     const old = read('letters.json');

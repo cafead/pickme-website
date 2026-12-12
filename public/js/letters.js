@@ -137,6 +137,9 @@
           h('button', { type: 'button', class: 'lt-link', onclick: () => restore(l.id) }, 'Restore')))) : null,
       setupBox()].filter(Boolean));
   }
+  const NAMES = { signature: 'Signature', stamp: 'Stamp (drawn)', stampScan: 'Stamp (real, from the scan)' };
+  // Which stamp a letter uses: the drawn one or the real one cut from the scan (the other when only one is uploaded).
+  const stampUrl = (o) => (o.stampKind === 'scan' ? S.assets.stampScan || S.assets.stamp : S.assets.stamp || S.assets.stampScan);
   function setupBox() {
     const pick = (k) => {
       const inp = h('input', { type: 'file', accept: 'image/svg+xml,image/png,image/jpeg', hidden: true, onchange: async () => {
@@ -144,19 +147,19 @@
         if (!f) return;
         try {
           const r = await api('POST', `/api/admin/letters/asset/${k}`, f, f.type || 'application/octet-stream');
-          S.assets[k] = r.url; flash(k === 'signature' ? 'Signature saved.' : 'Stamp saved.');
+          S.assets[k] = r.url; flash(NAMES[k] + ' saved.');
           paintSide(); if (S.cur && S.cur.kind === 'written') paintMain();
         } catch (e) { flash(e.message, true); }
       } });
       return h('div', { class: 'lt-asset' },
-        h('div', { class: 'lt-asset-pic' }, S.assets[k] ? h('img', { src: S.assets[k], alt: k === 'signature' ? 'Signature' : 'Stamp' }) : h('span', {}, 'None yet')),
-        h('div', {}, h('b', {}, k === 'signature' ? 'Signature' : 'Stamp'),
+        h('div', { class: 'lt-asset-pic' }, S.assets[k] ? h('img', { src: S.assets[k], alt: NAMES[k] }) : h('span', {}, 'None yet')),
+        h('div', {}, h('b', {}, NAMES[k]),
           h('button', { type: 'button', class: 'lt-link', onclick: () => inp.click() }, S.assets[k] ? 'Change' : 'Upload'), inp));
     };
-    return h('details', { class: 'lt-fold', open: !(S.assets.signature && S.assets.stamp) },
+    return h('details', { class: 'lt-fold', open: !(S.assets.signature && S.assets.stamp && S.assets.stampScan) },
       h('summary', {}, 'Signature and stamp'),
       h('p', { class: 'lt-hint' }, 'Pictures with a clear background (SVG or PNG). Kept only on the server and shown only to owners.'),
-      pick('signature'), pick('stamp'));
+      pick('signature'), pick('stamp'), pick('stampScan'));
   }
 
   /* ---------- open, new, save ---------- */
@@ -281,6 +284,8 @@
       h('button', { type: 'button', class: 'lt-btn lt-btn--main', onclick: async () => { await save(); window.print(); } }, 'Print or save as PDF'),
       h('label', { class: 'lt-check' }, h('input', { type: 'checkbox', checked: o.sig, onchange: (e) => setOpt('sig', e.target.checked) }), 'Signature'),
       h('label', { class: 'lt-check' }, h('input', { type: 'checkbox', checked: o.stamp, onchange: (e) => setOpt('stamp', e.target.checked) }), 'Stamp'),
+      h('label', { class: 'lt-check' }, h('select', { 'aria-label': 'Which stamp', onchange: (e) => setOpt('stampKind', e.target.value) },
+        h('option', { value: 'vector', selected: o.stampKind !== 'scan' }, 'Drawn stamp'), h('option', { value: 'scan', selected: o.stampKind === 'scan' }, 'Real stamp'))),
       h('label', { class: 'lt-check' }, 'Ink ', h('select', { onchange: (e) => setOpt('ink', e.target.value) },
         h('option', { value: 'blue', selected: o.ink !== 'black' }, 'Blue'), h('option', { value: 'black', selected: o.ink === 'black' }, 'Black'))),
       h('button', { type: 'button', class: 'lt-btn', onclick: copyLetter }, 'Make a copy'),
@@ -289,7 +294,7 @@
     const d = Object.assign({}, FIRST, l.doc || {});
     const ed = (k, tag, cls) => h(tag || 'div', { class: cls || '', 'data-k': k, contenteditable: 'true', spellcheck: 'true', html: d[k] || '' });
     const sig = S.assets.signature ? h('img', { class: 'lt-sig', src: S.assets.signature, alt: '' }) : h('span', { class: 'lt-noasset' }, 'Upload the signature in Signature and stamp');
-    const stamp = S.assets.stamp ? h('img', { class: 'lt-stamp', src: S.assets.stamp, alt: '' }) : h('span', { class: 'lt-noasset' }, 'Upload the stamp');
+    const stamp = stampUrl(o) ? h('img', { class: 'lt-stamp' + (o.stampKind === 'scan' ? ' lt-stamp--scan' : ''), src: stampUrl(o), alt: '' }) : h('span', { class: 'lt-noasset' }, 'Upload the stamp');
     const page = h('div', { class: 'lt-page', id: 'lt-page' },
       h('header', { class: 'lt-head' },
         h('div', { class: 'lt-mark', html: S.mark }),
@@ -334,6 +339,8 @@
     page.classList.toggle('no-sig', o.sig === false);
     page.classList.toggle('no-stamp', o.stamp === false);
     page.classList.toggle('ink-black', o.ink === 'black');
+    const st = page.querySelector('.lt-stamp');
+    if (st && stampUrl(o)) { st.src = stampUrl(o); st.classList.toggle('lt-stamp--scan', o.stampKind === 'scan'); }
   }
   function paintScan(main, listBtn) {
     const l = S.cur;
