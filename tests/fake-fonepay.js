@@ -52,7 +52,7 @@ http.createServer((req, res) => {
       if (j.terminalId !== (process.env.FONEPAY_TERMINAL_ID || '2222090012345678')) return send(res, 409, { message: 'Terminal detail not found', status: 409 });
       qrs.set(j.referenceLabel, { amount: j.amount, status: 'pending' });
       const qr = `00020101021226510011fonepay.com0603144${j.terminalId}5303524540${String(j.amount.toFixed(2)).length}${j.amount.toFixed(2)}5802NP5912PICK ME CAFE6007HETAUDA62${j.referenceLabel}6304abcd`;
-      return send(res, 200, { qrString: qr, qrMessage: qr, qrDisplayName: 'PICK ME CAFE', status: 'Success', terminalId: 501, prn: j.referenceLabel, websocketId: 'wss://example.invalid/x', location: 'HETAUDA', fonepayPanNumber: j.terminalId });
+      return send(res, 202, { qrString: qr, qrMessage: qr, qrDisplayName: 'PICK ME CAFE', status: 'Success', terminalId: 501, prn: j.referenceLabel, websocketId: 'wss://example.invalid/x', location: 'HETAUDA', fonepayPanNumber: j.terminalId });
     }
     if (u.pathname === `${BASE}/banks/list` && req.method === 'GET') {
       calls.banks += 1;

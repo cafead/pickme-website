@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Modal, Image, ScrollView, Linking, AppState, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, Modal, Image, ScrollView, Linking, AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
@@ -15,6 +15,21 @@ import { useFrame } from './frame';
  * the order joins the Orders tab and the cart is emptied. The pending payment is kept on the phone (pm.fp), so a
  * phone that closed the app while paying picks it up on the next start. JavaScript only (no new native code). */
 const KEY = 'pm.fp';
+const BANKS = require('./fonepay-banks.json');
+const ESEWA_PKG = BANKS.esewa;
+// code -> { pkg, scheme } of the bank apps this app declares (it may ask the phone only about these).
+const KNOWN = Object.fromEntries(BANKS.banks.map(([code, pkg, scheme]) => [code, { pkg, scheme: scheme.toLowerCase() }]));
+const schemeOf = (b) => String((b && b.scheme) || '').split(':')[0].toLowerCase();
+// Owner, 9 Dec 2026 23:31: "list only the apps on my phone". Declared banks are asked about; any other bank stays listed.
+async function installedOnly(list) {
+  if (Platform.OS === 'web') return list;
+  const out = await Promise.all(list.map(async (b) => {
+    const k = KNOWN[b.code];
+    if (!k || k.scheme !== schemeOf(b)) return b;
+    try { return (await Linking.canOpenURL(`${schemeOf(b)}://payment`)) ? b : null; } catch (e) { return b; }
+  }));
+  return out.filter(Boolean);
+}
 let showIt = null; // set by <FonepayPay/>
 export async function startFonepay(pend) {
   try { await AsyncStorage.setItem(KEY, JSON.stringify(pend)); } catch (e) { /* storage full */ }
@@ -24,11 +39,17 @@ const left = (exp) => { const ms = Date.parse(exp || 0) - Date.now(); if (!(ms >
 const bankLink = (b, qr) => { const base = String((b && b.scheme) || '').replace(/\/+$/, ''); return /^[a-z][a-z0-9+.-]*:\/\//i.test(base) && qr ? `${base}/?qrPayload=${encodeURIComponent(qr)}` : ''; };
 
 export default function FonepayPay({ onPlaced }) {
-  const { addOrder, clearCart } = useApp();
+  const { addOrder, clearCart, content } = useApp();
+  // eSewa is offered only while Admin > Payment > Accept eSewa is on (owner 10 Dec 2026: hidden for now).
+  const esewaOn = Boolean(content && content.payment && content.payment.esewa && content.payment.esewa.enabled !== false);
   const [pend, setPend] = useState(null);
   const [v, setV] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [find, setFind] = useState('');
+  const [choose, setChoose] = useState(true); // owner 9 Dec 23:20: the app chooser opens first, as soon as the QR is ready
+  const [esewa, setEsewa] = useState(false);
+  const [mine, setMine] = useState(null); // the bank apps on this phone (null = still checking)
   const [, tick] = useState(0);
   const live = useRef(null);
   live.current = pend;
@@ -54,7 +75,7 @@ export default function FonepayPay({ onPlaced }) {
 
   // Shown from Checkout, and picked up again after the app was closed.
   useEffect(() => {
-    showIt = (p) => { setPend(p); setV({ status: 'waiting', expiresAt: p.expiresAt, qrPng: p.qrPng }); setMsg(''); };
+    showIt = (p) => { setChoose(true); setEsewa(false); setPend(p); setV({ status: 'waiting', expiresAt: p.expiresAt, qrPng: p.qrPng }); setMsg(''); };
     AsyncStorage.getItem(KEY).then(async (raw) => {
       const p = raw ? JSON.parse(raw) : null;
       if (!p || !p.ref) return;
@@ -69,6 +90,11 @@ export default function FonepayPay({ onPlaced }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    let live = true;
+    if (pend && pend.banks) installedOnly(pend.banks).then((l) => { if (live) setMine(l); }).catch(() => {});
+    return () => { live = false; };
+  }, [pend && pend.ref]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     if (!pend) return undefined;
     let n = 0;
     const t = setInterval(() => { tick((k) => k + 1); n += 1; if (n % 3 === 0) poll(); }, 1000);
@@ -79,7 +105,7 @@ export default function FonepayPay({ onPlaced }) {
   if (!pend) return null;
   const st = (v && v.status) || 'waiting';
   const over = ['expired', 'failed', 'cancelled'].includes(st);
-  const banks = (pend.banks || []).filter((b) => bankLink(b, pend.qr));
+  const banks = (mine || pend.banks || []).filter((b) => bankLink(b, pend.qr));
   const insteadText = pend.type === 'delivery' ? 'Pay the rider at the door instead' : pend.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead';
   const size = Math.min(width - 80, height * 0.38, 300);
 
@@ -89,7 +115,7 @@ export default function FonepayPay({ onPlaced }) {
       const r = await fonepayAgain(pend.ref, pend.key);
       const p = { ...pend, ref: r.ref, expiresAt: r.expiresAt, qrPng: r.qrPng, qr: r.qr || pend.qr, banks: r.banks && r.banks.length ? r.banks : pend.banks, at: new Date().toISOString() };
       await AsyncStorage.setItem(KEY, JSON.stringify(p)).catch(() => {});
-      setPend(p); setV(r);
+      setPend(p); setV(r); setChoose(true); setEsewa(false);
     } catch (e) { setMsg(e.message); }
     setBusy(false);
   };
@@ -98,7 +124,27 @@ export default function FonepayPay({ onPlaced }) {
     try { const r = await fonepayInstead(pend.ref, pend.key); finish(pend, r.status === 'paid'); } catch (e) { setMsg(e.message); }
     setBusy(false);
   };
-  const openBank = (b) => Linking.openURL(bankLink(b, pend.qr)).catch(() => setMsg(`${b.name} did not open. Is its app on this phone? You can also save the QR (screenshot) and scan it from your gallery.`));
+  // Android: open the bank app by its package (Fonepay asks for it); not installed -> its Play Store page.
+  const store = (pkg) => Linking.openURL(`https://play.google.com/store/apps/details?id=${pkg}`).catch(() => {});
+  const openBank = async (b) => {
+    const url = bankLink(b, pend.qr);
+    setMsg('');
+    const pkg = (KNOWN[b.code] && KNOWN[b.code].pkg) || (b.pkg && !/\.activities\./.test(b.pkg) ? b.pkg : '');
+    if (Platform.OS === 'android' && pkg) {
+      try { await require('expo-intent-launcher').startActivityAsync('android.intent.action.VIEW', { data: url, packageName: pkg }); return; } catch (e) { /* not installed, or no package match */ } // eslint-disable-line global-require
+      try { await Linking.openURL(url); return; } catch (e) { store(pkg); return; }
+    }
+    Linking.openURL(url).catch(() => setMsg(`${b.name} did not open. Is its app on this phone? You can also take a screenshot of the QR and scan it from your gallery.`));
+  };
+  // eSewa pays Fonepay QR by scanning it: take a screenshot first, then eSewa opens (Android) or the customer opens it.
+  const openEsewa = () => {
+    setEsewa(true);
+  };
+  const goEsewa = async () => {
+    if (Platform.OS === 'android') {
+      try { require('expo-intent-launcher').openApplication(ESEWA_PKG); return; } catch (e) { store(ESEWA_PKG); return; } // eslint-disable-line global-require
+    }
+  };
 
   return (
     <Modal visible animationType="slide" onRequestClose={() => setPend(null)} statusBarTranslucent>
@@ -118,26 +164,48 @@ export default function FonepayPay({ onPlaced }) {
           </View>
         ) : (
           <View style={{ gap: 12, alignItems: 'center', alignSelf: 'stretch' }}>
-            <View style={s.qrBox}>
-              {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
-            </View>
             <Text style={s.wait} accessibilityLiveRegion="polite">Waiting for your payment · {left(v && v.expiresAt)} left</Text>
-            {banks.length ? (
+            {esewa ? (
+              <View style={{ alignSelf: 'stretch', gap: 10 }}>
+                <Text style={s.h}>Pay with eSewa</Text>
+                <Body style={s.center}>1. Take a screenshot of this QR.{'\n'}2. Open eSewa, tap Scan and choose the screenshot from your gallery.{'\n'}3. Pay {rs(pend.total)}. This screen changes by itself.</Body>
+                <View style={[s.qrBox, { alignSelf: 'center' }]}>
+                  {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
+                </View>
+                {Platform.OS === 'android' ? <Button title="Open eSewa" onPress={goEsewa} /> : null}
+                <Button title="Choose another app" kind="line" onPress={() => setEsewa(false)} />
+              </View>
+            ) : choose && banks.length ? (
               <View style={{ alignSelf: 'stretch', gap: 8 }}>
-                <Text style={s.h}>Pay in your bank app</Text>
+                <Text style={s.h}>Pay {rs(pend.total)} with</Text>
+                {banks.length > 8 ? <TextInput value={find} onChangeText={setFind} placeholder="Find your bank" placeholderTextColor="#9A8B7A" style={s.find} accessibilityLabel="Find your bank" autoCorrect={false} /> : null}
                 <View style={s.banks}>
-                  {banks.map((b) => (
+                  {esewaOn && (!find.trim() || 'esewa'.includes(find.trim().toLowerCase())) ? (
+                    <Pressable onPress={openEsewa} accessibilityRole="button" accessibilityLabel="Pay with eSewa" style={({ pressed }) => [s.bank, pressed && { opacity: 0.7 }]}>
+                      <View style={[s.ini, { backgroundColor: '#60BB46' }]}><Text style={{ fontWeight: '700', color: '#fff' }}>e</Text></View>
+                      <Text style={s.bankName}>eSewa</Text>
+                    </Pressable>
+                  ) : null}
+                  {banks.filter((b) => !find.trim() || b.name.toLowerCase().includes(find.trim().toLowerCase())).map((b) => (
                     <Pressable key={b.code || b.name} onPress={() => openBank(b)} accessibilityRole="button" accessibilityLabel={`Pay in ${b.name}`} style={({ pressed }) => [s.bank, pressed && { opacity: 0.7 }]}>
-                      {b.icon ? <Image source={{ uri: b.icon }} style={s.bankIcon} /> : null}
+                      {b.icon ? <Image source={{ uri: b.icon }} style={s.bankIcon} /> : <View style={s.ini}><Text style={{ fontWeight: '700', color: C.brown }}>{b.name.slice(0, 1)}</Text></View>}
                       <Text style={s.bankName} numberOfLines={2}>{b.name}</Text>
                     </Pressable>
                   ))}
                 </View>
-                <Small style={s.center}>Bank not in the list? Take a screenshot of the QR and scan it from your gallery in your bank or wallet app.</Small>
+                <Small style={s.center}>A bank app opens with Pick Me Cafe and {rs(pend.total)} already filled in: just confirm. Khalti or another wallet: show the QR, take a screenshot and scan it from your gallery in that app.</Small>
+                <Button title="Show the QR" kind="line" onPress={() => setChoose(false)} />
               </View>
+            ) : banks.length ? (
+              <Button title="‹ Choose an app instead" kind="line" onPress={() => setChoose(true)} />
             ) : (
               <Small style={s.center}>Take a screenshot of the QR and scan it from your gallery in any bank or wallet app that pays with Fonepay. The amount is already filled in.</Small>
             )}
+            {!esewa && !(choose && banks.length) ? (
+              <View style={s.qrBox}>
+                {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
+              </View>
+            ) : null}
             <Button title={insteadText} kind="line" onPress={instead} disabled={busy} style={{ alignSelf: 'stretch' }} />
           </View>
         )}
@@ -162,4 +230,6 @@ const s = StyleSheet.create({
   bank: { flexBasis: '48%', flexGrow: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff' },
   bankIcon: { width: 28, height: 28, resizeMode: 'contain' },
   bankName: { flex: 1, fontSize: 14, color: C.ink },
+  find: { alignSelf: 'stretch', minHeight: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff', color: C.ink, fontSize: 15 },
+  ini: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F3EBDD', alignItems: 'center', justifyContent: 'center' },
 });
