@@ -275,7 +275,7 @@ const st_ = StyleSheet.create({
   usualS: { color: '#EADFCB', fontSize: 13, marginTop: 2 },
   usualP: { color: C.gold, fontWeight: '700', fontSize: 15 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14 },
-  logo: { width: 52, height: 46, resizeMode: 'contain' },
+  logo: { width: 48, height: 48, resizeMode: 'contain' },
   brand: { fontFamily: SERIF, fontSize: 22, letterSpacing: 3, color: C.brown },
   tag: { fontFamily: SERIF, fontStyle: 'italic', color: C.gold, fontSize: 14 },
   open: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
