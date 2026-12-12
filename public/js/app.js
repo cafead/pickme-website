@@ -2267,8 +2267,10 @@
     if (!m || !FP.qr) return '';
     const q = `/?qrPayload=${encodeURIComponent(FP.qr)}`;
     if (isAndroid && b.pkg && /^[a-z][\w.]+$/i.test(b.pkg)) {
-      const store = `https://play.google.com/store/apps/details?id=${b.pkg}`;
-      return `intent://${m[2]}${q}#Intent;scheme=${m[1]};package=${b.pkg};S.browser_fallback_url=${encodeURIComponent(store)};end`;
+      // Not on this phone: Chrome comes back to this page (not the Play Store), the payment screen opens again and
+      // that bank is left out from then on (owner, 9 Dec 23:31: list only the apps on my phone).
+      const back = `${location.origin}/?fpmiss=${encodeURIComponent(b.code || b.name)}`;
+      return `intent://${m[2]}${q}#Intent;scheme=${m[1]};package=${b.pkg};S.browser_fallback_url=${encodeURIComponent(back)};end`;
     }
     return `${base}${q}`;
   }
@@ -2294,7 +2296,7 @@
           ${banks.length ? `<p class="fp-h">Choose the app you pay with</p>
             ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
             <div class="fp-banks" id="fp-banks">${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}</div>
-            <p class="hint">The app opens with Pick Me Cafe and ${esc(rs(p.res.total))} already filled in: just confirm. Using eSewa, Khalti or another wallet? Save the QR below and scan it from your gallery in that app.</p>
+            <p class="hint">The app opens with Pick Me Cafe and ${esc(rs(p.res.total))} already filled in: just confirm. Using ${payOn('esewa') ? 'eSewa, ' : ''}Khalti or another wallet? Save the QR below and scan it from your gallery in that app.</p>
             <p class="fp-h">Or scan this QR</p>` : ''}
           <div class="fp-qr"><img src="${esc(v.qrPng || '')}" alt="Fonepay QR for ${esc(rs(p.res.total))}" width="260" height="260"></div>
           ${banks.length ? '' : `<ol class="fp-steps"><li>Open any bank or wallet app that pays with Fonepay QR.</li><li>Scan this QR${onPhone() ? ' (take a screenshot and choose it from your gallery)' : ' with your phone'}. The amount is already filled in.</li><li>Pay. This page changes by itself once Fonepay confirms it.</li></ol>`}
@@ -2309,17 +2311,27 @@
    * share menu with the QR picture, for Khalti and any other wallet). "Show the QR" goes to the QR. */
   const ESEWA_PKG = 'com.f1soft.esewa';
   const canShareFiles = () => { try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type: 'image/png' })], 'q.png', { type: 'image/png' })] })); } catch (e) { return false; } };
-  function fpChooser(banks, p) {
+  const fpMissing = () => { try { return JSON.parse(localStorage.getItem('pm_fpmiss') || '[]'); } catch (e) { return []; } };
+  const fpMine = () => { try { return localStorage.getItem('pm_fpbank') || ''; } catch (e) { return ''; } };
+  function fpChooser(all, p) {
     const share = canShareFiles();
+    const miss = fpMissing();
+    const mine = fpMine();
+    const key = (b) => b.code || b.name;
+    // The bank used last comes first; banks found missing on this phone are left out (until "Show all banks").
+    let banks = FP.allBanks ? all.slice() : all.filter((b) => !miss.includes(key(b)));
+    banks.sort((a, b) => (key(b) === mine) - (key(a) === mine));
+    const hidden = all.length - banks.length;
     return `<p class="fp-state" id="fp-state" aria-live="polite"><span class="fp-dot" aria-hidden="true"></span>Waiting for your payment · <span id="fp-left">${fpLeft()}</span> left</p>
       <p class="fp-h">Pay ${esc(rs(p.res.total))} with</p>
       ${banks.length > 8 ? '<input type="search" class="fp-find" id="fp-find" placeholder="Find your bank" aria-label="Find your bank" autocomplete="off">' : ''}
       <div class="fp-banks" id="fp-banks">
-        <button type="button" class="fp-bank fp-bank--esewa" data-act="fp-esewa" data-name="esewa"><span class="fp-ini fp-ini--esewa" aria-hidden="true">e</span><span>eSewa</span></button>
-        ${banks.map((b) => `<a class="fp-bank" href="${esc(fpBankLink(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}
+        ${payOn('esewa') ? '<button type="button" class="fp-bank fp-bank--esewa" data-act="fp-esewa" data-name="esewa"><span class="fp-ini fp-ini--esewa" aria-hidden="true">e</span><span>eSewa</span></button>' : ''}
+        ${banks.map((b) => `<a class="fp-bank${key(b) === mine ? ' fp-bank--mine' : ''}" href="${esc(fpBankLink(b))}" data-fpbank="${esc(key(b))}" data-name="${esc(b.name.toLowerCase())}">${b.icon ? `<img src="${esc(b.icon)}" alt="" width="28" height="28" loading="lazy">` : '<span class="fp-ini" aria-hidden="true">' + esc(b.name.slice(0, 1)) + '</span>'}<span>${esc(b.name)}</span></a>`).join('')}
         ${share ? '<button type="button" class="fp-bank" data-act="fp-share" data-name="other khalti wallet"><span class="fp-ini" aria-hidden="true">⋯</span><span>Other app (Khalti, any wallet)</span></button>' : ''}
       </div>
-      <p class="hint">A bank app opens with Pick Me Cafe and the amount filled in: just confirm. eSewa${share ? ' and other apps' : ''}: the QR is saved to your phone, then scan it from your gallery in the app.</p>
+      ${hidden ? `<button type="button" class="link-btn" data-act="fp-allbanks">Show all banks (${hidden} not found on this phone)</button>` : ''}
+      <p class="hint">A bank app opens with Pick Me Cafe and the amount filled in: just confirm. ${payOn('esewa') ? `eSewa${share ? ' and other apps' : ''}` : share ? 'Other apps' : 'Other wallets'}: the QR is saved to your phone, then scan it from your gallery in the app.</p>
       <button type="button" class="btn btn--ghost" data-act="fp-showqr"><span>Show the QR</span></button>
       <button type="button" class="link-btn" data-act="fp-instead">${p.d.type === 'delivery' ? 'Pay the rider at the door instead' : p.d.type === 'pickup' ? 'Pay at pickup instead' : 'Pay at the counter instead'}</button>`;
   }
@@ -2395,7 +2407,21 @@
     } catch (e) { /* offline: try on the next visit */ }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && FP.pend && $('#fp-modal', layer())) fpPoll(); });
+  // The bank the customer chose is remembered (first next time); a bank whose app was not on the phone comes back as ?fpmiss=.
+  document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('[data-fpbank]'); if (a) { try { localStorage.setItem('pm_fpbank', a.dataset.fpbank); } catch (err) { /* no storage */ } } }, true);
+  function fpNoteMissing(q) {
+    const code = (q.get('fpmiss') || '').slice(0, 60);
+    if (!code) return;
+    try {
+      const miss = fpMissing(); if (!miss.includes(code)) miss.push(code);
+      localStorage.setItem('pm_fpmiss', JSON.stringify(miss.slice(-60)));
+      if (fpMine() === code) localStorage.removeItem('pm_fpbank');
+      history.replaceState(null, '', location.pathname);
+    } catch (e) { /* no storage */ }
+    setTimeout(() => toast('That bank app is not on this phone. Choose another app.'), 600);
+  }
   const FP_ACT = {
+    'fp-allbanks'() { FP.allBanks = true; fpPaint(); },
     'fp-showqr'() { FP.choose = false; fpPaint(); },
     async 'fp-esewa'() {
       try {
@@ -2403,7 +2429,8 @@
         if (isAndroid) {
           fpSaveQr(blob);
           toast('QR saved. In eSewa choose Scan, then the gallery picture.');
-          setTimeout(() => { location.href = `intent://#Intent;package=${ESEWA_PKG};S.browser_fallback_url=${encodeURIComponent(`https://play.google.com/store/apps/details?id=${ESEWA_PKG}`)};end`; }, 700);
+          // Opens eSewa's own start screen (action MAIN, launcher), not its Play Store page.
+          setTimeout(() => { location.href = `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${ESEWA_PKG};S.browser_fallback_url=${encodeURIComponent(`https://play.google.com/store/apps/details?id=${ESEWA_PKG}`)};end`; }, 700);
         } else if (canShareFiles()) {
           await navigator.share({ files: [new File([blob], `pick-me-cafe-fonepay-${FP.pend.res.id}.png`, { type: 'image/png' })] });
           toast('Choose "Save Image", then open eSewa, Scan, and pick it from your photos.');
@@ -3204,6 +3231,7 @@
         <label class="f"><span>Name</span><input name="name" maxlength="80" autocomplete="name" value="${esc(me.name)}"></label>
         <label class="f"><span>Phone number ${me.phone ? (me.phoneVerified ? '<small class="ok">confirmed</small>' : '<small>not confirmed yet</small>') : ''}</span><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" value="${esc(me.phone)}" placeholder="98XXXXXXXX"></label>
         <label class="f f--wide"><span>Delivery address</span><textarea name="address" rows="2" maxlength="300" placeholder="Tole, landmark, ward">${esc(me.address)}</textarea></label>
+        ${FEATURE('mapPin') ? `<div class="f f--wide" id="acct-pin">${acctPinHtml(me)}</div>` : ''}
         <div class="f"><span>Birthday ${me.birthday ? '<small>(ask us to change it)</small>' : '<small>(for birthday points; can be set once)</small>'}</span>
           <div class="row row--tight"><select name="bmonth" aria-label="Birthday month"${me.birthday ? ' disabled' : ''}><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${i + 1}"${bm === i + 1 ? ' selected' : ''}>${m}</option>`).join('')}</select>
           <select name="bday" aria-label="Birthday day"${me.birthday ? ' disabled' : ''}><option value="">Day</option>${Array.from({ length: 31 }, (x, i) => `<option${bd === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></div></div>
@@ -3228,6 +3256,19 @@
         <button type="button" class="set-row set-row--bad" data-act="deleteacct">${ICON.x}<span>Delete my account</span></button>
         <p class="hint">Deleting your account removes your login, details and points. Your past orders stay in the cafe's records without your account.</p>
       </section>${general}`;
+  }
+  // 10 Dec 2026 (15 Dec plan item 1, website part): the saved delivery address can carry a map pin, as in the app.
+  // The pin belongs to the first saved address (the one the website shows); checkout starts from it.
+  function acctPinOf(me) {
+    if (S.acctPin !== undefined && S.acctPinFor === (me && me.id)) return S.acctPin;
+    const a = me && Array.isArray(me.addresses) ? me.addresses[0] : null;
+    return a && Number.isFinite(Number(a.lat)) && (a.lat || a.lng) ? { lat: Number(a.lat), lng: Number(a.lng) } : null;
+  }
+  function acctPinHtml(me) {
+    const p = acctPinOf(me);
+    return p
+      ? `<p class="pin-set">${ICON.pin}<span>Pinned on the map · ${kmText(p)} from the cafe</span></p><div class="row"><button type="button" class="btn btn--ghost btn--small" data-act="acct-pin"><span>Move the pin</span></button><button type="button" class="btn btn--ghost btn--small" data-act="acct-unpin"><span>Remove the pin</span></button></div>`
+      : `<button type="button" class="btn btn--ghost btn--small" data-act="acct-pin">${ICON.pin}<span>Pin it on the map</span></button><p class="hint">Helps our rider find you. Press Save my details after pinning.</p>`;
   }
   function signinHtml() {
     return `<form class="form" data-form="signin" novalidate>${googleHtml()}
@@ -3352,8 +3393,19 @@
     },
     async profile(d, form) {
       const body = { name: d.name, phone: d.phone, address: d.address, username: d.username, prefs: { orderUpdates: true, offers: Boolean(form.elements.offers.checked) }, device: DEVICE };
+      if (FEATURE('mapPin')) {
+        // The first saved address follows the box and the pin; the app's other saved addresses stay as they are.
+        const list = Array.isArray(A.me.me.addresses) ? A.me.me.addresses.slice() : [];
+        const pin = acctPinOf(A.me.me);
+        const text = String(d.address || '').trim();
+        if (pin && !text) throw new Error('Please also write the address (tole, landmark) that goes with the pin.');
+        if (text) list[0] = { ...(list[0] || { label: 'Home' }), text, lat: pin ? pin.lat : undefined, lng: pin ? pin.lng : undefined };
+        else if (list.length) list.shift();
+        body.addresses = list.map((a) => { const o = { ...a }; if (o.lat === undefined) { delete o.lat; delete o.lng; } return o; });
+      }
       if (!A.me.me.birthday && d.bmonth && d.bday) body.birthday = `${String(d.bmonth).padStart(2, '0')}-${String(d.bday).padStart(2, '0')}`;
       A.me = await call('PATCH', '/api/account/me', body);
+      S.acctPin = undefined;
       if (d.phone) store.set('pm_phone', normPhone(d.phone));
       paintAccount();
       toast('Saved.');
@@ -3545,6 +3597,8 @@
     set('phone', (me && me.phone) || store.get('pm_phone', ''));
     set('name', me && me.name);
     set('address', me && me.address);
+    // A pinned saved address gives the checkout its delivery spot (the customer can still change it).
+    if (me && !S.coLoc) { const pin = acctPinOf(me); if (pin) { S.coLoc = { ...pin, acc: 0 }; paintPin(); feePaint(); } }
     S.coPts = 0;
     checkoutPoints();
   }
@@ -3684,7 +3738,8 @@
     try { G = await loadGmap(); if (!(await G.key())) return false; } catch (e) { return false; }
     closeMapRaw();
     const area = AREA();
-    const start = S.coLoc || { lat: area.lat, lng: area.lng };
+    const from = mpFrom();
+    const start = from || { lat: area.lat, lng: area.lng };
     const box = document.createElement('div');
     box.id = 'map-pick';
     box.setAttribute('role', 'dialog');
@@ -3693,7 +3748,7 @@
       <div id="mp-map"></div>
       <div class="mp-foot"><p class="hint" id="mp-info"></p>
         <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps" aria-label="Use my location">${ICON.pin}<span>My location</span></button>
-        <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
+        <button type="button" class="btn" data-act="mp-ok"><span>${S.mpFor === 'account' ? 'Pin it here' : 'Deliver here'}</span></button>
         <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
     document.body.appendChild(box);
     navPush('map', closeMapRaw);
@@ -3712,23 +3767,26 @@
       });
     };
     try {
-      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: S.coLoc ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
+      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: from ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
       S.mp = { map: h.map, pin: h.pin, acc: 0, google: true };
     } catch (e) {
       S.noGoogle = true; closeMapRaw(); return false; // the free map opens instead
     }
     info(start);
-    if (!S.coLoc) ACT['mp-gps'](true);
+    if (!from) ACT['mp-gps'](true);
     return true;
   }
   // Choose the delivery spot: a full-screen map with a pin that can be dragged, and "Use my location".
+  // Where the map starts: the checkout's pin, or the saved address's pin when the account opens it.
+  const mpFrom = () => (S.mpFor === 'account' ? acctPinOf(A.me && A.me.me) : S.coLoc);
   async function openMapPicker() {
     if (await openGooglePicker()) return;
     let L;
     try { L = await loadLeaflet(); } catch (e) { return toast(e.message); }
     closeMapRaw();
     const area = AREA();
-    const start = S.coLoc || { lat: area.lat, lng: area.lng };
+    const from = mpFrom();
+    const start = from || { lat: area.lat, lng: area.lng };
     const box = document.createElement('div');
     box.id = 'map-pick';
     box.setAttribute('role', 'dialog');
@@ -3737,11 +3795,11 @@
       <div id="mp-map"></div>
       <div class="mp-foot"><p class="hint" id="mp-info"></p>
         <div class="row"><button type="button" class="btn btn--ghost" data-act="mp-gps" aria-label="Use my location">${ICON.pin}<span>My location</span></button>
-        <button type="button" class="btn" data-act="mp-ok"><span>Deliver here</span></button>
+        <button type="button" class="btn" data-act="mp-ok"><span>${S.mpFor === 'account' ? 'Pin it here' : 'Deliver here'}</span></button>
         <button type="button" class="btn btn--ghost" data-act="mp-close"><span>Cancel</span></button></div></div>`;
     document.body.appendChild(box);
     navPush('map', closeMapRaw);
-    const map = L.map('mp-map', { zoomControl: true }).setView([start.lat, start.lng], S.coLoc ? 17 : 14);
+    const map = L.map('mp-map', { zoomControl: true }).setView([start.lat, start.lng], from ? 17 : 14);
     tiles(L).addTo(map);
     L.circle([area.lat, area.lng], { radius: (Number(area.radiusKm) || 7) * 1000, color: '#A8843A', weight: 1.5, fillOpacity: 0.04 }).addTo(map);
     L.marker([area.lat, area.lng], { icon: pinIcon(L, 'cafe', '☕'), interactive: false }).addTo(map);
@@ -3764,7 +3822,7 @@
     S.mp = { map, pin, acc: 0 };
     info();
     setTimeout(() => map.invalidateSize(), 50);
-    if (!S.coLoc) ACT['mp-gps'](true);
+    if (!from) ACT['mp-gps'](true);
   }
   function closeMapRaw() {
     const b = $('#map-pick');
@@ -3813,11 +3871,20 @@
   }
   Object.assign(ACT, FP_ACT);
   Object.assign(ACT, {
-    'mp-open'() { openMapPicker(); },
+    'mp-open'() { S.mpFor = 'checkout'; openMapPicker(); },
+    'acct-pin'() { S.mpFor = 'account'; openMapPicker(); },
+    'acct-unpin'() { S.acctPin = null; S.acctPinFor = A.me && A.me.me && A.me.me.id; const b = $('#acct-pin'); if (b) b.innerHTML = acctPinHtml(A.me.me); },
     'mp-close'() { closeMapPicker(); },
     'mp-ok'() {
       if (!S.mp) return;
       const p = S.mp.pin.getLatLng();
+      if (S.mpFor === 'account') {
+        S.acctPin = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 }; S.acctPinFor = A.me && A.me.me && A.me.me.id;
+        S.mpFor = 'checkout';
+        closeMapPicker();
+        const b = $('#acct-pin'); if (b) b.innerHTML = acctPinHtml(A.me.me);
+        return;
+      }
       S.coLoc = { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6, acc: Math.round(S.mp.acc || 0) };
       setTimeout(() => { const f = $('form[data-form=checkout]', layer()); if (f) deliveryNote(f); }, 400);
       try { sessionStorage.setItem('pm_pin', JSON.stringify(S.coLoc)); } catch (e) { /* no storage */ }
@@ -4351,7 +4418,7 @@
       const evPath = location.pathname.match(/^\/event\/([^/]+)/);
       if (evPath && !PREVIEW) openEvent(decodeURIComponent(evPath[1]));
       else if (/^#event-/.test(location.hash) && !PREVIEW) openEvent(location.hash.slice(7));
-      else if (!PREVIEW && fpPending()) resumeFonepay(); // back from the bank app while paying with Fonepay
+      else if (!PREVIEW && fpPending()) { fpNoteMissing(q); resumeFonepay(); } // back from the bank app while paying with Fonepay
       else if (!PREVIEW && (readDraft() || {}).open && cartLines().length) openCheckout(); // back from the payment app
       else showClosedNotice();
       reviewLater();

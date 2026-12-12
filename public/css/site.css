@@ -1696,3 +1696,4 @@ body.lock .lv-bar { display: none; }
 .modal--fp .fp-banks { max-height: 46vh; }
 button.fp-bank { font: inherit; cursor: pointer; }
 .fp-ini--esewa { background: #60BB46; color: #fff; }
+.fp-bank--mine { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }

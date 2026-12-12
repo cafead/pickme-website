@@ -1,4 +1,8 @@
 {
-  "note": "Newest customers' app in the stores (4 Dec 2026). Raise play.build (the Play versionCode) and version when a new build is published on Google Play, so the app's update popup sends Play users there. iPhone is checked with Apple's own lookup.",
-  "play": { "build": 2, "version": "2.0.0", "url": "https://play.google.com/store/apps/details?id=np.com.pickmecafe.app" }
+  "note": "Newest customers' app in the stores (published on Google Play 12 Dec 2026). Raise play.build (the Play versionCode) and version when a new build is published on Google Play, so the app's update popup sends Play users there. iPhone is checked with Apple's own lookup.",
+  "play": {
+    "build": 3,
+    "version": "2.0.0",
+    "url": "https://play.google.com/store/apps/details?id=np.com.pickmecafe.app"
+  }
 }

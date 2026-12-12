@@ -342,7 +342,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
         </ScrollView>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" ref={listRef} testID="counter-list" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />}>
-        {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View style={{ marginTop: 2 }}><Approvals /><Handovers /></View> : null}
+        {admin && view === 'live' && ((data.approvals || []).length || (hand.waiting || []).length) ? <View><Approvals /><Handovers /></View> : null}
         {!loaded ? <><Skeleton height={130} /><Skeleton height={130} /><Skeleton height={130} /></> : null}
         {loaded && view === 'live' ? (
           <>
@@ -374,7 +374,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
         ) : null}
         {loaded && data.cash.total > 0 && view === 'live' ? (
           <Rise><Card style={{ backgroundColor: C.amberSoft }}>
-            <H2>💵 Cash with the driver: {rs(data.cash.total)}</H2>
+            <H2>💵 Cash with the rider: {rs(data.cash.total)}</H2>
             <Small style={{ marginTop: 2 }}>Each order closes when you take its cash.</Small>
             {riders.map((g) => (
               <View key={g.id || g.name}>
@@ -382,7 +382,7 @@ export default function Counter({ openOrder, openChat, openWeb, toTop }) {
                 {g.rows.map((r) => (
                   <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 }}>
                     <P style={{ flex: 1 }}>{r.id} · {rs(r.total)}{r.driver ? ` · ${r.driver}` : ''}</P>
-                    <Btn small kind="ok" title="Cash received" onPress={() => act(() => api.cashReceived(r.id), 'Cash received from the driver')} />
+                    <Btn small kind="ok" title="Cash received" onPress={() => act(() => api.cashReceived(r.id), 'Cash received from the rider')} />
                   </View>
                 ))}
               </View>
@@ -486,15 +486,18 @@ function Stat({ n, label, hot, wide, onPress }) {
   // button fills it from the inside.
   const box = [s.stat, wide && { flex: 1.5 }, hot && { backgroundColor: C.bad }];
   if (onPress) return <View style={[box, { padding: 0, overflow: 'hidden' }]}><Press onPress={onPress} scale={0.95} style={s.statIn}>{inner}</Press></View>;
-  return <View style={box}>{inner}</View>;
+  // 10 Dec 2026: every tile has its padding inside, so all five are the same width (the tappable Sales tile was 20 px
+  // narrower, and its label was cut to "S…" on a 360 px phone).
+  return <View style={[box, { padding: 0 }]}><View style={s.statPad}>{inner}</View></View>;
 }
 const s = themed(() => ({
-  upRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginTop: 10, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
+  upRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginBottom: 12, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
   upT: { color: C.ink, fontWeight: '800', fontSize: 16 },
   upS: { color: C.muted, fontSize: 13, marginTop: 1 },
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
-  statIn: { flex: 1, paddingVertical: 10, paddingHorizontal: 10 },
+  statIn: { flex: 1, paddingVertical: 10, paddingHorizontal: 8 },
+  statPad: { paddingVertical: 10, paddingHorizontal: 8 }, // no flex: flex 1 in a box of no set height came out 0 high on Android (run 30: empty tiles)
   statN: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'], alignSelf: 'stretch' },
   // 4 Dec iPhone run: "Sales" showed as "Sal..." in its tappable tile. Both lines take the tile's full width and shrink a little rather than cut.
   statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700', alignSelf: 'stretch' },
@@ -526,7 +529,7 @@ const s = themed(() => ({
   bell: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   bellN: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   bellT: { color: '#fff', fontSize: 11, fontWeight: '800' },
-  take: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.gold, borderRadius: 20, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 10, elevation: 5, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+  take: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.gold, borderRadius: 20, paddingVertical: 16, paddingHorizontal: 18, marginBottom: 12, elevation: 5, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   takeIcon: { color: '#fff', fontSize: 30, fontWeight: '300', marginTop: -2 },
   takeT: { color: '#fff', fontSize: 19, fontWeight: '800' },
   takeS: { color: 'rgba(255,255,255,0.88)', fontSize: 12.5, marginTop: 1 },
@@ -536,7 +539,7 @@ const s = themed(() => ({
   qI: { fontSize: 22 },
   qT: { color: C.ink, fontWeight: '800', fontSize: 13, marginTop: 4, textAlign: 'center' },
   qS: { color: C.muted, fontSize: 11, marginTop: 1, textAlign: 'center' },
-  doneHead: { marginTop: 4, marginBottom: 10 },
+  doneHead: { marginTop: 4, marginBottom: 12 },
   note: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 12, paddingHorizontal: 10, borderRadius: 14, borderBottomWidth: 1, borderBottomColor: C.line },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.bad, marginTop: 6 },
   tbl: { width: 74, height: 74, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },

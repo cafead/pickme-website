@@ -35,7 +35,7 @@ export default function TeamNow() {
           <View style={[s.dot, { backgroundColor: r.online ? C.ok : '#C9BEAD' }]} />
           <View style={{ flex: 1 }}>
             <Text style={s.name} numberOfLines={1}>{r.name}<Text style={s.role}>{r.role === 'rider' ? '  · rider' : r.role === 'owner' ? '  · owner' : ''}</Text></Text>
-            <Small numberOfLines={1}>{r.online ? 'Online now' : `Last seen ${ago(r.lastSeen)}`}{r.app ? ` · ${r.app}` : ''}</Small>
+            <Small numberOfLines={1}>{r.online ? 'Online now' : r.lastSeen ? `Last seen ${ago(r.lastSeen)}` : 'Not opened the app yet'}{r.app ? ` · ${r.app}` : ''}</Small>
           </View>
           {!r.canRing ? <Text style={[s.tag, { backgroundColor: C.badSoft, color: C.bad }]}>no alerts</Text> : !r.working ? <Text style={[s.tag, { backgroundColor: C.amberSoft, color: C.amber }]}>off duty</Text> : r.lastRing && r.lastRing.ok === false ? <Text style={[s.tag, { backgroundColor: C.badSoft, color: C.bad }]}>ring failed</Text> : null}
         </Press>

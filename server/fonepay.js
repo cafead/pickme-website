@@ -383,7 +383,7 @@ module.exports = function fonepay(x) {
   // Owner: is the connection working? (logs in and fetches the bank list)
   app.get('/api/admin/fonepay/test', allow('admin'), async (req, res) => {
     if (!ready()) return res.json({ ok: false, error: `Not set up: ${['FONEPAY_USERNAME', 'FONEPAY_PASSWORD', 'FONEPAY_TERMINAL_ID'].filter((k) => !process.env[k]).join(', ') || 'the Fonepay key'} missing on the server.` });
-    try { tok = null; const list = await banks(''); bankCache.at = 0; res.json({ ok: true, banks: list.length, names: list.slice(0, 40).map((b) => b.name) }); } catch (e) { res.json({ ok: false, error: e.message }); }
+    try { tok = null; const list = await banks(''); res.json({ ok: true, banks: list.length, names: list.slice(0, 60).map((b) => b.name), apps: list.slice(0, 60) }); } catch (e) { res.json({ ok: false, error: e.message }); }
   });
   app.get('/api/admin/fonepay/payments', allow('admin'), (req, res) => {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.day || '')) ? String(req.query.day) : '';
