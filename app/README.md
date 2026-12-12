@@ -23,3 +23,5 @@ npm ci
 EXPO_OFFLINE=1 npx expo export --platform android   # checks that everything bundles
 EXPO_OFFLINE=1 npx expo export --platform web       # a browser preview for screenshots
 ```
+
+- Logo (12 Dec 2026): app/assets/logo.svg is the vector source of logo.png, logo@2x.png and logo@3x.png (welcome, loading screen, Home).
