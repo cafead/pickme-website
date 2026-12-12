@@ -1,0 +1,94 @@
+Running on test
+ > Flow 07-account-more
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Continue as a guest
+Assert that "Me" is visible... COMPLETED
+Tap on "Me"... COMPLETED
+Wait for animation to end... COMPLETED
+Run flow when "Sign in or create an account" is visible...
+  Tap on "Sign in or create an account"... COMPLETED
+  Wait for animation to end... COMPLETED
+  Tap on id: f-login-id-email-or-phone... COMPLETED
+  Input text sita... COMPLETED
+  Tap on id: f-password... COMPLETED
+  Input text pass1234... COMPLETED
+  Scrolling DOWN until id: b-sign-in is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+  Tap on id: b-sign-in... COMPLETED
+  Assert that "(My details: )?.*Sita.*" is visible... COMPLETED
+Run flow when "Sign in or create an account" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Sita Gurung.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that "My details" is visible... COMPLETED
+Tap on id: f-name... COMPLETED
+Erase 30 characters... COMPLETED
+Input text Sita G... COMPLETED
+Tap on id: b-save... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot g01-details-saved... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that ".*Sita G.*" is visible... COMPLETED
+Scrolling DOWN until ".*Account and security.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*Account and security.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot g01b-account-security... COMPLETED
+Tap on ".*Change password.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: f-current-password... COMPLETED
+Input text wrong-one... COMPLETED
+Tap on id: f-new-password... COMPLETED
+Input text abcd1234... COMPLETED
+Scrolling DOWN until id: b-save-password is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: b-save-password... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that "Password changed" is not visible... COMPLETED
+Take screenshot g02-password-refused... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until ".*Refer friends.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*Refer friends.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot g03-refer... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until "FAQ" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "FAQ"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Do you deliver.*"... COMPLETED
+Take screenshot g03b-faq... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until ".*App settings.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*App settings.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot g03c-app-settings... COMPLETED
+Tap on ".*Check for updates.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot g04-updates... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until ".*Account and security.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*Account and security.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Delete account.*"... COMPLETED
+Assert that "Delete my account?" is visible... COMPLETED
+Tap on "(?i)keep it"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling UP until ".*Order history.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*Order history.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot g05-order-history... COMPLETED
+Tap on "Me"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until ".*Sign out.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*Sign out.*"... COMPLETED
+Assert that "Sign out\?" is visible... COMPLETED
+Tap on "(?i)sign out"... COMPLETED
+Assert that "Sign in or create an account" is visible... COMPLETED
+Take screenshot g06-signed-out... COMPLETED
