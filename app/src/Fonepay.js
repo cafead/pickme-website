@@ -39,7 +39,9 @@ const left = (exp) => { const ms = Date.parse(exp || 0) - Date.now(); if (!(ms >
 const bankLink = (b, qr) => { const base = String((b && b.scheme) || '').replace(/\/+$/, ''); return /^[a-z][a-z0-9+.-]*:\/\//i.test(base) && qr ? `${base}/?qrPayload=${encodeURIComponent(qr)}` : ''; };
 
 export default function FonepayPay({ onPlaced }) {
-  const { addOrder, clearCart } = useApp();
+  const { addOrder, clearCart, content } = useApp();
+  // eSewa is offered only while Admin > Payment > Accept eSewa is on (owner 10 Dec 2026: hidden for now).
+  const esewaOn = Boolean(content && content.payment && content.payment.esewa && content.payment.esewa.enabled !== false);
   const [pend, setPend] = useState(null);
   const [v, setV] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -178,7 +180,7 @@ export default function FonepayPay({ onPlaced }) {
                 <Text style={s.h}>Pay {rs(pend.total)} with</Text>
                 {banks.length > 8 ? <TextInput value={find} onChangeText={setFind} placeholder="Find your bank" placeholderTextColor="#9A8B7A" style={s.find} accessibilityLabel="Find your bank" autoCorrect={false} /> : null}
                 <View style={s.banks}>
-                  {(!find.trim() || 'esewa'.includes(find.trim().toLowerCase())) ? (
+                  {esewaOn && (!find.trim() || 'esewa'.includes(find.trim().toLowerCase())) ? (
                     <Pressable onPress={openEsewa} accessibilityRole="button" accessibilityLabel="Pay with eSewa" style={({ pressed }) => [s.bank, pressed && { opacity: 0.7 }]}>
                       <View style={[s.ini, { backgroundColor: '#60BB46' }]}><Text style={{ fontWeight: '700', color: '#fff' }}>e</Text></View>
                       <Text style={s.bankName}>eSewa</Text>

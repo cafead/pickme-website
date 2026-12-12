@@ -69,7 +69,7 @@ function Welcome() {
   return (
     <View style={[st.welcome, { paddingTop: inset.top + 40, paddingBottom: inset.bottom + 24 }]}>
       <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-        <Image source={require('./assets/logo.png')} style={{ width: 120, height: 120, borderRadius: 60 }} />
+        <Image source={require('./assets/logo.png')} style={{ width: 120, height: 120, resizeMode: 'contain' }} accessibilityLabel="Pick Me Cafe" />
         <Text style={st.wTitle}>Welcome to {name}</Text>
         <Text style={st.wSub}>Order coffee and cakes, see your order live, and earn points on every order.</Text>
       </View>
@@ -171,7 +171,7 @@ function Shell() {
   if (!content) {
     return (
       <View style={[st.center, { paddingTop: inset.top }]}>
-        <Image source={require('./assets/logo.png')} style={{ width: 110, height: 96, resizeMode: 'contain' }} />
+        <Image source={require('./assets/logo.png')} style={{ width: 100, height: 100, resizeMode: 'contain' }} />
         <Text style={st.splash}>PICK ME CAFE</Text>
         {loadError && ready ? (
           <View style={{ alignItems: 'center', paddingHorizontal: 30 }}>
