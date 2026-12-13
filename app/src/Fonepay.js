@@ -49,6 +49,7 @@ export default function FonepayPay({ onPlaced }) {
   const [find, setFind] = useState('');
   const [choose, setChoose] = useState(true); // owner 9 Dec 23:20: the app chooser opens first, as soon as the QR is ready
   const [esewa, setEsewa] = useState(false);
+  const [saved, setSaved] = useState(''); // eSewa: QR saved to the photos ('yes' | 'no' | '')
   const [mine, setMine] = useState(null); // the bank apps on this phone (null = still checking)
   const [, tick] = useState(0);
   const live = useRef(null);
@@ -75,7 +76,7 @@ export default function FonepayPay({ onPlaced }) {
 
   // Shown from Checkout, and picked up again after the app was closed.
   useEffect(() => {
-    showIt = (p) => { setChoose(true); setEsewa(false); setPend(p); setV({ status: 'waiting', expiresAt: p.expiresAt, qrPng: p.qrPng }); setMsg(''); };
+    showIt = (p) => { setChoose(true); setEsewa(false); setSaved(''); setPend(p); setV({ status: 'waiting', expiresAt: p.expiresAt, qrPng: p.qrPng }); setMsg(''); };
     AsyncStorage.getItem(KEY).then(async (raw) => {
       const p = raw ? JSON.parse(raw) : null;
       if (!p || !p.ref) return;
@@ -94,6 +95,16 @@ export default function FonepayPay({ onPlaced }) {
     if (pend && pend.banks) installedOnly(pend.banks).then((l) => { if (live) setMine(l); }).catch(() => {});
     return () => { live = false; };
   }, [pend && pend.ref]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 13 Dec 2026 (owner): one bank app on the phone (and eSewa off) -> it opens at once; none -> the QR straight away.
+  const autoFor = useRef('');
+  useEffect(() => {
+    if (!pend || mine == null || Platform.OS === 'web' || autoFor.current === pend.ref) return;
+    const list = mine.filter((b) => bankLink(b, pend.qr));
+    if (esewaOn) return;
+    autoFor.current = pend.ref;
+    if (list.length === 1) openBank(list[0]);
+    else if (!list.length) setChoose(false);
+  }, [mine, pend && pend.ref]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!pend) return undefined;
     let n = 0;
@@ -137,13 +148,33 @@ export default function FonepayPay({ onPlaced }) {
     Linking.openURL(url).catch(() => setMsg(`${b.name} did not open. Is its app on this phone? You can also take a screenshot of the QR and scan it from your gallery.`));
   };
   // eSewa pays Fonepay QR by scanning it: take a screenshot first, then eSewa opens (Android) or the customer opens it.
+  // 13 Dec 2026 (owner): the QR is saved in the phone's photos by itself, so eSewa's Scan > gallery finds it at once.
+  const saveQr = async () => {
+    if (Platform.OS === 'web' || !v || !v.qrPng) return false;
+    try {
+      const ML = require('expo-media-library'); // eslint-disable-line global-require
+      const perm = await ML.requestPermissionsAsync(true, ['photo']);
+      if (!perm.granted) { setSaved('no'); return false; }
+      const FS = require('expo-file-system/legacy'); // eslint-disable-line global-require
+      const to = `${FS.cacheDirectory}pickme-pay-${pend.ref}.png`;
+      const got = await FS.downloadAsync(imageUrl(v.qrPng), to);
+      await ML.saveToLibraryAsync(got.uri);
+      setSaved('yes');
+      return true;
+    } catch (e) { setSaved('no'); return false; }
+  };
   const openEsewa = () => {
     setEsewa(true);
+    saveQr();
   };
+  // eSewa opens by its own start screen (never the Play Store while it is on the phone): first the package's launch
+  // intent, then an explicit MAIN / LAUNCHER intent; only when both fail is it not installed.
   const goEsewa = async () => {
-    if (Platform.OS === 'android') {
-      try { require('expo-intent-launcher').openApplication(ESEWA_PKG); return; } catch (e) { store(ESEWA_PKG); return; } // eslint-disable-line global-require
-    }
+    if (Platform.OS !== 'android') return;
+    const IL = require('expo-intent-launcher'); // eslint-disable-line global-require
+    try { await IL.openApplication(ESEWA_PKG); return; } catch (e) { /* try the launcher intent */ }
+    try { await IL.startActivityAsync('android.intent.action.MAIN', { packageName: ESEWA_PKG, category: 'android.intent.category.LAUNCHER', flags: 0x10000000 }); return; } catch (e) { /* not installed */ }
+    setMsg('eSewa is not on this phone. Install it from the Play Store, or choose another app.');
   };
 
   return (
@@ -168,11 +199,13 @@ export default function FonepayPay({ onPlaced }) {
             {esewa ? (
               <View style={{ alignSelf: 'stretch', gap: 10 }}>
                 <Text style={s.h}>Pay with eSewa</Text>
-                <Body style={s.center}>1. Take a screenshot of this QR.{'\n'}2. Open eSewa, tap Scan and choose the screenshot from your gallery.{'\n'}3. Pay {rs(pend.total)}. This screen changes by itself.</Body>
+                {saved === 'yes' ? <Text style={[s.h, { color: C.ok }]}>✓ QR saved to your photos</Text> : null}
+                <Body style={s.center}>{saved === 'yes' ? '1. Open eSewa and tap Scan.\n2. Choose the QR from your gallery (the newest photo).\n3. Pay ' : '1. Take a screenshot of this QR.\n2. Open eSewa, tap Scan and choose the screenshot from your gallery.\n3. Pay '}{rs(pend.total)}. This screen changes by itself.</Body>
                 <View style={[s.qrBox, { alignSelf: 'center' }]}>
                   {v && v.qrPng ? <Image source={{ uri: imageUrl(v.qrPng) }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${rs(pend.total)}`} /> : null}
                 </View>
                 {Platform.OS === 'android' ? <Button title="Open eSewa" onPress={goEsewa} /> : null}
+                {saved === 'no' ? <Button title="Save the QR to my photos" kind="line" onPress={saveQr} /> : null}
                 <Button title="Choose another app" kind="line" onPress={() => setEsewa(false)} />
               </View>
             ) : choose && banks.length ? (

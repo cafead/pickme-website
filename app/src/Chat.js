@@ -11,8 +11,8 @@
 // - hold a message: react, reply, copy (share sheet), edit (15 minutes), delete (for me / for everyone), pin, info;
 //   swipe right to reply; tap twice for a heart; search; a button down to the newest with how many came;
 // - the outbox: a message shows at once with a clock and is sent again by itself until the cafe has it.
-// Only JavaScript (no new parts inside the app): recording voice messages and sending files need a new app build
-// (the website's chat can do both).
+// 13 Dec 2026 (runtime n4): voice messages (hold the microphone) and files (the + > File) can be sent too
+// (on the web build only photos and location; the website's own chat does both).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, StyleSheet, FlatList, Image, Linking, Modal, KeyboardAvoidingView, Platform, Animated, PanResponder, Share, Keyboard, Dimensions, StatusBar, Easing, AccessibilityInfo } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -115,6 +115,8 @@ export function ChatSheet({ chat, onClose, name, phone }) {
       for (const item of b.filter((v) => v.chat === chat.id)) {
         try {
           const body = { ...item.body };
+          if (item.media && item.media.file) { const f = item.media.file; const u = await chatMedia(chat.id, chat.key, f); body.file = { url: u.url, name: u.name || f.name, size: u.size, mime: u.mime }; }
+          if (item.media && item.media.voice) { const u = await chatMedia(chat.id, chat.key, { uri: item.media.voice.uri, name: 'voice.m4a', mime: 'audio/mp4' }); body.voice = { url: u.url, dur: item.media.voice.dur, size: u.size }; }
           if (item.local) { body.photos = await Promise.all(item.local.map(async (p) => { const r = await chatMedia(chat.id, chat.key, p); return { url: r.url, w: p.w, h: p.h }; })); }
           const r = await chatPost(chat.id, chat.key, { ...body, name, phone });
           setView(r);
@@ -129,17 +131,17 @@ export function ChatSheet({ chat, onClose, name, phone }) {
       setBox(b.filter((v) => v.chat === chat.id));
     } finally { sending.current = false; }
   }
-  async function send(fixed, extra, local) {
+  async function send(fixed, extra, local, media) {
     const t = (fixed != null ? fixed : text).trim();
     if (editing && fixed == null) {
       const m = editing; setEditing(null); setText('');
       try { setView(await chatAct(chat.id, chat.key, m.id, 'edit', { text: t })); } catch (e) { setErr(e.message); setEditing(m); setText(t); }
       return;
     }
-    if (!t && !extra && !local) return;
+    if (!t && !extra && !local && !media) return;
     const rep = reply;
     setText(''); setReply(null); setErr('');
-    const item = { chat: chat.id, cid: newCid(), at: new Date().toISOString(), state: 'sending', body: { ...(t ? { text: t } : {}), ...(extra || {}), ...(rep && !rep.out ? { replyTo: rep.id } : {}), cid: undefined }, local: local || null };
+    const item = { chat: chat.id, cid: newCid(), at: new Date().toISOString(), state: 'sending', body: { ...(t ? { text: t } : {}), ...(extra || {}), ...(rep && !rep.out ? { replyTo: rep.id } : {}), cid: undefined }, local: local || null, media: media || null };
     item.body.cid = item.cid;
     const b = await readBox(); b.push(item); await writeBox(b); setBox(b.filter((v) => v.chat === chat.id));
     atBottom.current = true; pendingEnd.current = true;
@@ -157,6 +159,16 @@ export function ChatSheet({ chat, onClose, name, phone }) {
         await send('', { loc: { lat: at.coords.latitude, lng: at.coords.longitude, label: '' } });
         return;
       }
+      if (k === 'file') {
+        const DP = require('expo-document-picker'); // eslint-disable-line global-require
+        const d = await DP.getDocumentAsync({ type: ['application/pdf', 'image/*', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], copyToCacheDirectory: true, multiple: false });
+        if (d.canceled || !d.assets || !d.assets.length) return;
+        const a = d.assets[0];
+        if (a.size && a.size > 10 * 1024 * 1024) throw new Error('That file is bigger than 10 MB. Please choose a smaller one.');
+        const cap = text.trim(); setText('');
+        await send(cap, null, null, { file: { uri: a.uri, name: a.name || 'file', mime: a.mimeType || 'application/octet-stream', size: a.size || 0 } });
+        return;
+      }
       const r = k === 'camera'
         ? (await ImagePicker.requestCameraPermissionsAsync()).granted ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9 }) : { canceled: true }
         : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 10, quality: 0.9 });
@@ -170,7 +182,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
 
   const msgs = useMemo(() => {
     const server = (view && view.msgs) || [];
-    const waiting = box.filter((p) => !server.some((m) => m.cid === p.cid)).map((p) => ({ id: `out-${p.cid}`, cid: p.cid, out: p, at: p.at, from: 'customer', text: p.body.text || '', tick: p.state, ...(p.local ? { photos: p.local.map((x) => ({ url: x.uri, w: x.w, h: x.h })) } : {}), ...(p.body.loc ? { loc: p.body.loc } : {}) }));
+    const waiting = box.filter((p) => !server.some((m) => m.cid === p.cid)).map((p) => ({ id: `out-${p.cid}`, cid: p.cid, out: p, at: p.at, from: 'customer', text: p.body.text || '', tick: p.state, ...(p.local ? { photos: p.local.map((x) => ({ url: x.uri, w: x.w, h: x.h })) } : {}), ...(p.body.loc ? { loc: p.body.loc } : {}), ...(p.media && p.media.file ? { file: { name: p.media.file.name, url: '', gone: true } } : {}), ...(p.media && p.media.voice ? { voice: { dur: p.media.voice.dur, url: '' } } : {}) }));
     return [...server, ...waiting];
   }, [view, box]);
   useEffect(() => {
@@ -193,6 +205,19 @@ export function ChatSheet({ chat, onClose, name, phone }) {
     if (m.out) { if (m.out.state !== 'sending') flush(); return; }
     tap(); setDel(false); setMenu(m);
   };
+  // Voice messages (13 Dec 2026, native build): hold the microphone, let go to send, slide left to cancel.
+  const rec = useRecorder();
+  const recRef = useRef(rec); recRef.current = rec;
+  const sendRef = useRef(send); sendRef.current = send;
+  const holdMic = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => { tap(); recRef.current.start().catch((e) => setErr(e.message || 'The microphone did not start.')); },
+    onPanResponderMove: (e, g) => recRef.current.slide(g.dx),
+    onPanResponderRelease: async () => { const r = await recRef.current.stop(); if (r) await sendRef.current('', null, null, { voice: r }); },
+    onPanResponderTerminate: () => { recRef.current.cancel(); },
+    onPanResponderTerminationRequest: () => false,
+  })).current;
+
   const pins = (view && view.pins) || [];
   const pin = pins.length ? pins[pinAt % pins.length] : null;
   const mine = (m) => m.from === 'customer';
@@ -268,10 +293,21 @@ export function ChatSheet({ chat, onClose, name, phone }) {
           </View>
         ) : null}
         <View style={[st.form, { paddingBottom: Math.max(inset.bottom, 10) }]}>
-          {!editing ? <Pressable onPress={() => { Keyboard.dismiss(); setAttach(true); }} style={st.plus} accessibilityRole="button" accessibilityLabel="Send a photo or your location" testID="chat-attach"><Text style={{ fontSize: 24, color: C.goldDark }}>＋</Text></Pressable> : null}
+          {!editing ? <Pressable onPress={() => { Keyboard.dismiss(); setAttach(true); }} style={st.plus} accessibilityRole="button" accessibilityLabel="Send a photo, a file or your location" testID="chat-attach"><Text style={{ fontSize: 24, color: C.goldDark }}>＋</Text></Pressable> : null}
           <TextInput ref={input} value={text} onChangeText={setText} placeholder={editing ? 'Change the message' : 'Type a message'} placeholderTextColor={C.muted} multiline maxLength={2000} style={st.input} accessibilityLabel="Your message" testID="chat-input" textBreakStrategy="simple" />
-          <Pressable onPress={() => send()} disabled={!text.trim() && !editing} style={[st.send, !text.trim() && !editing && { opacity: 0.45 }]} accessibilityRole="button" accessibilityLabel={editing ? 'Save the change' : 'Send'} testID="chat-send"><Text style={{ color: '#fff', fontSize: 19 }}>{editing ? '✓' : '➤'}</Text></Pressable>
+          {text.trim() || editing || Platform.OS === 'web' ? (
+            <Pressable onPress={() => send()} disabled={!text.trim() && !editing} style={[st.send, !text.trim() && !editing && { opacity: 0.45 }]} accessibilityRole="button" accessibilityLabel={editing ? 'Save the change' : 'Send'} testID="chat-send"><Text style={{ color: '#fff', fontSize: 19 }}>{editing ? '✓' : '➤'}</Text></Pressable>
+          ) : (
+            <View testID="chat-mic" {...holdMic.panHandlers} style={st.send} accessible accessibilityRole="button" accessibilityLabel="Voice message" accessibilityHint="Hold to record, let go to send, slide left to cancel"><Text style={{ color: '#fff', fontSize: 19 }}>🎤</Text></View>
+          )}
         </View>
+        {rec.on ? (
+          <View style={[st.form, st.recBar, { paddingBottom: Math.max(inset.bottom, 10) }]} pointerEvents="none">
+            <Text style={{ color: C.bad, fontSize: 18 }}>●</Text>
+            <Text style={{ color: C.ink, fontWeight: '800', fontSize: 16, width: 54, fontVariant: ['tabular-nums'] }}>{dur(rec.secs)}</Text>
+            <Text style={{ flex: 1, color: rec.cancelling ? C.bad : C.muted, fontWeight: '700' }} numberOfLines={1}>{rec.cancelling ? 'Let go to cancel' : '‹ Slide left to cancel'}</Text>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
 
       {/* the + : photos, camera, location */}
@@ -280,7 +316,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
         <View style={[st.sheet, { paddingBottom: Math.max(inset.bottom, 16) }]}>
           <Text style={st.sheetTitle}>Send</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {[['photos', '🖼', 'Photos'], ['camera', '📸', 'Camera'], ['loc', '📍', 'My location']].map(([k, i, l]) => (
+            {[['photos', '🖼', 'Photos'], ['camera', '📸', 'Camera'], ...(Platform.OS === 'web' ? [] : [['file', '📄', 'File']]), ['loc', '📍', 'Location']].map(([k, i, l]) => (
               <Pressable key={k} onPress={() => pick(k)} style={st.attach} accessibilityRole="button" accessibilityLabel={l} testID={`attach-${k}`}><Text style={{ fontSize: 28 }}>{i}</Text><Text style={{ color: C.ink, fontWeight: '600' }}>{l}</Text></Pressable>
             ))}
           </View>
@@ -443,6 +479,47 @@ function Pics({ list, onOpen }) {
     </View>
   );
 }
+// Holding the microphone (13 Dec 2026, needs the app build with expo-audio): records AAC, one channel, 64 kbit/s
+// (about 0.5 MB a minute) until let go; sliding to the left cancels; 4 minutes at most. The same as the staff app.
+function useRecorder() {
+  const A = require('expo-audio'); // eslint-disable-line global-require
+  const opts = useMemo(() => ({ ...A.RecordingPresets.HIGH_QUALITY, sampleRate: 22050, numberOfChannels: 1, bitRate: 64000 }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const r = A.useAudioRecorder(opts);
+  const stt = A.useAudioRecorderState(r, 250);
+  const [on, setOn] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const going = useRef(false);
+  const dx = useRef(0);
+  const msRef = useRef(0); msRef.current = stt.durationMillis || 0;
+  const secs = Math.floor((stt.durationMillis || 0) / 1000);
+  const api0 = {
+    on, cancelling, secs,
+    async start() {
+      const p = await A.AudioModule.requestRecordingPermissionsAsync();
+      if (!p.granted) throw new Error('Allow the microphone for Pick Me Cafe to send a voice message.');
+      await A.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await r.prepareToRecordAsync();
+      r.record();
+      going.current = true; dx.current = 0;
+      setOn(true); setCancelling(false);
+    },
+    slide(x) { dx.current = x; setCancelling(x < -80); },
+    async stop() {
+      if (!going.current) return null;
+      going.current = false;
+      const ms = msRef.current;
+      try { await r.stop(); } catch (e) { /* stopped already */ }
+      A.setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      setOn(false); setCancelling(false);
+      if (dx.current < -80 || ms < 800 || !r.uri) return null;
+      return { uri: r.uri, dur: Math.round(ms / 1000) };
+    },
+    cancel() { if (going.current) { going.current = false; r.stop().catch(() => {}); } setOn(false); setCancelling(false); },
+  };
+  useEffect(() => { if (on && secs >= 240) api0.stop(); }, [on, secs]); // eslint-disable-line react-hooks/exhaustive-deps
+  return api0;
+}
+
 // The cafe's voice message, played inside the app: a small hidden web page with the sound (no new app parts needed).
 const SPEEDS = [1, 1.5, 2];
 function Voice({ v, mine }) {
@@ -544,6 +621,7 @@ const st = StyleSheet.create({
   downN: { position: 'absolute', top: -6, right: -4, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.ok, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   err: { flexDirection: 'row', gap: 8, marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 12, backgroundColor: C.badSoft },
   replyBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
+  recBar: { position: 'absolute', left: 0, right: 62, bottom: 0, alignItems: 'center', minHeight: 64, borderTopWidth: 0 },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
   plus: { width: 42, height: 46, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, minHeight: 46, maxHeight: 120, borderWidth: 1, borderColor: C.line, borderRadius: 23, backgroundColor: '#fff', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, color: C.brown, fontSize: 15 },

@@ -60,7 +60,10 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": ["pickmecafe", "np.com.pickmecafe.app"],
+    "scheme": [
+      "pickmecafe",
+      "np.com.pickmecafe.app"
+    ],
     "description": "Order, pre-order cakes and book a table at Pick Me Cafe, Hetauda.",
     "backgroundColor": "#FAF6EF",
     "primaryColor": "#A8843A",
@@ -109,7 +112,25 @@
           "faceIDPermission": "Pick Me Cafe uses Face ID for biometric login, only if you switch it on."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record a voice message for the cafe in the Help chat, only when you hold the microphone button."
+        }
+      ],
+      "expo-document-picker",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Save the payment QR to your photos so you can scan it in eSewa.",
+          "savePhotosPermission": "Save the payment QR to your photos so you can scan it in eSewa.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ]
     ],
     "owner": "pick-me-cafe",
     "extra": {
