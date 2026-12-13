@@ -137,7 +137,42 @@
     const href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(name).replace(/%20/g, '+')}${spec || ''}&display=swap`;
     if (el.getAttribute('href') !== href) el.setAttribute('href', href);
   }
+  /* ---------- 13 Dec 2026: the Christmas look (Admin > Christmas look) ----------
+   * Between content.christmas.from and .to (Nepal days) the colours follow the chosen look and /js/xmas.js adds the
+   * snow, the garland under the top bar, the sleigh, the elf and the menu-card garlands. ?xmas=<look> shows a look
+   * at any time (for the owner to try one); ?xmas=off hides it. */
+  const XMAS_LOOKS = {
+    velvetroyal: { bg: '#FBF3E6', surface: '#FFFCF6', ink: '#2E2118', muted: '#6B5A48', accent: '#9E1B22', gold: '#C9A04E', button: '#9E1B22' },
+    velvet: { bg: '#F8F3E8', surface: '#FFFCF6', ink: '#1F2A22', muted: '#5D6658', accent: '#1E5C3F', gold: '#C9A04E', button: '#1E5C3F' },
+    royal: { bg: '#FBF1EA', surface: '#FFFBF6', ink: '#3A1A14', muted: '#6E5048', accent: '#8E1620', gold: '#C9A04E', button: '#8E1620' },
+    frost: { bg: '#FAF8F4', surface: '#FFFFFF', ink: '#24324A', muted: '#5E6878', accent: '#A3121B', gold: '#B89A5A', button: '#A3121B' },
+  };
+  function xmasLook(c) {
+    const q = (new URLSearchParams(location.search).get('xmas') || '').toLowerCase();
+    if (q === 'off') return '';
+    if (XMAS_LOOKS[q]) return q;
+    const x = (c && c.christmas) || {};
+    if (!x.on) return '';
+    const today = new Date(Date.now() + 345 * 60e3).toISOString().slice(0, 10);
+    if ((x.from && today < x.from) || (x.to && today > x.to)) return '';
+    return XMAS_LOOKS[x.look] ? x.look : 'velvetroyal';
+  }
+  function applyXmas(c) {
+    const look = xmasLook(c);
+    const h = document.documentElement;
+    Object.keys(XMAS_LOOKS).forEach((k) => h.classList.toggle(`xmas-${k}`, look === k));
+    h.classList.toggle('xmas', Boolean(look));
+    if (!look) { if (window.PMXmas) window.PMXmas.stop(); return; }
+    const x = c.christmas || {};
+    ['snow', 'garland', 'sleigh', 'elf', 'frames'].forEach((k) => h.classList.toggle(`xmas-no-${k}`, x[k] === false));
+    if (!document.getElementById('xmas-css')) {
+      const l = document.createElement('link'); l.id = 'xmas-css'; l.rel = 'stylesheet'; l.href = `/css/xmas.css?v=${window.PM_V || ''}`; document.head.appendChild(l);
+      const sc = document.createElement('script'); sc.id = 'xmas-js'; sc.src = `/js/xmas.js?v=${window.PM_V || ''}`; sc.defer = true; document.head.appendChild(sc);
+    } else if (window.PMXmas) window.PMXmas.refresh();
+  }
   function applyTheme(t) {
+    const look = xmasLook(S.c);
+    if (look) t = Object.assign({}, t, XMAS_LOOKS[look]);
     const st = document.documentElement.style;
     const set = (k, v) => st.setProperty(k, v);
     const color = (v, d) => (/^#[0-9a-f]{3,8}$/i.test(v || '') ? v : d);
@@ -1559,6 +1594,7 @@
     if (PREVIEW) window.scrollTo(0, y);
     schoolScroll();
     navHeight();
+    applyXmas(c);
   }
   // The top bar is taller when the closed notice or the table bar shows; the menu tabs stick just under it.
   function navHeight() {

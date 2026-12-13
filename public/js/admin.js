@@ -94,6 +94,14 @@
       f('brand.phone', 'Phone number shown on the site'), f('brand.whatsapp', 'WhatsApp number with country code (977...)'),
       f('brand.open', 'Opens at', 'time'), f('brand.close', 'Closes at', 'time'), f('brand.hoursText', 'Opening hours as written on the site'),
     ] },
+    { title: 'Christmas look', scroll: 'hero', note: 'The festive look shows on the website and the customers\' app between the two dates (Nepal time), when switched on. Preview any look before it starts: open the website with ?xmas=velvetroyal (or velvet, royal, frost) at the end of the address. Snow and moving things stop for phones that ask for less motion.', fields: [
+      f('christmas.on', 'Christmas look on (between the dates below)', 'toggle'),
+      f('christmas.look', 'Look', 'select', { options: () => [['velvetroyal', 'Velvet green and royal red (with Pick Me gold)'], ['velvet', 'Velvet green'], ['royal', 'Royal red'], ['frost', 'Winter white (frost and red)']] }),
+      f('christmas.from', 'Starts on', 'date'), f('christmas.to', 'Ends after', 'date'),
+      f('christmas.snow', 'Falling snow', 'toggle'), f('christmas.garland', 'Pine garland with lights under the top bar', 'toggle'),
+      f('christmas.frames', 'Gold frames and garlands on menu cards', 'toggle'), f('christmas.sleigh', 'Santa\'s sleigh and moon over the big photo', 'toggle'),
+      f('christmas.elf', 'Little elf waving on the big photo', 'toggle'),
+    ] },
     { title: 'Colours, fonts and sizes', scroll: 'hero', fields: [
       f('theme.bg', 'Page background', 'color'), f('theme.surface', 'Cards and boxes', 'color'), f('theme.ink', 'Text', 'color'),
       f('theme.muted', 'Soft text', 'color'), f('theme.accent', 'Headings and highlights', 'color'), f('theme.button', 'Buttons', 'color'), f('theme.gold', 'Fine lines and decoration', 'color'),
