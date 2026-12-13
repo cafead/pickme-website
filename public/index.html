@@ -21,6 +21,23 @@
 <div id="layer"></div>
 <div id="admin"></div>
 <noscript><p style="padding:2rem;text-align:center">Pick Me Cafe, Sigreni, Hetauda-12. Open 7 AM to 8 PM every day. Call or WhatsApp 9768578666.</p></noscript>
+<script>
+/* 13 Dec 2026: if the page cannot start (an error, or still blank after 12 s), say so with a Reload button instead of a blank screen. */
+(function () {
+  function fail() {
+    var a = document.getElementById('app');
+    if (!a || !a.querySelector('.boot') || document.getElementById('boot-fail')) return;
+    var d = document.createElement('div'); d.id = 'boot-fail';
+    d.style.cssText = 'max-width:340px;margin:0 auto;padding:0 20px 40px;text-align:center;font:16px/1.5 system-ui,sans-serif;color:#3B2A1A';
+    d.innerHTML = '<p>Something went wrong while the page was opening. Please try again.</p><p><button type="button" style="min-height:44px;padding:10px 22px;border:0;border-radius:999px;background:#8A6A2A;color:#fff;font:600 16px system-ui,sans-serif">Reload the page</button></p><p style="font-size:14px;color:#7A6A58">Or call / WhatsApp the cafe: 9768578666</p>';
+    d.querySelector('button').onclick = function () { location.reload(); };
+    a.appendChild(d);
+  }
+  window.addEventListener('error', function (e) { if (e && e.target && e.target !== window && e.target.tagName !== 'SCRIPT') return; fail(); }, true);
+  window.addEventListener('unhandledrejection', function () { setTimeout(fail, 3000); });
+  setTimeout(fail, 12000);
+})();
+</script>
 <script src="/js/bs.js"></script>
 <script src="/js/app.js"></script>
 </body>

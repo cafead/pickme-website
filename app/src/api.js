@@ -87,12 +87,12 @@ export const deliveryEstimate = (loc) => request(`/api/delivery/estimate${loc ? 
 // A photo from the phone (a cake picture to copy, or a payment screenshot). Returns the stored file name.
 export async function uploadPhoto(uri, mime) {
   let blob;
-  try { blob = await (await fetch(uri)).blob(); } catch (e) { throw new Error('That photo could not be read. Please choose another.'); }
+  try { blob = await (await fetch(uri)).blob(); } catch (e) { throw new Error('That could not be read. Please choose another.'); }
   if (blob.size > 8 * 1024 * 1024) throw new Error('That photo is too large. Please choose one under 8 MB.');
   let res;
   try { res = await fetch(`${BASE}/api/proof`, { method: 'POST', headers: { 'Content-Type': mime || blob.type || 'image/jpeg' }, body: blob }); } catch (e) { throw new Error('No internet connection. Please check it and try again.'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'The photo could not be sent. Please try again.');
+  if (!res.ok) throw new Error(data.error || 'It could not be sent. Please try again.');
   return data.file;
 }
 
@@ -111,7 +111,7 @@ export const appVersion = () => request('/api/app/version');
 // Profile photo: a small JPEG made on the phone.
 export async function uploadProfilePhoto(uri) {
   let blob;
-  try { blob = await (await fetch(uri)).blob(); } catch (e) { throw new Error('That photo could not be read. Please choose another.'); }
+  try { blob = await (await fetch(uri)).blob(); } catch (e) { throw new Error('That could not be read. Please choose another.'); }
   let res;
   try { res = await fetch(`${BASE}/api/account/photo`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg', ...authHeaders() }, body: blob }); } catch (e) { throw new Error('No internet connection. Please check it and try again.'); }
   const data = await res.json().catch(() => ({}));
@@ -122,12 +122,12 @@ export const removeProfilePhoto = () => request('/api/account/photo', { method: 
 // Version 2.0: a photo in the chat (a cake style the customer wants). The cafe deletes chat photos after 5 days.
 export async function chatPhoto(id, key, uri, name, phone) {
   let blob;
-  try { blob = await (await fetch(uri)).blob(); } catch (e) { throw new Error('That photo could not be read. Please choose another.'); }
+  try { blob = await (await fetch(uri)).blob(); } catch (e) { throw new Error('That could not be read. Please choose another.'); }
   const q = `key=${encodeURIComponent(key)}&name=${encodeURIComponent(name || '')}&phone=${encodeURIComponent(phone || '')}`;
   let res;
   try { res = await fetch(`${BASE}/api/chat/${encodeURIComponent(id)}/photo?${q}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob }); } catch (e) { throw new Error('No internet connection. Please check it and try again.'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'The photo could not be sent. Please try again.');
+  if (!res.ok) throw new Error(data.error || 'It could not be sent. Please try again.');
   return data;
 }
 
@@ -138,10 +138,10 @@ export const chatAct = (id, key, msg, act, body) => post(`/api/chat/${encodeURIC
 export const linkPreview = (u) => request(`/api/link-preview?u=${encodeURIComponent(u)}`);
 export async function chatMedia(id, key, f) {
   let blob;
-  try { blob = await (await fetch(f.uri)).blob(); } catch (e) { throw new Error('That photo could not be read. Please choose another.'); }
+  try { blob = await (await fetch(f.uri)).blob(); } catch (e) { throw new Error('That could not be read. Please choose another.'); }
   let res;
   try { res = await fetch(`${BASE}/api/chat/${encodeURIComponent(id)}/media?key=${encodeURIComponent(key)}&name=${encodeURIComponent(f.name || 'photo.jpg')}`, { method: 'POST', headers: { 'Content-Type': f.mime || 'image/jpeg' }, body: blob }); } catch (e) { const err = new Error('No internet connection. Please check it and try again.'); err.offline = true; throw err; }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const err = new Error(data.error || 'The photo could not be sent. Please try again.'); err.status = res.status; throw err; }
+  if (!res.ok) { const err = new Error(data.error || 'It could not be sent. Please try again.'); err.status = res.status; throw err; }
   return data;
 }

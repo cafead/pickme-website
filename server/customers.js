@@ -162,6 +162,35 @@ module.exports = function customers(x) {
   }
   // Sparrow only accepts calls from whitelisted IPs. Railway Hobby has no fixed outgoing IP, so the call can go through a
   // fixed-IP proxy: SPARROW_PROXY_URL = http(s)://user:pass@host:port (HTTP CONNECT). Without it, a plain request.
+  // SOCKS5 (Fixie's free app was made as SOCKS): no library, RFC 1928 + username/password (RFC 1929).
+  function socksTunnel(u, host, port) {
+    const net = require('net');
+    return new Promise((resolve, reject) => {
+      const user = decodeURIComponent(u.username || ''); const pass = decodeURIComponent(u.password || '');
+      const sock = net.connect(Number(u.port) || 1080, u.hostname);
+      let step = 0; let buf = Buffer.alloc(0);
+      const fail = (m) => { sock.destroy(); reject(new Error('The SMS proxy refused: ' + m)); };
+      sock.setTimeout(15000, () => fail('no answer in 15 s'));
+      sock.on('error', (e) => reject(e));
+      sock.on('connect', () => sock.write(Buffer.from(user ? [5, 2, 0, 2] : [5, 1, 0])));
+      const connectReq = () => { const h = Buffer.from(host); step = 2; sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, h.length]), h, Buffer.from([port >> 8, port & 255])])); };
+      sock.on('data', function onData(d) {
+        buf = Buffer.concat([buf, d]);
+        if (step === 0 && buf.length >= 2) {
+          const m = buf[1]; buf = buf.slice(2);
+          if (m === 2) { const a = Buffer.from(user); const b = Buffer.from(pass); step = 1; sock.write(Buffer.concat([Buffer.from([1, a.length]), a, Buffer.from([b.length]), b])); }
+          else if (m === 0) connectReq(); else fail('no usable login method');
+        } else if (step === 1 && buf.length >= 2) {
+          if (buf[1] !== 0) return fail('wrong proxy login'); buf = buf.slice(2); connectReq();
+        } else if (step === 2 && buf.length >= 5) {
+          if (buf[1] !== 0) return fail('connect error ' + buf[1]);
+          const len = buf[3] === 1 ? 10 : buf[3] === 4 ? 22 : 7 + buf[4];
+          if (buf.length < len) return;
+          sock.removeListener('data', onData); sock.setTimeout(0); resolve(sock);
+        }
+      });
+    });
+  }
   function sparrowPost(form) {
     const https = require('https'); const http = require('http'); const tls = require('tls');
     const opts = { method: 'POST', hostname: 'api.sparrowsms.com', path: '/v2/sms/', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(form), Connection: 'close', 'User-Agent': 'PickMeCafe-Website' } };
@@ -172,8 +201,14 @@ module.exports = function customers(x) {
     });
     const px = process.env.SPARROW_PROXY_URL;
     if (!px) return send({});
+    let su; try { su = new URL(px); } catch { return Promise.reject(new Error('SPARROW_PROXY_URL is not a valid address')); }
+    if (/^socks5?h?:$/.test(su.protocol)) return socksTunnel(su, 'api.sparrowsms.com', 443).then((socket) => {
+      const s = tls.connect({ socket, servername: 'api.sparrowsms.com' });
+      s.on('error', () => {});
+      return send({ createConnection: () => s, agent: false }).finally(() => s.destroy());
+    });
     return new Promise((resolve, reject) => {
-      let u; try { u = new URL(px); } catch { return reject(new Error('SPARROW_PROXY_URL is not a valid address')); }
+      const u = su;
       const auth = u.username ? 'Basic ' + Buffer.from(decodeURIComponent(u.username) + ':' + decodeURIComponent(u.password)).toString('base64') : null;
       const mod = u.protocol === 'https:' ? https : http;
       const c = mod.request({ method: 'CONNECT', hostname: u.hostname, port: u.port || (u.protocol === 'https:' ? 443 : 80), path: 'api.sparrowsms.com:443', headers: { Host: 'api.sparrowsms.com:443', ...(auth ? { 'Proxy-Authorization': auth } : {}) } });
@@ -187,9 +222,35 @@ module.exports = function customers(x) {
       c.on('error', reject); c.end();
     });
   }
-  async function sendSms(to, text) {
+  // The free Fixie plan (owner, 13 Dec 2026: no paid plans) allows only SPARROW_PROXY_MONTHLY (500, Fixie Tricycle) calls a month.
+  // Codes come first: order SMS may use at most SMS_ORDER_SHARE (40%) of the month, and only the essential events
+  // (on the way, cancelled); 2 are kept for the owner's test. Counted in sms-month.json (survives restarts).
+  const smsMonth = new Store('sms-month.json', { month: '', n: 0, warned: '' });
+  const proxyMax = () => (process.env.SPARROW_PROXY_URL ? Math.max(1, Number(process.env.SPARROW_PROXY_MONTHLY) || 500) : 0);
+  function monthUsed() {
+    const m = smsMonth.get(); const month = new Date().toISOString().slice(0, 7);
+    if (m.month !== month) { smsMonth.set({ month, n: 0, warned: '' }); return 0; }
+    return m.n || 0;
+  }
+  function monthRoom(kind) {
+    const max = proxyMax(); if (!max) return true;
+    const used = monthUsed();
+    if (kind === 'test') return used < max;
+    if (kind === 'order') return used < Math.floor(max * (Number(process.env.SMS_ORDER_SHARE) || 0.4));
+    return used < max - 2;
+  }
+  function monthCount() {
+    if (!proxyMax()) return;
+    const m = smsMonth.get(); const n = (m.n || 0) + 1; const max = proxyMax();
+    const warn = n >= Math.ceil(max * 0.8) && m.warned !== m.month;
+    smsMonth.set({ ...m, n, warned: warn ? m.month : m.warned });
+    if (warn) { console.error(`SMS: ${n} of ${max} this month (free proxy limit). Codes keep going until ${max - 2}; order SMS stopped.`); try { if (x.ownerNotice) x.ownerNotice(`SMS: ${n} of ${max} used this month`, 'The free SMS route is nearly used up. Sign-in codes still go by SMS until the limit, then by email only. It starts again on the 1st.'); } catch (e) { /* notice is optional */ } }
+  }
+  async function sendSms(to, text, kind = 'code') {
     if (!smsBudget()) { console.error('Code SMS: the daily limit for the website is reached'); throw new Error('We cannot send more SMS codes today. Please use your email, or try again tomorrow.'); }
+    if (!monthRoom(kind)) { console.error(`SMS (${kind}) not sent: the monthly limit of the free SMS route is reached`); throw new Error(kind === 'order' ? 'Order SMS are paused for this month (free SMS limit).' : 'We cannot send SMS codes right now. Please use your email instead.'); }
     smsCount.n += 1;
+    monthCount();
     if (TEST) { console.log('TEST CODE', to, text); return; }
     const body = new URLSearchParams({ token: process.env.SPARROW_SMS_TOKEN, from: process.env.SPARROW_SMS_FROM, to, text });
     let r; let j = null; let raw = '';
@@ -208,6 +269,7 @@ module.exports = function customers(x) {
       const cfg = content.get().sms || {};
       if (!smsOn() || cfg.orders === false || !ORDER_SMS.includes(ev) || cfg[ev] === false || !o || !o.id) return false;
       if (ev === 'ready' && o.type !== 'pickup') return false;
+      if (proxyMax() && !['onway', 'cancelled'].includes(ev)) return false; // free proxy: essentials only
       const to = String(o.phone || '').replace(/\D/g, '').slice(-10);
       if (!nepMobile(to)) return false;
       const key = `${o.id}:${ev}`;
@@ -219,7 +281,7 @@ module.exports = function customers(x) {
       const rider = o.driver ? [o.driver.name, o.driver.phone].filter(Boolean).join(' ') : 'our rider';
       const text = String(cfg[`${ev}Text`] || '').replace(/\{id\}/g, o.id).replace(/\{link\}/g, link).replace(/\{rider\}/g, rider).replace(/\{phone\}/g, (c.brand && c.brand.phone) || '').slice(0, 450);
       if (!text.trim()) return false;
-      await sendSms(to, text);
+      await sendSms(to, text, 'order');
       o.sms = Object.assign({}, o.sms, { [ev]: new Date().toISOString() });
       smsLog.unshift({ at: new Date().toISOString(), order: o.id, ev, to: `${to.slice(0, 3)}*****${to.slice(-2)}`, ok: true });
       return true;
@@ -230,12 +292,12 @@ module.exports = function customers(x) {
     } finally { smsLog.length = Math.min(smsLog.length, 50); }
   }
   // Owner: is SMS on, how many today, the last messages, and a test message to any Nepali mobile.
-  app.get('/api/admin/sms', admin, (req, res) => { smsBudget(); res.json({ on: smsOn(), test: TEST, sentToday: smsCount.n, dailyMax: Number(process.env.SMS_DAILY_MAX) || 200, log: smsLog.slice(0, 20) }); });
+  app.get('/api/admin/sms', admin, (req, res) => { smsBudget(); res.json({ on: smsOn(), test: TEST, sentToday: smsCount.n, dailyMax: Number(process.env.SMS_DAILY_MAX) || 200, month: proxyMax() ? { used: monthUsed(), max: proxyMax(), orders: Math.floor(proxyMax() * (Number(process.env.SMS_ORDER_SHARE) || 0.4)) } : null, log: smsLog.slice(0, 20) }); });
   app.post('/api/admin/sms/test', admin, json, async (req, res) => {
     const to = String((req.body || {}).phone || '').replace(/\D/g, '').slice(-10);
     if (!nepMobile(to)) return bad(res, 'Type a Nepali mobile number (98XXXXXXXX).');
     if (!smsOn()) return bad(res, 'SMS is not switched on yet: SPARROW_SMS_TOKEN and SPARROW_SMS_FROM are not set on Railway.');
-    try { await sendSms(to, 'Pick Me Cafe: this is a test message. SMS works!'); audit(who(req), 'sms-test', to.slice(-4)); res.json({ ok: true }); } catch (e) { bad(res, e.message); }
+    try { await sendSms(to, 'Pick Me Cafe: this is a test message. SMS works!', 'test'); audit(who(req), 'sms-test', to.slice(-4)); res.json({ ok: true }); } catch (e) { bad(res, e.message); }
   });
   const sendLimit = new Map();
   function tooMany(key, max, ms) {

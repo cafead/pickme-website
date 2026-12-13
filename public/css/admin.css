@@ -312,3 +312,6 @@
 .pk-pill--ok { background: #e3f1e5; color: #1f6b2c; }
 .pk-pill--bad { background: #f8e1de; color: #9a2b1f; }
 .pk-pill--wait { background: #f4ecd9; color: #7a5a1c; }
+
+/* 13 Dec 2026: SMS month nearly used up */
+.pk-warn { color: #9a2a1a; font-weight: 600; }

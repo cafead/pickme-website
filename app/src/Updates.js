@@ -159,6 +159,8 @@ export function UpdatePrompt() {
   const snoozed = async (key) => { try { const v = JSON.parse((await AsyncStorage.getItem('pm.updLater')) || 'null'); return v && v.key === key && Date.now() - v.at < 864e5; } catch (e) { return false; } };
   const later = async () => { if (show) await AsyncStorage.setItem('pm.updLater', JSON.stringify({ key: show.key, at: Date.now() })).catch(() => {}); setShow(null); };
   const look = async () => {
+    // Test builds (GitHub simulators) talk to a test server: Apple's real store version would pop this over every flow.
+    if (process.env.EXPO_PUBLIC_PM_SERVER) return;
     if (Platform.OS === 'web' || Date.now() - last.current < 6 * 3600e3) return;
     last.current = Date.now();
     const n = await newerApp().catch(() => null);

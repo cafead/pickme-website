@@ -3,7 +3,7 @@
 // printing, the printer, the chat sound, the password, the app version and "Report a problem".
 // Long explanations sit behind a small "i".
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Linking, Platform } from 'react-native';
+import { View, Text, ScrollView, Linking, Platform, Image } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as api from './api';
 import { useApp } from './store';
@@ -17,6 +17,7 @@ import { checkUpdate, sweep, fromPlay } from './update';
 import * as keep from './keepalive';
 import { getPushToken, ringChannel } from './notify';
 import { logText } from './log';
+import { lastShot, forgetShot } from './shot';
 
 // The kinds of alerts a phone can switch off (the server's push kinds). Approvals, cash for Arpana and app updates
 // always come.
@@ -66,6 +67,8 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
   const [push, setPush] = useState(pushProblem);
   const [pw, setPw] = useState(null); // { cur, next }
   const [prob, setProb] = useState(null); // the note for "Report a problem"
+  const [withShot, setWithShot] = useState(true); // send the picture of the screen (13 Dec 2026)
+  const shot = prob !== null ? lastShot() : null;
   const [busy, setBusy] = useState(false);
   const driver = session.role === 'driver';
   const owner = session.role === 'admin';
@@ -90,7 +93,8 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
     try {
       let log = '';
       try { log = await logText(); } catch (e) { /* no log */ }
-      const r = await api.reportProblem({ note: prob || '', app: `Staff ${VERSION}`, phone: `${Platform.OS} ${Platform.Version}`, log });
+      const r = await api.reportProblem({ note: prob || '', app: `Staff ${VERSION}`, phone: `${Platform.OS} ${Platform.Version}`, log, ...(withShot && shot ? { shot } : {}) });
+      forgetShot();
       setProb(null);
       toast(`Sent (${r.id}). Thank you`);
     } catch (e) { toast(e.message, 'bad'); }
@@ -166,6 +170,15 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
       <Sheet open={prob !== null} onClose={() => setProb(null)} title="Report a problem" footer={<Btn title="Send" busy={busy} onPress={sendProblem} />}>
         <Small style={{ marginBottom: 10 }}>Say what went wrong. The phone's model, the app version and its recent log are sent with it, so it can be fixed.</Small>
         <Field label="What happened?" value={prob || ''} onChangeText={setProb} multiline placeholder="The printer stopped, a button did nothing…" maxLength={1000} autoFocus />
+        {shot ? (
+          <Press testID="report-shot" onPress={() => setWithShot((x) => !x)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 }} accessibilityRole="checkbox" accessibilityState={{ checked: withShot }} accessibilityLabel="Send a picture of the screen you were on">
+            <Image source={{ uri: shot }} style={{ width: 54, height: 96, borderRadius: 8, borderWidth: 1, borderColor: C.line, opacity: withShot ? 1 : 0.35 }} />
+            <View style={{ flex: 1 }}>
+              <P style={{ fontWeight: '700' }}>{withShot ? '☑' : '☐'} Send this picture of the screen</P>
+              <Small>The screen you were on before More. Tap to {withShot ? 'leave it out' : 'add it'}.</Small>
+            </View>
+          </Press>
+        ) : null}
       </Sheet>
     </Sheet>
   );

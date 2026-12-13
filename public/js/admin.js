@@ -583,6 +583,7 @@
       } }, 'Send a test SMS');
       body.replaceChildren(
         h('p', {}, st.on ? `SMS is ON${st.test ? ' (test mode: printed in the log)' : ''}. Sent today: ${st.sentToday} of ${st.dailyMax}.` : 'SMS is OFF: put SPARROW_SMS_TOKEN and SPARROW_SMS_FROM on Railway and press Deploy.'),
+        st.month ? h('p', { class: st.month.used >= st.month.max * 0.8 ? 'pk-warn' : 'pk-note' }, `This month: ${st.month.used} of ${st.month.max} SMS (free route). Sign-in codes come first; order SMS (only "on the way" and "cancelled") stop at ${st.month.orders}.${st.month.used >= st.month.max * 0.8 ? ' Nearly used up: codes go by email once it is full. It starts again on the 1st.' : ''}`) : '',
         h('div', { class: 'pk-row' }, phone, send),
         st.log.length ? h('ul', { class: 'pk-sizes' }, st.log.map((l) => h('li', {}, `${new Date(l.at).toLocaleString()} · ${l.order || ''} ${l.ev || ''} · ${l.ok ? `sent to ${l.to}` : `NOT sent: ${l.error}`}`))) : h('p', { class: 'pk-note' }, 'No order SMS yet since the last restart.'));
     };

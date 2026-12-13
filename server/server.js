@@ -2180,6 +2180,7 @@ CUST = require('./customers')({
   app, Store, json, str, bad, limit, content, orders, bookings, reviews, messages, audit, desk, admin, who, meta, AdmZip, notify,
   sign: (body) => sign(body), makeHash, checkHash, NP_OFFSET, DATA_DIR,
   onTableCall: (c) => DELIV && DELIV.onTableCall(c),
+  ownerNotice: (title, body) => (ALERTS ? ALERTS.owner(title, body, { page: 'sms' }) : null),
 });
 DELIV = require('./delivery')({
   app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, readSession, staffPublic,
