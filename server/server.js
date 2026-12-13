@@ -74,7 +74,11 @@ Store.damaged = [];
 // 13 Dec 2026 (review): one bad request must never stop the server. Errors that nothing caught are written to
 // the log and the server goes on.
 process.on('unhandledRejection', (e) => console.error('Unhandled error (server kept running):', e && e.stack ? e.stack : e));
-process.on('uncaughtException', (e) => console.error('Uncaught error (server kept running):', e && e.stack ? e.stack : e));
+process.on('uncaughtException', (e) => {
+  // The port in use, or no rights to it: a server that cannot listen must stop, so Railway starts it again.
+  if (e && (e.code === 'EADDRINUSE' || e.code === 'EACCES') && e.syscall === 'listen') { console.error('Cannot listen:', e.message); process.exit(1); }
+  console.error('Uncaught error (server kept running):', e && e.stack ? e.stack : e);
+});
 
 function fillDefaults(saved, def) {
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return def;
