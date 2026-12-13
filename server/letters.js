@@ -225,9 +225,10 @@ module.exports = function letters(x) {
   setInterval(() => tick().catch(() => {}), 6 * 3600e3).unref();
 
   // Full backups carry the letters, their scans, the signature and the stamp. A restore adds what is missing.
-  function addToBackup(zip) {
+  function addToBackup(zip, opts) {
     zip.addFile('letters.json', Buffer.from(JSON.stringify(store.get(), null, 1)));
-    for (const f of fs.readdirSync(DIR)) if (FILE.test(f) || /^(signature|stamp|stamp-scan)\.(svg|png|jpg|webp)$/.test(f)) zip.addLocalFile(path.join(DIR, f), 'letters/');
+    // The nightly (light) backup keeps the signature and stamp but leaves the scans out (13 Dec 2026).
+    for (const f of fs.readdirSync(DIR)) if ((FILE.test(f) && !(opts && opts.light && /^scan-/.test(f))) || /^(signature|stamp|stamp-scan)\.(svg|png|jpg|webp)$/.test(f)) zip.addLocalFile(path.join(DIR, f), 'letters/');
   }
   async function restoreFromBackup(read, readFile) {
     const old = read('letters.json');

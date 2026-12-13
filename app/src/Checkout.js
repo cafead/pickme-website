@@ -133,7 +133,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         const r = Math.PI / 180, a = Number(seo.lat), b = Number(seo.lng), x = (p.coords.latitude - a) * r, y = (p.coords.longitude - b) * r;
         const h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(p.coords.latitude * r) * Math.sin(y / 2) ** 2;
         nearRef.current = 12742000 * Math.asin(Math.sqrt(h)) <= 400;
-        if (nearRef.current) setType((t) => t || 'dinein');
+        if (nearRef.current && ((c.ordering || {}).dinein !== false)) setType((t) => t || 'dinein');
       } catch (e) { nearRef.current = null; }
     })();
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -147,14 +147,20 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
     return () => { live = false; };
   }, [open, type, locKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const noDelivery = Boolean(c.deliveryOff || (est && est.off));
-  useEffect(() => { if (noDelivery && type === 'delivery') setType(''); }, [noDelivery, type]);
+  // 13 Dec 2026 (owner): admin chooses the ways of ordering online (c.ordering); whole cakes can always be picked up.
+  // With one way left it is chosen for the customer and the choice is not shown.
+  const ow = c.ordering || {};
+  const ways = ['dinein', 'pickup', 'delivery'].filter((k) => (k === 'pickup' && hasWhole) || (ow[k] !== false && !(k === 'delivery' && noDelivery && (ow.dinein !== false || ow.pickup !== false || hasWhole))));
+  const oneWay = ways.length === 1;
+  useEffect(() => { if (noDelivery && type === 'delivery' && !oneWay) setType(''); }, [noDelivery, type, oneWay]);
+  useEffect(() => { if (oneWay && type !== ways[0]) setType(ways[0]); else if (type && !ways.includes(type)) setType(''); }, [ways.join(), type]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => { setErr(''); onClose(); setTimeout(() => setStep('cart'), 300); };
 
   const send = async () => {
     setErr('');
     if (!type) return setErr('Please choose how you would like it: At the cafe, Pickup or Delivery.');
-    if (type !== 'dinein' && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can reach you.');
+    if (!/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can reach you.'); // 13 Dec 2026: every order
     if (screenshot && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number: we call you to confirm the payment.');
     if (method === 'fonepayapi' && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can reach you about your order.');
     if (type === 'delivery' && address.trim().length < 5) return setErr('Please enter the delivery address.');
@@ -194,7 +200,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       addOrder(snapshot);
       clearCart();
       askPermission();
-      setStep('cart'); setNotes(''); setCakeMessage(''); setOccasion(''); setTxn(''); setDay(null); setTime(''); setWhen('now'); setMethod('later'); setType(nearRef.current ? 'dinein' : '');
+      setStep('cart'); setNotes(''); setCakeMessage(''); setOccasion(''); setTxn(''); setDay(null); setTime(''); setWhen('now'); setMethod('later'); setType(oneWay ? ways[0] : nearRef.current && ways.includes('dinein') ? 'dinein' : '');
       setLoc(null); setChange(0); setUsePts(false); setRef(null);
       refreshAccount();
       onPlaced(r.id);
@@ -244,10 +250,12 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       <Pressable onPress={() => setStep('cart')}><Text style={s.back}>‹ Back to your order</Text></Pressable>
 
       <Text style={s.h}>How</Text>
-      <View style={s.wrap}>
-        {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ...(noDelivery ? [] : [['delivery', 'Delivery']])].map(([k, t]) => <Chip key={k} testID={`how-${k}`} text={t} on={type === k} onPress={() => { setType(k); setErr(''); }} />)}
-      </View>
-      {noDelivery ? <Small style={{ marginTop: 8 }}>Delivery is not available right now. You can order for pickup or at the cafe.</Small> : null}
+      {oneWay ? <Note>{{ dinein: '☕ At the cafe', pickup: '🛍 Pickup from the cafe', delivery: '🛵 Delivery in Hetauda' }[ways[0]]}</Note> : (
+        <View style={s.wrap}>
+          {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ['delivery', 'Delivery']].filter(([k]) => ways.includes(k)).map(([k, t]) => <Chip key={k} testID={`how-${k}`} text={t} on={type === k} onPress={() => { setType(k); setErr(''); }} />)}
+        </View>
+      )}
+      {noDelivery ? <Small style={{ marginTop: 8 }}>{ways.length > 1 || !ways.includes('delivery') ? 'Delivery is not available right now.' : 'Delivery is not available right now. Please call us or try again later.'}</Small> : null}
       {type === 'delivery' && est && est.busy ? <View style={{ marginTop: 8 }}><Note kind="bad">{est.text}</Note></View> : null}
       {type === 'delivery' && est && !est.busy && est.rideMin ? <Small style={{ marginTop: 8 }}>About {est.rideMin} minutes' ride from the cafe to you, after your order is ready.</Small> : null}
       {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>🛵 Delivery charge {loc && feeFar(c) ? `${rs(fee)}${loc.km ? ` (${loc.km} km${loc.road ? ' by road' : ''})` : ''}` : feeRule(c)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
@@ -303,7 +311,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       <View style={{ marginTop: 16 }}>
         <Small style={{ marginBottom: 6 }}>Ordering from abroad? Enter the name and phone of the person collecting.</Small>
         <Field label="Your name" value={name} onChangeText={setName} placeholder="Optional" maxLength={80} />
-        <Field label={screenshot ? 'Phone (we call to confirm the payment)' : type === 'dinein' && method !== 'fonepayapi' ? 'Phone (optional)' : 'Phone'} value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" keyboardType="phone-pad" maxLength={20} />
+        <Field label={screenshot ? 'Phone (we call to confirm the payment)' : 'Phone'} value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" keyboardType="phone-pad" maxLength={20} />
         {type === 'delivery' && addresses.length ? (
           <View style={{ marginBottom: 10 }}>
             <Text style={[s.h, { marginTop: 0 }]}>Saved addresses</Text>

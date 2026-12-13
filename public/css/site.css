@@ -1697,3 +1697,7 @@ body.lock .lv-bar { display: none; }
 button.fp-bank { font: inherit; cursor: pointer; }
 .fp-ini--esewa { background: #60BB46; color: #fff; }
 .fp-bank--mine { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+
+/* 13 Dec 2026: one way of ordering left (admin) = no choice, just this line */
+.co-way { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border: 1px solid var(--line, #e7dcc8); border-radius: 12px; background: #fffdf8; font-weight: 600; }
+.co-way svg { width: 18px; height: 18px; flex: none; color: var(--gold, #b8913e); }

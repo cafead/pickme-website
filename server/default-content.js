@@ -453,6 +453,23 @@ module.exports = {
   // Sizes set by dragging in admin ("Edit layout"), and photo positions and zoom.
   // Version 11: switches for the new parts, so any of them can be turned off from admin without a new version.
   features: { accounts: true, points: true, tableButtons: true, soldOut: true, liveStatus: true, orderAgain: true, googleSignIn: true, cod: true, mapPin: true, driverTracking: true, favourites: true, referrals: true, offers: true, reviewAsk: true, googleMap: true, fonepayCheckout: false },
+  // 13 Dec 2026 (owner): the Christmas look for the website and the customers' app. On between the two dates (Nepal
+  // days, both included), then the normal look comes back by itself. look: velvetroyal (velvet green with royal red,
+  // the owner's choice) | velvet | royal | frost (winter white). Each effect has its own switch.
+  christmas: { on: true, look: 'velvetroyal', from: '2026-12-15', to: '2027-01-01', snow: true, garland: true, sleigh: true, elf: true, frames: true },
+  // 13 Dec 2026: SMS to customers about their order (Sparrow SMS; sent only while SPARROW_SMS_TOKEN and SPARROW_SMS_FROM
+  // are set on Railway, to Nepali mobiles). {id} = order number, {link} = the order's tracking link, {rider} = the
+  // rider's name and phone, {phone} = the cafe's phone.
+  sms: {
+    orders: true, received: true, ready: true, onway: true, cancelled: true,
+    receivedText: 'Pick Me Cafe: we have received your order {id} and are preparing it. Follow it here: {link}',
+    readyText: 'Pick Me Cafe: your order {id} is ready for pickup. See you soon!',
+    onwayText: 'Pick Me Cafe: your order {id} is on the way. Rider: {rider}. Follow it: {link}',
+    cancelledText: 'Pick Me Cafe: your order {id} was cancelled. Questions? Call us on {phone}.',
+  },
+  // 13 Dec 2026 (owner): which ways customers can order online (website and app). Off = hidden and refused. Guests who
+  // scanned a table QR can still order to their table, and whole cakes can still be picked up.
+  ordering: { dinein: true, pickup: true, delivery: true },
   // Version 12: where the cafe is and how far it delivers (Hetauda only). The map pin must be inside the circle.
   delivery: { on: true, lat: 27.4287, lng: 85.0322, radiusKm: 9, noAnswerMin: '1', note: 'We deliver inside Hetauda.' },
   // Loyalty points: a share of each finished order comes back as points (1 point = Rs. 1 by default).

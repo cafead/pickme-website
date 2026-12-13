@@ -214,6 +214,7 @@ module.exports = function team(x) {
     audit(who(req), 'order-accepted', o.id);
     // Next build (owner, 5 Dec 2026): a delivery's customer hears only what has really happened. The barista's
     // "Receive" = "Order received, being prepared"; the rider's own answer adds "the rider is on his way to the cafe".
+    if (DELIV.smsNote) DELIV.smsNote(o, 'received');
     if (o.type === 'delivery') DELIV.push(DELIV.customerTokens(o), `Order ${o.id} received`, receivedText(o), { kind: 'status', id: o.id, channel: 'orders' });
     else DELIV.push(DELIV.customerTokens(o), `Order ${o.id} accepted`, `It will be ready about ${t12(o.prep.readyAt)}.`, { kind: 'status', id: o.id, channel: 'orders' });
     // The other staff phones stop ringing.
@@ -552,6 +553,7 @@ module.exports = function team(x) {
     logLine(o, by, how === 'auto' ? 'On the way: ride started by itself (the rider left the cafe with the order)' : how === 'counter' ? 'On the way: ride started by the counter for the rider' : 'On the way');
     await onDeliveryStep(o, 'onway', null);
     if (o.status !== before) await x.onStatusChange(o, before, by);
+    if (DELIV.smsNote) DELIV.smsNote(o, 'onway');
     DELIV.push(DELIV.customerTokens(o), `Order ${o.id} is on the way`, `${o.driver.name} is on the way with your order.`, { kind: 'status', id: o.id, channel: 'orders' });
   }
   app.post('/api/desk/orders/:id/start-ride', deskGuard, async (req, res) => {
@@ -1443,7 +1445,7 @@ module.exports = function team(x) {
   const isTest = (s) => Boolean(s.latest && s.latest.build > releasedOf(s));
   // What a login is offered: the newest build on a test phone, the released one on every other phone.
   const offered = (id) => { const s = state.get(); if (!s.latest) return { build: 0 }; if (!isTest(s) || testers().includes(id)) return s.latest; return (s.builds && s.builds[releasedOf(s)]) || { build: releasedOf(s) }; };
-  const names = () => { const m = new Map((auth.get().staff || []).map((v) => [v.id, v])); return (id) => (id === 'owner' ? 'Owner' : m.get(id) ? m.get(id).name : 'A removed login'); };
+  const names = () => { const m = new Map((auth.get().staff || []).map((v) => [v.id, v])); return (id) => (id === 'owner' ? 'Arpana (owner)' : m.get(id) ? m.get(id).name || m.get(id).username : 'A removed login'); };
   const updateText = (v) => (v.notes || []).slice(0, 2).join('. ') || 'A new version is ready';
   // The "new version" notice to phones on an older build (iPhones update from TestFlight).
   function pushUpdate(tokens, v, test) {
@@ -1507,7 +1509,18 @@ module.exports = function team(x) {
       seen.add(key);
       rows.push({ login: name(k.staffId), id: k.staffId, role: k.kind === 'driver' ? 'driver' : k.staffId === 'owner' ? 'owner' : 'staff', platform: k.platform === 'ios' ? 'ios' : 'android', phone: '', os: '', build: k.build || 0, auto: '', why: '', at: k.at, old: true });
     }
-    return rows.map((r) => Object.assign(r, { version: r.build ? vlabel(r.build) : '?', behind: r.platform !== 'ios' && r.build < rel, tester: t.includes(r.id), openNow: x.seenAt ? Date.now() - x.seenAt(r.id) < 25e3 : false })).sort((r1, r2) => String(r2.at).localeCompare(String(r1.at)));
+    // 13 Dec 2026 (owner: "only show phone with person name in it"): only logins that still exist, one line per person
+    // and kind of phone (the newest), seen in the last 45 days; old phones and removed logins are left out.
+    const live = new Set(['owner', ...(auth.get().staff || []).filter((v) => v.active !== false).map((v) => v.id)]);
+    const per = new Set();
+    const fresh = rows.sort((r1, r2) => String(r2.at).localeCompare(String(r1.at))).filter((r) => {
+      if (!live.has(r.id) || Date.now() - ms(r.at) > 45 * 86400e3) return false;
+      const k = `${r.id}|${r.platform}`;
+      if (per.has(k)) return false;
+      per.add(k);
+      return true;
+    });
+    return fresh.map((r) => Object.assign(r, { version: r.build ? vlabel(r.build) : '?', behind: r.platform !== 'ios' && r.build < rel, tester: t.includes(r.id), openNow: x.seenAt ? Date.now() - x.seenAt(r.id) < 25e3 : false }));
   }
   app.get('/api/admin/team/versions', adminGuard, async (req, res) => {
     if (Date.now() - lastLook > 60e3) { lastLook = Date.now(); await checkRelease(); }

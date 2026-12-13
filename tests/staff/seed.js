@@ -37,7 +37,7 @@ const login = async (body) => (await call('POST', '/api/auth/login', { app: true
   const o1 = await place({ type: 'pickup', note: 'new' });
   const o2 = await place({ type: 'pickup', name: 'Ramesh Shrestha', phone: '9800000002', lines: [line(5), line(7), line(9, 3)], note: 'acknowledged' });
   if (o2.id) log((await call('POST', `/api/desk/orders/${o2.id}/accept`, { readyMin: 12 }, S)).s === 200, 'acknowledge');
-  await place({ type: 'dinein', table: '3', name: '', phone: '', lines: [line(11), line(2)] });
+  await place({ type: 'dinein', table: '3', name: '', phone: '9800000004', lines: [line(11), line(2)] });
   const area = (c.delivery && c.delivery.lat) ? c.delivery : { lat: (c.seo || {}).lat || 27.43, lng: (c.seo || {}).lng || 85.03 };
   const o4 = await place({ type: 'delivery', name: 'A customer with a rather long name, Hetauda', phone: '9800000003', address: 'Near the big pipal tree, Sigreni road, house with the blue gate, Hetauda-12', location: { lat: Number(area.lat) + 0.01, lng: Number(area.lng) + 0.01, acc: 20 }, payment: { method: 'cod' }, lines: [line(4, 2), line(6)] });
   if (o4.id) {

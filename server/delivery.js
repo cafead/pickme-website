@@ -204,7 +204,11 @@ module.exports = function delivery(x) {
   // Next build (owner, 5 Dec 2026): a delivery's customer gets a notification only for Received, On the way, Rider has
   // arrived and Delivered (and a cancellation); every other step shows live in the order page.
   const DELIVERY_PUSH = { acknowledged: 'Your order is being prepared.', done: 'Delivered. Enjoy your order!', cancelled: STATUS_PUSH.cancelled };
+  // 13 Dec 2026: the matching SMS (Sparrow) goes with the push, when SMS is on (server.js: CUST.orderSms).
+  const SMS_FOR = { acknowledged: 'received', ready: 'ready', cancelled: 'cancelled' };
+  function smsNote(o, ev) { try { if (x.onCustomerNote && ev) Promise.resolve(x.onCustomerNote(o, ev)).catch(() => {}); } catch (e) { /* never stops a step */ } }
   function onStatus(o) {
+    smsNote(o, SMS_FOR[o.status]);
     const text = o.type === 'delivery' ? DELIVERY_PUSH[o.status] : STATUS_PUSH[o.status];
     if (text) push(customerTokens(o), o.type === 'delivery' && o.status === 'acknowledged' ? `Order ${o.id} received` : o.type === 'delivery' && o.status === 'done' ? `Order ${o.id} delivered` : `Order ${o.id}`, text, { kind: 'status', id: o.id, channel: 'orders' });
   }
@@ -293,6 +297,7 @@ module.exports = function delivery(x) {
     }
     if (x.onDeliveryStep) await x.onDeliveryStep(o, step, req);
     if (o.status !== before) { await x.onStatusChange(o, before, by); onStatus(o); }
+    if (step === 'onway') smsNote(o, 'onway');
     if (step === 'onway') push(customerTokens(o), `Order ${o.id}`, `${o.driver.name} is on the way with your order.`, { kind: 'status', id: o.id, channel: 'orders' });
     await orders.set(list);
     audit(by, `delivery-${step}`, o.id);
@@ -332,5 +337,5 @@ module.exports = function delivery(x) {
 
   // Version 17: say once at start whether Firebase push is set up (never the key itself).
   console.log(`Firebase push for staff phones: ${process.env.FCM_SERVICE_ACCOUNT ? 'set up' : 'NOT set up (phones ring only while the app is open)'}`);
-  return { tokId, ringStat: (t) => stats.get(t), push, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers, driverView, myId, tokens, spots, staffTokens, driverTokens, customerTokens, rideTokens };
+  return { tokId, ringStat: (t) => stats.get(t), push, smsNote, onNewOrder, onCustomerCancel, onTableCall, onStatus, trackFor, drivers, driverView, myId, tokens, spots, staffTokens, driverTokens, customerTokens, rideTokens };
 };
