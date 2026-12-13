@@ -15,6 +15,8 @@ const { roadRoute } = require('./routes');
 const PORT = process.env.PORT || 3000;
 const ROOT = path.join(__dirname, '..');
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(ROOT, 'data');
+const MIGRATE = require('./migrate');
+MIGRATE.bootImport(DATA_DIR); // moving to another Railway service (13 Dec 2026): unpack copied data before anything reads it
 const UPLOADS = path.join(DATA_DIR, 'uploads');
 const PROOFS = path.join(DATA_DIR, 'proofs');
 const AUDIT_FILE = path.join(DATA_DIR, 'audit.log');
@@ -790,10 +792,11 @@ app.use((req, res, next) => {
 });
 // The old Railway address forwards everything to the cafe's own domain (same path), so the address bar
 // shows pickmecafe.com.np. 308 for POST/PUT etc. keeps the method and body.
+MIGRATE.routes(app, DATA_DIR);
 const PUBLIC_HOST = String(process.env.PUBLIC_HOST || 'pickmecafe.com.np').trim().toLowerCase();
 app.use((req, res, next) => {
   const host = String(req.get('host') || '').toLowerCase().split(':')[0];
-  if (!PUBLIC_HOST || !host.endsWith('.up.railway.app')) return next();
+  if (!PUBLIC_HOST || process.env.HOST_REDIRECT === 'off' || !host.endsWith('.up.railway.app')) return next();
   res.redirect(req.method === 'GET' || req.method === 'HEAD' ? 301 : 308, `https://${PUBLIC_HOST}${req.originalUrl}`);
 });
 const rawImage = express.raw({ type: () => true, limit: '8mb' });
