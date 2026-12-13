@@ -1,6 +1,3 @@
-- Same gap between every card on the Counter (Coming up, reminder cards, cash cards, orders)
-- The five tiles at the top of the Counter are the same width; "Sales" is no longer cut short
-- Settings: the three Night look choices sit on one line
-- Arpana's dashboard: tiles in a row are the same height; Team now says "Not opened the app yet"
-- "Rider" instead of "driver" on the Counter and in More
-- The payment QR tile no longer mentions eSewa
+- Report a problem can send a picture of the screen you were on (tap to leave it out)
+- The Customers' and team chats, orders and SMS work the same; the website's safety fixes are on the server
+- Phones and versions: only the phones in use now, with each person's name

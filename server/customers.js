@@ -160,13 +160,40 @@ module.exports = function customers(x) {
     if (smsCount.day !== day) { smsCount.day = day; smsCount.n = 0; }
     return smsCount.n < (Number(process.env.SMS_DAILY_MAX) || 200);
   }
+  // Sparrow only accepts calls from whitelisted IPs. Railway Hobby has no fixed outgoing IP, so the call can go through a
+  // fixed-IP proxy: SPARROW_PROXY_URL = http(s)://user:pass@host:port (HTTP CONNECT). Without it, a plain request.
+  function sparrowPost(form) {
+    const https = require('https'); const http = require('http'); const tls = require('tls');
+    const opts = { method: 'POST', hostname: 'api.sparrowsms.com', path: '/v2/sms/', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(form), Connection: 'close', 'User-Agent': 'PickMeCafe-Website' } };
+    const send = (extra) => new Promise((resolve, reject) => {
+      const q = https.request({ ...opts, ...extra }, (res) => { let d = ''; res.setEncoding('utf8'); res.on('data', (c) => { if (d.length < 20000) d += c; }); res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, text: d })); });
+      q.setTimeout(15000, () => q.destroy(new Error('Sparrow did not answer in 15 s')));
+      q.on('error', reject); q.end(form);
+    });
+    const px = process.env.SPARROW_PROXY_URL;
+    if (!px) return send({});
+    return new Promise((resolve, reject) => {
+      let u; try { u = new URL(px); } catch { return reject(new Error('SPARROW_PROXY_URL is not a valid address')); }
+      const auth = u.username ? 'Basic ' + Buffer.from(decodeURIComponent(u.username) + ':' + decodeURIComponent(u.password)).toString('base64') : null;
+      const mod = u.protocol === 'https:' ? https : http;
+      const c = mod.request({ method: 'CONNECT', hostname: u.hostname, port: u.port || (u.protocol === 'https:' ? 443 : 80), path: 'api.sparrowsms.com:443', headers: { Host: 'api.sparrowsms.com:443', ...(auth ? { 'Proxy-Authorization': auth } : {}) } });
+      c.setTimeout(15000, () => c.destroy(new Error('The SMS proxy did not answer in 15 s')));
+      c.on('connect', (res, socket) => {
+        if (res.statusCode !== 200) { socket.destroy(); return reject(new Error('The SMS proxy refused: ' + res.statusCode)); }
+        const s = tls.connect({ socket, servername: 'api.sparrowsms.com' });
+        s.on('error', () => {}); // a reset after the answer must not stop the server
+        send({ createConnection: () => s, agent: false }).then((r) => { s.destroy(); resolve(r); }, (e) => { s.destroy(); reject(e); });
+      });
+      c.on('error', reject); c.end();
+    });
+  }
   async function sendSms(to, text) {
     if (!smsBudget()) { console.error('Code SMS: the daily limit for the website is reached'); throw new Error('We cannot send more SMS codes today. Please use your email, or try again tomorrow.'); }
     smsCount.n += 1;
     if (TEST) { console.log('TEST CODE', to, text); return; }
     const body = new URLSearchParams({ token: process.env.SPARROW_SMS_TOKEN, from: process.env.SPARROW_SMS_FROM, to, text });
     let r; let j = null; let raw = '';
-    try { r = await fetch('https://api.sparrowsms.com/v2/sms/', { method: 'POST', body, signal: AbortSignal.timeout(15000) }); raw = await r.text(); try { j = JSON.parse(raw); } catch { j = null; } } catch (e) { raw = e.message; }
+    try { r = await sparrowPost(body.toString()); raw = r.text; try { j = JSON.parse(raw); } catch { j = null; } } catch (e) { raw = e.message; }
     if (!r || !r.ok || (j && Number(j.response_code) !== 200)) { console.error('Code SMS failed:', r ? r.status : '-', raw.slice(0, 300)); throw new Error('We could not send the SMS. Please try again or use your email.'); }
   }
   /* ---------- 13 Dec 2026: SMS to customers about their order (Sparrow) ----------

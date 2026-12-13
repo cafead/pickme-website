@@ -1,6 +1,7 @@
 // Pick Me Cafe Staff: the cafe team's app. The login decides what it shows. Since 1.14 the bottom bar has four
 // things for counter staff and the owner: Counter, Billing, Chats (Customers | Team, two separate conversations) and
 // More (the owner's dashboard is inside More). The delivery driver gets Deliveries, Chats (the team) and More.
+import { grabSoon } from './src/shot';
 import './src/log'; // version 2.0: keeps the last log lines for "Report a problem" (first, so it sees everything)
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Animated, StyleSheet, UIManager, Platform, ActivityIndicator, Keyboard, AppState, BackHandler } from 'react-native';
@@ -249,7 +250,12 @@ function Shell() {
     ? [{ key: 'home', icon: '🛵', label: 'Deliveries', badge: (data.mine.active || []).length }, { key: 'chat', icon: '💬', label: 'Chats', badge: teamNew }, { key: 'more', icon: '☰', label: 'More' }]
     : [{ key: 'home', icon: '🛎', label: 'Counter', badge: fresh + (owner ? data.approvals.length + ((((data.duties || {}).handover || {}).waiting || []).length) : 0) }, { key: 'bill', icon: '🧾', label: 'Billing', badge: openTabs }, { key: 'chat', icon: '💬', label: 'Chats', badge: custNew + teamNew }, { key: 'more', icon: '☰', label: 'More' }];
   const pad = kb ? 0 : 72 + inset.bottom; // the room the bottom bar takes
-  const go = (k) => { if (k === tab && k === 'home') setHomeTop((n) => n + 1); if (k === tab && k === 'chat') setThread(''); if (k === 'more' && tab === 'more') setOwnerOpen(false); setTab(k); };
+  const go = (k) => {
+    if (k === tab && k === 'home') setHomeTop((n) => n + 1); if (k === tab && k === 'chat') setThread(''); if (k === 'more' && tab === 'more') setOwnerOpen(false);
+    // The screen they leave for More is kept for "Report a problem" (src/shot.js).
+    if (k === 'more' && tab !== 'more') { grabSoon().finally(() => setTab(k)); return; }
+    setTab(k);
+  };
   // The Chats tab: the driver only has the team's chat; everyone else switches between the customers' messages and
   // the team's chat. They stay two separate conversations; only the tab is shared.
   const teamSide = driver || side === 'team';
@@ -286,13 +292,30 @@ function Shell() {
   );
 }
 
+// 13 Dec 2026: a screen that breaks shows "Something went wrong" with Try again, instead of a white screen.
+class Oops extends React.Component {
+  constructor(props) { super(props); this.state = { err: null, n: 0 }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err) { console.error('Screen error:', err && err.message); }
+  render() {
+    if (!this.state.err) return <React.Fragment key={this.state.n}>{this.props.children}</React.Fragment>;
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: '#FAF6EF' }}>
+        <Text style={{ fontSize: 20, fontWeight: '700', color: '#2B2118', textAlign: 'center' }}>Something went wrong</Text>
+        <Text style={{ fontSize: 15, color: '#7A6A58', textAlign: 'center', marginTop: 8, lineHeight: 21 }}>Nothing you did. Tap Try again; if it keeps happening, close the app and open it again.</Text>
+        <Text onPress={() => this.setState((s) => ({ err: null, n: s.n + 1 }))} accessibilityRole="button" style={{ marginTop: 20, backgroundColor: '#8A6A2A', color: '#fff', fontWeight: '700', fontSize: 16, paddingHorizontal: 26, paddingVertical: 13, borderRadius: 999, overflow: 'hidden' }}>Try again</Text>
+      </View>
+    );
+  }
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
       <StatusBar style="light" />
       <Provider>
-        <ToastHost><View style={{ flex: 1, backgroundColor: C.bg }}><View style={frameStyle}><Shell /></View></View></ToastHost>
+        <ToastHost><View style={{ flex: 1, backgroundColor: C.bg }}><View style={frameStyle}><Oops><Shell /></Oops></View></View></ToastHost>
       </Provider>
       </KeyboardProvider>
     </SafeAreaProvider>
