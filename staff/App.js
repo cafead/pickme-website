@@ -292,13 +292,30 @@ function Shell() {
   );
 }
 
+// 13 Dec 2026: a screen that breaks shows "Something went wrong" with Try again, instead of a white screen.
+class Oops extends React.Component {
+  constructor(props) { super(props); this.state = { err: null, n: 0 }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err) { console.error('Screen error:', err && err.message); }
+  render() {
+    if (!this.state.err) return <React.Fragment key={this.state.n}>{this.props.children}</React.Fragment>;
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: '#FAF6EF' }}>
+        <Text style={{ fontSize: 20, fontWeight: '700', color: '#2B2118', textAlign: 'center' }}>Something went wrong</Text>
+        <Text style={{ fontSize: 15, color: '#7A6A58', textAlign: 'center', marginTop: 8, lineHeight: 21 }}>Nothing you did. Tap Try again; if it keeps happening, close the app and open it again.</Text>
+        <Text onPress={() => this.setState((s) => ({ err: null, n: s.n + 1 }))} accessibilityRole="button" style={{ marginTop: 20, backgroundColor: '#8A6A2A', color: '#fff', fontWeight: '700', fontSize: 16, paddingHorizontal: 26, paddingVertical: 13, borderRadius: 999, overflow: 'hidden' }}>Try again</Text>
+      </View>
+    );
+  }
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
       <StatusBar style="light" />
       <Provider>
-        <ToastHost><View style={{ flex: 1, backgroundColor: C.bg }}><View style={frameStyle}><Shell /></View></View></ToastHost>
+        <ToastHost><View style={{ flex: 1, backgroundColor: C.bg }}><View style={frameStyle}><Oops><Shell /></Oops></View></View></ToastHost>
       </Provider>
       </KeyboardProvider>
     </SafeAreaProvider>
