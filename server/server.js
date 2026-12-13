@@ -357,6 +357,21 @@ function cake4h(data) {
   return true;
 }
 if (cake4h(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// 13 Dec 2026 (owner: "since app is launched both in ios and android, update website with link to both"): the
+// customers' app is on Google Play since 12 Dec, so the Get the app card gets the Play link (once, only while it is
+// empty) and leaves "Launching soon".
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=np.com.pickmecafe.app';
+function playLink13(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.play13) return false;
+  data.appCard = data.appCard && typeof data.appCard === 'object' ? data.appCard : {};
+  if (!/^https:\/\//.test(data.appCard.googlePlay || '')) data.appCard.googlePlay = PLAY_URL;
+  if (!/^https:\/\//.test(data.appCard.appStore || '')) data.appCard.appStore = 'https://apps.apple.com/app/id6838835257';
+  data.appCard.soon = false;
+  data.fixes.play13 = true;
+  return true;
+}
+if (playLink13(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
@@ -2246,6 +2261,7 @@ async function restoreBackup(buf, by) {
     creamCold(next);
     cafePhone(next);
     feeNote201(next);
+    playLink13(next);
     deliveryCentre(next);
     googleReviewLink(next);
     next._rev = (current._rev || 1) + 1;

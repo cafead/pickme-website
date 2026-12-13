@@ -1467,7 +1467,7 @@
       </div>
       <p class="foot-line">${ICON.heart}<span${ed('footer.line')}>${esc(c.footer.line)}</span></p>
       ${c.footer.note ? `<p class="foot-note"${ed('footer.note')}>${esc(c.footer.note)}</p>` : ''}
-      <p class="foot-links">${visible(c, 'school') ? `<a href="/school">${esc((c.school && c.school.title) || 'Barista School')}</a> · ` : ''}${jobOn(c) ? `<button type="button" class="link-btn foot-job" data-act="job">${esc(c.jobs.title || 'Work at Pick Me')}</button> · ` : ''}<a href="/app">Get the Pick Me app</a> · <a href="/privacy">Privacy</a></p>
+      <p class="foot-links">${visible(c, 'school') ? `<a href="/school">${esc((c.school && c.school.title) || 'Barista School')}</a> · ` : ''}${jobOn(c) ? `<button type="button" class="link-btn foot-job" data-act="job">${esc(c.jobs.title || 'Work at Pick Me')}</button> · ` : ''}${appFootLinks(c)}<a href="/privacy">Privacy</a></p>
       <p class="foot-staff"><button type="button" class="lock-btn" data-act="lock" aria-label="Staff login: tap twice">${ICON.lock}</button></p>
     </footer>
     ${bar.show !== false && (links.length || wa) ? `<div class="float-bar">${links.map((s) => icon(s, 'fb')).join('')}${wa ? waIcon('fb') : ''}</div>` : ''}
@@ -3610,6 +3610,16 @@
   });
 
   /* "get the app" card under the map */
+  // 13 Dec 2026: the footer names both stores once the app is out (App Store and Google Play links from the
+  // Get the app card); while "Launching soon" or without links it keeps the one /app link.
+  function appFootLinks(c) {
+    const a = c.appCard || {};
+    const ok = (u) => (/^https:\/\//.test(u || '') ? u : '');
+    const ios = a.soon === false ? ok(a.appStore) : '';
+    const play = a.soon === false ? ok(a.googlePlay) : '';
+    if (!ios && !play) return '<a href="/app">Get the Pick Me app</a> · ';
+    return `Get the app: ${ios ? `<a href="${esc(ios)}" target="_blank" rel="noopener">App Store</a>` : ''}${ios && play ? ' · ' : ''}${play ? `<a href="${esc(play)}" target="_blank" rel="noopener">Google Play</a>` : ''} · `;
+  }
   function appCardHtml(c) {
     const a = c.appCard || {};
     const ok = (u) => (/^https:\/\//.test(u || '') ? u : '');
