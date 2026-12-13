@@ -57,13 +57,8 @@ appId: np.com.pickmecafe.app
     id: "f-phone"
 - eraseText: 20
 - inputText: "9800000006"
-# a tap on plain text closes the keyboard on both phones
-- tapOn:
-    text: "(?i)payment"
-    optional: true
-- tapOn:
-    text: "Ordering from abroad.*"
-    optional: true
+# the number pad stays up after a tap on plain text: close it (its footer with Place order hides while typing)
+- hideKeyboard
 - scrollUntilVisible:
     element: "Place order"
     direction: DOWN
