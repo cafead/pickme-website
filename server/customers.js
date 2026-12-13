@@ -205,7 +205,7 @@ module.exports = function customers(x) {
     if (/^socks5?h?:$/.test(su.protocol)) return socksTunnel(su, 'api.sparrowsms.com', 443).then((socket) => {
       const s = tls.connect({ socket, servername: 'api.sparrowsms.com' });
       s.on('error', () => {});
-      return send({ createConnection: () => s, agent: false }).finally(() => s.destroy());
+      return send({ createConnection: () => s }).finally(() => s.destroy());
     });
     return new Promise((resolve, reject) => {
       const u = su;
@@ -217,7 +217,7 @@ module.exports = function customers(x) {
         if (res.statusCode !== 200) { socket.destroy(); return reject(new Error('The SMS proxy refused: ' + res.statusCode)); }
         const s = tls.connect({ socket, servername: 'api.sparrowsms.com' });
         s.on('error', () => {}); // a reset after the answer must not stop the server
-        send({ createConnection: () => s, agent: false }).then((r) => { s.destroy(); resolve(r); }, (e) => { s.destroy(); reject(e); });
+        send({ createConnection: () => s }).then((r) => { s.destroy(); resolve(r); }, (e) => { s.destroy(); reject(e); });
       });
       c.on('error', reject); c.end();
     });
