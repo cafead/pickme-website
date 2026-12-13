@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import * as api from './src/api';
 import { Pressable } from './src/press';
 import { StatusBar } from 'expo-status-bar';
+import { xmasLook, XmasGarland, XmasSnow } from './src/Xmas';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store';
 import { setupNotifications } from './src/notify';
@@ -69,7 +70,7 @@ function Welcome() {
   return (
     <View style={[st.welcome, { paddingTop: inset.top + 40, paddingBottom: inset.bottom + 24 }]}>
       <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-        <Image source={require('./assets/logo.png')} style={{ width: 120, height: 120, borderRadius: 60 }} />
+        <Image source={require('./assets/logo.png')} style={{ width: 120, height: 120, resizeMode: 'contain' }} accessibilityLabel="Pick Me Cafe" />
         <Text style={st.wTitle}>Welcome to {name}</Text>
         <Text style={st.wSub}>Order coffee and cakes, see your order live, and earn points on every order.</Text>
       </View>
@@ -171,7 +172,7 @@ function Shell() {
   if (!content) {
     return (
       <View style={[st.center, { paddingTop: inset.top }]}>
-        <Image source={require('./assets/logo.png')} style={{ width: 110, height: 96, resizeMode: 'contain' }} />
+        <Image source={require('./assets/logo.png')} style={{ width: 100, height: 100, resizeMode: 'contain' }} />
         <Text style={st.splash}>PICK ME CAFE</Text>
         {loadError && ready ? (
           <View style={{ alignItems: 'center', paddingHorizontal: 30 }}>
@@ -184,6 +185,7 @@ function Shell() {
   }
 
   const tabList = TABS;
+  const xm = xmasLook(content);
 
   const count = cart.reduce((s, l) => s + l.qty, 0);
   const total = cart.reduce((s, l) => s + l.qty * l.price, 0);
@@ -202,6 +204,7 @@ function Shell() {
 
   return (
     <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={{ flex: 1, backgroundColor: C.bg, paddingTop: inset.top }}>
+      {xm && xm.garland ? <XmasGarland /> : null}
       <View style={{ flex: 1 }}>
         {tab === 'home' ? <Home go={go} openEvent={setEvent} orderUsual={orderUsual} /> : null}
         {tab === 'menu' ? <Menu go={go} pickItem={pickItem} /> : null}
@@ -219,11 +222,12 @@ function Shell() {
         </Pressable>
       ) : null}
 
-      <View style={[st.tabs, { paddingBottom: Math.max(inset.bottom, 8) }, kb && { display: 'none' }]}>
+      {xm && xm.snow ? <XmasSnow /> : null}
+      <View style={[st.tabs, { paddingBottom: Math.max(inset.bottom, 8) }, xm && { backgroundColor: xm.band, borderTopColor: xm.mark }, kb && { display: 'none' }]}>
         {tabList.map((t) => (
           <Pressable key={t.id} onPress={() => setTab(t.id)} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} accessibilityLabel={t.label}>
             <Text style={[st.tabIcon, tab === t.id && { opacity: 1 }]}>{t.icon}</Text>
-            <Text style={[st.tabText, tab === t.id && { color: C.goldDark, fontWeight: '700' }]}>{t.label}</Text>
+            <Text style={[st.tabText, xm && { color: xm.ink }, tab === t.id && { color: xm ? xm.on : C.goldDark, fontWeight: '700' }]}>{t.label}</Text>
             {t.id === 'orders' && live ? <View style={st.badge}><Text style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>{live}</Text></View> : null}
           </Pressable>
         ))}

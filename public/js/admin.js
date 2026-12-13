@@ -94,6 +94,14 @@
       f('brand.phone', 'Phone number shown on the site'), f('brand.whatsapp', 'WhatsApp number with country code (977...)'),
       f('brand.open', 'Opens at', 'time'), f('brand.close', 'Closes at', 'time'), f('brand.hoursText', 'Opening hours as written on the site'),
     ] },
+    { title: 'Christmas look', scroll: 'hero', note: 'The festive look shows on the website and the customers\' app between the two dates (Nepal time), when switched on. Preview any look before it starts: open the website with ?xmas=velvetroyal (or velvet, royal, frost) at the end of the address. Snow and moving things stop for phones that ask for less motion.', fields: [
+      f('christmas.on', 'Christmas look on (between the dates below)', 'toggle'),
+      f('christmas.look', 'Look', 'select', { options: () => [['velvetroyal', 'Velvet green and royal red (with Pick Me gold)'], ['velvet', 'Velvet green'], ['royal', 'Royal red'], ['frost', 'Winter white (frost and red)']] }),
+      f('christmas.from', 'Starts on', 'date'), f('christmas.to', 'Ends after', 'date'),
+      f('christmas.snow', 'Falling snow', 'toggle'), f('christmas.garland', 'Pine garland with lights under the top bar', 'toggle'),
+      f('christmas.frames', 'Gold frames and garlands on menu cards', 'toggle'), f('christmas.sleigh', 'Santa\'s sleigh and moon over the big photo', 'toggle'),
+      f('christmas.elf', 'Little elf waving on the big photo', 'toggle'),
+    ] },
     { title: 'Colours, fonts and sizes', scroll: 'hero', fields: [
       f('theme.bg', 'Page background', 'color'), f('theme.surface', 'Cards and boxes', 'color'), f('theme.ink', 'Text', 'color'),
       f('theme.muted', 'Soft text', 'color'), f('theme.accent', 'Headings and highlights', 'color'), f('theme.button', 'Buttons', 'color'), f('theme.gold', 'Fine lines and decoration', 'color'),
@@ -286,7 +294,18 @@
       f('payment.esewa.enabled', 'Accept eSewa', 'toggle'), f('payment.esewa.qr', 'eSewa QR picture', 'image'), f('payment.esewa.account', 'eSewa name or number shown under the QR'),
       f('payment.fonepay.enabled', 'Accept Fonepay', 'toggle'), f('payment.fonepay.qr', 'Fonepay QR picture', 'image'), f('payment.fonepay.account', 'Fonepay name shown under the QR'),
     ] },
+    { title: 'SMS to customers (Sparrow)', scroll: 'menu', note: 'Short SMS about an order, sent to Nepali mobiles only, and only while Sparrow SMS is set up on Railway (SPARROW_SMS_TOKEN and SPARROW_SMS_FROM). Each SMS costs money. In a text: {id} = order number, {link} = the page where the customer follows the order, {rider} = the rider\'s name and phone, {phone} = the cafe\'s phone. Send a test SMS in the next panel.', fields: [
+      f('sms.orders', 'Send SMS about orders', 'toggle'),
+      f('sms.received', 'When staff receive the order', 'toggle'), f('sms.receivedText', 'Text: received', 'area'),
+      f('sms.ready', 'When a pickup order is ready', 'toggle'), f('sms.readyText', 'Text: ready for pickup', 'area'),
+      f('sms.onway', 'When the rider leaves with a delivery', 'toggle'), f('sms.onwayText', 'Text: on the way', 'area'),
+      f('sms.cancelled', 'When the cafe cancels an order', 'toggle'), f('sms.cancelledText', 'Text: cancelled', 'area'),
+    ] },
+    { title: 'SMS: test and last messages', scroll: 'menu', custom: smsPanel, note: 'Shows whether SMS is on, how many were sent today, and the last messages. Send a test SMS to your own phone after the Sparrow details are on Railway.' },
     { title: 'New features: on or off', scroll: 'menu', note: 'Switch off any of these at once if something does not work as it should. Nothing is lost: switch it back on later.', fields: [
+      f('ordering.delivery', 'Online orders: Delivery', 'toggle'),
+      f('ordering.pickup', 'Online orders: Pickup / takeaway (whole cakes can always be picked up)', 'toggle'),
+      f('ordering.dinein', 'Online orders: At the cafe (guests who scan the QR on their table can always order to their table)', 'toggle'),
       f('features.accounts', 'Customer accounts (sign up with email code, password, settings)', 'toggle'),
       f('features.points', 'Loyalty points', 'toggle'),
       f('features.liveStatus', 'Live order status for customers', 'toggle'),
@@ -550,6 +569,24 @@
     status();
     drawReminders();
     flash(`Backup restored: ${res.website ? 'website, ' : ''}${res.photos} new photos, ${res.orders} orders, ${res.bookings} bookings.`);
+  }
+  // 13 Dec 2026: Sparrow SMS status, the last order SMS and a test message (owner).
+  function smsPanel(body) {
+    const draw = async () => {
+      body.replaceChildren(h('p', { class: 'pk-note' }, 'Checking…'));
+      let st;
+      try { st = await api('GET', '/api/admin/sms'); } catch (e) { body.replaceChildren(h('p', { class: 'pk-note' }, e.message)); return; }
+      const phone = h('input', { type: 'tel', inputmode: 'tel', maxlength: 14, placeholder: '98XXXXXXXX', 'aria-label': 'Phone number for the test SMS' });
+      const send = h('button', { type: 'button', class: 'pk-btn', onclick: async () => {
+        send.disabled = true;
+        try { await api('POST', '/api/admin/sms/test', { phone: phone.value }); flash('Test SMS sent.'); draw(); } catch (e) { flash(e.message, true); } finally { send.disabled = false; }
+      } }, 'Send a test SMS');
+      body.replaceChildren(
+        h('p', {}, st.on ? `SMS is ON${st.test ? ' (test mode: printed in the log)' : ''}. Sent today: ${st.sentToday} of ${st.dailyMax}.` : 'SMS is OFF: put SPARROW_SMS_TOKEN and SPARROW_SMS_FROM on Railway and press Deploy.'),
+        h('div', { class: 'pk-row' }, phone, send),
+        st.log.length ? h('ul', { class: 'pk-sizes' }, st.log.map((l) => h('li', {}, `${new Date(l.at).toLocaleString()} · ${l.order || ''} ${l.ev || ''} · ${l.ok ? `sent to ${l.to}` : `NOT sent: ${l.error}`}`))) : h('p', { class: 'pk-note' }, 'No order SMS yet since the last restart.'));
+    };
+    draw();
   }
   function calendarPanel(body) {
     const today = BS.todayAD();
@@ -1384,6 +1421,7 @@
     ['tables', '🔳', 'Table QR codes', 'Print a QR code for every table'],
   ];
   const OWNER_TILES = [
+    ['/admin/letters', '✒️', 'Letters', 'Write on the letterhead, signed and stamped; keep scans'],
     ['security', '👥', 'Staff and security', 'Staff logins, riders, your password'],
     ['history', '🗂️', 'History and backup', 'Older versions, backups, activity log'],
   ];

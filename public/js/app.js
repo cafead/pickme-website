@@ -137,7 +137,42 @@
     const href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(name).replace(/%20/g, '+')}${spec || ''}&display=swap`;
     if (el.getAttribute('href') !== href) el.setAttribute('href', href);
   }
+  /* ---------- 13 Dec 2026: the Christmas look (Admin > Christmas look) ----------
+   * Between content.christmas.from and .to (Nepal days) the colours follow the chosen look and /js/xmas.js adds the
+   * snow, the garland under the top bar, the sleigh, the elf and the menu-card garlands. ?xmas=<look> shows a look
+   * at any time (for the owner to try one); ?xmas=off hides it. */
+  const XMAS_LOOKS = {
+    velvetroyal: { bg: '#FBF3E6', surface: '#FFFCF6', ink: '#2E2118', muted: '#6B5A48', accent: '#9E1B22', gold: '#C9A04E', button: '#9E1B22' },
+    velvet: { bg: '#F8F3E8', surface: '#FFFCF6', ink: '#1F2A22', muted: '#5D6658', accent: '#1E5C3F', gold: '#C9A04E', button: '#1E5C3F' },
+    royal: { bg: '#FBF1EA', surface: '#FFFBF6', ink: '#3A1A14', muted: '#6E5048', accent: '#8E1620', gold: '#C9A04E', button: '#8E1620' },
+    frost: { bg: '#FAF8F4', surface: '#FFFFFF', ink: '#24324A', muted: '#5E6878', accent: '#A3121B', gold: '#B89A5A', button: '#A3121B' },
+  };
+  function xmasLook(c) {
+    const q = (new URLSearchParams(location.search).get('xmas') || '').toLowerCase();
+    if (q === 'off') return '';
+    if (XMAS_LOOKS[q]) return q;
+    const x = (c && c.christmas) || {};
+    if (!x.on) return '';
+    const today = new Date(Date.now() + 345 * 60e3).toISOString().slice(0, 10);
+    if ((x.from && today < x.from) || (x.to && today > x.to)) return '';
+    return XMAS_LOOKS[x.look] ? x.look : 'velvetroyal';
+  }
+  function applyXmas(c) {
+    const look = xmasLook(c);
+    const h = document.documentElement;
+    Object.keys(XMAS_LOOKS).forEach((k) => h.classList.toggle(`xmas-${k}`, look === k));
+    h.classList.toggle('xmas', Boolean(look));
+    if (!look) { if (window.PMXmas) window.PMXmas.stop(); return; }
+    const x = c.christmas || {};
+    ['snow', 'garland', 'sleigh', 'elf', 'frames'].forEach((k) => h.classList.toggle(`xmas-no-${k}`, x[k] === false));
+    if (!document.getElementById('xmas-css')) {
+      const l = document.createElement('link'); l.id = 'xmas-css'; l.rel = 'stylesheet'; l.href = `/css/xmas.css?v=${window.PM_V || ''}`; document.head.appendChild(l);
+      const sc = document.createElement('script'); sc.id = 'xmas-js'; sc.src = `/js/xmas.js?v=${window.PM_V || ''}`; sc.defer = true; document.head.appendChild(sc);
+    } else if (window.PMXmas) window.PMXmas.refresh();
+  }
   function applyTheme(t) {
+    const look = xmasLook(S.c);
+    if (look) t = Object.assign({}, t, XMAS_LOOKS[look]);
     const st = document.documentElement.style;
     const set = (k, v) => st.setProperty(k, v);
     const color = (v, d) => (/^#[0-9a-f]{3,8}$/i.test(v || '') ? v : d);
@@ -1467,7 +1502,7 @@
       </div>
       <p class="foot-line">${ICON.heart}<span${ed('footer.line')}>${esc(c.footer.line)}</span></p>
       ${c.footer.note ? `<p class="foot-note"${ed('footer.note')}>${esc(c.footer.note)}</p>` : ''}
-      <p class="foot-links">${visible(c, 'school') ? `<a href="/school">${esc((c.school && c.school.title) || 'Barista School')}</a> · ` : ''}${jobOn(c) ? `<button type="button" class="link-btn foot-job" data-act="job">${esc(c.jobs.title || 'Work at Pick Me')}</button> · ` : ''}<a href="/app">Get the Pick Me app</a> · <a href="/privacy">Privacy</a></p>
+      <p class="foot-links">${visible(c, 'school') ? `<a href="/school">${esc((c.school && c.school.title) || 'Barista School')}</a> · ` : ''}${jobOn(c) ? `<button type="button" class="link-btn foot-job" data-act="job">${esc(c.jobs.title || 'Work at Pick Me')}</button> · ` : ''}${appFootLinks(c)}<a href="/privacy">Privacy</a></p>
       <p class="foot-staff"><button type="button" class="lock-btn" data-act="lock" aria-label="Staff login: tap twice">${ICON.lock}</button></p>
     </footer>
     ${bar.show !== false && (links.length || wa) ? `<div class="float-bar">${links.map((s) => icon(s, 'fb')).join('')}${wa ? waIcon('fb') : ''}</div>` : ''}
@@ -1559,6 +1594,7 @@
     if (PREVIEW) window.scrollTo(0, y);
     schoolScroll();
     navHeight();
+    applyXmas(c);
   }
   // The top bar is taller when the closed notice or the table bar shows; the menu tabs stick just under it.
   function navHeight() {
@@ -1961,8 +1997,16 @@
     // Every order starts as: at the cafe, now, pay later (a cake pre-order keeps its own choices).
     // 28 Nov 2026: "At the cafe" is preselected only for table-QR guests and for guests whose phone says they are at the cafe.
     // Anyone else (or when the location is not known) chooses At the cafe, Pickup or Delivery themselves.
+    // 13 Dec 2026 (owner): admin chooses the ways of ordering online (c.ordering). A table-QR guest can always order
+    // to their table and a whole cake can always be picked up. With one way left, it is chosen and the choice hidden.
+    const ow = c.ordering || {};
+    const ways = ['dinein', 'pickup', 'delivery'].filter((t) => (t === 'dinein' && TABLE) || (t === 'pickup' && hasWhole) || (ow[t] !== false && !(t === 'delivery' && c.deliveryOff && (ow.dinein !== false || ow.pickup !== false || hasWhole || TABLE))));
     let type = TABLE ? 'dinein' : (pre.type || (S.near === true ? 'dinein' : ''));
     if (type === 'delivery' && S.c.deliveryOff) type = '';
+    if (type && !ways.includes(type)) type = '';
+    if (ways.length === 1) type = ways[0];
+    const oneWay = ways.length === 1;
+    const wayRadio = (t, label) => (ways.includes(t) ? `<input type="radio" name="type" id="co-${t}" value="${t}"${type === t ? ' checked' : ''}><label for="co-${t}"${t === 'delivery' ? ' id="co-delivery-l"' : ''}>${label}</label>` : '');
     const later = hasWhole || (!TABLE && pre.when === 'later') || !isOpen(c);
     const notice = Math.max(Number(c.cake.noticeHours) || 0, ...lines.map((l) => l.notice || 0));
     const wantsPhoto = lines.some((l) => l.photo);
@@ -1971,19 +2015,18 @@
     // A pay-now choice shows only when it is switched on AND its QR picture is uploaded (27 Nov 2026).
     // 9 Dec 2026: with Fonepay checkout on, "Pay now with Fonepay" is the QR with the amount, checked with Fonepay (no screenshot).
     const methods = ['esewa', 'fonepay'].filter((m) => c.payment[m] && c.payment[m].enabled !== false && safeUrl(c.payment[m].qr) && !(m === 'fonepay' && S.fpOn));
-    const phoneNeeded = type === 'pickup' || type === 'delivery';
+    const phoneNeeded = true; // 13 Dec 2026: every online order leaves a phone number
     return `<div class="shade" data-act="close"></div>
       <div class="modal" role="dialog" aria-label="Your order">
         <header><h2>Your order</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>
         <form class="form" data-form="checkout" novalidate>
           <div class="f--wide" id="co-sum">${sumHtml(type)}</div>
-          <fieldset class="f f--wide seg" id="co-type"><legend>How would you like it?</legend>
-            <input type="radio" name="type" id="co-dinein" value="dinein"${type === 'dinein' ? ' checked' : ''}><label for="co-dinein">At the cafe</label>
-            <input type="radio" name="type" id="co-pickup" value="pickup"${type === 'pickup' ? ' checked' : ''}><label for="co-pickup">Pickup</label>
-            ${c.deliveryOff ? '' : `<input type="radio" name="type" id="co-delivery" value="delivery"${type === 'delivery' ? ' checked' : ''}><label for="co-delivery" id="co-delivery-l">Delivery +${rs(feeNow())}</label>`}
+          <fieldset class="f f--wide seg" id="co-type"${oneWay ? ' hidden' : ''}><legend>How would you like it?</legend>
+            ${wayRadio('dinein', 'At the cafe')}${wayRadio('pickup', 'Pickup')}${wayRadio('delivery', `Delivery +${rs(feeNow())}`)}
           </fieldset>
-          <p class="field-err f--wide" id="co-type-err" role="alert" hidden>Please choose one: At the cafe, Pickup or Delivery.</p>
-          ${c.deliveryOff ? '<p class="hint f--wide">Delivery is not available right now. You can order for pickup or at the cafe.</p>' : ''}
+          ${oneWay ? `<p class="co-way f--wide">${ICON.pin}<span>${{ dinein: TABLE ? `At the cafe · table ${esc(TABLE)}` : 'At the cafe', pickup: 'Pickup from the cafe', delivery: `Delivery in Hetauda · +${rs(feeNow())}` }[type]}</span></p>` : ''}
+          <p class="field-err f--wide" id="co-type-err" role="alert" hidden>Please choose one: ${ways.map((t) => ({ dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery' }[t])).join(', ')}.</p>
+          ${c.deliveryOff && ways.includes('delivery') ? '<p class="hint f--wide">Delivery is not available right now. Please call us or try again later.</p>' : c.deliveryOff && ow.delivery !== false ? '<p class="hint f--wide">Delivery is not available right now.</p>' : ''}
           <p class="deliv-note f--wide" id="co-deliv-note" hidden></p>
           <label class="f" id="co-table"${type === 'dinein' ? '' : ' hidden'}><span>${TABLE ? 'Table number <small>(from the QR on your table)</small>' : 'Table number (optional)'}</span>${TABLE ? `<input name="tableNo" id="co-tableno" maxlength="20" value="${esc(TABLE)}" inputmode="numeric" class="is-table">` : `<select name="tableNo" id="co-tableno"><option value="">Choose your table</option>${Array.from({ length: Number(c.tables) || 5 }, (_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join('')}</select>`}</label>
           <p class="hint f--wide">Ordering from abroad? Enter the name and phone of the person collecting.</p>
@@ -2189,7 +2232,7 @@
         if (er) er.hidden = false;
         throw new Error('Please choose how you would like it: At the cafe, Pickup or Delivery.');
       }
-      if (d.type !== 'dinein' && !String(d.phone || '').trim()) throw new Error('Please enter your phone number so we can reach you.');
+      if (!String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number so we can reach you.'); }
       if (payNow && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number: we call you to confirm the payment.'); }
       if (fpApi && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number so we can reach you about your order.'); }
       if (d.when === 'later' && (!d.date || !d.time)) throw new Error('Please choose a date and time.');
@@ -2198,7 +2241,7 @@
       const picked = form.elements.ref && form.elements.ref.files[0];
       const refPhoto = picked ? await sendPicture(picked) : ((S.preset && S.preset.refPhoto) || S.cakePhoto || '');
       const res = await post('/api/orders', {
-        name: d.name, phone: d.phone, type: d.type, address: d.address, tableNo: d.tableNo, when: d.when, date: d.date, dateBs: d.dateBs, time: d.time,
+        name: d.name, phone: d.phone, type: d.type, address: d.address, tableNo: d.tableNo, fromTable: Boolean(TABLE), when: d.when, date: d.date, dateBs: d.dateBs, time: d.time,
         cakeMessage: d.cakeMessage, occasion: d.occasion, refPhoto, notes: d.notes, method: d.method, proof, txn: payNow ? d.txn : '',
         location: d.type === 'delivery' && S.coLoc ? S.coLoc : null, change: d.method === 'cod' ? Number(d.change) || 0 : 0,
         device: DEVICE, usePoints: form.elements.usePoints && form.elements.usePoints.checked ? Number(form.elements.usePoints.value) || 0 : 0,
@@ -2571,9 +2614,9 @@
     const t = ($('input[name=type]:checked', form) || {}).value;
     const m = ($('input[name=method]:checked', form) || {}).value;
     const payNow = m && !['later', 'cod'].includes(m);
-    const need = t === 'pickup' || t === 'delivery' || payNow;
+    const need = true; // 13 Dec 2026: every online order leaves a phone number
     $('#co-phone').required = need;
-    $('#co-phone-label').textContent = need ? (payNow && m !== 'fonepayapi' ? 'Phone (we call to confirm the payment)' : 'Phone') : 'Phone (optional)';
+    $('#co-phone-label').textContent = payNow && m !== 'fonepayapi' ? 'Phone (we call to confirm the payment)' : 'Phone';
   }
   let searchTimer = null;
   document.addEventListener('input', (e) => {
@@ -3370,7 +3413,7 @@
       store.set('pm_phone', p);
       A.look = await call('POST', '/api/lookup', { phone: p, device: DEVICE });
       paintAccount();
-      if (!A.look.orders.length) toast(A.look.account ? 'No orders from this device yet. Sign in to see them all.' : 'No orders with this number from this device yet.');
+      if (!A.look.orders.length) toast('No orders with this number from this device yet. If you have an account, sign in to see them all.');
     },
     async signin(d) {
       const r = await call('POST', '/api/account/login', { id: d.id, password: d.password });
@@ -3610,6 +3653,16 @@
   });
 
   /* "get the app" card under the map */
+  // 13 Dec 2026: the footer names both stores once the app is out (App Store and Google Play links from the
+  // Get the app card); while "Launching soon" or without links it keeps the one /app link.
+  function appFootLinks(c) {
+    const a = c.appCard || {};
+    const ok = (u) => (/^https:\/\//.test(u || '') ? u : '');
+    const ios = a.soon === false ? ok(a.appStore) : '';
+    const play = a.soon === false ? ok(a.googlePlay) : '';
+    if (!ios && !play) return '<a href="/app">Get the Pick Me app</a> · ';
+    return `Get the app: ${ios ? `<a href="${esc(ios)}" target="_blank" rel="noopener">App Store</a>` : ''}${ios && play ? ' · ' : ''}${play ? `<a href="${esc(play)}" target="_blank" rel="noopener">Google Play</a>` : ''} · `;
+  }
   function appCardHtml(c) {
     const a = c.appCard || {};
     const ok = (u) => (/^https:\/\//.test(u || '') ? u : '');

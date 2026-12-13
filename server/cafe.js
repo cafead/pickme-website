@@ -469,6 +469,7 @@ module.exports = function cafe(x) {
     if (['pending', 'acknowledged'].includes(before)) await BILLS.returnStock((o.lines || []).map((l) => ({ key: `${l.itemId}|${l.label || ''}`, qty: l.qty }))).catch(() => {});
     await deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Order ${o.id} cancelled: ${text}`, amount: o.total });
     audit(who(req), 'order-cancelled', `${o.id} ${text}`);
+    if (DELIV.smsNote) DELIV.smsNote(o, 'cancelled');
     DELIV.push(DELIV.customerTokens(o), `Order ${o.id} was cancelled`, `${text}. Please call the cafe if you have a question.`, { kind: 'status', id: o.id, channel: 'orders' });
     if (o.driver) DELIV.push(DELIV.driverTokens(o.driver.id), `${o.id} CANCELLED`, 'Do not come for it.', { kind: 'delivery', id: o.id, channel: 'alarm' });
     res.json(o);
