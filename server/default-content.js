@@ -461,7 +461,7 @@ module.exports = {
   // are set on Railway, to Nepali mobiles). {id} = order number, {link} = the order's tracking link, {rider} = the
   // rider's name and phone, {phone} = the cafe's phone.
   sms: {
-    orders: true, received: true, ready: true, onway: true, cancelled: true,
+    orders: false, received: true, ready: true, onway: true, cancelled: true,
     receivedText: 'Pick Me Cafe: we have received your order {id} and are preparing it. Follow it here: {link}',
     readyText: 'Pick Me Cafe: your order {id} is ready for pickup. See you soon!',
     onwayText: 'Pick Me Cafe: your order {id} is on the way. Rider: {rider}. Follow it: {link}',

@@ -415,6 +415,16 @@ function ways13(data) {
   return true;
 }
 if (ways13(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// 13 Dec 2026 (owner: "no need to integrate sms for order, on the way or cancelled for now; in-app notification is good"):
+// order SMS switched off once (Admin > SMS to customers can turn them on again). SMS stays for sign-in codes.
+function smsOff13(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.smsOff13) return false;
+  data.fixes.smsOff13 = true;
+  data.sms = Object.assign({}, data.sms, { orders: false });
+  return true;
+}
+if (smsOff13(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.

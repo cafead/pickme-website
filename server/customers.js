@@ -97,8 +97,12 @@ module.exports = function customers(x) {
     addresses: Array.isArray(c.addresses) ? c.addresses : [], hidden: Array.isArray(c.hidden) ? c.hidden : [],
     hasPassword: Boolean(c.hash), google: Boolean(c.google), apple: Boolean(c.apple), prefs: Object.assign({ orderUpdates: true, offers: false }, c.prefs || {}), createdAt: c.createdAt,
   });
+  // 13 Dec 2026 (owner: "the app never logs a customer out on its own"): a sign-in lasts 10 years and is renewed
+  // whenever the app or website asks who is signed in (/api/account/me). Only the customer's own sign out, a password
+  // change (other phones), or deleting the account end it.
+  const KEEP_DAYS = 3650;
   function issueCust(c) {
-    const body = Buffer.from(JSON.stringify({ c: c.id, v: c.v || 0, exp: Date.now() + 180 * 864e5 })).toString('base64url');
+    const body = Buffer.from(JSON.stringify({ c: c.id, v: c.v || 0, exp: Date.now() + KEEP_DAYS * 864e5 })).toString('base64url');
     return `${body}.${sign('cust:' + body)}`;
   }
   function readCust(req) {
@@ -115,12 +119,14 @@ module.exports = function customers(x) {
       const p = JSON.parse(Buffer.from(body, 'base64url').toString());
       if (!(p.exp > Date.now())) return null;
       const c = people.get().find((y) => y.id === p.c);
-      return c && (c.v || 0) === (p.v || 0) ? c : null;
+      if (!c || (c.v || 0) !== (p.v || 0)) return null;
+      req.custTok = { exp: p.exp, via: m ? 'cookie' : 'bearer' };
+      return c;
     } catch { return null; }
   }
   function custCookie(req, res, token) {
     const secure = req.secure ? '; Secure' : '';
-    res.append('Set-Cookie', `pm_cust=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? 180 * 86400 : 0}${secure}`);
+    res.append('Set-Cookie', `pm_cust=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? 400 * 86400 : 0}${secure}`);
   }
   const findLogin = (id) => {
     const t = String(id || '').trim().toLowerCase();
@@ -246,11 +252,16 @@ module.exports = function customers(x) {
     smsMonth.set({ ...m, n, warned: warn ? m.month : m.warned });
     if (warn) { console.error(`SMS: ${n} of ${max} this month (free proxy limit). Codes keep going until ${max - 2}; order SMS stopped.`); try { if (x.ownerNotice) x.ownerNotice(`SMS: ${n} of ${max} used this month`, 'The free SMS route is nearly used up. Sign-in codes still go by SMS until the limit, then by email only. It starts again on the 1st.'); } catch (e) { /* notice is optional */ } }
   }
+  // 13 Dec 2026 (owner: "no customer gets more than about 20 a month"): at most SMS_PER_MONTH (20) codes per number
+  // a calendar month, kept in sms-month.json `per` { number: count } (cleared on the 1st).
+  function numberRoom(to) { monthUsed(); const per = smsMonth.get().per || {}; return (per[to] || 0) < (Number(process.env.SMS_PER_MONTH) || 20); }
+  function numberCount(to) { monthUsed(); const m = smsMonth.get(); const per = Object.assign({}, m.per); per[to] = (per[to] || 0) + 1; smsMonth.set({ ...m, per }); }
   async function sendSms(to, text, kind = 'code') {
     if (!smsBudget()) { console.error('Code SMS: the daily limit for the website is reached'); throw new Error('We cannot send more SMS codes today. Please use your email, or try again tomorrow.'); }
     if (!monthRoom(kind)) { console.error(`SMS (${kind}) not sent: the monthly limit of the free SMS route is reached`); throw new Error(kind === 'order' ? 'Order SMS are paused for this month (free SMS limit).' : 'We cannot send SMS codes right now. Please use your email instead.'); }
     smsCount.n += 1;
     monthCount();
+    if (kind === 'code') numberCount(to);
     if (TEST) { console.log('TEST CODE', to, text); return; }
     const body = new URLSearchParams({ token: process.env.SPARROW_SMS_TOKEN, from: process.env.SPARROW_SMS_FROM, to, text });
     let r; let j = null; let raw = '';
@@ -409,11 +420,15 @@ module.exports = function customers(x) {
     const me = readCust(req);
     const exists = people.get().find((c) => (email ? c.email === email : c.phone === phone));
     if (purpose === 'signup' && exists && exists.hash) return bad(res, 'There is already an account with this. Sign in, or choose "Forgot password".');
-    if ((purpose === 'reset' || purpose === 'login') && !exists) return bad(res, 'We could not find an account with this. Check it, or create a new account.');
+    // 13 Dec 2026 (owner: "for login, signup, password, use these codes"): a sign-in code to a phone number with no
+    // account yet makes the account when the code is checked (/api/account/code-login).
+    const isNew = purpose === 'login' && !exists && Boolean(phone);
+    if ((purpose === 'reset' || purpose === 'login') && !exists && !isNew) return bad(res, 'We could not find an account with this. Check it, or create a new account.');
     // "change" also confirms the account's own phone number (Account and security > Confirm my phone).
     if (purpose === 'change' && !me) return res.status(401).json({ error: 'Please sign in.' });
     if (purpose === 'change' && exists && exists.id !== me.id) return bad(res, 'Another account already uses this.');
     if (tooMany('to:' + to, 5, 60 * 60e3)) return res.status(429).json({ error: 'Too many codes for this address. Please wait an hour.' });
+    if (phone && !numberRoom(phone)) return res.status(429).json({ error: 'This number has had its SMS codes for this month. Please use your email, or ask us at the counter.' });
     if (phone && (tooMany('sms-h:' + phone, Number(process.env.SMS_PER_HOUR) || 3, 60 * 60e3) || tooMany('sms-d:' + phone, Number(process.env.SMS_PER_DAY) || 8, 24 * 3600e3))) return res.status(429).json({ error: 'Too many SMS codes for this number. Please wait an hour, or use your email.' });
     const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
     codes.set(`${purpose}:${to}`, { code, exp: Date.now() + 10 * 60e3, tries: 0 });
@@ -422,7 +437,7 @@ module.exports = function customers(x) {
       if (email) await sendEmail(email, `${code} is your ${cafe} code`, `Your ${cafe} code is ${code}.\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.`);
       else await sendSms(phone, `${code} is your ${cafe} code. It works for 10 minutes.`);
     } catch (e) { codes.delete(`${purpose}:${to}`); return bad(res, e.message); }
-    res.json({ ok: true, to, by: email ? 'email' : 'sms' });
+    res.json({ ok: true, to, by: email ? 'email' : 'sms', ...(isNew ? { isNew: true } : {}) });
   });
   // Step 2: check the code. Gives a short-lived ticket for the next step.
   app.post('/api/account/verify', limit('verify', 40, 30 * 60e3), json, (req, res) => {
@@ -520,7 +535,20 @@ module.exports = function customers(x) {
     if (!feature('accounts')) return bad(res, 'Accounts are switched off at the moment.');
     const t = readTicket(req.body.ticket, 'login');
     if (!t) return bad(res, 'Please ask for a new code (the last one was more than 30 minutes ago).');
-    const c = people.get().find((y) => (t.kind === 'email' ? y.email === t.to : y.phone === t.to));
+    let c = people.get().find((y) => (t.kind === 'email' ? y.email === t.to : y.phone === t.to));
+    let created = false;
+    if (!c && t.kind === 'phone') {
+      c = {
+        id: 'c_' + crypto.randomBytes(8).toString('hex'), username: '', email: '', phone: t.to,
+        name: str(req.body.name, 80), address: '', birthday: '', emailVerified: false, phoneVerified: true,
+        v: 1, createdAt: new Date().toISOString(), lastLoginAt: new Date().toISOString(), prefs: { orderUpdates: true, offers: Boolean(req.body.offers) },
+      };
+      await people.set([...people.get(), c]);
+      audit('customer:' + c.id, 'account-created', t.to + ' (sms code)');
+      created = true;
+      if (G && req.body.ref) { try { await G.link(c, req.body.ref); } catch (e) { /* a bad code does not stop the sign-in */ } }
+      c = people.get().find((y) => y.id === c.id) || c;
+    }
     if (!c) return bad(res, 'We could not find that account.');
     if (t.kind === 'email') c.emailVerified = true; else c.phoneVerified = true;
     c.lastLoginAt = new Date().toISOString();
@@ -528,7 +556,7 @@ module.exports = function customers(x) {
     audit('customer:' + c.id, `signin-code-${t.kind}`);
     const token = issueCust(c);
     custCookie(req, res, token);
-    res.json({ ok: true, token, me: custPublic(c) });
+    res.json({ ok: true, token, me: custPublic(c), ...(created ? { created: true } : {}) });
   });
 
   const needCust = (req, res, next) => {
@@ -576,7 +604,13 @@ module.exports = function customers(x) {
   app.get('/api/account/me', (req, res) => {
     const c = readCust(req);
     if (!c) return res.json({ me: null });
-    res.json(meView(c, req.query.device));
+    // Renew: an app token with less than 9 years left gets a new one (old 180-day tokens included); the website's
+    // cookie is set again (browsers keep a cookie at most 400 days).
+    const t = req.custTok || {};
+    const out = meView(c, req.query.device);
+    if (t.via === 'bearer' && t.exp < Date.now() + 9 * 365 * 864e5) out.token = issueCust(c);
+    if (t.via === 'cookie') custCookie(req, res, issueCust(c));
+    res.json(out);
   });
   app.patch('/api/account/me', needCust, json, async (req, res) => {
     const c = req.cust;

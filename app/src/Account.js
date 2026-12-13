@@ -336,7 +336,13 @@ function Row({ icon, title, sub, onPress, right, danger, last }) {
 // `bare` (Account and security > Forgot password, signed in): no Sign in | Create account switch, no Google / Apple.
 export function SignedOut({ onDone, start = 'in', bare, prefill }) {
   const { cfg, signedIn, content } = useApp();
-  const [mode, setMode] = useState(start); // in | new | reset | code (sign in with an SMS code)
+  const viaSms = Boolean(cfg && cfg.sms);
+  // 13 Dec 2026 (owner: "for login, signup, password, use these codes"): with SMS on, Sign in and Create account are
+  // one phone-number flow (a new number becomes an account); password and email stay one tap away ('pw', 'mail').
+  const [mode, setMode] = useState(start); // in | new | reset | code | pw (password sign-in) | mail (email sign-up)
+  const phoneFirst = viaSms && (mode === 'in' || mode === 'new' || mode === 'code');
+  const [isNew, setIsNew] = useState(false);
+  const newMail = (mode === 'new' && !viaSms) || mode === 'mail';
   const [step, setStep] = useState(1);
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
@@ -350,7 +356,6 @@ export function SignedOut({ onDone, start = 'in', bare, prefill }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
-  const viaSms = Boolean(cfg && cfg.sms);
   const toLabel = viaSms ? 'Email or phone number' : 'Email';
   const reset = (m) => { setMode(m); setStep(1); setErr(''); setMsg(''); setCode(''); setTicket(''); setPw(''); };
   // Android Back: one step back in Create account / Forgot password, then back to Sign in.
@@ -369,7 +374,13 @@ export function SignedOut({ onDone, start = 'in', bare, prefill }) {
     if (!id.trim() || !pw) throw new Error('Please enter your login ID and password.');
     await done(await api.signIn(id.trim(), pw));
   });
-  const sendCode = (purpose) => run(async () => { if (!to.trim()) throw new Error(`Please enter your ${toLabel.toLowerCase()}.`); const r = await api.sendCode(to.trim(), purpose); setMsg(`We sent a 6-digit code to ${r.to}.`); setStep(2); });
+  const sendCode = (purpose) => run(async () => { if (!to.trim()) throw new Error(`Please enter your ${toLabel.toLowerCase()}.`); const r = await api.sendCode(to.trim(), purpose); setIsNew(Boolean(r.isNew)); setMsg(`We sent a 6-digit code to ${r.to}.`); setStep(2); });
+  const sendPhone = () => run(async () => {
+    const p = to.replace(/[\s-]/g, '');
+    if (!/^(\+?977)?9[678]\d{8}$/.test(p)) throw new Error('Please enter your mobile number (98XXXXXXXX).');
+    const r = await api.sendCode(p, 'login');
+    setIsNew(Boolean(r.isNew)); setMsg(`We sent a 6-digit code by SMS to ${r.to}.`); setStep(2);
+  });
   const check = (purpose) => run(async () => { const r = await api.verifyCode(to.trim(), code.trim(), purpose); setTicket(r.ticket); setMsg(''); setStep(3); });
   const create = () => run(async () => {
     if (!pw) throw new Error('Please choose a password.');
@@ -379,58 +390,78 @@ export function SignedOut({ onDone, start = 'in', bare, prefill }) {
   });
   const newPw = () => run(async () => { if (!pw) throw new Error('Please choose a new password.'); await done(await api.resetPassword(ticket, pw)); });
   // Next build (7 Dec 2026): sign in with a code instead of the password (SMS to the account's phone, or email).
-  const codeIn = () => run(async () => { const r = await api.verifyCode(to.trim(), code.trim(), 'login'); await done(await api.codeLogin(r.ticket)); });
+  const codeIn = () => run(async () => {
+    const r = await api.verifyCode(to.replace(/[\s-]/g, ''), code.trim(), 'login');
+    await done(await api.codeLogin(r.ticket, isNew ? { name: name.trim(), ref: ref.trim() } : null));
+  });
 
   return (
     <View>
       {!bare ? <View style={s.switch}>
         {[['in', 'Sign in'], ['new', 'Create account']].map(([k, t]) => (
-          <Pressable key={k} onPress={() => reset(k)} style={[s.swBtn, (mode === k || (k === 'in' && (mode === 'reset' || mode === 'code'))) && s.swOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === k }}>
-            <Text style={[s.swT, (mode === k || (k === 'in' && (mode === 'reset' || mode === 'code'))) && { color: C.ink }]}>{t}</Text>
+          <Pressable key={k} onPress={() => reset(k)} style={[s.swBtn, (mode === k || (k === 'in' && ['reset', 'code', 'pw'].includes(mode)) || (k === 'new' && mode === 'mail')) && s.swOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === k }}>
+            <Text style={[s.swT, (mode === k || (k === 'in' && ['reset', 'code', 'pw'].includes(mode)) || (k === 'new' && mode === 'mail')) && { color: C.ink }]}>{t}</Text>
           </Pressable>
         ))}
       </View> : null}
       {mode === 'reset' && !bare ? <Text style={[s.swT, { color: C.ink, marginBottom: 10 }]}>Forgot password</Text> : null}
 
-      {mode === 'in' ? (
+      {phoneFirst && step === 1 ? (
+        <>
+          <Field label="Mobile number" value={to} onChangeText={setTo} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={20} placeholder="98XXXXXXXX" hint={mode === 'new' ? 'We text you a 6-digit code. Your number is your account.' : 'We text you a 6-digit code. New here? The same code makes your account.'} />
+          <Button title={busy ? 'Sending…' : 'Send me a code'} onPress={sendPhone} disabled={busy} />
+        </>
+      ) : null}
+      {phoneFirst && step === 2 ? (
+        <>
+          <Field label="The 6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" textContentType="oneTimeCode" />
+          {isNew ? <Field label="Your name (optional)" value={name} onChangeText={setName} maxLength={80} /> : null}
+          {isNew && (!content || !content.referral || content.referral.on !== false) ? <Field label="Friend's referral code (optional)" value={ref} onChangeText={(v) => setRef(v.toUpperCase())} autoCapitalize="characters" maxLength={12} placeholder="PM…" hint="Rs. 100 off your first order." /> : null}
+          <Button title={busy ? 'Signing in…' : isNew ? 'Create my account' : 'Sign in'} onPress={codeIn} disabled={busy} />
+          <Link title="Send a new code" onPress={() => setStep(1)} />
+        </>
+      ) : null}
+      {phoneFirst ? <Link title={mode === 'new' ? 'Use my email instead' : 'Sign in with a password or email'} onPress={() => reset(mode === 'new' ? 'mail' : 'pw')} /> : null}
+
+      {(mode === 'in' && !viaSms) || mode === 'pw' ? (
         <>
           <Field label="Login ID, email or phone" value={id} onChangeText={setId} autoCapitalize="none" autoComplete="username" textContentType="username" maxLength={120} />
           <Field label="Password" value={pw} onChangeText={setPw} secure autoComplete="password" textContentType="password" maxLength={200} />
           <Button title={busy ? 'Signing in…' : 'Sign in'} onPress={signIn} disabled={busy} />
           <Link title="Forgot password?" onPress={() => reset('reset')} />
-          {viaSms ? <Link title="Sign in with a code by SMS instead" onPress={() => reset('code')} /> : null}
+          {viaSms ? <Link title="Sign in with a code by SMS instead" onPress={() => reset('in')} /> : null}
         </>
       ) : null}
-      {mode === 'code' ? <Text style={[s.swT, { color: C.ink, marginBottom: 10 }]}>Sign in with a code</Text> : null}
-      {mode === 'code' && step === 1 ? (
+      {mode === 'code' && !viaSms ? <Text style={[s.swT, { color: C.ink, marginBottom: 10 }]}>Sign in with a code</Text> : null}
+      {mode === 'code' && !viaSms && step === 1 ? (
         <>
           <Field label="Phone number or email" value={to} onChangeText={setTo} autoCapitalize="none" keyboardType="email-address" maxLength={120} placeholder="98XXXXXXXX" hint="The phone number or email of your account. We send a 6-digit code." />
           <Button title={busy ? 'Sending…' : 'Send the code'} onPress={() => sendCode('login')} disabled={busy} />
         </>
       ) : null}
-      {mode === 'code' && step === 2 ? (
+      {mode === 'code' && !viaSms && step === 2 ? (
         <>
           <Field label="The 6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" textContentType="oneTimeCode" />
           <Button title={busy ? 'Signing in…' : 'Sign in'} onPress={codeIn} disabled={busy} />
           <Link title="Send a new code" onPress={() => setStep(1)} />
         </>
       ) : null}
-      {mode === 'code' ? <Link title="Sign in with my password" onPress={() => reset('in')} /> : null}
+      {mode === 'code' && !viaSms ? <Link title="Sign in with my password" onPress={() => reset('in')} /> : null}
 
-      {(mode === 'new' || mode === 'reset') && step === 1 ? (
+      {(newMail || mode === 'reset') && step === 1 ? (
         <>
-          <Field label={toLabel} value={to} onChangeText={setTo} autoCapitalize="none" keyboardType="email-address" autoComplete="email" maxLength={120} hint={mode === 'new' ? 'We send a code to check it is yours.' : 'We send a code so you can choose a new password.'} />
-          <Button title={busy ? 'Sending…' : 'Send the code'} onPress={() => sendCode(mode === 'new' ? 'signup' : 'reset')} disabled={busy} />
+          <Field label={mode === 'mail' ? 'Email' : toLabel} value={to} onChangeText={setTo} autoCapitalize="none" keyboardType="email-address" autoComplete="email" maxLength={120} hint={newMail ? 'We send a code to check it is yours.' : 'We send a code so you can choose a new password.'} />
+          <Button title={busy ? 'Sending…' : 'Send the code'} onPress={() => sendCode(newMail ? 'signup' : 'reset')} disabled={busy} />
         </>
       ) : null}
-      {(mode === 'new' || mode === 'reset') && step === 2 ? (
+      {(newMail || mode === 'reset') && step === 2 ? (
         <>
           <Field label="The 6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" textContentType="oneTimeCode" />
-          <Button title={busy ? 'Checking…' : 'Check the code'} onPress={() => check(mode === 'new' ? 'signup' : 'reset')} disabled={busy} />
+          <Button title={busy ? 'Checking…' : 'Check the code'} onPress={() => check(newMail ? 'signup' : 'reset')} disabled={busy} />
           <Link title="Send a new code" onPress={() => setStep(1)} />
         </>
       ) : null}
-      {mode === 'new' && step === 3 ? (
+      {newMail && step === 3 ? (
         <>
           <Field label="Login ID (optional)" value={user} onChangeText={setUser} autoCapitalize="none" maxLength={60} hint="Any name you like. You can also sign in with your email." />
           <Field label="Password" value={pw} onChangeText={setPw} secure autoComplete="new-password" textContentType="newPassword" maxLength={200} hint="At least 4 characters." />
@@ -449,7 +480,7 @@ export function SignedOut({ onDone, start = 'in', bare, prefill }) {
 
       {msg ? <View style={{ marginTop: 10 }}><Note kind="ok">{msg}</Note></View> : null}
       {err ? <View style={{ marginTop: 10 }}><Note kind="bad">{err}</Note></View> : null}
-      {!bare && (mode === 'in' || (mode === 'new' && step === 1)) ? <OtherSignIn onDone={done} setErr={setErr} /> : null}
+      {!bare && (mode === 'in' || mode === 'pw' || ((mode === 'new' || mode === 'mail') && step === 1)) ? <OtherSignIn onDone={done} setErr={setErr} /> : null}
     </View>
   );
 }

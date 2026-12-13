@@ -3172,6 +3172,9 @@
     const sw = ['signin', 'signup', 'reset'].includes(A.view) && codesOn() ? `<div class="acct-switch" role="tablist"><button type="button" role="tab" class="${A.view === 'signup' ? '' : 'on'}" data-act="account" data-id="signin">Sign in</button><button type="button" role="tab" class="${A.view === 'signup' ? 'on' : ''}" data-act="account" data-id="signup">Create account</button></div>` : '';
     if (A.view === 'codein') body = codeinHtml();
     else if (A.view === 'faq') body = tabsHtml() + faqHtml();
+    // 13 Dec 2026 (owner: "for login, signup, password, use these codes"): with SMS on, Sign in and Create account are
+    // one mobile-number code form (a new number becomes an account); password and email are one tap away (A.alt).
+    else if ((A.view === 'signin' || A.view === 'signup') && smsMain() && A.alt !== 'pw' && A.alt !== 'mail') body = phoneinHtml();
     else if (A.view === 'signin') body = signinHtml();
     else if (A.view === 'signup') body = signupHtml();
     else if (A.view === 'reset') body = resetHtml();
@@ -3319,8 +3322,22 @@
         <label class="f f--wide"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
         <p class="form-msg f--wide" role="alert"></p>
         <button class="btn f--wide" type="submit"><span>Sign in</span></button>
-        ${codesOn() ? `<div class="row f--wide"><button type="button" class="link-btn" data-act="account" data-id="reset"><span>Forgot password?</span></button>${A.cfg && A.cfg.sms ? '<button type="button" class="link-btn" data-act="account" data-id="codein"><span>Sign in with a code by SMS</span></button>' : ''}</div>` : ''}
+        ${codesOn() ? `<div class="row f--wide"><button type="button" class="link-btn" data-act="account" data-id="reset"><span>Forgot password?</span></button>${A.cfg && A.cfg.sms ? '<button type="button" class="link-btn" data-act="acctalt" data-id=""><span>Sign in with a code by SMS</span></button>' : ''}</div>` : ''}
         <button type="button" class="link-btn f--wide" data-act="account" data-id="orders"><span>Back</span></button>
+      </form>`;
+  }
+  const smsMain = () => Boolean(A.cfg && A.cfg.sms);
+  function phoneinHtml() {
+    const st = A.su.phonein || {};
+    const isUp = A.view === 'signup';
+    const first = !st.to ? `<label class="f f--wide"><span>Mobile number</span><input name="to" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="98XXXXXXXX" value="${esc(store.get('pm_phone', ''))}" required autofocus></label>
+        <p class="hint f--wide">${isUp ? 'We text you a 6-digit code. Your number is your account.' : 'We text you a 6-digit code. New here? The same code makes your account.'}</p>` : codeSteps('phonein');
+    const more = st.to && st.isNew ? `<label class="f"><span>Your name (optional)</span><input name="name" maxlength="80" autocomplete="name"></label>
+        ${refOn() ? `<label class="f"><span>Friend's referral code (optional)</span><input name="ref" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="PM…" value="${esc(store.get('pm_ref', ''))}"></label>` : ''}` : '';
+    return `<form class="form" data-form="phonein" novalidate>${!st.to ? googleHtml() : ''}${first}${more}
+        <p class="form-msg f--wide" role="alert"></p>
+        <button class="btn f--wide" type="submit"><span>${!st.to ? 'Send me a code' : st.isNew ? 'Create my account' : 'Sign in'}</span></button>
+        <button type="button" class="link-btn f--wide" data-act="acctalt" data-id="${isUp ? 'mail' : 'pw'}"><span>${isUp ? 'Use my email instead' : 'Sign in with a password or email'}</span></button>
       </form>`;
   }
   // Next build (7 Dec 2026): sign in with a 6-digit code by SMS (or email) instead of the password.
@@ -3458,6 +3475,19 @@
       form.reset();
       return 'Your password is changed.';
     },
+    async phonein(d) {
+      const st = A.su.phonein = A.su.phonein || {};
+      if (!st.to) {
+        const to = String(d.to || '').replace(/[\s-]/g, '');
+        if (!/^(\+?977)?9[678]\d{8}$/.test(to)) throw new Error('Please enter your mobile number (98XXXXXXXX).');
+        const r = await call('POST', '/api/account/code', { to, purpose: 'login' });
+        st.to = r.to; st.isNew = Boolean(r.isNew); paintAccount(); return;
+      }
+      const v = await call('POST', '/api/account/verify', { to: st.to, code: d.code, purpose: 'login' });
+      const r = await call('POST', '/api/account/code-login', { ticket: v.ticket, ...(st.isNew ? { name: d.name || '', ref: d.ref || '' } : {}) });
+      A.su.phonein = {};
+      await signedInNow(r);
+    },
     async codein(d) {
       const st = A.su.codein = A.su.codein || {};
       if (!st.to) { const r = await call('POST', '/api/account/code', { to: d.to, purpose: 'login' }); st.to = r.to; paintAccount(); return; }
@@ -3496,6 +3526,7 @@
   Object.assign(ACT, {
     account(el) {
       const v = el.dataset.id || (signedIn() ? 'orders' : 'orders');
+      A.alt = '';
       if ($('.modal--acct')) {
         const was = A.view;
         const form = (x) => ['signin', 'signup', 'reset', 'codein', 'faq'].includes(x);
@@ -3507,6 +3538,7 @@
       } else openAccount(v);
     },
     restart(el) { A.su[el.dataset.id] = {}; paintAccount(); },
+    acctalt(el) { A.alt = el.dataset.id || ''; paintAccount(); },
     async fav(el) {
       const on = await toggleFav(el.dataset.id);
       $$(`.fav[data-id="${CSS.escape(el.dataset.id)}"]`).forEach((b) => { b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on); });

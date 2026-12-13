@@ -64,11 +64,19 @@ export function AppProvider({ children }) {
     });
   }, []);
 
+  // 13 Dec 2026 (owner: never sign a customer out on its own): the server renews the sign-in when it is asked who is
+  // signed in; the new token replaces the kept one.
+  const keepToken = (me) => {
+    if (!me || !me.token) return;
+    api.setTokens({ cust: me.token });
+    setCustToken(me.token);
+    save(KEYS.cust, me.token);
+  };
   const refreshAccount = useCallback(async (dev) => {
     try {
       const [c, me] = await Promise.all([api.accountConfig(), api.getMe(dev || device)]);
       setCfg(c);
-      if (me && me.me) { setAccount(me); mergeOrders(me.orders); } else setAccount(null);
+      if (me && me.me) { keepToken(me); setAccount(me); mergeOrders(me.orders); } else setAccount(null);
     } catch (e) { /* offline: keep what we have */ }
   }, [device, mergeOrders]);
 
@@ -94,7 +102,7 @@ export function AppProvider({ children }) {
       try {
         const [conf, me] = await Promise.all([api.accountConfig(), api.getMe(dev)]);
         setCfg(conf);
-        if (me && me.me) { setAccount(me); mergeOrders(me.orders); }
+        if (me && me.me) { keepToken(me); setAccount(me); mergeOrders(me.orders); }
       } catch (e) { /* offline */ }
       registerForPush(dev, { offers: offersRef.current, updates: updatesRef.current });
     })();
@@ -114,6 +122,7 @@ export function AppProvider({ children }) {
     if (t) {
       const me = await api.getMe(device).catch(() => null);
       if (me && me.me) {
+        keepToken(me);
         setAccount(me);
         mergeOrders(me.orders);
         if (me.me.phone) setProfile((p) => ({ ...p, phone: p.phone || me.me.phone, name: p.name || me.me.name, address: p.address || me.me.address }));
