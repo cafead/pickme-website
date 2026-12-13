@@ -169,6 +169,47 @@ module.exports = function customers(x) {
     try { r = await fetch('https://api.sparrowsms.com/v2/sms/', { method: 'POST', body, signal: AbortSignal.timeout(15000) }); raw = await r.text(); try { j = JSON.parse(raw); } catch { j = null; } } catch (e) { raw = e.message; }
     if (!r || !r.ok || (j && Number(j.response_code) !== 200)) { console.error('Code SMS failed:', r ? r.status : '-', raw.slice(0, 300)); throw new Error('We could not send the SMS. Please try again or use your email.'); }
   }
+  /* ---------- 13 Dec 2026: SMS to customers about their order (Sparrow) ----------
+   * Events: received (staff received it), ready (pickup only), onway (the rider left), cancelled. Each event is sent
+   * once per order, only to a Nepali mobile, only while SMS is on (Railway variables) and its switch is on in
+   * Admin > SMS to customers. Counts toward the same daily limit as the codes. Never throws. */
+  const smsSent = new Set();
+  const smsLog = [];
+  const ORDER_SMS = ['received', 'ready', 'onway', 'cancelled'];
+  async function orderSms(o, ev) {
+    try {
+      const cfg = content.get().sms || {};
+      if (!smsOn() || cfg.orders === false || !ORDER_SMS.includes(ev) || cfg[ev] === false || !o || !o.id) return false;
+      if (ev === 'ready' && o.type !== 'pickup') return false;
+      const to = String(o.phone || '').replace(/\D/g, '').slice(-10);
+      if (!nepMobile(to)) return false;
+      const key = `${o.id}:${ev}`;
+      if (smsSent.has(key) || (o.sms && o.sms[ev])) return false;
+      smsSent.add(key);
+      const c = content.get();
+      const host = String(process.env.PUBLIC_HOST || 'pickmecafe.com.np').trim();
+      const link = o.key ? `https://${host}/t/${o.id}/${o.key}` : `https://${host}`;
+      const rider = o.driver ? [o.driver.name, o.driver.phone].filter(Boolean).join(' ') : 'our rider';
+      const text = String(cfg[`${ev}Text`] || '').replace(/\{id\}/g, o.id).replace(/\{link\}/g, link).replace(/\{rider\}/g, rider).replace(/\{phone\}/g, (c.brand && c.brand.phone) || '').slice(0, 450);
+      if (!text.trim()) return false;
+      await sendSms(to, text);
+      o.sms = Object.assign({}, o.sms, { [ev]: new Date().toISOString() });
+      smsLog.unshift({ at: new Date().toISOString(), order: o.id, ev, to: `${to.slice(0, 3)}*****${to.slice(-2)}`, ok: true });
+      return true;
+    } catch (e) {
+      smsLog.unshift({ at: new Date().toISOString(), order: o && o.id, ev, ok: false, error: e.message });
+      console.error('Order SMS failed:', o && o.id, ev, e.message);
+      return false;
+    } finally { smsLog.length = Math.min(smsLog.length, 50); }
+  }
+  // Owner: is SMS on, how many today, the last messages, and a test message to any Nepali mobile.
+  app.get('/api/admin/sms', admin, (req, res) => { smsBudget(); res.json({ on: smsOn(), test: TEST, sentToday: smsCount.n, dailyMax: Number(process.env.SMS_DAILY_MAX) || 200, log: smsLog.slice(0, 20) }); });
+  app.post('/api/admin/sms/test', admin, json, async (req, res) => {
+    const to = String((req.body || {}).phone || '').replace(/\D/g, '').slice(-10);
+    if (!nepMobile(to)) return bad(res, 'Type a Nepali mobile number (98XXXXXXXX).');
+    if (!smsOn()) return bad(res, 'SMS is not switched on yet: SPARROW_SMS_TOKEN and SPARROW_SMS_FROM are not set on Railway.');
+    try { await sendSms(to, 'Pick Me Cafe: this is a test message. SMS works!'); audit(who(req), 'sms-test', to.slice(-4)); res.json({ ok: true }); } catch (e) { bad(res, e.message); }
+  });
   const sendLimit = new Map();
   function tooMany(key, max, ms) {
     const now = Date.now();
@@ -525,7 +566,7 @@ module.exports = function customers(x) {
     const dev = deviceOf(req.body.device);
     if (!p) return bad(res, 'Please type your phone number.');
     const list = visibleOrders(null, p, dev);
-    res.json({ phone: p, orders: list.map(orderView), points: pointsOn() && list.length ? pointsView(p) : null, account: people.get().some((c) => c.phone === p && c.hash) });
+    res.json({ phone: p, orders: list.map(orderView), points: pointsOn() && list.length ? pointsView(p) : null });
   });
 
   /* ---------- hooks used by the order routes in server.js ---------- */
@@ -775,7 +816,11 @@ module.exports = function customers(x) {
    * RESEND_API_KEY are set, emailed so a copy lives outside Railway. Photos are not in it (too large for email);
    * the manual full backup in admin has them. */
   const safePeople = () => people.get().map((c) => { const o = Object.assign({}, c); delete o.salt; delete o.hash; return o; });
-  function dataBackup() {
+  // 13 Dec 2026: server.js gives the whole backup (every part's records, no photos) through useBackup; the list
+  // below is only used until then.
+  let wholeBackup = null;
+  function dataBackup(opts) {
+    if (wholeBackup) return wholeBackup(Object.assign({ light: true }, opts || {}));
     const zip = new AdmZip();
     zip.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: 'pick-me-backup', format: 1, createdAt: new Date().toISOString(), full: true, auto: true, noPhotos: true, cafe: content.get().brand.name }, null, 1)));
     zip.addFile('content.json', Buffer.from(JSON.stringify(content.get(), null, 1)));
@@ -791,6 +836,13 @@ module.exports = function customers(x) {
     if (!force && fs.existsSync(path.join(AUTO, file))) return null;
     const buf = dataBackup();
     await fs.promises.writeFile(path.join(AUTO, file), buf, { mode: 0o600 });
+    // Sundays (13 Dec 2026): the emailed copy also carries the photos when the whole backup fits in an email
+    // (Resend takes up to 40 MB; 30 MB is kept as the limit), so a copy of the pictures lives outside Railway too.
+    let mail = buf;
+    let photos = false;
+    if (wholeBackup && new Date(Date.now() + NP_OFFSET).getUTCDay() === 0) {
+      try { const big = wholeBackup({ light: false }); if (big.length < 30 * 1024 * 1024) { mail = big; photos = true; } } catch (e) { console.error('Weekly backup with photos failed:', e.message); }
+    }
     for (const old of autoList().slice(14)) fs.unlink(path.join(AUTO, old), () => {});
     const to = process.env.BACKUP_EMAIL || process.env.NOTIFY_EMAIL;
     let emailed = false;
@@ -802,8 +854,8 @@ module.exports = function customers(x) {
           body: JSON.stringify({
             from: process.env.EMAIL_FROM || 'Pick Me Cafe <onboarding@resend.dev>', to: to.split(',').map((s) => s.trim()),
             subject: `Pick Me Cafe backup ${day}`,
-            text: `The nightly backup of the website, orders, bookings, accounts and points is attached (photos are not included).\nKeep this email. To use it: Admin > History and backup > Restore a backup.`,
-            attachments: [{ filename: `pick-me-backup-${day}.zip`, content: buf.toString('base64') }],
+            text: `The nightly backup of the website and every record (orders, bookings, accounts, points, bills, cash, expenses, supplies, Fonepay payments, letters) is attached${photos ? ', with the photos (weekly copy)' : ' (photos are not included; a copy with photos comes on Sundays when it fits in an email)'}.\nKeep this email. To use it: Admin > History and backup > Restore a backup.`,
+            attachments: [{ filename: `pick-me-backup-${day}${photos ? '-with-photos' : ''}.zip`, content: mail.toString('base64') }],
           }),
         });
         emailed = r.ok;
@@ -911,5 +963,5 @@ ${store ? `<meta name="apple-itunes-app" content="app-id=${esc((/id(\d+)/.exec(s
     if (n > 0) await addPoints(o.phone, n, 'adjust', { order: o.id, by, note: `Kept as points: ${o.id} not delivered / cancelled` });
     return '';
   }
-  return { onCashReceived, creditOrder, useGrow: (g) => { G = g; }, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
+  return { onCashReceived, creditOrder, useGrow: (g) => { G = g; }, useBackup: (f) => { wholeBackup = f; }, orderSms, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
 };

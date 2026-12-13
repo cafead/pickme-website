@@ -144,11 +144,19 @@ module.exports = function alerts(x) {
 
   // Which phones the server can ring: one row per phone that registered for notifications, with its login, the app
   // version and whether it is on duty. The owner sees it under "Which phone rings first" (to find a silent phone).
+  // 13 Dec 2026 (owner): only the phones in use now, under the person's name: staff-app phones of logins that still
+  // exist, the newest per person and kind of phone, seen in the last 45 days (old phones and the customers' app's old
+  // staff mode are left out).
   function phones() {
-    const names = new Map((auth.get().staff || []).map((s) => [s.id, `${s.name} (${s.username})`]));
-    names.set('owner', 'Owner login');
-    return DELIV.tokens.get().filter((t) => t.kind === 'staff' || t.kind === 'driver').map((t) => ({
-      staffId: t.staffId, login: names.get(t.staffId) || 'A removed login', kind: t.kind, platform: t.platform || (t.type === 'fcm' ? 'android' : 'ios'),
+    const a = auth.get();
+    const names = new Map((a.staff || []).filter((s) => s.active !== false).map((s) => [s.id, s.name || s.username]));
+    const ownerName = (t) => (t.oid ? (((a.owners || []).find((o) => o.id === t.oid) || {}).name || 'Second owner') : 'Arpana (owner)');
+    const per = new Set();
+    return DELIV.tokens.get().filter((t) => (t.kind === 'staff' || t.kind === 'driver') && t.app === 'team' && (t.staffId === 'owner' || names.has(t.staffId)) && Date.now() - ms(t.at) < 45 * 86400e3)
+      .sort((t1, t2) => String(t2.at).localeCompare(String(t1.at)))
+      .filter((t) => { const k = `${t.staffId}|${t.oid || ''}|${t.platform || t.type || ''}`; if (per.has(k)) return false; per.add(k); return true; })
+      .map((t) => ({
+      staffId: t.staffId, login: t.staffId === 'owner' ? ownerName(t) : names.get(t.staffId), kind: t.kind, platform: t.platform || (t.type === 'fcm' ? 'android' : 'ios'),
       app: t.app === 'team' ? `Staff app ${t.build ? vlabel(t.build) : '?'}` : "Customers' app (old staff mode)", onDuty: !t.off, tone: t.tone || '', at: t.at,
       openNow: Date.now() - (lastSeen.get(t.staffId) || 0) < 25e3,
       // Build of 9 Dec 2026: a short id for "Test ring" and the last answer from Firebase / Expo for this phone.

@@ -32,10 +32,28 @@ class Store {
   constructor(name, fallback) {
     this.file = path.join(DATA_DIR, name);
     this.queue = Promise.resolve();
+    this.lastPrev = 0;
+    let text = null;
+    try { text = fs.readFileSync(this.file, 'utf8'); } catch { /* no file yet: a fresh start */ }
+    if (text == null) { this.data = fallback; this.fresh = true; return; }
     try {
-      this.data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-    } catch {
-      this.data = fallback;
+      this.data = JSON.parse(text);
+    } catch (e) {
+      // 13 Dec 2026 (review): a damaged file is never started empty and written over. It is kept as
+      // <name>.bad-<time>, and the copy made before the last change (<name>.prev) is used when it reads well.
+      // With neither, the server stops with a clear message, so nothing is lost and Railway shows why.
+      const bad = `${this.file}.bad-${Date.now()}`;
+      try { fs.copyFileSync(this.file, bad); } catch { /* keep going */ }
+      let prev = null;
+      try { prev = JSON.parse(fs.readFileSync(`${this.file}.prev`, 'utf8')); } catch { /* none */ }
+      if (prev != null) {
+        console.error(`DATA FILE DAMAGED: ${name} could not be read (${e.message}). Kept it as ${path.basename(bad)} and used ${name}.prev.`);
+        Store.damaged.push(name);
+        this.data = prev;
+        return;
+      }
+      console.error(`DATA FILE DAMAGED: ${name} could not be read (${e.message}) and there is no good copy. Kept it as ${path.basename(bad)}. The server will not start: restore a backup or fix the file.`);
+      process.exit(1);
     }
   }
   get() { return this.data; }
@@ -44,12 +62,19 @@ class Store {
     const text = JSON.stringify(data, null, 1);
     this.queue = this.queue.then(async () => {
       const tmp = `${this.file}.${process.pid}.tmp`;
+      // A copy of the file as it was, at most every 10 minutes, for the damaged-file case above.
+      if (Date.now() - this.lastPrev > 10 * 60e3) { this.lastPrev = Date.now(); await fs.promises.copyFile(this.file, `${this.file}.prev`).catch(() => {}); }
       await fs.promises.writeFile(tmp, text, { mode: 0o600 });
       await fs.promises.rename(tmp, this.file);
     }).catch((e) => console.error('Could not save', this.file, e.message));
     return this.queue;
   }
 }
+Store.damaged = [];
+// 13 Dec 2026 (review): one bad request must never stop the server. Errors that nothing caught are written to
+// the log and the server goes on.
+process.on('unhandledRejection', (e) => console.error('Unhandled error (server kept running):', e && e.stack ? e.stack : e));
+process.on('uncaughtException', (e) => console.error('Uncaught error (server kept running):', e && e.stack ? e.stack : e));
 
 function fillDefaults(saved, def) {
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return def;
@@ -372,6 +397,18 @@ function playLink13(data) {
   return true;
 }
 if (playLink13(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// 13 Dec 2026 (owner: "anyone opening site or app to order is automatically an online order requesting delivery; we
+// will turn the rest on later from admin"): At the cafe and Pickup are switched off once.
+function ways13(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.ways13) return false;
+  data.fixes.ways13 = true;
+  if (content.fresh) return true; // a new install (and the tests) keeps every way on
+  data.ordering = { dinein: false, pickup: false, delivery: true };
+  data.fixes.ways13 = true;
+  return true;
+}
+if (ways13(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
@@ -592,7 +629,9 @@ function loginFailed(req) {
   f.n += 1;
 }
 
-const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B-\u001F]/g, '').trim().slice(0, max);
+// 13 Dec 2026 (review): only strings, numbers and booleans become text. An object such as {"toString": 1} made
+// String() throw inside an async route, and that stopped the whole server.
+const str = (v, max) => (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : '').replace(/[\u0000-\u0008\u000B-\u001F]/g, '').trim().slice(0, max);
 const bad = (res, error) => res.status(400).json({ error });
 const NP_OFFSET = 345 * 60e3; // Nepal is UTC+5:45
 function newCode(prefix) {
@@ -661,6 +700,7 @@ async function notify(subject, text) {
 }
 
 const TYPE_LABEL = { dinein: 'Dine-in', pickup: 'Pickup', delivery: 'Delivery' };
+const orderWays = (c) => { const o = (c && c.ordering) || {}; return { dinein: o.dinein !== false, pickup: o.pickup !== false, delivery: o.delivery !== false }; };
 const PAY_LABEL = { later: 'Pay later', esewa: 'eSewa', fonepay: 'Fonepay', cod: 'Pay on delivery (cash or QR)' };
 const person = (x) => [x.name || 'Guest', x.phone].filter(Boolean).join(', ');
 function orderText(o) {
@@ -698,7 +738,39 @@ function bookingText(b) {
 /* ---------- app ---------- */
 const app = express();
 app.set('trust proxy', 1);
+// 13 Dec 2026 (review): visitors come through Cloudflare, so req.ip was a Cloudflare address shared by many people
+// (10 wrong passwords from anyone locked everyone out). When the request came from a Cloudflare address, the
+// visitor's own address is in CF-Connecting-IP; every limit and login counter uses req.ip, so it is set here.
+const CF_V4 = ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22'].map((c) => { const [a, b] = c.split('/'); return [a.split('.').reduce((n, x) => n * 256 + Number(x), 0), Number(b)]; });
+const CF_V6 = ['2400:cb00:', '2606:4700:', '2803:f800:', '2405:b500:', '2405:8100:', '2a06:98c', '2c0f:f248:'];
+function fromCloudflare(ip) {
+  ip = String(ip || '').replace(/^::ffff:/, '');
+  if (ip.includes(':')) return CF_V6.some((p) => ip.toLowerCase().startsWith(p));
+  const parts = ip.split('.');
+  if (parts.length !== 4) return false;
+  const n = parts.reduce((m, x) => m * 256 + Number(x), 0);
+  return CF_V4.some(([base, bits]) => Math.floor(n / 2 ** (32 - bits)) === Math.floor(base / 2 ** (32 - bits)));
+}
+app.use((req, res, next) => {
+  const cf = req.get('cf-connecting-ip');
+  if (cf && /^[0-9a-fA-F:.]{3,45}$/.test(cf) && fromCloudflare(req.ip)) Object.defineProperty(req, 'ip', { value: cf, configurable: true });
+  next();
+});
 app.disable('x-powered-by');
+// 13 Dec 2026 (review): a route that fails after an await answers 500 instead of leaving the phone waiting (and the
+// error is logged); handlers with four arguments (error handlers) and app.get('setting') are left as they are.
+for (const m of ['get', 'post', 'put', 'patch', 'delete', 'all', 'use']) {
+  const orig = app[m].bind(app);
+  app[m] = (...args) => {
+    if (m === 'get' && args.length === 1 && typeof args[0] === 'string') return orig(...args);
+    return orig(...args.map((fn) => (typeof fn === 'function' && fn.length < 4 && !fn.handle ? function wrapped(req, res, next) {
+      let r;
+      try { r = fn.call(this, req, res, next); } catch (e) { return next(e); }
+      if (r && typeof r.catch === 'function') r.catch((e) => { console.error('Route failed:', req.method, req.path, e && e.stack ? e.stack : e); if (!res.headersSent) res.status(500).json({ error: 'Something went wrong. Please try again.' }); });
+      return r;
+    } : fn)));
+  };
+}
 // Build of 9 Dec 2026: every API call from a signed-in staff phone, rider phone or the counter is "seen" (owner's
 // "Team now": who is online right now).
 app.use('/api', (req, res, next) => { try { if (ALERTS && req.path !== '/team/pulse') { const ses = readSession(req); if (ses) ALERTS.touch(ses); } } catch (e) { /* never stops a request */ } next(); });
@@ -706,6 +778,8 @@ app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.set('X-Frame-Options', 'SAMEORIGIN');
+  res.set('Strict-Transport-Security', 'max-age=15552000');
+  res.set('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self), payment=()');
   if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
   if (req.path.startsWith('/counter')) res.set('X-Robots-Tag', 'noindex, nofollow');
   next();
@@ -1180,8 +1254,13 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   const type = TYPE_LABEL[b.type] ? b.type : 'dinein';
   const name = str(b.name, 80);
   const phone = str(b.phone, 20);
-  // Guests ordering at their table need nothing but their order. Everyone else leaves a phone number.
-  if (type !== 'dinein' && !PHONE.test(phone)) return bad(res, 'Please enter your phone number so we can reach you.');
+  // 13 Dec 2026 (owner): every online order leaves a phone number, at the cafe too (an order came in with no contact).
+  if (!PHONE.test(phone)) return bad(res, 'Please enter your phone number so we can reach you.');
+  // 13 Dec 2026 (owner): the ways of ordering switched off in admin are refused, except a table-QR guest ordering
+  // to their table and a whole cake picked up.
+  const ways = orderWays(c);
+  const isCakeOrder = Array.isArray(b.lines) && b.lines.slice(0, 60).some((l) => { const f = l && findPrice(str(l.itemId, 120), str(l.label, 60)); return Boolean(f && f.price.whole); });
+  if (!ways[type] && !(type === 'dinein' && b.fromTable) && !(type === 'pickup' && isCakeOrder)) return bad(res, type === 'delivery' ? 'Delivery is not available right now.' : `${TYPE_LABEL[type]} orders are not taken online right now. Please choose another way.`);
   if (phone && !PHONE.test(phone)) return bad(res, 'That phone number does not look right. Please check it.');
   if (type === 'delivery' && TEAM && TEAM.deliveryOff()) return bad(res, TEAM.OFF_TEXT);
   const address = type === 'delivery' ? str(b.address, 300) : '';
@@ -2099,6 +2178,7 @@ DELIV = require('./delivery')({
   app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, readSession, staffPublic,
   readCust: (req) => CUST.readCust(req),
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
+  onCustomerNote: (o, ev) => (CUST && CUST.orderSms ? CUST.orderSms(o, ev) : null),
   onDeliveryStep: (o, step, req) => TEAM && TEAM.onDeliveryStep(o, step, req),
   onSpot: (id, spot) => { if (TEAM) TEAM.onSpot(id, spot).catch(() => {}); },
   onStaffPush: (title, body, data) => { if (ALERTS) ALERTS.onStaffPush(title, body, data); },
@@ -2145,6 +2225,8 @@ ALERTS = require('./alerts')({
   app, Store, json, orders, auth, audit, allow, DELIV, BILLS,
   onDriverRelease: (o) => (TEAM ? TEAM.onNewOrder(o) : null),
 });
+// A data file that was damaged at start-up (read from its .prev copy) is told to the owner (13 Dec 2026).
+if (Store.damaged.length) setTimeout(() => { try { ALERTS.owner('A data file was damaged', `${Store.damaged.join(', ')} could not be read at start-up; the copy from before the last change was used. Check today's records.`, { page: 'history' }); } catch (e) { /* log only */ } }, 5000).unref();
 // The cafe phone on the billing paper follows the website's number (30 Nov 2026), once.
 (function billPhone() {
   const st = BILLS.setup.get();
@@ -2190,23 +2272,28 @@ FP = require('./fonepay')({
 });
 // Letters on the letterhead (12 Dec 2026): owner only, page /admin/letters.
 LETTERS = require('./letters')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR });
-function makeBackup(full) {
+// opts.light (13 Dec 2026, the nightly automatic backup): every record of every part (billing, cash, supplies, Fonepay,
+// referrals, letters...) but no photos, payment screenshots or scanned letters, so it stays small enough for email.
+// The nightly backup used to hold only the website, orders, bookings, reviews, messages, accounts and points.
+function makeBackup(full, opts) {
+  const light = Boolean(opts && opts.light);
   const zip = new AdmZip();
-  zip.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: BACKUP_KIND, format: 1, createdAt: new Date().toISOString(), full: Boolean(full), cafe: content.get().brand.name }, null, 1)));
+  zip.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: BACKUP_KIND, format: 1, createdAt: new Date().toISOString(), full: Boolean(full), ...(light ? { auto: true, noPhotos: true } : {}), cafe: content.get().brand.name }, null, 1)));
   zip.addFile('content.json', Buffer.from(JSON.stringify(content.get(), null, 1)));
-  for (const f of fs.readdirSync(UPLOADS)) if (FILE_NAME.test(f)) zip.addLocalFile(path.join(UPLOADS, f), 'uploads/');
+  if (!light) for (const f of fs.readdirSync(UPLOADS)) if (FILE_NAME.test(f)) zip.addLocalFile(path.join(UPLOADS, f), 'uploads/');
   if (full) {
     for (const [name, store] of Object.entries({ orders, bookings, reviews, messages })) zip.addFile(`${name}.json`, Buffer.from(JSON.stringify(store.get(), null, 1)));
-    for (const f of fs.readdirSync(PROOFS)) if (PROOF_NAME.test(f)) zip.addLocalFile(path.join(PROOFS, f), 'proofs/');
+    if (!light) for (const f of fs.readdirSync(PROOFS)) if (PROOF_NAME.test(f)) zip.addLocalFile(path.join(PROOFS, f), 'proofs/');
     CUST.addToBackup(zip);
     GROW.addToBackup(zip);
     BILLS.addToBackup(zip);
     CAFE.addToBackup(zip);
     FP.addToBackup(zip);
-    LETTERS.addToBackup(zip);
+    LETTERS.addToBackup(zip, { light });
   }
   return zip.toBuffer();
 }
+CUST.useBackup((opts) => makeBackup(true, opts));
 // Reads a backup. Photos and records are added; nothing that exists is deleted.
 async function restoreBackup(buf, by) {
   let zip;
