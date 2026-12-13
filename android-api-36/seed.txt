@@ -1,0 +1,33 @@
+ok   login cafe 
+ok   login niruta 
+ok   login pempa 
+ok   staff and rider logins 
+ok   open all day 
+ok   drawer open 
+ok   expense 
+ok   deposit 
+ok   handover (waiting for the owner) 
+ok   order pickup (new) 
+ok   order pickup (acknowledged) 
+ok   acknowledge 
+ok   order dinein 
+ok   order delivery 
+ok   acknowledge the delivery 
+ok   rider answers 
+ok   table order 
+ok   table call 
+ok   booking 
+ok   customer chat 
+ok   guest chat 
+ok   owner login dipendra 
+ok   second owner logs in as an owner 
+ok   second owner: me 
+ok   second owner has the owner's powers 
+ok   staff writes privately to the owner 
+ok   Arpana sees the staff private message 
+ok   Dipendra sees the staff private message 
+ok   Dipendra's message is his own on his phone 
+ok   Arpana sees it as Dipendra's 
+ok   the staff member sees Dipendra's answer 
+ok   a wrong password is refused 
+seeded

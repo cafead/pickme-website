@@ -1,0 +1,21 @@
+Running on test
+ > Flow 01-login-owner
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Tap on (Optional) "Wait"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Wait
+Assert that "Log in" is visible... COMPLETED
+Take screenshot a01-login... COMPLETED
+Tap on id: login-owner... COMPLETED
+Tap on id: login-pw... COMPLETED
+Input text test-pass-123... COMPLETED
+Take screenshot a02-login-keyboard... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Log in"... COMPLETED
+Assert that id: tab-more is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a03-greeting... COMPLETED
+Tap on (Optional) "Tap to (start the day|go on)"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot a04-home-empty... COMPLETED
