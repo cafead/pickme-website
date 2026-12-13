@@ -426,7 +426,7 @@ module.exports = function customers(x) {
     if ((purpose === 'reset' || purpose === 'login') && !exists && !isNew) return bad(res, 'We could not find an account with this. Check it, or create a new account.');
     // "change" also confirms the account's own phone number (Account and security > Confirm my phone).
     if (purpose === 'change' && !me) return res.status(401).json({ error: 'Please sign in.' });
-    if (purpose === 'change' && exists && exists.id !== me.id) return bad(res, 'Another account already uses this.');
+    if (purpose === 'change' && exists && exists.id !== me.id && !(phone && codeOnly(exists))) return bad(res, 'Another account already uses this.');
     if (tooMany('to:' + to, 5, 60 * 60e3)) return res.status(429).json({ error: 'Too many codes for this address. Please wait an hour.' });
     if (phone && !numberRoom(phone)) return res.status(429).json({ error: 'This number has had its SMS codes for this month. Please use your email, or ask us at the counter.' });
     if (phone && (tooMany('sms-h:' + phone, Number(process.env.SMS_PER_HOUR) || 3, 60 * 60e3) || tooMany('sms-d:' + phone, Number(process.env.SMS_PER_DAY) || 8, 24 * 3600e3))) return res.status(429).json({ error: 'Too many SMS codes for this number. Please wait an hour, or use your email.' });
@@ -665,9 +665,31 @@ module.exports = function customers(x) {
     if (!t) return bad(res, 'Please verify the new address again.');
     const c = req.cust;
     if (t.kind === 'email') { c.email = t.to; c.emailVerified = true; } else { c.phone = t.to; c.phoneVerified = true; }
+    if (t.kind === 'phone') await mergeInto(c, t.to);
     await people.set(people.get());
     res.json(meView(c, req.body.device));
   });
+  // 13 Dec 2026 (owner: email, phone, Google and password must reach one account): an account made only by an SMS code
+  // (no password, email, Google or Apple) whose phone is confirmed by another account is folded into it: its orders,
+  // addresses, favourites and hidden orders move over. Points already belong to the phone number, so they stay.
+  function codeOnly(y) { return y && !y.hash && !y.email && !y.google && !y.apple; }
+  async function mergeInto(c, phone) {
+    const others = people.get().filter((y) => y.id !== c.id && y.phone === phone && codeOnly(y));
+    if (!others.length) return;
+    const list = orders.get(); let touched = false;
+    for (const y of others) {
+      for (const o of list) if (o.customerId === y.id) { o.customerId = c.id; touched = true; }
+      const addr = [...(c.addresses || []), ...(y.addresses || [])].filter((a, i, all) => a && all.findIndex((b) => b && b.text === a.text) === i).slice(0, 10);
+      c.addresses = addr;
+      c.favourites = [...new Set([...(c.favourites || []), ...(y.favourites || [])])];
+      c.hidden = [...new Set([...(c.hidden || []), ...(y.hidden || [])])];
+      if (!c.name && y.name) c.name = y.name;
+      audit('customer:' + c.id, 'account-merged', y.id);
+    }
+    if (touched) await orders.set(list);
+    const ids = new Set(others.map((y) => y.id));
+    await people.set(people.get().filter((y) => !ids.has(y.id)));
+  }
   // Delete my account (Apple asks that this works inside the app). Orders stay in the cafe's records without the
   // account; the points on the account's phone are closed.
   app.delete('/api/account/me', needCust, async (req, res) => {
