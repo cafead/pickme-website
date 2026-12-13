@@ -11,7 +11,8 @@ export async function grabScreen() {
     const { captureScreen } = require('react-native-view-shot'); // eslint-disable-line global-require
     const b64 = await captureScreen({ format: 'jpg', quality: 0.5, result: 'base64', width: 720 });
     if (b64) last = { at: Date.now(), data: `data:image/jpeg;base64,${b64}` };
-  } catch (e) { /* an older build without the module, or the screen could not be read */ }
+    console.log(`[shot] kept a picture of the screen (${Math.round(((b64 || '').length * 3) / 4096)} KB)`);
+  } catch (e) { console.log('[shot] could not take a picture of the screen:', String((e && e.message) || e)); } // an older build without the module, or the screen could not be read
 }
 
 // Waits for the picture at most `ms`, so opening More never feels slow.
