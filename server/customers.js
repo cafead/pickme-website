@@ -957,8 +957,8 @@ module.exports = function customers(x) {
 
   /* ---------- automatic daily backup ----------
    * Every night: a backup of the website text and every record (orders, bookings, reviews, messages, accounts
-   * without passwords, points) is kept on the server (14 newest) and, when BACKUP_EMAIL (or NOTIFY_EMAIL) and
-   * RESEND_API_KEY are set, emailed so a copy lives outside Railway. Photos are not in it (too large for email);
+   * without passwords, points) is kept on the server (one month) and, once a week on Sundays, when BACKUP_EMAIL
+   * (or NOTIFY_EMAIL) and RESEND_API_KEY are set, emailed so a copy lives outside Railway. Photos are not in it (too large for email);
    * the manual full backup in admin has them. */
   const safePeople = () => people.get().map((c) => { const o = Object.assign({}, c); delete o.salt; delete o.hash; return o; });
   // 13 Dec 2026: server.js gives the whole backup (every part's records, no photos) through useBackup; the list
@@ -975,6 +975,11 @@ module.exports = function customers(x) {
     return zip.toBuffer();
   }
   const autoList = () => fs.readdirSync(AUTO).filter((f) => /^auto-\d{4}-\d{2}-\d{2}\.zip$/.test(f)).sort().reverse();
+  // Deletes automatic backups older than 31 days (by the Nepal date in the file name).
+  function pruneAuto() {
+    const cut = new Date(Date.now() + NP_OFFSET - 31 * 864e5).toISOString().slice(0, 10);
+    for (const f of autoList()) if (f.slice(5, 15) < cut) fs.unlink(path.join(AUTO, f), () => {});
+  }
   async function nightly(force) {
     const day = nepalDate();
     const file = `auto-${day}.zip`;
@@ -983,23 +988,27 @@ module.exports = function customers(x) {
     await fs.promises.writeFile(path.join(AUTO, file), buf, { mode: 0o600 });
     // Sundays (13 Dec 2026): the emailed copy also carries the photos when the whole backup fits in an email
     // (Resend takes up to 40 MB; 30 MB is kept as the limit), so a copy of the pictures lives outside Railway too.
+    // Owner, 13 Dec 2026: the backup is made every night and kept on the server only; it is emailed (to Arpana)
+    // once a week, on Sundays, or when "Make one now" is pressed. Backups older than a month are deleted.
+    const sunday = new Date(Date.now() + NP_OFFSET).getUTCDay() === 0;
+    const send = sunday || Boolean(force);
     let mail = buf;
     let photos = false;
-    if (wholeBackup && new Date(Date.now() + NP_OFFSET).getUTCDay() === 0) {
+    if (send && wholeBackup) {
       try { const big = wholeBackup({ light: false }); if (big.length < 30 * 1024 * 1024) { mail = big; photos = true; } } catch (e) { console.error('Weekly backup with photos failed:', e.message); }
     }
-    for (const old of autoList().slice(14)) fs.unlink(path.join(AUTO, old), () => {});
+    pruneAuto();
     const to = process.env.BACKUP_EMAIL || process.env.NOTIFY_EMAIL;
     let emailed = false;
-    if (process.env.RESEND_API_KEY && to) {
+    if (send && process.env.RESEND_API_KEY && to) {
       try {
         const r = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             from: process.env.EMAIL_FROM || 'Pick Me Cafe <onboarding@resend.dev>', to: to.split(',').map((s) => s.trim()),
-            subject: `Pick Me Cafe backup ${day}`,
-            text: `The nightly backup of the website and every record (orders, bookings, accounts, points, bills, cash, expenses, supplies, Fonepay payments, letters) is attached${photos ? ', with the photos (weekly copy)' : ' (photos are not included; a copy with photos comes on Sundays when it fits in an email)'}.\nKeep this email. To use it: Admin > History and backup > Restore a backup.`,
+            subject: `Pick Me Cafe weekly backup ${day}`,
+            text: `The weekly backup of the website and every record (orders, bookings, accounts, points, bills, cash, expenses, supplies, Fonepay payments, letters) is attached${photos ? ', with the photos' : ' (without the photos: with them it was too large for an email)'}.\nKeep this email. To use it: Admin > History and backup > Restore a backup.`,
             attachments: [{ filename: `pick-me-backup-${day}${photos ? '-with-photos' : ''}.zip`, content: mail.toString('base64') }],
           }),
         });

@@ -21,7 +21,10 @@ function fingerprint() {
   const appJson = read('app.json');
   // The iPad settings (3 Dec 2026) change only the iPhone / iPad build, not the Android app, so they are read as
   // before (iPhone only) and an Android phone keeps getting updates over the air on the same runtime.
-  h.update(String(appJson).replace('"supportsTablet": true', '"supportsTablet": false').replace(/,\n\s*"requireFullScreen": true/, ''));
+  h.update(String(appJson).replace('"supportsTablet": true', '"supportsTablet": false').replace(/,\n\s*"requireFullScreen": true/, '')
+    // 13 Dec 2026: Google Play refused photo-reading permissions; saving the payment QR needs none (Android 13+),
+    // so they are blocked. That changes only the Android manifest, not what the JavaScript can call: same runtime.
+    .replace(/,\n\s*"android\.permission\.READ_MEDIA_(IMAGES|VIDEO|VISUAL_USER_SELECTED)"/g, ''));
   // Files app.json points to (icons, splash, notification icon) are built into the app.
   for (const f of [...new Set(String(appJson).match(/\.\/assets\/[\w./-]+/g) || [])].sort()) if (fs.existsSync(path.join(dir, f))) h.update(read(f));
   if (fs.existsSync(path.join(dir, 'google-services.json'))) h.update(read('google-services.json'));

@@ -1201,7 +1201,7 @@
           <p class="pk-note">Passwords and staff logins are never put in a backup. Customer accounts go in without their passwords (customers choose "Forgot password" once after a restore).</p>
         </div>
         <div class="pk-card"><header><strong>Automatic backups (every night)</strong><button type="button" class="pk-btn pk-btn--quiet" data-do="backup-now">Make one now</button></header>
-          <p class="pk-note">Every night after 11 PM the website, orders, bookings, accounts and points are saved here (14 newest)${A.auto && A.auto.email ? ' and emailed to you, so a copy is kept outside the server' : '. To also get them by email (a copy outside the server), set RESEND_API_KEY and BACKUP_EMAIL on Railway'}. Photos are only in the manual website backup above.</p>
+          <p class="pk-note">Every night after 11 PM the website and every record are saved here and kept for one month${A.auto && A.auto.email ? '. On Sundays the backup is also emailed (with the photos when it fits), so a copy is kept outside the server' : '. To also get a weekly copy by email, set RESEND_API_KEY and BACKUP_EMAIL on Railway'}.</p>
           ${A.auto && A.auto.last ? `<p class="pk-note">Last: ${when(A.auto.last.at)}${A.auto.last.emailed ? ', emailed' : ''}.</p>` : ''}
           ${A.auto && A.auto.files.length ? `<ul class="pk-staff">${A.auto.files.map((x) => `<li><span>${esc(x.file)} · ${Math.max(1, Math.round(x.bytes / 1024))} KB</span><a class="pk-btn pk-btn--quiet" href="/api/admin/auto-backups/${esc(x.file)}">Download</a></li>`).join('')}</ul>` : '<p class="pk-empty">None yet. The first one is made tonight.</p>'}
         </div>
