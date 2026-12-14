@@ -12,7 +12,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: customer-test-emu
+  # one run per branch (14 Dec 2026: a run started by hand on another branch must not cancel the customer-test run)
+  group: customer-test-emu-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -141,7 +142,9 @@ jobs:
           cd shots
           for d in customer-shots-api-*; do mv "$d" "android-api-${d#customer-shots-api-}"; done
           echo "Run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
-          git init -q -b customer-test-shots
+          # runs started by hand on another branch keep their pictures on "<branch>-shots" (customer-test keeps customer-test-shots)
+          SHOTS=customer-test-shots; [ "${{ github.ref_name }}" = customer-test ] || SHOTS="${{ github.ref_name }}-shots"
+          git init -q -b "$SHOTS"
           git config user.name "customer-test"; git config user.email "customer-test@users.noreply.github.com"
           git add -A && git commit -q -m "Customer app test screenshots, run ${{ github.run_number }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" customer-test-shots
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$SHOTS"
