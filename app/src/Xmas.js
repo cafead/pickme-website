@@ -63,17 +63,18 @@ function useSkyUp() {
 
 /* ---------- photos the reindeer and snowmen can peek out from behind (Home's events, the menu, the cake) ---------- */
 const pics = new Set();
-export function useNoelPhoto(on, round) {
+// top: only peek over the photo's top edge (the menu: anything running out sideways would cover the prices)
+export function useNoelPhoto(on, round, top) {
   const ref = useRef(null);
   useEffect(() => {
     if (!on) return undefined;
-    const p = { ref, round: Boolean(round) };
+    const p = { ref, round: Boolean(round), top: Boolean(top) };
     pics.add(p);
     return () => { pics.delete(p); };
-  }, [on, round]);
+  }, [on, round, top]);
   return ref;
 }
-// where those photos are now, relative to the sky view: [[x, y, w, h, round], ...], sorted so the order stays put
+// where those photos are now, relative to the sky view: [[x, y, w, h, round, top], ...], sorted so the order stays put
 function measurePics(me, done) {
   if (!me || !me.measureInWindow) { done(null); return; }
   me.measureInWindow((bx, by) => {
@@ -84,7 +85,7 @@ function measurePics(me, done) {
       const v = p.ref.current;
       if (!v || !v.measureInWindow) { one(); return; }
       v.measureInWindow((x, y, w, h) => {
-        if (w > 0 && h > 0 && [x, y, w, h].every(Number.isFinite)) out.push([Math.round(x - bx), Math.round(y - by), Math.round(w), Math.round(h), p.round ? 1 : 0]);
+        if (w > 0 && h > 0 && [x, y, w, h].every(Number.isFinite)) out.push([Math.round(x - bx), Math.round(y - by), Math.round(w), Math.round(h), p.round ? 1 : 0, p.top ? 1 : 0]);
         one();
       });
     });
@@ -137,7 +138,8 @@ const BULBS = ['#B3121E', '#D4A93A', '#1F6B45', '#E8E2D0', '#B3121E', '#D4A93A']
 export function XmasGarland({ look }) {
   const up = useSkyUp();
   // the website's garland (in the sky view) hangs over this band once it is ready
-  if (look && look.id === 'noel') return up ? <View style={{ height: NOEL_H }} /> : <NoelGarland />;
+  // 14 Dec iPhone test: in a 40 px band its baubles hung over the screen titles, so the band is 56 px for Noel
+  if (look && look.id === 'noel') return <View style={{ height: SKY_H }}>{up ? null : <NoelGarland />}</View>;
   return <PlainGarland />;
 }
 
@@ -187,6 +189,7 @@ function Bow({ left, top, red = '#A3121B' }) {
 const NEEDLES = ['#173D2B', '#21503A', '#2C6148'];
 const WARM = ['255,226,160', '255,190,110', '255,226,160', '255,140,120'];
 const NOEL_H = 40;
+const SKY_H = 56; // the band the website's garland hangs in (its lowest bauble ends about 50 px down)
 function NoelGarland() {
   const { width } = useWindowDimensions();
   const reduce = useReduceMotion();
@@ -324,8 +327,8 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
   const first = useRef(run).current; // the page starts paused or not; later changes go by noelOn() without a reload
   const parts = look ? ['garland', 'snow', 'sleigh', 'elf'].filter((k) => look[k] === false).join(',') : '';
   const url = useMemo(() => {
-    // top 14: the website's garland (drawn 24 px above --nav-h) then hangs in the app's 40 px garland band
-    const q = new URLSearchParams({ top: '14', bottom: '0' });
+    // top 6: the website's garland (drawn 24 px above --nav-h) then hangs inside the app's 56 px garland band
+    const q = new URLSearchParams({ top: '6', bottom: '0' });
     parts.split(',').filter(Boolean).forEach((k) => q.set(k, '0'));
     if (!first) q.set('paused', '1');
     return `${BASE}/m/noel?${q.toString()}`;

@@ -38,7 +38,7 @@
   // the reindeer running along the bottom waits until a page is scrolled; the app's screens are always "scrolled"
   try { Object.defineProperty(window, 'scrollY', { configurable: true, get: function () { return 400; } }); } catch (e) { /* keep the real one */ }
 
-  // the app's photos: [[x, y, w, h, round], ...] in this page's pixels; unused stand-ins wait off the screen
+  // the app's photos: [[x, y, w, h, round, top], ...] in this page's pixels; unused stand-ins wait off the screen
   var pool = [];
   var box = document.getElementById('pics');
   var px = function (v, lo, hi) { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null; };
@@ -53,7 +53,8 @@
       if (r && x !== null && y !== null && w !== null && h !== null) {
         el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px';
         el.style.borderRadius = r[4] ? Math.min(w, h) / 2 + 'px' : '20px';
-      } else { el.style.left = '-9999px'; el.style.top = '-9999px'; }
+        el.setAttribute('data-noel', r[5] ? 'top' : ''); // top: the reindeer only peeks over its top edge
+      } else { el.style.left = '-9999px'; el.style.top = '-9999px'; el.setAttribute('data-noel', ''); }
     }
   };
 

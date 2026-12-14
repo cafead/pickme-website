@@ -45,7 +45,7 @@ export function Chip({ text, on, onPress, sub, disabled, style, testID }) {
 // noel: the Noel Christmas look's reindeer and snowmen may peek out from behind this photo (see useNoelPhoto in Xmas.js).
 export function Photo({ uri, style, round, noel }) {
   const src = imageUrl(uri);
-  const box = useNoelPhoto(Boolean(noel), round);
+  const box = useNoelPhoto(Boolean(noel), round, noel === 'top');
   const v = useRef(new Animated.Value(Platform.OS === 'ios' ? 0 : 1)).current;
   const shown = useRef(Platform.OS !== 'ios');
   // iPhone fades the photo in. 4 Dec iPhone run: photos stayed hidden, so the fade now also starts when loading ends

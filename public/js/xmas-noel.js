@@ -568,7 +568,7 @@
     if (!P.peek) {
       if (t < P.peekNext) return;
       const ph = pickPhoto(); P.peekNext = t + rnd(7, 13); if (!ph) return;
-      const r = ph.r; const fromTop = Math.random() < 0.4 || r.width > P.w * 0.7;
+      const r = ph.r; const fromTop = Math.random() < 0.4 || r.width > P.w * 0.7 || ph.el.getAttribute('data-noel') === 'top';
       const right = r.right < P.w - 70 ? (r.left > 70 ? Math.random() < 0.5 : true) : false;
       const round = parseFloat(getComputedStyle(ph.el).borderTopLeftRadius) >= Math.min(r.width, r.height) * 0.4;
       P.peek = { el: ph.el, t0: t, fromTop, right, round, dur: rnd(3.6, 5), seed: Math.floor(rnd(1, 99)) };
@@ -793,7 +793,8 @@
     if (t > P.escNext && P.esc.length < 2) {
       P.escNext = t + rnd(4, 8);
       const ph = pickPhoto();
-      if (ph && !P.esc.some((e) => e.el === ph.el) && (!P.peek || P.peek.el !== ph.el)) {
+      // data-noel="top" (the app's menu photos): nobody runs out sideways over the prices
+      if (ph && ph.el.getAttribute('data-noel') !== 'top' && !P.esc.some((e) => e.el === ph.el) && (!P.peek || P.peek.el !== ph.el)) {
         const r = ph.r; const deer = Math.random() < 0.62;
         const dir = r.left + r.width / 2 < P.w / 2 ? 1 : -1;
         const round = parseFloat(getComputedStyle(ph.el).borderTopLeftRadius) >= Math.min(r.width, r.height) * 0.4;
