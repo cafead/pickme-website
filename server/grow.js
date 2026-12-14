@@ -97,7 +97,7 @@ module.exports = function grow(x) {
     const mine = refs.get().filter((r) => r.by === c.id).sort((a, b) => String(b.at).localeCompare(String(a.at)));
     const by = c.referredBy ? find(c.referredBy) : null;
     res.json({
-      on: R().on, code, welcome: R().welcome, reward: R().reward, cap: R().cap, total, left,
+      on: R().on, code, link: `${String(process.env.PUBLIC_URL || 'https://pickmecafe.com.np').replace(/\/$/, '')}/r/${code}`, welcome: R().welcome, reward: R().reward, cap: R().cap, total, left,
       friendsLeft: Math.floor(left / R().reward), canEnter: !c.referredBy && !ordersOf(c).length && R().on,
       referredBy: by ? { name: masked(by), at: c.referredAt, welcome: c.refWelcome ? 'used' : c.refWelcomePending ? 'on your order' : 'waiting' } : null,
       friends: mine.map((r) => ({ name: masked(find(r.friend)), at: r.at, status: r.status, points: r.points || 0 })),
