@@ -189,6 +189,7 @@ function Bow({ left, top, red = '#A3121B' }) {
 const NEEDLES = ['#173D2B', '#21503A', '#2C6148'];
 const WARM = ['255,226,160', '255,190,110', '255,226,160', '255,140,120'];
 const NOEL_H = 40;
+// Sent to customers over the air on 15 Dec 2026 (owner: "No changes, send it").
 // see XmasSky. On: the owner tried the full sky on his own Android phone in the "Pick Me Test" APK on 15 Dec 2026 and
 // said "It is smooth" (the CI emulator still shuts down with it). A build made with EXPO_PUBLIC_XMAS_SKY_ANDROID=0 keeps
 // the app's own simpler garland and snow instead.
