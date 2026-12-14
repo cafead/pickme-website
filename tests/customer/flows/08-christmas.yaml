@@ -36,6 +36,18 @@ appId: np.com.pickmecafe.app
     waitToSettleTimeoutMs: 1500
 - waitForAnimationToEnd:
     timeout: 3000
+# 14 Dec iPhone run 4: on the slow simulator one tap on the Menu tab was lost (the tab bar sits outside the
+# decorations), so the tab is tapped again if the menu has not opened, then the flow waits for it
+- runFlow:
+    when:
+      notVisible: ".*Single Rs. 140.*"
+    commands:
+      - tapOn:
+          text: "Menu"
+          waitToSettleTimeoutMs: 1500
+- extendedWaitUntil:
+    visible: ".*Single Rs. 140.*"
+    timeout: 30000
 - takeScreenshot: x05-menu-noel
 - tapOn:
     text: ".*Single Rs. 140.*"
