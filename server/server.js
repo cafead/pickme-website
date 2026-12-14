@@ -425,6 +425,22 @@ function smsOff13(data) {
   return true;
 }
 if (smsOff13(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// 14 Dec 2026 (owner: "go live"): the Noel Christmas look goes live for everyone from today, once. The dashboard's
+// Christmas switch (and Edit website > Christmas look) can change it again.
+function noel14(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.noel14) return false;
+  data.fixes.noel14 = true;
+  if (content.fresh) return true; // a new install (and the tests) keeps the defaults
+  const x = Object.assign({}, data.christmas);
+  x.on = true;
+  x.look = 'noel';
+  if (!x.from || x.from > '2026-12-14') x.from = '2026-12-14';
+  if (!x.to || x.to < '2027-01-01') x.to = '2027-01-01';
+  data.christmas = x;
+  return true;
+}
+if (noel14(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
