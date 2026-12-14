@@ -15,7 +15,7 @@ let Haptics = null;
 if (Platform.OS !== 'web') { try { Haptics = require('expo-haptics'); } catch (e) { Haptics = null; } } // eslint-disable-line global-require
 
 // How many slices each prize gets on the wheel (only for looks: the slices of one prize add up to its chances).
-const PIECES = { again: 5, p5: 3, p10: 2, p50: 1 };
+const PIECES = { again: 6, p5: 3, p10: 2, p50: 1 }; // one Try again after every prize slice
 const SHORT = { again: 'TRY AGAIN', p5: '5%', p10: '10%', p50: '50%' };
 
 function colours(look) {
@@ -64,13 +64,18 @@ function slicesOf(odds) {
   });
 }
 
+// Words on the right half of the wheel turn the other way, so they never sit upside down when the wheel is still.
+const mid = (sl) => (sl.start + sl.size / 2) % 360;
+const upright = (sl) => mid(sl) > 0 && mid(sl) < 180;
+const flipBadge = (sl) => mid(sl) > 90 && mid(sl) < 270;
+
 // One slice: the classic two-half-circle clip, so any slice up to 180° is drawn with plain Views.
 function Slice({ d, start, size, colour }) {
   const r = d / 2;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${start}deg` }] }]}>
       <View style={{ position: 'absolute', left: r, top: 0, width: r, height: d, overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', left: -r, top: 0, width: d, height: d, transform: [{ rotate: `${size - 180}deg` }] }}>
+        <View style={{ position: 'absolute', left: -r, top: 0, width: d, height: d, transform: [{ rotate: `${size}deg` }] }}>
           <View style={{ width: r, height: d, backgroundColor: colour, borderTopLeftRadius: r, borderBottomLeftRadius: r }} />
         </View>
       </View>
@@ -121,7 +126,7 @@ function Wheel({ d, slices, pal, spinTo, onDone, still }) {
           {/* words along each slice, from the rim inwards (the thin 50% slice gets its badge on the rim instead) */}
           {slices.map((sl, n) => (sl.size < 10 ? null : (
             <View key={`t${n}`} pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${sl.start + sl.size / 2}deg` }] }]}>
-              <View style={{ position: 'absolute', width: inner * 0.36, height: 20, left: inner / 2 - inner * 0.18, top: inner * 0.25 - 10, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '90deg' }] }}>
+              <View style={{ position: 'absolute', width: inner * 0.36, height: 20, left: inner / 2 - inner * 0.18, top: inner * 0.25 - 10, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: upright(sl) ? '-90deg' : '90deg' }] }}>
                 <Text numberOfLines={1} style={{ color: pal[sl.tier].ink, fontWeight: '800', fontSize: sl.tier === 'again' ? 10 : 15, letterSpacing: sl.tier === 'again' ? 1 : 0 }}>{SHORT[sl.tier]}</Text>
               </View>
             </View>
@@ -130,7 +135,7 @@ function Wheel({ d, slices, pal, spinTo, onDone, still }) {
         {slices.filter((sl) => sl.size < 10).map((sl, n) => (
           <View key={`b${n}`} pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${sl.start + sl.size / 2}deg` }] }]}>
             <View style={[s.jackpot, { left: r - 17, borderColor: pal.rimDark, backgroundColor: pal.p50.bg }]}>
-              <Text style={{ color: pal.p50.ink, fontSize: 10, fontWeight: '900' }}>{SHORT[sl.tier]}</Text>
+              <Text style={{ color: pal.p50.ink, fontSize: 10, fontWeight: '900', transform: [{ rotate: flipBadge(sl) ? '180deg' : '0deg' }] }}>{SHORT[sl.tier]}</Text>
             </View>
           </View>
         ))}
