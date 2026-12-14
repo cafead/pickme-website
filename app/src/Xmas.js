@@ -391,7 +391,9 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
         source={{ uri: url }}
         style={{ flex: 1, backgroundColor: 'transparent' }}
         containerStyle={{ backgroundColor: 'transparent' }}
-        androidLayerType="hardware"
+        // no hardware layer: the sky changes every frame, so a layer only adds a full-screen copy (14 Dec: the
+        // Android test emulator died three times right after the sky started)
+        androidLayerType="none"
         onMessage={(e) => onMsg(e.nativeEvent.data)}
         onError={() => setFailed(true)}
         onHttpError={() => setFailed(true)}
