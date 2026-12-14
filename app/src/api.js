@@ -36,6 +36,7 @@ async function request(path, options = {}) {
   if (!res.ok) {
     const err = new Error(data.error || `Something went wrong (${res.status}). Please try again.`);
     err.status = res.status;
+    if (data.code) err.code = data.code;
     throw err;
   }
   return data;
@@ -55,6 +56,10 @@ export const orderStatus = (id, key) => request(`/api/orders/${encodeURIComponen
 // 14 Dec 2026: the cashback wheel after paying. The server picks the result; the wheel only shows it.
 export const spinView = (id, key) => request(`/api/orders/${encodeURIComponent(id)}/spin?key=${encodeURIComponent(key)}`);
 export const spinGo = (id, key) => post(`/api/orders/${encodeURIComponent(id)}/spin`, { key });
+// Santa's wheel as a discount before paying (15 Dec 2026): spin at checkout or at the cafe.
+export const spinState = (device) => request(`/api/spin?device=${encodeURIComponent(device || '')}`);
+export const spinNow = (device, where) => post('/api/spin', { device, where });
+export const spinUsed = (id, device) => post(`/api/spin/${encodeURIComponent(id)}/used`, { device });
 export const bookingStatus = (id, key) => request(`/api/bookings/${encodeURIComponent(id)}/status?key=${encodeURIComponent(key)}`);
 
 // Customer accounts (optional), orders by phone number, points.

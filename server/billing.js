@@ -13,6 +13,7 @@ const crypto = require('crypto');
 
 module.exports = function billing(x) {
   const { app, Store, json, str, bad, content, orders, audit, desk, admin, who, NP_OFFSET, ownerOk, isOwner, loyalty } = x;
+  const wheelOn = () => Boolean(x.wheelOn && x.wheelOn());
   const nameOf = (req) => String((req.session && req.session.name) || 'Owner');
   const tabs = new Store('bill-tabs.json', []);
   const book = new Store('bills.json', { next: 1, bills: [] });
@@ -398,8 +399,14 @@ module.exports = function billing(x) {
     const dAmount = Math.min(subtotal, money(dKind === 'percent' ? subtotal * dValue / 100 : dValue));
     // Staff may give a discount up to the limit; a bigger one needs the owner (logged in, or the owner's password).
     const cap = Number(SETUP().maxDiscount);
-    const share = subtotal > 0 ? dAmount / subtotal * 100 : 0;
-    if (share > cap + 1e-9 && !isOwner(req)) {
+    // Santa's wheel (15 Dec 2026, owner: "staff will have option to enter discount up to 50%"): the % the customer's
+    // app shows (5, 10 or 50) needs no owner. An app order's own wheel discount was already given by the server, so it
+    // does not count against the staff limit either.
+    const wheelPct = wheelOn() && b.discount && b.discount.wheel === true && dKind === 'percent' && [5, 10, 50].includes(dValue) ? dValue : 0;
+    const ownO = str(b.orderId, 40) ? orders.get().find((v) => v.id === str(b.orderId, 40)) : null;
+    const own = ownO && ownO.wheel ? Number(ownO.wheel.amount) || 0 : 0;
+    const share = subtotal > 0 ? Math.max(0, dAmount - own) / subtotal * 100 : 0;
+    if (!wheelPct && share > cap + 1e-9 && !isOwner(req)) {
       // The owner said yes from her phone (version 1.5): an approval for at least this share, used once.
       const ap = approvals.get(String(b.approvalId || ''));
       const okd = ap && ap.status === 'approved' && ap.percent + 1e-9 >= share && Date.now() - ap.at < 30 * 60e3;
@@ -493,7 +500,7 @@ module.exports = function billing(x) {
     const earn = L && phone && !orderId ? Math.floor((total - fee) * Number(L.percent) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
     const bill = {
       id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req), byName: nameOf(req),
-      lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: str(b.discount && b.discount.reason, 80) }, total,
+      lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: wheelPct ? `Santa's wheel ${wheelPct}%` : str(b.discount && b.discount.reason, 80), ...(wheelPct ? { wheel: wheelPct } : {}) }, total,
       payment: later ? 'Pay later' : paidOrder ? paidHow(paidOrder) : fpPaid ? (payments.find((v) => /fone/i.test(v)) || 'Fonepay') : payment, received: later || paidOrder ? 0 : received, change: !later && !paidOrder && received > total ? money(received - total) : 0,
       ...(paidOrder ? { paidAt: (paidOrder.payment && (paidOrder.payment.paidAt || paidOrder.payment.at || (paidOrder.payment.collected && paidOrder.payment.collected.at))) || paidOrder.paidAt || paidOrder.createdAt, paidVia: paidOrder.payment && paidOrder.payment.collected && paidOrder.payment.collected.driverId ? 'rider' : 'online' } : {}),
       ...(later ? { unpaid: true, payWhen: later } : {}),
