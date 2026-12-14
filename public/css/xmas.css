@@ -37,8 +37,19 @@ html.xmas-frost .tab.is-on { color: var(--x-band-ink); }
 
 /* menu cards: a shimmering gold-foil frame and a little garland with a red bow on top */
 html.xmas:not(.xmas-no-frames) .mi, html.xmas:not(.xmas-no-frames) .mc { border: 1.5px solid transparent; background-image: linear-gradient(100deg, var(--surface), color-mix(in srgb, var(--gold) 9%, var(--surface))), linear-gradient(120deg, var(--x-gold1), var(--x-gold2), var(--x-gold3), var(--x-gold2), var(--x-gold1)); background-origin: border-box; background-clip: padding-box, border-box; background-size: 100% 100%, 300% 100%; animation: xmas-foil 9s linear infinite; margin-top: 14px; }
-html.xmas:not(.xmas-no-frames) .mi::before, html.xmas:not(.xmas-no-frames) .mc::before { content: ""; position: absolute; left: 44px; right: 22px; top: -17px; height: 34px; background: var(--x-gar) center / 100% 100% no-repeat; pointer-events: none; z-index: 2; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .25)); }
-html.xmas:not(.xmas-no-frames) .mc::before { left: 18px; right: 18px; top: 0; height: 26px; }
+/* each menu item wears one of six dressed garlands (xmas.js draws them once), each shifted a little, so no two neighbours match */
+html.xmas:not(.xmas-no-frames) .mi::before, html.xmas:not(.xmas-no-frames) .mc::before { content: ""; position: absolute; left: 44px; right: 22px; top: -22px; height: 46px; background: var(--x-gar1, var(--x-gar)) center / auto 100% repeat-x; pointer-events: none; z-index: 2; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .16));
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
+html.xmas:not(.xmas-no-frames) .mc::before { left: 10px; right: 10px; top: 0; height: 36px; }
+html.xmas :is(.mi, .mc):nth-child(6n+2)::before { background-image: var(--x-gar2, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(6n+3)::before { background-image: var(--x-gar3, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(6n+4)::before { background-image: var(--x-gar4, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(6n+5)::before { background-image: var(--x-gar5, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(6n)::before { background-image: var(--x-gar6, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(5n+2)::before { background-position: 31% 0; }
+html.xmas :is(.mi, .mc):nth-child(5n+3)::before { background-position: 67% 0; }
+html.xmas :is(.mi, .mc):nth-child(5n+4)::before { background-position: 12% 0; }
+html.xmas :is(.mi, .mc):nth-child(5n)::before { background-position: 84% 0; }
 @keyframes xmas-foil { to { background-position: 0 0, 300% 0; } }
 
 /* the hero: a moon glow, the sleigh crossing it, the elf running over a snow bank */
@@ -66,7 +77,7 @@ html.xmas-no-sleigh .xmas-sky { display: none; }
 html.xmas-no-elf .xmas-elf, html.xmas-no-elf .xmas-ground { display: none; }
 
 /* the garland under the top bar, and the snow over everything */
-#xmas-garland { position: fixed; left: 0; width: 100%; height: 70px; top: calc(var(--nav-h) - 16px); z-index: 39; pointer-events: none; }
+#xmas-garland { position: fixed; left: 0; width: 100%; height: 108px; top: calc(var(--nav-h) - 24px); z-index: 39; pointer-events: none; }
 #xmas-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 38; pointer-events: none; }
 html.xmas-no-garland #xmas-garland, html.xmas-no-snow #xmas-snow { display: none; }
 
@@ -84,15 +95,14 @@ html.xmas .nav .help-btn svg, html.xmas .dock .dk--order svg { color: var(--btn)
 /* computers: the moon sits over the empty left side, never behind the name */
 @media (min-width: 900px) { .xmas-moon { right: auto; left: 24%; width: 170px; } }
 
-/* ---------- Noel (14 Dec 2026): Christmas Eve at night on the big photo ----------
- * The photo turns to night (darker, a deep blue sky on top); /js/xmas-noel.js draws string lights, stars, Santa's
- * sleigh dropping glowing gifts, snowmen and reindeer on one canvas between the photo and the words, and a robin and a
- * peeking reindeer on a second canvas over the page. Both ignore the pointer and never cover a button or a sheet. */
+/* ---------- Noel (14 Dec 2026): a cinematic Christmas over the cafe's own photo ----------
+ * The big photo stays exactly as the owner set it. /js/xmas-noel.js draws string lights, a snow drift, snowmen and
+ * reindeer on one canvas between the photo and the words, and on a second canvas over the whole page: Santa's sleigh
+ * flying across on changing paths dropping gifts, reindeer and snowmen running out from behind the photos, a robin on
+ * the garland. Both ignore the pointer and never cover a button or a sheet. */
 html.xmas.xmas-noel .hero > .pic.hero-media:not(.xmas-sky):not(.xmas-ground) { position: relative; z-index: -1; }
 @media (min-width: 821px) { html.xmas.xmas-noel .hero > .pic.hero-media:not(.xmas-sky):not(.xmas-ground) { position: absolute; } }
-html.xmas-noel .hero-media img { filter: brightness(.58) saturate(.86) contrast(1.04); }
-html.xmas-noel .hero-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(12, 18, 38, .72), rgba(18, 22, 42, .34) 60%, color-mix(in srgb, var(--ink) 22%, transparent)); }
 .noel-stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 #noel-cast { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 41; pointer-events: none; }
 html.xmas-noel .nav .brand { color: var(--x-gold2); }
-@media print { .noel-stage, #noel-cast { display: none !important; } html.xmas-noel .hero-media img { filter: none; } html.xmas-noel .hero-media::after { display: none; } }
+@media print { .noel-stage, #noel-cast { display: none !important; } }

@@ -1,7 +1,8 @@
 /* Pick Me Cafe: the Christmas decorations (13 Dec 2026), loaded by app.js only while the Christmas look is on.
- * Layered soft snow, a pine garland with twinkling bulbs and swinging glass baubles under the top bar, the sleigh
- * crossing a moon and the elf running over a snow bank in the hero, and a small garland with a red bow for every
- * menu card (drawn once as a picture: --x-gar). Everything is pointer-events: none and never covers a button.
+ * Heavy layered snow, a lifelike fir garland under the top bar (three depths of needles, velvet bows, glass baubles,
+ * pearls, holly, pine cones and fairy lights that twinkle, baubles that swing), the sleigh crossing a moon and the elf
+ * running over a snow bank in the hero, and six differently dressed garlands for the menu items (drawn once as
+ * pictures: --x-gar1 to --x-gar6). Everything is pointer-events: none and never covers a button.
  * With "reduce motion" (and battery savers that ask for it) everything is drawn once and stands still.
  * Snow and twinkle stop while the page is hidden. window.PMXmas.refresh() after each render, .stop() to remove. */
 (function () {
@@ -11,82 +12,341 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const DPR = () => Math.min(2, window.devicePixelRatio || 1);
   const WARM = ['255,214,140', '255,190,110', '255,236,190'];
-  const BALLS = ['#B3121C', '#D9A93E', '#1E6B43', '#B3121C', '#AEB9C8'];
   let raf = 0;
   let on = false;
 
-  /* ---------- the pine garland, drawn needle by needle ---------- */
-  function pine(x, w, h, sag, dense) {
-    const pts = [];
-    for (let i = 0; i <= 40; i += 1) { const t = i / 40; pts.push([t * w, h * 0.32 + Math.sin(t * Math.PI) * sag]); }
-    const at = (t) => { const i = Math.min(39, Math.floor(t * 40)); const f = t * 40 - i; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]; };
-    const greens = ['#0E3B22', '#13502D', '#1B6337', '#0A2E1A', '#24713F'];
-    for (let k = 0; k < dense * w; k += 1) {
-      const t = Math.random(); const [px, py] = at(t); const a = rnd(0, Math.PI * 2); const len = rnd(6, 15);
-      x.strokeStyle = greens[k % 5]; x.lineWidth = rnd(1, 1.8); x.globalAlpha = rnd(0.7, 1);
-      x.beginPath(); x.moveTo(px + rnd(-4, 4), py + rnd(-5, 5)); x.lineTo(px + Math.cos(a) * len, py + Math.sin(a) * len * 0.8); x.stroke();
-    }
-    x.globalAlpha = 1;
+  /* ---------- the garlands: real fir boughs in three depths, dressed with glass baubles, velvet bows, berries,
+   * pearls, pine cones, snow and warm fairy lights on a dark wire. Drawn once per size into a picture; only the
+   * lights twinkle and the baubles swing on top of it, and the whole bough breathes by a pixel. ---------- */
+  const TAU = Math.PI * 2;
+  const NOEL = () => H.classList.contains('xmas-noel');
+  const hexRgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  // k < 1 darker, k > 1 lighter (2 is white)
+  const tone = (c, k) => { const [r, g, b] = hexRgb(c); const f = (v) => Math.round(k < 1 ? v * k : v + (255 - v) * Math.min(1, k - 1)); return `rgb(${f(r)},${f(g)},${f(b)})`; };
+  const PAL = {
+    back: ['#04140A', '#082012', '#0C2A17', '#11351E'],
+    mid: ['#0F3A21', '#17482A', '#1E5834', '#286840'],
+    front: ['#2A6A3E', '#357A4A', '#468A58', '#5F9C6C'],
+  };
+  function sizeCanvas(cv, w, h, dd) { const d = dd || DPR(); cv.width = Math.round(w * d); cv.height = Math.round(h * d); const x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h); return { x, d }; }
+  function blank(w, h, d) { const cv = document.createElement('canvas'); const r = sizeCanvas(cv, w, h, d); return { cv, x: r.x, d: r.d }; }
+  // the rope the boughs are tied to: n swags that meet at the anchors
+  function rope(w, y0, sag, n) {
+    const N = 240; const pts = [];
+    for (let i = 0; i <= N; i += 1) { const t = i / N; pts.push([t * w, y0 + Math.sin(Math.PI * ((t * n) % 1)) * sag]); }
+    const at = (t) => { const f = Math.max(0, Math.min(1, t)) * N; const i = Math.min(N - 1, Math.floor(f)); const u = f - i; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u]; };
     return at;
   }
-  function sizeCanvas(cv, w, h) { const d = DPR(); cv.width = Math.round(w * d); cv.height = Math.round(h * d); const x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h); return { x, d }; }
-  function garland(cv, w, h, opt) {
-    const { x, d } = sizeCanvas(cv, w, h);
-    const at = pine(x, w, h, opt.sag, opt.dense);
-    const bulbs = [];
-    for (let i = 0; i < w / opt.gap; i += 1) { const t = (i + 0.5) / (w / opt.gap); const [bx, by] = at(t); bulbs.push([bx + rnd(-3, 3), by + rnd(-2, 4)]); }
-    return { x, d, at, bulbs, w, h };
+  // one depth of fir: twigs off the rope, each with needles along both sides that lean toward the tip, lit from above
+  function boughs(at, w, s, depth, opt) {
+    const L = [{ pal: PAL.back, n: w / 2.4, len: [17, 28], lw: 1.4, st: 9 }, { pal: PAL.mid, n: w / 3.2, len: [14, 23], lw: 1.25, st: 8 }, { pal: PAL.front, n: w / 5.5, len: [9, 16], lw: 1.05, st: 7 }][depth];
+    const bins = L.pal.map(() => new Path2D()); const stem = new Path2D(); const frost = new Path2D();
+    const n = Math.round(L.n * (opt.dens || 1));
+    for (let k = 0; k < n; k += 1) {
+      const [px, py] = at(Math.random());
+      const a = Math.random() * TAU; let dx = Math.cos(a); let dy = Math.sin(a) * 0.7 + 0.16;
+      let x = px + rnd(-3, 3) * s; let y = py + rnd(-3, 4) * s;
+      const step = (rnd(L.len[0], L.len[1]) * s) / L.st;
+      stem.moveTo(x, y);
+      for (let i = 1; i <= L.st; i += 1) {
+        dy += 0.04; const m = Math.hypot(dx, dy); dx /= m; dy /= m;
+        x += dx * step; y += dy * step; stem.lineTo(x, y);
+        const th = Math.atan2(dy, dx); const nl = s * rnd(4.2, 6.4) * (1 - (0.45 * i) / L.st);
+        for (const side of [-1, 1]) {
+          const ph = th + side * rnd(0.72, 1.05); const ex = x + Math.cos(ph) * nl; const ey = y + Math.sin(ph) * nl;
+          const up = -Math.sin(ph);
+          if (depth === 2 && up > 0.25 && Math.random() < (opt.frost || 0)) { frost.moveTo(x, y); frost.lineTo(ex, ey); continue; }
+          const b = bins[Math.max(0, Math.min(3, Math.floor(((up + 1) / 2) * 4 + rnd(-0.7, 0.7))))]; b.moveTo(x, y); b.lineTo(ex, ey);
+        }
+      }
+      // the soft new growth at the tip
+      const th = Math.atan2(dy, dx);
+      for (const f of [-0.35, 0, 0.35]) { const b = bins[3]; b.moveTo(x, y); b.lineTo(x + Math.cos(th + f) * 3.6 * s, y + Math.sin(th + f) * 3.6 * s); }
+    }
+    return { bins, stem, frost, pal: L.pal, lw: L.lw * s };
   }
-  function glow(c, bx, by, r, col, a) {
-    const g = c.createRadialGradient(bx, by, 0, bx, by, r * 4);
-    g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.25, `rgba(${col},${a * 0.45})`); g.addColorStop(1, `rgba(${col},0)`);
-    c.fillStyle = g; c.beginPath(); c.arc(bx, by, r * 4, 0, 7); c.fill();
-    c.fillStyle = `rgba(255,250,235,${Math.min(1, a + 0.2)})`; c.beginPath(); c.arc(bx, by, r * 0.9, 0, 7); c.fill();
+  function drawBoughs(c, B, offs) {
+    c.lineCap = 'round';
+    offs.forEach((o) => {
+      c.save(); c.translate(o, 0);
+      c.strokeStyle = 'rgba(52,40,24,.9)'; c.lineWidth = B.lw * 0.9; c.stroke(B.stem);
+      B.bins.forEach((p, i) => { c.strokeStyle = B.pal[i]; c.lineWidth = B.lw; c.stroke(p); });
+      c.strokeStyle = 'rgba(236,242,246,.92)'; c.lineWidth = B.lw * 1.15; c.stroke(B.frost);
+      c.restore();
+    });
   }
-  function ball(c, bx, by, r, col) {
-    c.strokeStyle = '#B8933F'; c.lineWidth = 1; c.beginPath(); c.moveTo(bx, by - r - 9); c.lineTo(bx, by - r); c.stroke();
-    c.fillStyle = '#C9A048'; c.fillRect(bx - 3, by - r - 3, 6, 4);
-    const g = c.createRadialGradient(bx - r * 0.35, by - r * 0.4, r * 0.1, bx, by, r);
-    g.addColorStop(0, '#fff'); g.addColorStop(0.18, col); g.addColorStop(1, '#000');
-    c.fillStyle = g; c.beginPath(); c.arc(bx, by, r, 0, 7); c.fill();
+  function ball(c, x, y, r, top, mid, bot) {
+    const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.05, x, y, r);
+    g.addColorStop(0, top); g.addColorStop(0.45, mid); g.addColorStop(1, bot);
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
   }
-  function bow(c, mx, my, s) {
-    c.fillStyle = '#B3121C';
-    c.beginPath(); c.ellipse(mx - 11 * s, my - 4 * s, 10 * s, 6 * s, -0.4, 0, 7); c.ellipse(mx + 11 * s, my - 4 * s, 10 * s, 6 * s, 0.4, 0, 7); c.fill();
-    c.beginPath(); c.moveTo(mx - 2 * s, my); c.lineTo(mx - 9 * s, my + 14 * s); c.lineTo(mx - 3 * s, my + 12 * s); c.closePath(); c.fill();
-    c.beginPath(); c.moveTo(mx + 2 * s, my); c.lineTo(mx + 9 * s, my + 14 * s); c.lineTo(mx + 3 * s, my + 12 * s); c.closePath(); c.fill();
-    c.fillStyle = '#8E0D15'; c.beginPath(); c.arc(mx, my - 3 * s, 4 * s, 0, 7); c.fill();
+  // holly: two glossy spiked leaves and a cluster of berries (red, or white snowberries)
+  function holly(c, x, y, s, white, flip) {
+    if (!white) {
+      [-0.5, 0.45].forEach((a, i) => {
+        c.save(); c.translate(x, y); c.rotate(a + (flip ? Math.PI : 0)); const l = (i ? 11 : 13) * s; const wd = 4.2 * s;
+        c.beginPath(); c.moveTo(0, 0);
+        for (let j = 0; j <= 6; j += 1) { const u = j / 6; c.lineTo(u * l, -Math.sin(u * Math.PI) * wd - (j % 2 ? 1.6 * s : 0)); }
+        for (let j = 6; j >= 0; j -= 1) { const u = j / 6; c.lineTo(u * l, Math.sin(u * Math.PI) * wd + (j % 2 ? 1.6 * s : 0)); }
+        const g = c.createLinearGradient(0, -wd, 0, wd); g.addColorStop(0, '#2E7444'); g.addColorStop(1, '#0F3B20');
+        c.fillStyle = g; c.fill(); c.strokeStyle = 'rgba(190,230,190,.35)'; c.lineWidth = 0.6 * s; c.beginPath(); c.moveTo(1, 0); c.lineTo(l * 0.92, 0); c.stroke();
+        c.restore();
+      });
+    }
+    const n = white ? 5 : 4;
+    for (let i = 0; i < n; i += 1) {
+      const bx = x + Math.cos(i * 2.2) * 3 * s * (i ? 1 : 0); const by = y + Math.sin(i * 2.2) * 2.6 * s * (i ? 1 : 0); const r = rnd(2.2, 2.9) * s;
+      if (white) ball(c, bx, by, r, '#FFFFFF', '#EEEBE4', '#9D998F'); else ball(c, bx, by, r, '#FF7A6E', '#C0141E', '#4E050B');
+      c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(bx - r * 0.35, by - r * 0.4, r * 0.22, 0, TAU); c.fill();
+    }
+  }
+  function cone(c, x, y, s, a, frost) {
+    c.save(); c.translate(x, y); c.rotate(a);
+    const g = c.createLinearGradient(-5 * s, 0, 5 * s, 0); g.addColorStop(0, '#2A180B'); g.addColorStop(0.45, '#6E4826'); g.addColorStop(1, '#22130A');
+    c.fillStyle = g; c.beginPath(); c.ellipse(0, 7 * s, 4.6 * s, 8.5 * s, 0, 0, TAU); c.fill();
+    for (let i = 0; i < 6; i += 1) {
+      const yy = (1.5 + i * 2.4) * s; const ww = Math.sin(((i + 1) / 7) * Math.PI) * 4.6 * s;
+      for (let j = -1; j <= 1; j += 1) {
+        const xx = j * ww * 0.6;
+        c.fillStyle = '#7C5530'; c.beginPath(); c.ellipse(xx, yy, ww * 0.42, 1.5 * s, 0, 0, Math.PI); c.fill();
+        c.strokeStyle = 'rgba(20,10,4,.7)'; c.lineWidth = 0.5 * s; c.stroke();
+        if (frost) { c.fillStyle = 'rgba(245,248,252,.9)'; c.beginPath(); c.arc(xx, yy + 1.2 * s, 0.8 * s, 0, TAU); c.fill(); }
+      }
+    }
+    c.restore();
+  }
+  function snowClump(c, x, y, s) {
+    for (let i = 0; i < 6; i += 1) { const r = rnd(1.8, 4.2) * s; ball(c, x + rnd(-6, 6) * s, y + rnd(-2, 1.5) * s, r, '#FFFFFF', '#F2F5F8', '#BFC9D4'); }
+  }
+  function pearls(c, at2, w, s, col) {
+    const sp = 5.6 * s; const r = 2.3 * s; let prev = at2(0); let dist = sp;
+    for (let i = 1; i <= 600; i += 1) {
+      const p = at2(i / 600); dist += Math.hypot(p[0] - prev[0], p[1] - prev[1]); prev = p;
+      if (dist >= sp) { dist = 0; if (col === 'gold') ball(c, p[0], p[1], r, '#FFF4C8', '#D4AE55', '#6B4E18'); else ball(c, p[0], p[1], r, '#FFFFFF', '#EFE9DC', '#8F877A'); }
+    }
+  }
+  // a velvet bow: two loops with deep folds, a knot and notched tails
+  function velvetBow(c, x, y, s, col) {
+    [-1, 1].forEach((d) => {
+      c.beginPath(); c.moveTo(x + d * 1 * s, y + 1 * s); c.lineTo(x + d * 7 * s, y + 2 * s);
+      c.bezierCurveTo(x + d * 10 * s, y + 12 * s, x + d * 13 * s, y + 22 * s, x + d * 16 * s, y + 31 * s);
+      c.lineTo(x + d * 10.5 * s, y + 26.5 * s); c.lineTo(x + d * 6.5 * s, y + 32 * s);
+      c.bezierCurveTo(x + d * 5 * s, y + 22 * s, x + d * 2 * s, y + 10 * s, x + d * 1 * s, y + 1 * s);
+      const g = c.createLinearGradient(x, y, x + d * 16 * s, y + 4 * s); g.addColorStop(0, tone(col, 0.45)); g.addColorStop(0.4, col); g.addColorStop(0.7, tone(col, 1.22)); g.addColorStop(1, tone(col, 0.5));
+      c.fillStyle = g; c.fill();
+      c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 1.1 * s; c.beginPath(); c.moveTo(x + d * 4 * s, y + 4 * s); c.quadraticCurveTo(x + d * 8 * s, y + 18 * s, x + d * 10.5 * s, y + 26 * s); c.stroke();
+    });
+    [-1, 1].forEach((d) => {
+      c.beginPath(); c.moveTo(x, y);
+      c.bezierCurveTo(x + d * 6 * s, y - 15 * s, x + d * 23 * s, y - 17 * s, x + d * 22 * s, y - 4 * s);
+      c.bezierCurveTo(x + d * 21 * s, y + 7 * s, x + d * 8 * s, y + 7 * s, x, y + 1 * s);
+      const g = c.createRadialGradient(x + d * 12 * s, y - 5 * s, 0, x + d * 12 * s, y - 5 * s, 13 * s);
+      g.addColorStop(0, tone(col, 0.28)); g.addColorStop(0.5, tone(col, 0.85)); g.addColorStop(0.82, tone(col, 1.28)); g.addColorStop(1, tone(col, 0.55));
+      c.fillStyle = g; c.fill();
+      c.fillStyle = tone(col, 0.22); c.globalAlpha = 0.8; c.beginPath(); c.ellipse(x + d * 12.5 * s, y - 4 * s, 4.6 * s, 2.6 * s, d * 0.15, 0, TAU); c.fill(); c.globalAlpha = 1;
+      c.strokeStyle = 'rgba(255,205,200,.32)'; c.lineWidth = 1.3 * s; c.beginPath(); c.moveTo(x + d * 3 * s, y - 6 * s); c.bezierCurveTo(x + d * 8 * s, y - 14 * s, x + d * 18 * s, y - 14 * s, x + d * 20.5 * s, y - 7 * s); c.stroke();
+    });
+    const g = c.createRadialGradient(x - 1.5 * s, y - 2.5 * s, 0, x, y, 6.5 * s); g.addColorStop(0, tone(col, 1.35)); g.addColorStop(0.6, col); g.addColorStop(1, tone(col, 0.4));
+    c.fillStyle = g; c.beginPath(); c.ellipse(x, y - 0.5 * s, 4.8 * s, 6 * s, 0, 0, TAU); c.fill();
+  }
+  // ornaments, each drawn once into its own little picture with the hook at the top middle
+  function capTop(c, x, y, r) {
+    const cw = Math.max(3, r * 0.52); const ch = Math.max(2, r * 0.3);
+    c.strokeStyle = '#C9A85A'; c.lineWidth = 0.8; c.beginPath(); c.arc(x, y + 0.6, cw * 0.24, Math.PI, 0); c.stroke();
+    const g = c.createLinearGradient(x - cw / 2, 0, x + cw / 2, 0);
+    g.addColorStop(0, '#5E4518'); g.addColorStop(0.3, '#EAD38E'); g.addColorStop(0.55, '#B08A3A'); g.addColorStop(0.78, '#F5E6B2'); g.addColorStop(1, '#6E5320');
+    c.fillStyle = g; c.fillRect(x - cw / 2, y, cw, ch);
+    c.strokeStyle = 'rgba(60,40,10,.5)'; c.lineWidth = 0.4;
+    for (let i = 1; i < 5; i += 1) { const xx = x - cw / 2 + (cw * i) / 5; c.beginPath(); c.moveTo(xx, y); c.lineTo(xx, y + ch); c.stroke(); }
+    return ch;
+  }
+  function glass(c, x, y, r, col, band) {
+    ball(c, x, y, r, tone(col, 1.7), col, tone(col, 0.28));
+    c.save(); c.beginPath(); c.arc(x, y, r, 0, TAU); c.clip();
+    if (band) {
+      const g = c.createLinearGradient(x - r, 0, x + r, 0); g.addColorStop(0, tone(band, 0.35)); g.addColorStop(0.35, tone(band, 1.15)); g.addColorStop(1, tone(band, 0.3));
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, y + r * 0.05, r * 1.1, r * 0.24, 0, 0, TAU); c.fill();
+      c.fillStyle = 'rgba(255,240,200,.75)'; c.fillRect(x - r, y - r * 0.27, r * 2, r * 0.05); c.fillRect(x - r, y + r * 0.32, r * 2, r * 0.05);
+    }
+    const b = c.createRadialGradient(x + r * 0.35, y + r * 0.5, 0, x + r * 0.35, y + r * 0.5, r * 0.75); b.addColorStop(0, 'rgba(255,214,150,.38)'); b.addColorStop(1, 'rgba(255,214,150,0)');
+    c.fillStyle = b; c.fillRect(x - r, y - r, r * 2, r * 2);
+    c.restore();
+    c.save(); c.translate(x - r * 0.38, y - r * 0.42); c.rotate(-0.7);
+    const h = c.createRadialGradient(0, 0, 0, 0, 0, r * 0.34); h.addColorStop(0, 'rgba(255,255,255,.9)'); h.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = h; c.beginPath(); c.ellipse(0, 0, r * 0.34, r * 0.18, 0, 0, TAU); c.fill(); c.restore();
+    c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(x - r * 0.46, y - r * 0.46, r * 0.07, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = Math.max(0.5, r * 0.06); c.beginPath(); c.arc(x, y, r - 0.3, 0, TAU); c.stroke();
+  }
+  function frosted(c, x, y, r) {
+    ball(c, x, y, r, '#FFFFFF', '#E9EDF1', '#8E9AA8');
+    for (let i = 0; i < r * 3; i += 1) { const a = Math.random() * TAU; const d = Math.sqrt(Math.random()) * r * 0.9; c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.95)' : 'rgba(214,190,130,.8)'; c.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 0.7, 0.7); }
+    c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(x - r * 0.42, y - r * 0.44, r * 0.16, 0, TAU); c.fill();
+  }
+  function flake(c, x, y, r) {
+    c.save(); c.translate(x, y); c.lineCap = 'round';
+    c.shadowColor = 'rgba(255,255,255,.7)'; c.shadowBlur = 3;
+    c.strokeStyle = '#F7FAFD'; c.lineWidth = Math.max(0.9, r * 0.13);
+    for (let i = 0; i < 6; i += 1) {
+      c.rotate(TAU / 6); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -r);
+      c.moveTo(0, -r * 0.55); c.lineTo(-r * 0.28, -r * 0.78); c.moveTo(0, -r * 0.55); c.lineTo(r * 0.28, -r * 0.78); c.stroke();
+    }
+    c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(0, 0, r * 0.16, 0, TAU); c.fill();
+    c.restore();
+  }
+  function star(c, x, y, r) {
+    const pts = []; for (let i = 0; i < 10; i += 1) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const rr = i % 2 ? r * 0.45 : r; pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+    for (let i = 0; i < 10; i += 1) {
+      const p1 = pts[i]; const p2 = pts[(i + 1) % 10];
+      c.fillStyle = i % 2 ? '#B48A35' : '#F3DC94'; c.beginPath(); c.moveTo(x, y); c.lineTo(p1[0], p1[1]); c.lineTo(p2[0], p2[1]); c.closePath(); c.fill();
+    }
+    c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(x - r * 0.12, y - r * 0.2, r * 0.09, 0, TAU); c.fill();
+  }
+  function ornament(kind, col, r, L) {
+    const w = Math.ceil(r * 2.8 + 4); const h = Math.ceil(L + r * 2.6 + 6); const o = blank(w, h); const c = o.x; const cx = w / 2;
+    c.strokeStyle = 'rgba(236,214,160,.85)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, L); c.stroke();
+    if (kind === 'flake') flake(c, cx, L + r * 1.1, r * 1.1);
+    else if (kind === 'star') star(c, cx, L + r * 1.1, r * 1.15);
+    else { const ch = capTop(c, cx, L, r); const y = L + ch + r * 0.92; if (kind === 'frost') frosted(c, cx, y, r); else glass(c, cx, y, r, col, kind === 'band' ? (col === '#F4EFE6' ? '#B3121C' : '#E8D6AE') : null); }
+    return { spr: o.cv, sw: w, sh: h, hx: cx };
+  }
+  const GLOW = WARM.map((col) => { const s = document.createElement('canvas'); s.width = s.height = 64; const k = s.getContext('2d'); const g = k.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(0.14, `rgba(${col},.6)`); g.addColorStop(0.45, `rgba(${col},.14)`); g.addColorStop(1, `rgba(${col},0)`); k.fillStyle = g; k.fillRect(0, 0, 64, 64); return s; });
+  const BULB = WARM.map((col) => { const s = document.createElement('canvas'); s.width = 20; s.height = 28; const k = s.getContext('2d'); const g = k.createRadialGradient(10, 13, 0, 10, 14, 10); g.addColorStop(0, '#FFFDF2'); g.addColorStop(0.45, `rgba(${col},1)`); g.addColorStop(1, `rgba(${col},.15)`); k.fillStyle = g; k.beginPath(); k.ellipse(10, 15, 6.5, 10, 0, 0, TAU); k.fill(); k.fillStyle = 'rgba(255,255,255,.9)'; k.beginPath(); k.arc(8, 11, 1.6, 0, TAU); k.fill(); return s; });
+  function paintLights(c, lights, t, still2, s) {
+    const R = 15 * s;
+    c.globalCompositeOperation = 'lighter';
+    lights.forEach((b, i) => {
+      const a = still2 ? 0.85 : 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t / (650 + (i % 7) * 95) + i * 1.7));
+      c.globalAlpha = a * (b.hid ? 0.55 : 0.9); c.drawImage(GLOW[b.c], b.x - R, b.y - R, R * 2, R * 2);
+    });
+    c.globalCompositeOperation = 'source-over';
+    lights.forEach((b) => { if (b.hid) return; c.globalAlpha = 0.95; c.drawImage(BULB[b.c], b.x - 2.6 * s, b.y - 2.6 * s, 5.2 * s, 7.3 * s); });
+    c.globalAlpha = 1;
+  }
+  /* Build a dressed garland w x h. r: { y0, sag, n, s, frost, dens, wrap, bows:[t], bowCol, holly:[t], snowberry:[t],
+   * cones:[t], clumps, pearls:'white'|'gold'|null, gap, orns:[[t, kind, col]] }. Returns the picture and what moves. */
+  function dressed(w, h, r, dpr) {
+    const at = rope(w, r.y0, r.sag, r.n); const s = r.s;
+    const B = blank(w, h, dpr); const c = B.x; const offs = r.wrap ? [-w, 0, w] : [0];
+    const pick = (t) => at(t);
+    drawBoughs(c, boughs(at, w, s, 0, r), offs);
+    (r.cones || []).forEach((t) => { const [x, y] = pick(t); cone(c, x + rnd(-4, 4) * s, y + 2 * s, s, rnd(-0.5, 0.5), r.frost > 0.3); });
+    drawBoughs(c, boughs(at, w, s, 1, r), offs);
+    // the wire of the fairy lights, woven in and out of the boughs
+    const wire = (t) => { const [x, y] = at(t); return [x, y + Math.sin((t * w) / (17 * s)) * 3.5 * s + 2 * s]; };
+    c.strokeStyle = 'rgba(14,20,12,.9)'; c.lineWidth = 0.8 * s; c.beginPath();
+    for (let i = 0; i <= 400; i += 1) { const [x, y] = wire(i / 400); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+    c.stroke();
+    const lights = [];
+    if (r.gap) {
+      for (let x = r.gap / 2; x < w; x += r.gap * rnd(0.8, 1.2)) {
+        if (r.wrap && (x < 8 || x > w - 8)) continue;
+        const [bx, by] = wire(x / w); lights.push({ x: bx, y: by + 3 * s, c: lights.length % 3, hid: Math.random() < 0.3 });
+        c.fillStyle = '#1C2A18'; c.fillRect(bx - 1.3 * s, by - 0.5 * s, 2.6 * s, 3 * s);
+      }
+    }
+    if (r.pearls) {
+      const n = r.n;
+      pearls(c, (t) => { const [x] = at(t); return [x, r.y0 + 5 * s + Math.sin(Math.PI * ((t * n) % 1)) * (r.sag + 9 * s)]; }, w, s, r.pearls);
+    }
+    if (r.ribbon) {
+      // a velvet ribbon twisting round the boughs: wide and bright where it faces us, thin and dark where it turns away
+      const per = w / Math.max(1, Math.round(w / (44 * s))); const st = 1.4;
+      for (let x = 0; x < w; x += st) {
+        const f = (xx) => { const ph = (xx / per) * TAU; const [, y] = at(xx / w); return [y + Math.sin(ph) * 5 * s - s, Math.cos(ph)]; };
+        const [y1, c1] = f(x); const [y2, c2] = f(x + st); const w1 = 4.8 * s * (0.3 + 0.7 * Math.abs(c1)); const w2 = 4.8 * s * (0.3 + 0.7 * Math.abs(c2));
+        c.fillStyle = tone(r.ribbon, c1 > 0 ? 0.6 + 0.75 * c1 : 0.42);
+        c.beginPath(); c.moveTo(x, y1 - w1 / 2); c.lineTo(x + st + 0.4, y2 - w2 / 2); c.lineTo(x + st + 0.4, y2 + w2 / 2); c.lineTo(x, y1 + w1 / 2); c.fill();
+      }
+    }
+    drawBoughs(c, boughs(at, w, s, 2, r), offs);
+    for (let i = 0; i < (r.clumps || 0); i += 1) { const t = r.wrap ? rnd(0.05, 0.95) : Math.random(); const [x, y] = at(t); snowClump(c, x, y - 5 * s, s); }
+    (r.holly || []).forEach((t, i) => { const [x, y] = at(t); holly(c, x, y - 1 * s, s, false, i % 2); });
+    (r.snowberry || []).forEach((t) => { const [x, y] = at(t); holly(c, x, y + 1 * s, s * 0.9, true); });
+    (r.bows || []).forEach((t) => { const [x, y] = at(t); velvetBow(c, x, y - 2 * s, s, r.bowCol); });
+    // a soft shadow under the whole garland, then the picture itself
+    const base = blank(w, h, dpr);
+    base.x.setTransform(1, 0, 0, 1, 0, 0);
+    base.x.shadowColor = 'rgba(0,0,0,.4)'; base.x.shadowBlur = 5 * base.d; base.x.shadowOffsetY = 3 * base.d;
+    base.x.drawImage(B.cv, 0, 0); base.x.shadowColor = 'rgba(0,0,0,0)';
+    base.x.setTransform(base.d, 0, 0, base.d, 0, 0);
+    const orns = (r.orns || []).map(([t, kind, col], i) => {
+      const [x, y] = at(t); const rr = (kind === 'flake' || kind === 'star' ? rnd(6.5, 9) : rnd(7, 11)) * s * (r.ornK || 1);
+      const L = (r.orL ? rnd(r.orL[0], r.orL[1]) : rnd(5, 18)) * s; const o = ornament(kind, col, rr, L);
+      return { ...o, x, y: y + 2 * s, p: i * 1.9 + Math.random() };
+    });
+    return { base: base.cv, ctx: base.x, d: base.d, at, w, h, s, lights, orns };
+  }
+  function orsPalette() {
+    return NOEL()
+      ? { red: '#9E1B24', red2: '#7A1018', gold: '#C9A04E', champ: '#E8D6AE', silver: '#C9CED6', white: '#F4EFE6', bow: '#8E1620' }
+      : { red: '#B3121C', red2: '#8E0D15', gold: '#D9A93E', champ: '#1E6B43', silver: '#AEB9C8', white: '#F4EFE6', bow: '#B3121C' };
   }
 
-  /* ---------- the menu cards' garland (one picture for every card) ---------- */
+  /* ---------- the menu items' garlands: six different dressings, so no two neighbours look alike ---------- */
+  let cardKey = ''; const cardUrls = [];
   function cardGarland() {
-    const cv = document.createElement('canvas');
-    const g = garland(cv, 600, 44, { sag: 8, dense: 6, gap: 30 });
-    g.bulbs.forEach((b, i) => glow(g.x, b[0], b[1], 2.6, WARM[i % 3], 0.9));
-    [[0.22, '#D9A93E'], [0.78, '#1E6B43']].forEach(([t, col]) => { const [bx, by] = g.at(t); ball(g.x, bx, by + 9, 6, col); });
-    const [mx, my] = g.at(0.5); bow(g.x, mx, my, 1);
-    H.style.setProperty('--x-gar', `url(${cv.toDataURL()})`);
+    const key = NOEL() ? 'noel' : 'std';
+    if (key === cardKey) return; cardKey = key;
+    const P = orsPalette(); const W = 840; const Hh = 70;
+    const base = { y0: 24, sag: 8, n: 2, s: 0.95, wrap: true, gap: 24, orL: [3, 10], ornK: 0.9, frost: 0.22, clumps: 3 };
+    const recipes = [
+      // 1 classic: red velvet ribbon, red bow, red and gold glass
+      { ribbon: P.bow, bows: [0.5], bowCol: P.bow, holly: [0.2, 0.8], orns: [[0.12, 'glass', P.red], [0.3, 'glass', P.gold], [0.38, 'band', P.white], [0.64, 'glass', P.red], [0.72, 'glass', P.gold], [0.9, 'band', P.white]] },
+      // 2 snowfall: white pearls, snowflakes, frosted glass and snowberries
+      { pearls: 'white', frost: 0.5, clumps: 8, snowberry: [0.25, 0.75], holly: [0.5], orns: [[0.1, 'flake'], [0.3, 'frost'], [0.42, 'glass', P.red], [0.6, 'flake'], [0.72, 'frost'], [0.88, 'glass', P.red]] },
+      // 3 deep snow: boughs heavy with snow, red bow, silver and red
+      { bows: [0.5], bowCol: P.bow, frost: 0.85, clumps: 18, holly: [0.22, 0.78], orns: [[0.12, 'frost'], [0.3, 'glass', P.silver], [0.38, 'glass', P.red], [0.64, 'frost'], [0.72, 'glass', P.red], [0.88, 'glass', P.silver]] },
+      // 4 woodland: gold ribbon, gold bows, pine cones, red and white striped glass
+      { ribbon: P.gold, bows: [0.25, 0.75], bowCol: P.gold, cones: [0.1, 0.42, 0.58, 0.9], holly: [0.5], orns: [[0.14, 'band', P.white], [0.36, 'glass', P.red], [0.64, 'band', P.white], [0.86, 'glass', P.red]] },
+      // 5 candy: white satin ribbon, two red bows, red glass and white pearls
+      { ribbon: P.white, pearls: 'white', bows: [0.25, 0.75], bowCol: P.bow, snowberry: [0.5], holly: [0.08, 0.92], orns: [[0.12, 'glass', P.red], [0.38, 'frost'], [0.5, 'band', P.red], [0.62, 'frost'], [0.88, 'glass', P.red]] },
+      // 6 gold night: gold pearls, gold stars, champagne glass, a red bow
+      { pearls: 'gold', bows: [0.5], bowCol: P.bow, snowberry: [0.2, 0.8], holly: [0.35, 0.65], gap: 18, orns: [[0.1, 'star'], [0.28, 'glass', P.champ], [0.4, 'glass', P.red], [0.6, 'glass', P.red], [0.72, 'glass', P.champ], [0.9, 'star']] },
+    ];
+    cardUrls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+    recipes.forEach((rc, i) => {
+      const g = dressed(W, Hh, { ...base, ...rc }, Math.min(2, DPR() * 1.25));
+      const k = g.ctx; paintLights(k, g.lights, 0, true, g.s);
+      g.orns.forEach((o) => { k.save(); k.translate(o.x, o.y); k.rotate(Math.sin(o.p) * 0.06); k.drawImage(o.spr, -o.hx, 0, o.sw, o.sh); k.restore(); });
+      const set = (u) => { H.style.setProperty(`--x-gar${i + 1}`, `url(${u})`); if (!i) H.style.setProperty('--x-gar', `url(${u})`); };
+      if (g.base.toBlob) g.base.toBlob((b) => { if (!b) return; const u = URL.createObjectURL(b); cardUrls.push(u); set(u); }, 'image/png');
+      else set(g.base.toDataURL());
+    });
   }
 
-  /* ---------- the garland under the top bar, with twinkling bulbs and swinging baubles ---------- */
-  let G = null; let gar = null; let gbase = null;
+  /* ---------- the garland under the top bar: swags meeting at velvet bows, heavy with baubles ---------- */
+  let G = null; let gar = null; const GH = 108;
   function topGarland() {
     if (!G) { G = document.createElement('canvas'); G.id = 'xmas-garland'; G.setAttribute('aria-hidden', 'true'); document.body.appendChild(G); }
-    const w = window.innerWidth;
-    gar = garland(G, w, 70, { sag: 14, dense: 5, gap: 34 });
-    gbase = gar.x.getImageData(0, 0, G.width, G.height);
-    gar.balls = gar.bulbs.filter((_, i) => i % 3 === 1).map((b, i) => ({ x: b[0], y: b[1] + 14, r: rnd(6, 9), c: BALLS[i % 5], p: Math.random() * 6 }));
-    // a red bow every few metres of garland
-    gar.bows = gar.bulbs.filter((_, i) => i % 6 === 3).map((b) => [b[0], b[1] - 2]);
+    const w = window.innerWidth; const phone = w < 700; const s = phone ? 0.8 : 1;
+    const n = Math.max(1, Math.round(w / (phone ? 230 : 380)));
+    const P = orsPalette();
+    const kinds = [['glass', P.red], ['frost'], ['glass', P.gold], ['band', P.white], ['flake'], ['glass', P.champ], ['glass', P.red2], ['star'], ['frost'], ['glass', P.silver], ['band', P.red], ['glass', P.red]];
+    const orns = []; const holly2 = []; const berries = []; const cones = []; const bows = [];
+    let q = 0;
+    for (let i = 0; i < n; i += 1) {
+      const a = i / n; const span = 1 / n;
+      [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].forEach((l) => { if (Math.random() < 0.9) { orns.push([a + span * (l + rnd(-0.04, 0.04)), ...kinds[q % kinds.length]]); q += 1; } });
+      holly2.push(a + span * rnd(0.2, 0.3), a + span * rnd(0.62, 0.72)); berries.push(a + span * rnd(0.4, 0.55), a + span * rnd(0.82, 0.9));
+      if (Math.random() < 0.6) cones.push(a + span * rnd(0.1, 0.9));
+      if (i) { bows.push(a); orns.push([a - span * 0.07, 'glass', P.gold], [a + span * 0.07, 'glass', P.red]); }
+    }
+    gar = dressed(w, GH, { y0: 30, sag: phone ? 12 : 16, n, s, frost: 0.35, clumps: Math.round(n * 6), gap: phone ? 20 : 24, pearls: 'white', ribbon: P.bow, bows, bowCol: P.bow, holly: holly2, snowberry: berries, cones, orns, orL: [5, 26] });
+    sizeCanvas(G, w, GH, gar.d); gar.x = G.getContext('2d'); gar.look = NOEL() ? 'noel' : 'std';
     paintGarland(0);
   }
   function paintGarland(t) {
     if (!gar) return;
-    const k = gar.x;
-    k.setTransform(1, 0, 0, 1, 0, 0); k.putImageData(gbase, 0, 0); k.setTransform(gar.d, 0, 0, gar.d, 0, 0);
-    gar.bows.forEach(([bx, by]) => bow(k, bx, by, 0.8));
-    gar.bulbs.forEach((b, i) => { const a = still() ? 0.85 : 0.45 + 0.55 * Math.abs(Math.sin(t / (600 + (i % 5) * 130) + i)); glow(k, b[0], b[1], 3, WARM[i % 3], a); });
-    gar.balls.forEach((b) => { const sw = still() ? 0 : Math.sin(t / 900 + b.p) * 0.12; k.save(); k.translate(b.x, b.y - b.r - 9); k.rotate(sw); ball(k, 0, b.r + 9, b.r, b.c); k.restore(); });
+    const k = gar.x; const d = gar.d; const m = still() ? 0 : 1;
+    const bob = m * Math.sin(t / 2300) * 0.8; const sway = m * Math.sin(t / 3700) * 0.6;
+    k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, G.width, G.height);
+    k.drawImage(gar.base, sway * d, bob * d);
+    k.setTransform(d, 0, 0, d, sway * d, bob * d);
+    paintLights(k, gar.lights, t, !m, gar.s);
+    gar.orns.forEach((o) => {
+      const sw = m * (Math.sin(t / 1150 + o.p) * 0.08 + Math.sin(t / 2700 + o.p * 2) * 0.035);
+      k.save(); k.translate(o.x, o.y); k.rotate(sw); k.drawImage(o.spr, -o.hx, 0, o.sw, o.sh); k.restore();
+    });
   }
 
   /* ---------- snow with depth: far flakes small and slow, near ones large and soft ---------- */
@@ -99,8 +359,8 @@
     if (!C) { C = document.createElement('canvas'); C.id = 'xmas-snow'; C.setAttribute('aria-hidden', 'true'); document.body.appendChild(C); }
     const w = window.innerWidth; const h = window.innerHeight;
     sn = sizeCanvas(C, w, h).x;
-    const n = Math.min(160, Math.round((w * h) / (still() ? 9000 : 5200)));
-    flakes = Array.from({ length: n }, () => { const z = Math.random(); return { x: Math.random() * w, y: Math.random() * h, z, r: 0.6 + z * z * 3.6, s: 0.3 + z * 1.3, w: Math.random() * 7 }; });
+    const n = Math.min(still() ? 150 : 420, Math.round((w * h) / (still() ? 6500 : 2300)));
+    flakes = Array.from({ length: n }, () => { const z = Math.random(); return { x: Math.random() * w, y: Math.random() * h, z, r: 0.7 + z * z * 4, s: 0.45 + z * 1.6, w: Math.random() * 7 }; });
     paintSnow(0, false);
   }
   function paintSnow(t, move) {
@@ -180,7 +440,11 @@
   document.addEventListener('visibilitychange', go);
 
   window.PMXmas = {
-    refresh() { if (!H.classList.contains('xmas')) return; if (!on) { on = true; all(); } dressHero(); go(); },
+    refresh() {
+      if (!H.classList.contains('xmas')) return;
+      if (!on) { on = true; all(); } else if (gar && gar.look !== (NOEL() ? 'noel' : 'std')) { cardGarland(); topGarland(); } // the look changed: redress
+      dressHero(); go();
+    },
     stop() {
       on = false; if (raf) cancelAnimationFrame(raf); raf = 0;
       [G, C].forEach((el) => { if (el) el.remove(); }); G = null; C = null; gar = null; sn = null;
