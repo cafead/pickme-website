@@ -10,7 +10,7 @@ export const LOOKS = {
   velvet: { band: '#14492F', band2: '#0E3824', ink: '#F3E3B5', on: '#FFFFFF', mark: '#C9A24A' },
   royal: { band: '#7E1219', band2: '#5E0D13', ink: '#F7E2B8', on: '#FFFFFF', mark: '#E2BF6A' },
   frost: { band: '#E9EEF5', band2: '#DCE4EE', ink: '#24324A', on: '#A3121B', mark: '#A3121B' },
-  noel: { band: '#16223D', band2: '#0E172C', ink: '#F3E3B5', on: '#FFFFFF', mark: '#C9A25E' },
+  noel: { band: '#3B2A1A', band2: '#2A1D12', ink: '#F3E3B5', on: '#FFFFFF', mark: '#C4A265' },
 };
 
 function nepalDay() {

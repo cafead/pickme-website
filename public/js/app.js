@@ -147,8 +147,9 @@
     royal: { bg: '#FBF1EA', surface: '#FFFBF6', ink: '#3A1A14', muted: '#6E5048', accent: '#8E1620', gold: '#C9A04E', button: '#8E1620' },
     frost: { bg: '#FAF8F4', surface: '#FFFFFF', ink: '#24324A', muted: '#5E6878', accent: '#A3121B', gold: '#B89A5A', button: '#A3121B' },
     // 14 Dec 2026: Christmas Eve at night: the big photo after dark with string lights, Santa's sleigh dropping gifts,
-    // snowmen and reindeer moving on the snow (/js/xmas-noel.js)
-    noel: { bg: '#FBF7F0', surface: '#FFFCF6', ink: '#2B211A', muted: '#6B5A48', accent: '#8E1620', gold: '#C9A25E', button: '#8E1620' },
+    // snowmen and reindeer moving on the snow (/js/xmas-noel.js). It keeps the cafe's own colours (Admin > Colours):
+    // the bands, frames and festive touches in xmas.css are made from them, so nothing looks pasted on.
+    noel: {},
   };
   function xmasLook(c) {
     const q = (new URLSearchParams(location.search).get('xmas') || '').toLowerCase();

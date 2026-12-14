@@ -307,7 +307,8 @@
   }
 
   /* ================= a wrapped gift ================= */
-  const GIFTS = [['#8E1620', '#E2BE6A'], ['#1F5A35', '#E2BE6A'], ['#E8D6AE', '#8E1620'], ['#16264A', '#E2BE6A'], ['#C9A04E', '#8E1620'], ['#F4EEE2', '#1F5A35']];
+  // wrapped in the cafe's own colours: red and gold, cream, espresso
+  const GIFTS = [['#8E1620', '#E2BE6A'], ['#3B2A1A', '#E2BE6A'], ['#E8D6AE', '#8E1620'], ['#F4EEE2', '#B8933F'], ['#C9A04E', '#8E1620'], ['#6B1018', '#F1DFAE']];
   function gift(c, o) {
     const [col, rib] = GIFTS[o.kind % GIFTS.length]; const w = o.w || 12; const h = (o.h || 10); const d = w * 0.35;
     c.save(); c.translate(o.x, o.y); c.rotate(o.r || 0); c.globalAlpha = o.a == null ? 1 : o.a;
@@ -377,6 +378,9 @@
     const mr = media ? media.getBoundingClientRect() : hr;
     S.w = hr.width; S.h = hr.height; S.wide = window.innerWidth >= 821;
     S.x = fit(S.cv, S.w, S.h);
+    if (!S.L) S.L = document.createElement('canvas'); S.lx = fit(S.L, S.w, S.h);
+    // the page's own colour, for the snow to melt into
+    S.bg = (getComputedStyle(H).getPropertyValue('--bg') || '').trim(); if (!/^(#[0-9a-f]{3,8}|rgba?\()/i.test(S.bg)) S.bg = '#FBF6EE';
     S.sky = { x: mr.left - hr.left, y: mr.top - hr.top, w: mr.width, h: mr.height };
     S.ground = S.wide ? S.h - 20 : S.sky.y + S.sky.h - 50;
     // which side the photo sits on (computers): 1 right, -1 left, 0 the whole width
@@ -385,7 +389,7 @@
     const r = seeded(42);
     const n = Math.round((S.sky.w * S.sky.h) / 4200);
     S.stars = Array.from({ length: n }, () => ({ x: S.sky.x + r() * S.sky.w, y: S.sky.y + r() * S.sky.h * 0.62, r: r() < 0.1 ? lerp(1, 1.7, r()) : lerp(0.3, 0.9, r()), p: r() * TAU, s: lerp(0.5, 1.6, r()) }));
-    S.bokeh = Array.from({ length: S.wide ? 16 : 10 }, () => ({ x: S.sky.x + r() * S.sky.w, y: S.sky.y + r() * S.sky.h * 0.85, r: lerp(10, S.wide ? 34 : 22, r()), c: ['255,196,120', '255,214,150', '235,110,80', '255,232,190'][Math.floor(r() * 4)], a: lerp(0.05, 0.13, r()), p: r() * TAU, v: lerp(4, 10, r()) }));
+    S.bokeh = Array.from({ length: S.wide ? 16 : 10 }, () => ({ x: S.sky.x + r() * S.sky.w, y: S.sky.y + r() * S.sky.h * (S.wide ? 0.7 : 0.5), r: lerp(10, S.wide ? 34 : 22, r()), c: ['255,196,120', '255,214,150', '235,110,80', '255,232,190'][Math.floor(r() * 4)], a: lerp(0.05, 0.13, r()), p: r() * TAU, v: lerp(4, 10, r()) }));
     // string lights: swags hung across the top of the photo
     const x0 = S.sky.x - 10; const x1 = S.sky.x + S.sky.w + 10; const top = S.sky.y + (S.wide ? 18 : 6);
     const span = S.wide ? 3 : 2; const step = (x1 - x0) / span;
@@ -443,7 +447,6 @@
       const g = c.createRadialGradient(bx, by, b.r * 0.55, bx, by, b.r);
       g.addColorStop(0, `rgba(${b.c},${a})`); g.addColorStop(0.85, `rgba(${b.c},${a * 0.8})`); g.addColorStop(1, `rgba(${b.c},0)`);
       c.fillStyle = g; c.beginPath(); c.arc(bx, by, b.r, 0, TAU); c.fill();
-      c.strokeStyle = `rgba(${b.c},${a * 0.9})`; c.lineWidth = 1; c.beginPath(); c.arc(bx, by, b.r * 0.92, 0, TAU); c.stroke();
     }
     c.restore();
   }
@@ -451,13 +454,15 @@
     const y = S.ground; const w = S.w;
     c.save(); if (S.wide) { c.translate(S.sky.x, 0); } const bw = S.wide ? S.sky.w : w;
     const g = c.createLinearGradient(0, y - 22, 0, y + 30);
-    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.3, 'rgba(250,252,255,.95)'); g.addColorStop(0.65, 'rgba(232,238,247,.9)'); g.addColorStop(1, 'rgba(232,238,247,0)');
+    g.addColorStop(0, 'rgba(236,240,247,0)'); g.addColorStop(0.28, 'rgba(236,240,247,.96)'); g.addColorStop(0.62, S.bg); g.addColorStop(1, S.bg);
     c.fillStyle = g; c.beginPath(); c.moveTo(0, y + 30);
     const n = S.drift.length;
     for (let i = 0; i <= n; i += 1) { const xx = (i / n) * bw; c.lineTo(xx, y - 6 - S.drift[i % n] * 10); }
     c.lineTo(bw, y + 30); c.closePath(); c.fill();
+    // below the drift, solid page colour, so the snow runs straight into the page
+    const yb = S.wide ? S.h : S.sky.y + S.sky.h; if (yb > y + 29) { c.fillStyle = S.bg; c.fillRect(0, y + 29, bw, yb - y - 29); }
     // a soft blue line where light meets shade
-    c.strokeStyle = 'rgba(150,170,205,.25)'; c.lineWidth = 1; c.beginPath();
+    c.strokeStyle = 'rgba(150,165,195,.3)'; c.lineWidth = 1; c.beginPath();
     for (let i = 0; i <= n; i += 1) { const xx = (i / n) * bw; const yy = y - 2 - S.drift[i % n] * 6; if (i) c.lineTo(xx, yy); else c.moveTo(xx, yy); }
     c.stroke(); c.restore();
   }
@@ -597,15 +602,19 @@
     const c = S.x; if (!c) return;
     c.clearRect(0, 0, S.w, S.h);
     drawSky(c, t, still);
-    drawLights(c, t, still);
-    if (!still && !off('sleigh')) { if (!S.sleigh && t > S.next) launchSleigh(t); drawSleigh(c, t, dt); }
-    drawSparks(c, dt);
     drawBank(c);
+    // the characters on their own layer, then lit like the photo behind them: a little darker and bluer at night
+    const L = S.lx; L.clearRect(0, 0, S.w, S.h);
+    if (!still && !off('sleigh')) { if (!S.sleigh && t > S.next) launchSleigh(t); drawSleigh(L, t, dt); }
     if (!off('elf')) {
-      drawMen(c, t);
-      if (still) R.reindeer(c, { x: S.wide ? S.sky.x + S.sky.w * 0.62 : S.w * 0.62, y: S.ground, s: S.k * 0.5, dir: -1, amp: 0, graze: 0, look: -0.15, seed: 5 });
-      else drawHerd(c, t, dt);
+      drawMen(L, t);
+      if (still) R.reindeer(L, { x: S.wide ? S.sky.x + S.sky.w * (S.side < 0 ? 0.35 : 0.62) : S.w * 0.62, y: S.ground, s: S.k * (S.wide ? 0.62 : 0.46), dir: -1, amp: 0, graze: 0, look: -0.15, seed: 5 });
+      else drawHerd(L, t, dt);
     }
+    L.save(); L.globalCompositeOperation = 'source-atop'; L.fillStyle = 'rgba(16,22,44,.24)'; L.fillRect(0, 0, S.w, S.h); L.restore();
+    c.drawImage(S.L, 0, 0, S.w, S.h);
+    drawLights(c, t, still);
+    drawSparks(c, dt);
     drawGifts(c, t, dt);
     trimToSky(c);
   }

@@ -4,7 +4,8 @@
  * Nothing here covers a price or a button: every decoration has pointer-events: none. */
 html.xmas { --x-band: #0F3B2B; --x-band2: #0A2C20; --x-band-ink: #F6EBD3; --x-gold1: #8A6417; --x-gold2: #F3D78A; --x-gold3: #C79A3A; --x-red: #A3121B; --x-sil: #0B2A1F; }
 html.xmas-royal { --x-band: #5A0F18; --x-band2: #420A12; --x-red: #1E6B43; --x-sil: #3A0A10; }
-html.xmas-noel { --x-band: #16223D; --x-band2: #0E172C; --x-red: #8E1620; --x-sil: #0E172C; }
+/* Noel takes every festive colour from the cafe's own theme (Admin > Colours): espresso bands, its gold, its accent */
+html.xmas-noel { --x-band: var(--ink); --x-band2: color-mix(in srgb, var(--ink) 80%, #000); --x-band-ink: var(--bg); --x-gold1: color-mix(in srgb, var(--gold) 65%, #000); --x-gold2: color-mix(in srgb, var(--gold) 55%, #fff); --x-gold3: var(--gold); --x-red: var(--accent); --x-sil: var(--ink); }
 html.xmas-frost { --x-band: #E8EEF5; --x-band2: #DCE5EF; --x-band-ink: #24324A; --x-gold1: #7A5A1E; --x-gold2: #D9BA6A; --x-gold3: #9C7A35; --x-sil: #2C3A52; }
 
 /* the top bar: a velvet band with a gold line */
@@ -90,7 +91,7 @@ html.xmas .nav .help-btn svg, html.xmas .dock .dk--order svg { color: var(--btn)
 html.xmas.xmas-noel .hero > .pic.hero-media:not(.xmas-sky):not(.xmas-ground) { position: relative; z-index: -1; }
 @media (min-width: 821px) { html.xmas.xmas-noel .hero > .pic.hero-media:not(.xmas-sky):not(.xmas-ground) { position: absolute; } }
 html.xmas-noel .hero-media img { filter: brightness(.58) saturate(.86) contrast(1.04); }
-html.xmas-noel .hero-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(10, 18, 42, .72), rgba(14, 22, 48, .32) 60%, rgba(20, 16, 30, .16)); }
+html.xmas-noel .hero-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(12, 18, 38, .72), rgba(18, 22, 42, .34) 60%, color-mix(in srgb, var(--ink) 22%, transparent)); }
 .noel-stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 #noel-cast { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 41; pointer-events: none; }
 html.xmas-noel .nav .brand { color: var(--x-gold2); }
