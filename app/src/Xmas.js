@@ -331,6 +331,7 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
     const q = new URLSearchParams({ top: '6', bottom: '0' });
     // 14 Dec Android emulator: the full sky was too heavy for it, so Android phones get the lighter sky
     if (Platform.OS === 'android') q.set('lite', '1');
+    q.set('runner', '0'); // 14 Dec iPhone test: the reindeer running along the bottom crossed "View your order"
     parts.split(',').filter(Boolean).forEach((k) => q.set(k, '0'));
     if (!first) q.set('paused', '1');
     return `${BASE}/m/noel?${q.toString()}`;

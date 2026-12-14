@@ -601,7 +601,7 @@
     c.restore();
   }
   function runnerTick(c, t, dt) {
-    if (off('elf')) return;
+    if (off('elf') || H.classList.contains('xmas-no-runner')) return; // xmas-no-runner: the app, where it would cross the order bar
     if (!P.runner) {
       if (t < P.runNext) return;
       P.runNext = t + rnd(22, 38); if (window.scrollY < 200) return;
