@@ -92,6 +92,9 @@ html.xmas-no-garland #xmas-garland, html.xmas-no-snow #xmas-snow { display: none
 /* light buttons on the dark bands keep their own red text */
 html.xmas .nav .help-btn, html.xmas .dock .dk--order { color: var(--btn); }
 html.xmas .nav .help-btn svg, html.xmas .dock .dk--order svg { color: var(--btn); }
+/* 14 Dec 2026: once the cart has items the order button is filled gold, so its words go white again */
+html.xmas .dock .dk--order.is-full, html.xmas .dock .dk--order.is-full .dk-total { color: #fff; text-shadow: 0 1px 2px rgba(40, 24, 8, .35); }
+html.xmas .dock .dk--order.is-full .cart-count { color: var(--accent); text-shadow: none; }
 /* computers: the moon sits over the empty left side, never behind the name */
 @media (min-width: 900px) { .xmas-moon { right: auto; left: 24%; width: 170px; } }
 
