@@ -1,0 +1,7 @@
+{"ok":true,"token":"eyJjIjoiY18wMWMyZjhkZWFlZDIyN2ViIiwidiI6MSwiZXhwIjoyMTEyNjEy
+{"ok":true,"rev":13}
+wheel on 200 true
+sita token true
+order pickup 200 {"ok":true,"id":"PM-261214-RXYK","key":"b768505d6537c99862fe3b5c","total":420,"points":null,"welcome":0,"text":"Order PM
+paid 200
+spin ready
