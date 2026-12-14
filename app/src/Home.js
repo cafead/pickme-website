@@ -166,7 +166,7 @@ function Events({ openEvent }) {
       >
         {slides.map((sl) => (
           <Pressable key={sl.key} onPress={() => openEvent(sl.e)} style={[st_.slide, { width: w }]} accessibilityRole="button" accessibilityLabel={sl.heading}>
-            <Photo uri={sl.image} style={st_.slidePic} />
+            <Photo uri={sl.image} style={st_.slidePic} noel />
             <View style={st_.slideText}>
               <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }}>
                 {sl.e.tag ? <Text style={st_.pill}>{sl.e.tag}</Text> : null}

@@ -1,0 +1,110 @@
+appId: np.com.pickmecafe.app
+---
+# The Noel Christmas look (14 Dec 2026; the runner switches it on on the TEST server just before this check):
+# the dressed garland, snow and Santa's sleigh team over the app. Taps must go through the decorations to the app
+# (an item is added to the order), and Me > App settings > Christmas look turns it off and on for this phone only.
+# No waitForAnimationToEnd without a short limit here, and every tap waits at most 1.5 s for the screen to settle:
+# the snow never stops moving (14 Dec iPhone run: without a limit each step took minutes on the slow simulator).
+- stopApp
+- launchApp
+- tapOn:
+    text: "Continue as a guest"
+    optional: true
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 180000
+- tapOn:
+    text: "Home"
+    waitToSettleTimeoutMs: 1500
+- swipe:
+    direction: DOWN
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: x01-home-noel
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: x02-home-noel-later
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: x03-home-noel-later
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: x04-home-noel-later
+# taps reach the app through the decorations
+- tapOn:
+    text: "Menu"
+    waitToSettleTimeoutMs: 1500
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: x05-menu-noel
+- tapOn:
+    text: ".*Single Rs. 140.*"
+    waitToSettleTimeoutMs: 1500
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    text: "Add to order.*"
+    waitToSettleTimeoutMs: 1500
+- extendedWaitUntil:
+    visible:
+      id: "view-order"
+    timeout: 30000
+- takeScreenshot: x06-added-under-noel
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: x07-menu-noel-later
+# this phone's own switch
+- tapOn:
+    text: "Me"
+    waitToSettleTimeoutMs: 1500
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element: ".*App settings.*"
+    direction: DOWN
+- tapOn:
+    text: ".*App settings.*"
+    waitToSettleTimeoutMs: 1500
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: "Christmas look"
+- takeScreenshot: x08-settings-xmas-on
+- tapOn:
+    id: "xmas-switch"
+    waitToSettleTimeoutMs: 1500
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: x09-settings-xmas-off
+- tapOn:
+    text: "Close"
+    waitToSettleTimeoutMs: 1500
+- tapOn:
+    text: "Home"
+    waitToSettleTimeoutMs: 1500
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: x10-home-normal-look
+# and back on
+- tapOn:
+    text: "Me"
+    waitToSettleTimeoutMs: 1500
+- scrollUntilVisible:
+    element: ".*App settings.*"
+    direction: DOWN
+- tapOn:
+    text: ".*App settings.*"
+    waitToSettleTimeoutMs: 1500
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "xmas-switch"
+    waitToSettleTimeoutMs: 1500
+- tapOn:
+    text: "Close"
+    waitToSettleTimeoutMs: 1500
+- tapOn:
+    text: "Home"
+    waitToSettleTimeoutMs: 1500
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: x11-home-noel-again

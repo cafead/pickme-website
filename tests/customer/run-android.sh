@@ -26,6 +26,6 @@ else
 fi
 [ -z "$LIST" ] && LIST=$(cd "$HERE/flows" && ls *.yaml)
 echo "checks this time: $LIST"
-for f in $LIST; do flow $f; done
+for f in $LIST; do case "$f" in 08-*) bash "$HERE/xmas.sh" on >> "$OUT/prepare.txt" 2>&1 ;; esac; flow $f; case "$f" in 08-*) bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1 ;; esac; done
 adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200 > "$OUT/logcat.txt"
 ls "$OUT" | wc -l

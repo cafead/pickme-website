@@ -16,6 +16,7 @@ import { bioKind, bioSaved, bioOn, bioOff, bioUse, bioUpdate } from './bio';
 import ReferSheet from './Refer';
 import UpdateSheet from './Updates';
 import { MapPicker } from './MapView';
+import { xmasLook, useXmasMine, setXmasMine } from './Xmas';
 
 let Google = null;
 try { Google = require('expo-auth-session/providers/google'); require('expo-web-browser').maybeCompleteAuthSession(); } catch (e) { Google = null; } // eslint-disable-line global-require
@@ -202,7 +203,7 @@ function Faq({ onChat }) {
   );
 }
 
-// App settings (owner's list): vibration, offers and news, order updates, check for updates, text size.
+// App settings (owner's list): Christmas look (while the cafe has one on), vibration, offers and news, order updates, check for updates, text size.
 function AppSettings({ onUpdates }) {
   const { updates, setUpdates } = useApp();
   const flipUpdates = async (v) => {
@@ -217,6 +218,7 @@ function AppSettings({ onUpdates }) {
   };
   return (
     <View style={[s.list, { marginTop: 2 }]}>
+      <XmasRow />
       <VibeRow />
       <OffersRow />
       {Platform.OS !== 'web' ? <Row icon="🔔" title="Order updates" sub="When your order is received, ready or on the way" right={<Switch accessibilityLabel="Order updates" value={updates} onValueChange={flipUpdates} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} /> : null}
@@ -788,6 +790,15 @@ function OffersRow() {
   if (Platform.OS === 'web') return null;
   const flip = async (v) => { if (v && !(await askPermission())) { Alert.alert('Notifications are off', 'Please allow notifications for Pick Me Cafe in the phone settings first.'); return; } setOffers(v); };
   return <Row icon="📣" title="Offers and news" sub="At most 2 a week" right={<Switch accessibilityLabel="Offers and news" value={offers} onValueChange={flip} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} />;
+}
+
+// The Christmas look for this phone only (14 Dec 2026, owner: customers can turn it off in their own app). Shown while
+// the cafe has a Christmas look on; off here = this app shows the normal look, whatever the cafe chose.
+function XmasRow() {
+  const { content } = useApp();
+  const on = useXmasMine();
+  if (!xmasLook(content)) return null;
+  return <Row icon="🎄" title="Christmas look" sub="Snow, the garland and Santa's sleigh" right={<Switch accessibilityLabel="Christmas look" testID="xmas-switch" value={on} onValueChange={setXmasMine} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} />;
 }
 
 // Vibration on every tap, for the whole app (kept on this phone).
