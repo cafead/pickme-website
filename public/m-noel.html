@@ -34,6 +34,8 @@
   var num = function (k, d) { var v = parseFloat(q.get(k)); return isFinite(v) ? Math.max(-40, Math.min(400, v)) : d; };
   H.style.setProperty('--nav-h', num('top', 0) + 'px');
   document.getElementById('dock').style.height = num('bottom', 0) + 'px';
+  // lite=1 (the Android app): fewer flakes, a sharper limit on pixels and 30 frames a second, for slower phones
+  if (q.get('lite') === '1') window.PMLite = true;
   ['garland', 'snow', 'sleigh', 'elf'].forEach(function (k) { if (q.get(k) === '0') H.classList.add('xmas-no-' + k); });
   // the reindeer running along the bottom waits until a page is scrolled; the app's screens are always "scrolled"
   try { Object.defineProperty(window, 'scrollY', { configurable: true, get: function () { return 400; } }); } catch (e) { /* keep the real one */ }

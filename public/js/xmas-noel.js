@@ -346,7 +346,7 @@
   const H = document.documentElement;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const conn = navigator.connection || {};
-  const lite = Boolean(conn.saveData || /(^|-)2g|3g/.test(conn.effectiveType || '')) || (navigator.hardwareConcurrency || 8) <= 4;
+  const lite = Boolean(window.PMLite || conn.saveData || /(^|-)2g|3g/.test(conn.effectiveType || '')) || (navigator.hardwareConcurrency || 8) <= 4;
   const DPR = () => Math.min(lite ? 1.5 : 2, window.devicePixelRatio || 1);
   const rnd = (a, b) => a + Math.random() * (b - a);
   const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -859,6 +859,7 @@
   let raf = 0; let on = false; let last = 0;
   function frame(ms) {
     raf = 0; if (!on || document.hidden) return;
+    if (window.PMLite && last && ms / 1000 - last < 0.03) { raf = requestAnimationFrame(frame); return; } // lite: about 30 frames a second
     const t = ms / 1000; const dt = Math.min(0.05, last ? t - last : 0.016); last = t;
     if (S.vis) heroFrame(t, dt, false);
     pageFrame(t, dt);

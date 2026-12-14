@@ -10,7 +10,8 @@
   const H = document.documentElement;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const DPR = () => Math.min(2, window.devicePixelRatio || 1);
+  const LITE = () => Boolean(window.PMLite); // set by the app's /m/noel page on Android: a lighter sky
+  const DPR = () => Math.min(LITE() ? 1.5 : 2, window.devicePixelRatio || 1);
   const WARM = ['255,214,140', '255,190,110', '255,236,190'];
   let raf = 0;
   let on = false;
@@ -359,7 +360,7 @@
     if (!C) { C = document.createElement('canvas'); C.id = 'xmas-snow'; C.setAttribute('aria-hidden', 'true'); document.body.appendChild(C); }
     const w = window.innerWidth; const h = window.innerHeight;
     sn = sizeCanvas(C, w, h).x;
-    const n = Math.min(still() ? 150 : 420, Math.round((w * h) / (still() ? 6500 : 2300)));
+    const n = Math.min(still() ? 150 : (LITE() ? 220 : 420), Math.round((w * h) / (still() ? 6500 : (LITE() ? 4200 : 2300))));
     flakes = Array.from({ length: n }, () => { const z = Math.random(); return { x: Math.random() * w, y: Math.random() * h, z, r: 0.7 + z * z * 4, s: 0.45 + z * 1.6, w: Math.random() * 7 }; });
     paintSnow(0, false);
   }
@@ -426,9 +427,12 @@
   }
 
   /* ---------- the clock ---------- */
+  let lastPaint = 0;
   function frame(t) {
     raf = 0;
     if (!on || document.hidden || still()) return;
+    if (LITE() && t - lastPaint < 30) { raf = requestAnimationFrame(frame); return; } // lite: about 30 frames a second
+    lastPaint = t;
     if (!H.classList.contains('xmas-no-snow')) paintSnow(t, true);
     if (!H.classList.contains('xmas-no-garland')) paintGarland(t);
     raf = requestAnimationFrame(frame);

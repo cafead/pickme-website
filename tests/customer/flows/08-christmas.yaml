@@ -10,6 +10,7 @@ appId: np.com.pickmecafe.app
 - tapOn:
     text: "Continue as a guest"
     optional: true
+    waitToSettleTimeoutMs: 1500
 - extendedWaitUntil:
     visible: "Menu"
     timeout: 180000
