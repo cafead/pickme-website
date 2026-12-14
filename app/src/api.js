@@ -52,6 +52,9 @@ export const fonepayInstead = (ref, key) => post('/api/pay/fonepay/instead', { r
 export const placeBooking = (body) => post('/api/bookings', { ...body, source: 'app' });
 export const cancelOrder = (id, key) => post(`/api/orders/${encodeURIComponent(id)}/cancel`, { key });
 export const orderStatus = (id, key) => request(`/api/orders/${encodeURIComponent(id)}/status?key=${encodeURIComponent(key)}`);
+// 14 Dec 2026: the cashback wheel after paying. The server picks the result; the wheel only shows it.
+export const spinView = (id, key) => request(`/api/orders/${encodeURIComponent(id)}/spin?key=${encodeURIComponent(key)}`);
+export const spinGo = (id, key) => post(`/api/orders/${encodeURIComponent(id)}/spin`, { key });
 export const bookingStatus = (id, key) => request(`/api/bookings/${encodeURIComponent(id)}/status?key=${encodeURIComponent(key)}`);
 
 // Customer accounts (optional), orders by phone number, points.

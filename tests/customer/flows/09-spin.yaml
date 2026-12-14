@@ -1,0 +1,63 @@
+appId: np.com.pickmecafe.app
+---
+# Santa's magical wheel (cashback, 14 Dec 2026): prepare.sh switched the wheel on and gave sita one paid app order.
+# Sign in as sita (if not already), open that order, see the wheel, spin it and see the result.
+- launchApp
+- tapOn:
+    text: "Continue as a guest"
+    optional: true
+- extendedWaitUntil:
+    visible: "Me"
+    timeout: 180000
+- tapOn: "Me"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in or create an account"
+    commands:
+      - tapOn: "Sign in or create an account"
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "f-login-id-email-or-phone"
+      - inputText: "sita"
+      - scrollUntilVisible:
+          element:
+            id: "f-password"
+          direction: DOWN
+      - tapOn:
+          id: "f-password"
+      - inputText: "pass1234"
+      - scrollUntilVisible:
+          element:
+            id: "b-sign-in"
+          direction: DOWN
+      - tapOn:
+          id: "b-sign-in"
+      - extendedWaitUntil:
+          visible: "(My details: )?.*Sita.*"
+          timeout: 30000
+- tapOn: "Orders"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: ".*Spin to win.*"
+    timeout: 60000
+- takeScreenshot: i01-orders-spin-pill
+- tapOn: ".*Spin to win.*"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "spin-go"
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: i02-wheel-ready
+- tapOn:
+    id: "spin-go"
+- takeScreenshot: i03-wheel-turning
+- extendedWaitUntil:
+    visible: "(You won .*cashback|Not this time)"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: i04-wheel-result
+- scroll
+- takeScreenshot: i05-result-scrolled

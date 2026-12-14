@@ -1225,7 +1225,7 @@
       const C = A.cust || { customers: [], guests: [] };
       const q = (A.custQ || '').toLowerCase();
       const list = C.customers.filter((c) => !q || [c.name, c.email, c.phone, c.username].some((v) => String(v || '').toLowerCase().includes(q)));
-      const KIND = { earn: 'Earned', spend: 'Used', refund: 'Given back', reverse: 'Taken back', adjust: 'Changed by owner', birthday: 'Birthday', closed: 'Account closed' };
+      const KIND = { earn: 'Earned', spend: 'Used', refund: 'Given back', reverse: 'Taken back', adjust: 'Changed by owner', birthday: 'Birthday', closed: 'Account closed', cashback: 'Wheel cashback', referral: 'Referral' };
       const L = A.content.loyalty || {};
       box.innerHTML = `<h2>Customers and points</h2>
         <p class="pk-note">${C.customers.length} account${C.customers.length === 1 ? '' : 's'}. Points: ${L.percent || 0}% back on finished orders, 1 point = Rs. ${L.rupeesPerPoint || 1}, usable from ${L.minSpend || 0} points, last ${L.expiryMonths || 12} months. Change these in Edit website, "Loyalty points and accounts".</p>
@@ -1260,6 +1260,23 @@
           <div class="pk-card"><header><strong>Best sellers</strong></header>${d.best.length ? `<div class="pk-log"><table><thead><tr><th>Item</th><th>Sold</th><th>Total</th></tr></thead><tbody>${d.best.map((b) => `<tr><td>${esc(b.name)}</td><td>${b.qty}</td><td>${rs(b.total)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">No orders in these days.</p>'}</div>
           <div class="pk-card"><header><strong>Busiest hours (orders placed)</strong></header><div class="pk-hours">${d.hours.slice(firstHour, Math.max(firstHour + 6, 24 - [...d.hours].reverse().findIndex((n) => n > 0) + 1)).map((n, i) => `<div><i style="height:${Math.round((n / maxH) * 100)}%"></i><b>${n || ''}</b><span>${((firstHour + i) % 12) || 12}${firstHour + i < 12 ? 'a' : 'p'}</span></div>`).join('')}</div></div>
           ${Object.keys(d.days).length > 1 ? `<div class="pk-card"><header><strong>Day by day</strong></header><div class="pk-log"><table><thead><tr><th>Day</th><th>Orders</th><th>Total</th></tr></thead><tbody>${Object.entries(d.days).sort((a, b) => b[0].localeCompare(a[0])).map(([day, v]) => `<tr><td>${esc(niceDate(day))}</td><td>${v.orders}</td><td>${rs(v.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}` : ''}`;
+    } else if (kind === 'spin') {
+      // 14 Dec 2026: the cashback wheel in the customers' app (server/spin.js).
+      const W = A.spin || { on: false, maxRs: 0, days: 7, odds: [], totals: { spins: 0, count: {}, points: 0, owed: 0, amount: 0 }, rows: [] };
+      const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' }) : '');
+      const tile = (label, value) => `<div class="pk-tile"><span>${label}</span><b>${value}</b></div>`;
+      const T = W.totals;
+      const label = (r) => (r.percent ? `${r.percent}% cashback` : 'Try again');
+      const state = (r) => (r.reversed ? 'Taken back (order cancelled)' : r.owed ? 'Owed: give it by hand' : r.givenAt ? 'Given by hand' : r.credited ? `${r.points} points given` : r.amount ? '' : '');
+      box.innerHTML = `<h2>Spin the wheel</h2>
+        <p class="pk-note">After paying for an order made in the customers' app, the customer spins a wheel once. The server picks the result at random: 50% cashback 1 time in 100, 10% cashback 10 times, 5% cashback 39 times, Try again 50 times. Cashback goes to the customer as Pick Me points (1 point = Rs 1), on the money paid for the food (delivery fee not counted). Nothing is paid back through Fonepay or the bank. A cancelled order takes its cashback back.</p>
+        <section class="pk-xmas" aria-label="Spin the wheel"><div class="pk-xmas-text"><strong>Spin the wheel</strong><span>${W.on ? 'On: app orders made from now get a spin once they are paid.' : 'Off: no new spins. Customers do not see the wheel.'}</span><span class="pk-xmas-small">Orders made while it is off never get a spin.</span></div>
+          <button type="button" class="pk-xmas-btn${W.on ? ' is-on' : ''}" role="switch" aria-checked="${W.on}" data-spinflip="${W.on ? 'off' : 'on'}"><span class="pk-xmas-knob" aria-hidden="true"></span>${W.on ? 'On' : 'Off'}</button></section>
+        <form class="pk-card pk-form" id="pk-spin-form"><header><strong>Limits</strong></header>
+          <div class="pk-grid pk-grid--2"><label>Most cashback from one spin (Rs, 0 = no limit)<input name="maxRs" type="number" min="0" max="100000" value="${Number(W.maxRs) || 0}"></label><label>Days a customer has to spin after paying<input name="days" type="number" min="1" max="60" value="${Number(W.days) || 7}"></label></div>
+          <footer><button class="pk-btn" type="submit">Save limits</button></footer></form>
+        <div class="pk-tiles">${tile('Spins', T.spins)}${tile('50% wins', T.count.p50 || 0)}${tile('10% wins', T.count.p10 || 0)}${tile('5% wins', T.count.p5 || 0)}${tile('Try again', T.count.again || 0)}${tile('Cashback given', `${T.points} points`)}${tile('Owed by hand', rs(T.owed))}</div>
+        <div class="pk-card"><header><strong>Every spin (newest first)</strong></header>${W.rows.length ? `<div class="pk-log"><table><thead><tr><th>When</th><th>Order</th><th>Customer</th><th>Result</th><th>Rs</th><th></th></tr></thead><tbody>${W.rows.map((r) => `<tr><td>${esc(when(r.at))}</td><td>${esc(r.order)}</td><td>${esc(r.name || '—')}${r.phone ? ` <small>${esc(r.phone)}</small>` : ''}</td><td>${esc(label(r))}${r.capped ? ' <span class="pk-tag">limit</span>' : ''}</td><td>${r.amount ? `${rs(r.amount)} <small>of ${rs(r.base)}</small>` : '—'}</td><td>${esc(state(r))}${r.owed && !r.reversed ? ` <button type="button" class="pk-btn pk-btn--quiet" data-spingiven="${esc(r.id)}">Mark given</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">No spins yet.</p>'}</div>`;
     } else if (kind === 'referrals') {
       const R = A.refs || { rows: [], accounts: [], rules: {} };
       const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -1417,6 +1434,7 @@
     ['sales', '📊', 'Sales', 'Totals, best sellers, busiest hours'],
     ['offers', '📣', 'Offer notifications', 'Send an offer to customers\' phones, Google review asks'],
     ['referrals', '🤝', 'Referrals', 'Who referred whom, points given'],
+    ['spin', '🎡', 'Spin the wheel', 'Cashback wheel after paying in the app: on/off, spins'],
     ['reviews', '💬', 'Reviews', 'Approve or hide guest reviews'],
     ['messages', '✉️', 'Messages', 'Messages sent from the website'],
     ['tables', '🔳', 'Table QR codes', 'Print a QR code for every table'],
@@ -1531,6 +1549,7 @@
     else if (view === 'customers') await loadCustomers();
     else if (view === 'sales') await loadSales();
     else if (view === 'referrals') A.refs = await api('GET', '/api/admin/referrals');
+    else if (view === 'spin') A.spin = await api('GET', '/api/admin/spin');
     else if (view === 'offers') { [A.offers, A.asks] = await Promise.all([api('GET', '/api/admin/offers'), api('GET', '/api/admin/review-asks')]); }
     else if (view !== 'tables') await loadLists();
     show(view, true);
@@ -1541,7 +1560,7 @@
       if (view !== 'edit' && A.view === 'edit' && status() && !window.confirm('You have unsaved changes to the website. Leave the editor anyway? They are lost if you leave.')) return;
       if (view === 'edit') return show('edit', true);
       try { await reload(view); } catch (e) { flash(e.message, true); }
-    } }, label, !/edit|security|history|tables|customers|sales|offers|referrals/.test(view) && h('span', { class: 'pk-count', 'data-count': view, hidden: true }, '0'));
+    } }, label, !/edit|security|history|tables|customers|sales|offers|referrals|spin/.test(view) && h('span', { class: 'pk-count', 'data-count': view, hidden: true }, '0'));
     root.replaceChildren(
       h('header', { class: 'pk-top' },
         h('button', { type: 'button', class: 'pk-btn pk-btn--quiet pk-back', onclick: () => {
@@ -1550,7 +1569,7 @@
           show('home');
         } }, '‹ Dashboard'),
         h('strong', { class: 'pk-name', id: 'pk-where' }, 'Pick Me Cafe admin'),
-        h('nav', { class: 'pk-tabs', hidden: true, 'aria-label': 'Admin sections' }, tab('edit', 'Edit website'), tab('orders', 'Orders'), tab('bookings', 'Bookings'), tab('reviews', 'Reviews'), tab('messages', 'Messages'), tab('customers', 'Customers and points'), tab('sales', 'Sales'), tab('offers', 'Offers'), tab('referrals', 'Referrals'), tab('tables', 'Table QR'), tab('history', 'History and backup'), tab('security', 'Security'),
+        h('nav', { class: 'pk-tabs', hidden: true, 'aria-label': 'Admin sections' }, tab('edit', 'Edit website'), tab('orders', 'Orders'), tab('bookings', 'Bookings'), tab('reviews', 'Reviews'), tab('messages', 'Messages'), tab('customers', 'Customers and points'), tab('sales', 'Sales'), tab('offers', 'Offers'), tab('referrals', 'Referrals'), tab('spin', 'Spin the wheel'), tab('tables', 'Table QR'), tab('history', 'History and backup'), tab('security', 'Security'),
           h('a', { class: 'pk-tablink', href: '/admin/print-menu', onclick: (e) => { if (A.view === 'edit' && status() && !window.confirm('You have unsaved changes to the website. Leave the editor anyway? They are lost if you leave.')) e.preventDefault(); } }, 'Print menu')),
         h('span', { class: 'pk-right' },
           h('span', { id: 'pk-status', class: 'pk-status pk-only-edit' }, 'All changes saved'),
@@ -1655,6 +1674,10 @@
       }
       if (doIt && doIt.dataset.do === 'print') { window.print(); return; }
       if (doIt && doIt.dataset.do === 'backup-now') { await api('POST', '/api/admin/auto-backups/now'); await reload('history'); flash('Backup made.'); return; }
+      const flipW = e.target.closest('[data-spinflip]');
+      if (flipW) { flipW.disabled = true; const on = flipW.dataset.spinflip === 'on'; await api('PUT', '/api/admin/spin', { on }); await reload('spin'); flash(on ? 'The wheel is on. App orders made from now get a spin once paid.' : 'The wheel is off.'); return; }
+      const givenW = e.target.closest('[data-spingiven]');
+      if (givenW) { if (!window.confirm('Mark this cashback as given by hand?')) return; await api('POST', `/api/admin/spin/${encodeURIComponent(givenW.dataset.spingiven)}/paid`, {}); await reload('spin'); flash('Marked as given.'); return; }
       const take = e.target.closest('[data-reftake]');
       if (take) { const reason = window.prompt('Why are the points taken back?'); if (!reason) return; await api('POST', `/api/admin/referrals/${encodeURIComponent(take.dataset.reftake)}/take`, { reason }); await reload('referrals'); flash('Points taken back.'); return; }
       const odel = e.target.closest('[data-offerdel]');
@@ -1726,7 +1749,7 @@
   });
   root.addEventListener('submit', async (e) => {
     const id = e.target.id;
-    if (!/^pk-(newrev|pass-form|owner-form|staff-form|tables-form|restore-form|day-form|points-form|sales-form)$/.test(id)) return;
+    if (!/^pk-(newrev|pass-form|owner-form|staff-form|tables-form|restore-form|day-form|points-form|sales-form|spin-form)$/.test(id)) return;
     e.preventDefault();
     if (id === 'pk-day-form') return;
     try {
@@ -1752,6 +1775,7 @@
         flash(r.sent ? `Sent to ${r.reached} phone${r.reached === 1 ? '' : 's'}.` : 'Planned. It goes out at that time.');
         return;
       }
+      if (id === 'pk-spin-form') { const d = formData(e.target); await api('PUT', '/api/admin/spin', { maxRs: Number(d.maxRs) || 0, days: Number(d.days) || 7 }); await reload('spin'); flash('Limits saved.'); return; }
       if (id === 'pk-points-form') { await api('POST', '/api/admin/points', formData(e.target)); await reload('customers'); flash('Points saved.'); return; }
       if (id === 'pk-sales-form') { const d = formData(e.target); if (d.from && d.to) { A.sales = { from: d.from <= d.to ? d.from : d.to, to: d.from <= d.to ? d.to : d.from }; await reload('sales'); } return; }
       if (id === 'pk-tables-form') { const d = formData(e.target); A.tables = d.n; A.tableBase = String(d.base || '').trim() || location.origin; show('tables', true); return; }
@@ -1822,7 +1846,7 @@
     api('GET', '/api/admin/seed').then((r) => { if (r.file) { A.seed = r; drawReminders(); } }).catch(() => {});
     clearInterval(A.poll);
     A.poll = setInterval(async () => {
-      try { await loadLists(); if (A.view === 'orders') await loadDay(); if (!/home|edit|security|history|tables|offers|referrals/.test(A.view)) show(A.view); } catch (e) { /* shown at next action */ }
+      try { await loadLists(); if (A.view === 'orders') await loadDay(); if (!/home|edit|security|history|tables|offers|referrals|spin/.test(A.view)) show(A.view); } catch (e) { /* shown at next action */ }
     }, 30000);
   }
   boot();
