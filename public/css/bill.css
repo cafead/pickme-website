@@ -544,3 +544,8 @@ button, .btn { max-width: 100%; white-space: normal; }
   .brow.plain > button, .brow.plain > .tag { margin-left: 52px; }
   .brow.plain > b.num { margin-left: auto; }
 }
+
+/* 14 Dec 2026: a cafe order's bill printed before payment */
+.actions .printbill { border: 2px solid #2F6DB5; background: #EEF5FD; color: #1E4C82; font-weight: 700; }
+.printed { margin: 8px 0; }
+.orow .rowprint { flex: none; min-width: 44px; min-height: 44px; font-size: 1.15rem; padding: 0 6px; }

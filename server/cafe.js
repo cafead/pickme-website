@@ -512,7 +512,7 @@ module.exports = function cafe(x) {
     const stock = Object.entries(st).filter(([k, v]) => v <= low && names.has(k)).map(([k, v]) => ({ name: names.get(k), left: v })).sort((a, b) => a.left - b.left);
     return {
       day: d, sum, best, byStaff: Object.values(by).sort((a, b) => b.total - a.total),
-      waiting: waitingBills.map((b) => ({ no: b.no, total: b.total, payWhen: b.payWhen, orderId: b.orderId, name: b.customer.name })),
+      waiting: waitingBills.map((b) => ({ no: b.no, total: b.total, payWhen: b.payWhen, orderId: b.orderId, table: b.table, name: b.customer.name })),
       orders: { count: online.length, done: online.filter((o) => o.status === 'done').length, cancelled: online.filter((o) => o.status === 'cancelled').length, total: money(online.filter((o) => o.status !== 'cancelled').reduce((n, o) => n + o.total, 0)) },
       log: log.get().rows.filter((r) => day(r.at) === d).reverse(),
       stock,
@@ -547,7 +547,7 @@ module.exports = function cafe(x) {
     if (s.left != null) lines.push(`Change left in the cafe: ${rs(s.left)}`);
     if ((s.expenses || []).length) { const e = expSum(s.expenses); lines.push('', `Expenses: ${rs(e.cash + e.online)} (cash from the cafe ${rs(e.cash)}, paid online ${rs(e.online)})`, ...s.expenses.map((r) => `  ${rs(r.amount)} ${r.what} · ${r.method === 'cash' ? 'cash' : 'online'} · ${r.name}${r.note ? ` (${r.note})` : ''}`)); } else lines.push('', 'Expenses: none entered today');
     if ((s.online || []).length) lines.push('', 'Paid online (goes straight to the bank, not in the drawer):', ...s.online.map((r) => `  ${r.payment}: ${rs(r.total)} in ${r.count} payment${r.count === 1 ? '' : 's'}${r.seen ? ` · seen in the bank by ${r.seen.by}` : ' · not yet checked in the bank'}`));
-    if ((s.waiting || []).length) lines.push('', `Bills waiting for payment: ${s.waiting.length}, ${rs(s.waiting.reduce((n, b) => n + b.total, 0))}`, ...s.waiting.map((b) => `  ${b.no} ${rs(b.total)} ${b.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}${b.name ? ` (${b.name})` : ''}`));
+    if ((s.waiting || []).length) lines.push('', `Bills waiting for payment: ${s.waiting.length}, ${rs(s.waiting.reduce((n, b) => n + b.total, 0))}`, ...s.waiting.map((b) => `  ${b.no} ${rs(b.total)} ${b.payWhen === 'delivery' ? 'on delivery' : b.payWhen === 'counter' ? `at the counter${b.table ? ` (table ${b.table})` : ''}` : 'at pickup'}${b.name ? ` (${b.name})` : ''}`));
     if (s.byStaff.length) lines.push('', 'By staff:', ...s.byStaff.map((b) => `  ${b.name}: ${b.bills} bills, ${rs(b.total)}`));
     const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts', payout: 'Cash taken out', expense: 'Expenses (who entered or changed them)', deposit: 'Deposits', handover: 'Cash handed to the owner', cash: 'Cash count', stock: 'Stock changed by staff' };
     for (const [k, title] of Object.entries(kinds)) { const rows = s.log.filter((r) => r.kind === k); if (rows.length) lines.push('', `${title}:`, ...rows.map((r) => `  ${r.name || ''}: ${r.text}${r.amount ? ` (${rs(r.amount)})` : ''}`)); }

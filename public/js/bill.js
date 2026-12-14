@@ -255,6 +255,22 @@
   }
   function paintTabs() { paintPicker(); }
   const billTitle = () => { const b = S.bill; return b.kind === 'table' ? `Table ${b.tableNo}` : b.kind === 'delivery' ? `Delivery${b.name ? ` · ${b.name}` : ''}` : b.kind === 'later' ? `Takeaway at ${b.schedule ? t12(b.schedule.time) : ''}${b.name ? ` · ${b.name}` : ''}` : b.orderId ? `Order ${b.orderId}` : b.tabId ? b.tabTitle : 'Takeaway'; };
+  // 14 Dec 2026 (owner: "one button printing, no question asked, final bill"): a cafe order's bill can be printed
+  // before the customer pays. The order stays open with that bill; Take payment later records cash or Fonepay on the
+  // same bill and closes the order. If items change after printing, the next print or payment makes a new bill.
+  const printedOf = (b) => { const t = b.tabId && S.tabs.find((v) => v.id === b.tabId); return t && t.bill ? t.bill : null; };
+  const printedFresh = (b) => { const p = printedOf(b); return p && !p.stale && !b.dirty ? p : null; };
+  async function printBillNow() {
+    const b = S.bill;
+    if (S.busy || !b.lines.length) return;
+    const p = printedFresh(b);
+    if (p) { try { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(p.id)}`); openPaper(billRows(bl, false), { label: bl.no, done: 'Done', printNow: true, bill: bl }); } catch (e) { toast(e.message, true); } return; }
+    if (b.orderId) return saveBill(true, false, true);
+    // A takeaway not yet kept as an order becomes one, so it stays on the list until it is paid.
+    if (!b.tabId) { b.tabId = 't_' + rid(); b.tabTitle = `Takeaway ${t12(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' }))}${b.name ? ` ${b.name}` : ''}`.slice(0, 30); b.kind = 'tab'; b.dirty = true; }
+    if ((b.dirty || !b.saved) && !(await saveTab())) return;
+    return saveBill(true, false, true);
+  }
   function paintCart() {
     const b = S.bill;
     const t = totals(b);
@@ -271,6 +287,7 @@
       ${(isTab && b.saved && !b.paid) || b.orderId ? `<p class="topcancel"><button type="button" class="danger" data-do="${b.orderId ? 'cancel-online' : 'drop-tab'}">✕ ${b.orderId ? 'Cancel this order' : 'Delete this order'}</button></p>` : ''}
       ${b.orderId ? `<p class="from-order">For order ${esc(b.orderId)}. ${staffLocked(S.orders.find((v) => v.id === b.orderId)) ? 'Pay on delivery: print the bill now, the rider takes the money at the door.' : 'Taking the payment marks the order paid.'}</p>` : ''}
       ${b.paid ? `<p class="pts">Paid: bill ${esc(b.paid)}. Waiting to be collected.</p>` : ''}
+      ${printedOf(b) ? (printedFresh(b) ? `<p class="pts printed">🧾 Bill ${esc(printedOf(b).no)} printed · waiting for payment</p>` : `<p class="warn printed">Bill ${esc(printedOf(b).no)} was printed before this change. Print again or take the payment: a new bill replaces it.</p>`) : ''}
       ${b.lines.length ? `<ul>${b.lines.map((l, i) => `<li><span class="nm">${esc(l.name)} ${l.label ? `<small>${esc(l.label)}</small>` : ''}${l.note ? `<em class="lnote">${esc(l.note)}</em>` : ''}</span><span class="amt num">${rs(l.price * l.qty)}</span>
         <span class="qty"><button type="button" data-qty="-1" data-i="${i}" aria-label="One less">−</button><span class="num">${l.qty}</span><button type="button" data-qty="1" data-i="${i}" aria-label="One more">+</button><small class="soft num">× ${l.price}</small></span>
         <span class="lbtn"><button type="button" class="quiet" data-edit="${i}">Note, extras</button><button type="button" class="quiet danger" data-del="${i}">Remove</button></span></li>`).join('')}</ul>` : '<p class="empty">Tap a price to add it to the order.</p>'}
@@ -293,11 +310,11 @@
     : b.kind === 'delivery' && !b.orderId
       ? `<button type="button" class="addmore" data-do="close-cart">+ Add items</button><button type="button" class="main" data-do="send-delivery"${b.lines.length ? '' : ' disabled'}>🛵 Send to the rider</button><button type="button" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save for later'}</button>${b.saved ? '<button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
     : isTab
-      ? `<button type="button" class="addmore" data-do="close-cart">+ Add items</button><button type="button" class="main" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save the order'}</button><button type="button" class="pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.saved ? '<button type="button" data-do="move">Move to another table</button><button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
+      ? `<button type="button" class="addmore" data-do="close-cart">+ Add items</button><button type="button" class="main" data-do="save-order"${b.lines.length ? '' : ' disabled'}>${b.saved && !b.dirty ? 'Saved ✓' : 'Save the order'}</button><button type="button" class="pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button><button type="button" class="printbill" data-do="print-bill"${b.lines.length ? '' : ' disabled'}>🧾 ${printedFresh(b) ? 'Print the bill again' : 'Print the bill'}</button>${b.saved ? '<button type="button" data-do="move">Move to another table</button><button type="button" class="danger" data-do="drop-tab">Delete this order</button>' : '<button type="button" class="danger" data-do="clear">Clear</button>'}`
       : staffLocked(S.orders.find((v) => v.id === b.orderId))
         // Test round 7 Dec 2026: a pay-on-delivery order with a rider is paid at the door, so its main button prints the bill.
         ? `<button type="button" class="main" data-do="pay-later"${b.lines.length ? '' : ' disabled'}>🧾 Print the bill (paid at the door)</button>`
-      : `<button type="button" class="main pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.lines.length ? '<button type="button" class="danger" data-do="clear">Clear</button>' : S.last && S.last.length ? '<button type="button" data-do="repeat">Repeat the last bill</button>' : ''}`}</div>`;
+      : `<button type="button" class="main pay-go" data-do="pay"${b.lines.length ? '' : ' disabled'}>Take payment</button>${b.lines.length && (!b.orderId || ['dinein', 'pickup', 'delivery'].includes(b.orderType)) ? '<button type="button" class="printbill" data-do="print-bill">🧾 Print the bill</button>' : ''}${b.lines.length ? '<button type="button" class="danger" data-do="clear">Clear</button>' : S.last && S.last.length ? '<button type="button" data-do="repeat">Repeat the last bill</button>' : ''}`}</div>`;
     paintPicker();
   }
 
@@ -432,6 +449,8 @@
     const t = S.tabs.find((v) => v.id === id); if (!t) return false;
     const b = fresh();
     Object.assign(b, { kind: ['table', 'later', 'delivery'].includes(t.kind) ? t.kind : 'tab', fee: t.kind === 'delivery' ? Number(t.fee) || 0 : 0, address: t.address || '', loc: t.loc || null, km: t.km == null ? null : t.km, payBefore: Boolean(t.payBefore), feeTyped: Boolean(t.feeTyped), tableNo: t.table || 0, schedule: t.schedule || null, paid: t.paid || '', saved: true, lines: t.lines.map((l) => ({ ...l })), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '', table: t.kind === 'table' ? String(t.table) : '', tabId: t.id, tabTitle: t.title });
+    if (t.bill && t.bill.discount && t.bill.discount.value) Object.assign(b, { dKind: t.bill.discount.kind || 'amount', dValue: String(t.bill.discount.value), dReason: t.bill.discount.reason || '' });
+    if (t.bill && t.bill.usePoints) b.usePoints = String(t.bill.usePoints);
     S.bill = b; S.pts = null; lookPoints(); changed(false);
     return true;
   }
@@ -519,6 +538,8 @@
     const b = S.bill;
     if (!b.lines.length) return;
     if (b.pan && !/^\d{9}$/.test(b.pan.trim())) return toast('A PAN number has 9 digits. Check it, or leave it empty.', true);
+    const pr = printedFresh(b);
+    if (pr) return openSettle(pr.id);
     // Version 18: how the customer pays is chosen every time (nothing is ticked by itself), so online money is never saved as cash.
     S.pay = { method: '', keep: false };
     paintPay();
@@ -543,7 +564,7 @@
       ${bankNote(m)}
       ${cashy ? `<div class="fields"><label>Money received<input id="pay-rec" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.received)}" placeholder="${t.total}"></label><label>Change to give<input id="pay-change" value="${change ? rs(change) : ''}" readonly tabindex="-1"></label></div><div class="askopts">${notes.map((v) => `<button type="button" data-rec="${v}">${v === t.total ? 'Exact' : v}</button>`).join('')}</div>` : ''}
       ${!cashy && !qr && !fpOnCounter(m) && /esewa|fone/i.test(m) ? `<p class="warn">There is no ${esc(m)} QR picture on the website yet (Admin, Payment). Take the payment the usual way, then tap Paid.</p>` : ''}
-      ${b.orderId && ['delivery', 'pickup'].includes(b.orderType) ? `<button type="button" class="paylater" data-do="pay-later">🧾 Print the bill, pay later<small>${b.orderType === 'delivery' ? 'The rider takes cash or shows the QR at the door' : 'The customer pays when collecting it'}</small></button>` : ''}
+      ${b.orderId && ['delivery', 'pickup', 'dinein'].includes(b.orderType) ? `<button type="button" class="paylater" data-do="pay-later">🧾 Print the bill, pay later<small>${b.orderType === 'delivery' ? 'The rider takes cash or shows the QR at the door' : b.orderType === 'dinein' ? 'The customer pays at the counter after seeing it' : 'The customer pays when collecting it'}</small></button>` : !b.orderId && !b.paid && b.kind !== 'delivery' ? '<button type="button" class="paylater" data-do="print-bill">🧾 Print the bill, pay later<small>The order stays open until the customer pays</small></button>' : ''}
       ${b.kind === 'later' ? `<label class="check"><input type="checkbox" id="pay-keep"${S.pay.keep ? ' checked' : ''}> The customer collects it later (keep it on the list as PAID)</label>` : ''}
       <div class="btns">${!m ? '' : fpOnCounter(m) ? `<button type="button" class="main" data-do="pay-qr">Show the Fonepay QR with ${rs(t.total)}</button>` : qr ? `<button type="button" class="main" data-do="pay-qr">Show the ${esc(m)} QR to the customer</button>` : `<button type="button" class="main" data-do="pay-done">Paid: save and print the bill</button>`}${m ? '<button type="button" data-do="pay-noprint">Paid: save without printing</button>' : ''}<button type="button" data-do="close-sheet">Back</button></div></div>`;
     $('sheet').hidden = false;
@@ -667,6 +688,8 @@
     try {
       const bill = await api('POST', `/api/desk/bills/${encodeURIComponent(st.bill.id)}/settle`, { payment: st.method, received: Number(st.received) || 0, ...(st.fonepayRef ? { fonepayRef: st.fonepayRef } : {}) });
       closeQr(); $('sheet').hidden = true; S.settle = null;
+      if (bill.tabId && S.bill.tabId === bill.tabId) { S.bill = fresh(); S.pts = null; S.cartOpen = false; changed(false); }
+      if (bill.tabId) loadTabs();
       toast(`Bill ${bill.no} paid (${bill.payment}).`);
       openPaper(billRows(bill, true), { label: bill.no, done: 'Done', bill });
       loadOrders(); if (S.tab === 'bills') show('bills');
@@ -700,9 +723,9 @@
     const online = activeOnline();
     const items = (ls) => ls.map((l) => `${l.qty}× ${esc(l.name)}${l.label ? ` (${esc(l.label)})` : ''}${l.note ? ` [${esc(l.note)}]` : ''}`).join(', ');
     const count = (ls) => ls.reduce((n, l) => n + l.qty, 0);
-    const cafeRow = (t) => { const old = staleTab(t); return `<article class="orow cafe${old ? ' stale' : ''}" data-open-tab="${esc(t.id)}" role="button" tabindex="0"><div class="ow"><b>${esc(t.kind === 'table' ? `Table ${t.table}` : t.kind === 'delivery' ? `Delivery · ${t.name || ''}` : t.kind === 'later' && t.schedule ? `Takeaway at ${t12(t.schedule.time)}${t.schedule.date !== nepalDay(new Date().toISOString()) ? ` on ${t.schedule.date}` : ''}` : t.title)}</b><small>${old ? 'Open over 3 hours · please close' : esc([t.byName, agoOf(t.openedAt || t.at), `${count(t.lines)} item${count(t.lines) === 1 ? '' : 's'}`, t.name].filter(Boolean).join(' · '))}</small>${S.showItems ? `<small class="its">${items(t.lines)}</small>` : ''}</div>${t.paid ? '<span class="tag ok">Paid</span>' : ''}<b class="num">${tabSum(t)}</b></article>`; };
+    const cafeRow = (t) => { const old = staleTab(t); return `<article class="orow cafe${old ? ' stale' : ''}" data-open-tab="${esc(t.id)}" role="button" tabindex="0"><div class="ow"><b>${esc(t.kind === 'table' ? `Table ${t.table}` : t.kind === 'delivery' ? `Delivery · ${t.name || ''}` : t.kind === 'later' && t.schedule ? `Takeaway at ${t12(t.schedule.time)}${t.schedule.date !== nepalDay(new Date().toISOString()) ? ` on ${t.schedule.date}` : ''}` : t.title)}</b><small>${old ? 'Open over 3 hours · please close' : esc([t.byName, agoOf(t.openedAt || t.at), `${count(t.lines)} item${count(t.lines) === 1 ? '' : 's'}`, t.name].filter(Boolean).join(' · '))}</small>${S.showItems ? `<small class="its">${items(t.lines)}</small>` : ''}</div>${t.paid ? '<span class="tag ok">Paid</span>' : t.bill ? `<span class="tag wait">${t.bill.stale ? 'Changed after bill' : 'Bill printed'}</span>` : ''}${!t.paid && t.kind !== 'delivery' && t.lines.length ? `<button type="button" class="quiet small rowprint" data-print-tab="${esc(t.id)}" aria-label="Print the bill">🧾</button>` : ''}<b class="num">${tabSum(t)}</b></article>`; };
     const onRow = (o) => `<article class="orow online" id="o-${esc(o.id)}"><div class="ow"><b>${esc(o.type === 'dinein' ? (o.tableNo ? `Table ${o.tableNo}` : 'At the cafe') : TYPE[o.type] || o.type)} · ${esc(o.id)}</b><small>${esc([o.name || 'Guest', NAMES[o.status] || o.status, o.paid ? 'paid' : o.billNo ? `bill ${o.billNo}, waiting for payment` : 'not paid'].join(' · '))}</small>${S.showItems ? `<small class="its">${items(o.lines)}</small>` : ''}
-      <div class="obtns">${o.type === 'delivery' && o.status !== 'done' && o.status !== 'cancelled' ? `<button type="button" class="quiet small" data-do="share-order" data-id="${esc(o.id)}">🔗 Link</button>` : ''}${toBill(o) ? `<button type="button" class="main small" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? (staffLocked(o) ? 'Print the bill' : 'Make the bill') : 'Take payment'}</button>` : ''}${o.billNo && !o.paid && o.type === 'pickup' ? `<button type="button" class="main small" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${o.status !== 'done' ? `<button type="button" class="quiet small danger" data-cancel-online="${esc(o.id)}">Cancel</button>` : ''}</div></div><b class="num">${rs(o.total)}</b></article>`;
+      <div class="obtns">${o.type === 'delivery' && o.status !== 'done' && o.status !== 'cancelled' ? `<button type="button" class="quiet small" data-do="share-order" data-id="${esc(o.id)}">🔗 Link</button>` : ''}${toBill(o) ? `<button type="button" class="main small" data-bill-order="${esc(o.id)}">${['delivery', 'pickup'].includes(o.type) ? (staffLocked(o) ? 'Print the bill' : 'Make the bill') : 'Take payment'}</button>` : ''}${o.billNo && !o.paid && ['pickup', 'dinein'].includes(o.type) ? `<button type="button" class="main small" data-settle="${esc(o.billNo)}">Take payment</button>` : ''}${toBill(o) && o.type === 'dinein' ? `<button type="button" class="quiet small" data-print-order="${esc(o.id)}">🧾 Print the bill</button>` : ''}${o.status !== 'done' ? `<button type="button" class="quiet small danger" data-cancel-online="${esc(o.id)}">Cancel</button>` : ''}</div></div><b class="num">${rs(o.total)}</b></article>`;
     // A takeaway started but not finished stays here so it is not lost when staff go back to the list.
     const b = S.bill; const t = totals(b);
     const going = !b.tabId && !b.orderId && t.count ? `<button type="button" class="orow resume" data-do="resume"><span class="ow"><b>${esc(billTitle())} · not finished</b><small>${t.count} item${t.count === 1 ? '' : 's'} · tap to go on</small></span><b class="num">${rs(t.total)}</b></button>` : '';
@@ -721,7 +744,7 @@
       if (o.billNo) { const bl = await api('GET', `/api/desk/bills/${encodeURIComponent(o.billNo)}`); openPaper(billRows(bl, true), { label: bl.no, printNow, bill: bl }); return; }
       if (o.paid) { billOrder(o); await saveBill(printNow, false, false); if (S.bills) loadBills(S.bills.date).then(() => S.tab === 'bills' && $('sheet').hidden && ($('view').innerHTML = billsView())).catch(() => {}); return; }
       billOrder(o);
-      if (printNow && ['delivery', 'pickup'].includes(o.type)) await saveBill(true, false, true);
+      if (printNow && ['delivery', 'pickup', 'dinein'].includes(o.type)) await saveBill(true, false, true);
     } catch (e) { toast(e.message, true); }
   }
   function billOrder(id) {
@@ -787,7 +810,7 @@
   }
   function waitingSheet() {
     const w = (S.bills && S.bills.summary.waiting) || [];
-    $('sheet').innerHTML = `<div><h2>Waiting for payment</h2><div class="olist">${w.map((x) => `<div class="orow"><div class="ow"><b>${esc(x.no)} · ${rs(x.total)}</b><small>${x.payWhen === 'delivery' ? 'on delivery' : 'at pickup'}${x.name ? ` · ${esc(x.name)}` : ''}${x.orderId ? ` · ${esc(x.orderId)}` : ''}</small></div>${x.payWhen === 'delivery' && S.me.role === 'staff' && staffLocked(S.orders.find((v) => v.id === x.orderId)) ? '<span class="tag">rider</span>' : `<button type="button" class="main small" data-settle="${esc(x.id)}">Take payment</button>`}</div>`).join('')}</div><p class="soft small">These count in the totals on the day they are paid.</p><div class="btns"><button type="button" data-do="close-sheet">Close</button></div></div>`;
+    $('sheet').innerHTML = `<div><h2>Waiting for payment</h2><div class="olist">${w.map((x) => `<div class="orow"><div class="ow"><b>${esc(x.no)} · ${rs(x.total)}</b><small>${x.payWhen === 'delivery' ? 'on delivery' : x.payWhen === 'counter' ? `at the counter${x.table ? ` · table ${esc(x.table)}` : ''}` : 'at pickup'}${x.name ? ` · ${esc(x.name)}` : ''}${x.orderId ? ` · ${esc(x.orderId)}` : ''}</small></div>${x.payWhen === 'delivery' && S.me.role === 'staff' && staffLocked(S.orders.find((v) => v.id === x.orderId)) ? '<span class="tag">rider</span>' : `<button type="button" class="main small" data-settle="${esc(x.id)}">Take payment</button>`}</div>`).join('')}</div><p class="soft small">These count in the totals on the day they are paid.</p><div class="btns"><button type="button" data-do="close-sheet">Close</button></div></div>`;
     $('sheet').hidden = false;
   }
   function totalsSheet() {
@@ -1123,7 +1146,7 @@
     if (b.customer.pan) rows.push(['two', 'Customer PAN', b.customer.pan]);
     if (b.customer.phone) rows.push(['two', 'Phone', b.customer.phone]);
     if (b.delivery) rows.push(['two', 'Type', 'Delivery'], ...(b.delivery.address ? [['text', 'Address: ' + b.delivery.address]] : []));
-    else if (b.payWhen) rows.push(['two', 'Type', b.payWhen === 'delivery' ? 'Delivery' : 'Pickup'], ...(b.address ? [['text', 'Address: ' + b.address]] : []));
+    else if (b.payWhen && b.payWhen !== 'counter') rows.push(['two', 'Type', b.payWhen === 'delivery' ? 'Delivery' : 'Pickup'], ...(b.address ? [['text', 'Address: ' + b.address]] : []));
     rows.push(['rule']);
     b.lines.forEach((l) => { rows.push(['text', l.name + (l.label ? ` (${l.label})` : '')]); if (l.note) rows.push(['text', `  (${l.note})`]); rows.push(['two', `  ${l.qty} x ${l.price}`, money(l.price * l.qty).toFixed(2)]); });
     rows.push(['rule'], ['two', 'Subtotal', b.subtotal.toFixed(2)]);
@@ -1132,10 +1155,10 @@
     if (b.delivery && b.delivery.fee) rows.push(['two', 'Delivery fee', Number(b.delivery.fee).toFixed(2)]);
     if (b.unpaid) {
       // Version 17: printed now, paid at the door or at pickup.
-      rows.push(['big', 'TO PAY Rs', b.total.toFixed(2)], ['c', b.payWhen === 'delivery' ? 'Payment on delivery (cash or QR)' : 'Payment at pickup']);
+      rows.push(['big', 'TO PAY Rs', b.total.toFixed(2)], ['c', b.payWhen === 'delivery' ? 'Payment on delivery (cash or QR)' : b.payWhen === 'counter' ? 'Please pay at the counter (cash or QR)' : 'Payment at pickup']);
     } else {
       rows.push(['big', 'TOTAL Rs', b.total.toFixed(2)], ['two', 'Paid by', b.payment]);
-      if (b.paidAt && b.payWhen) { rows.push(['two', 'Paid', b.payWhen === 'delivery' && b.paidVia === 'rider' ? 'at the door' : 'at the counter']); }
+      if (b.paidAt && b.payWhen && b.payWhen !== 'counter') { rows.push(['two', 'Paid', b.payWhen === 'delivery' && b.paidVia === 'rider' ? 'at the door' : 'at the counter']); }
     }
     if (b.received) rows.push(['two', 'Received', b.received.toFixed(2)], ['two', 'Change', b.change.toFixed(2)]);
     if (b.points && b.points.earned) rows.push(['two', 'Pick Me points earned', String(b.points.earned)]);
@@ -1471,13 +1494,15 @@
       if (keepPaid && b.tabId) { b.paid = saved.no; b.dirty = false; await saveTab(); }
       if (!b.orderId) { S.last = body.lines; try { localStorage.setItem('pm_last_bill', JSON.stringify(S.last)); } catch (e) { /* private mode */ } }
       S.bill = fresh(); S.pts = null; S.cartOpen = false;
+      if (saved.unpaid && saved.tabId) { await loadTabs(); openTab(saved.tabId); }
       changed(false);
       // Round 2 (8 Dec 2026): say what really happened: "printed" only when the paper really goes to the printer by
       // itself (the same test as openPaper's auto print); otherwise the paper is only shown.
       const goesOut = andPrint && PREF.autoPrint !== false && !NO_PRINT && (IN_APP || (navigator.bluetooth && BT.device));
-      if (saved.unpaid) toast(goesOut ? `Bill ${saved.no} saved and sent to the printer. It waits for the payment.` : `Bill ${saved.no} saved. It waits for the payment. To print it, use a Print button under the paper.`);
+      if (saved.unpaid && saved.tabId) toast(goesOut ? `Bill ${saved.no} sent to the printer. The order stays open until it is paid.` : `Bill ${saved.no} made. The order stays open until it is paid. To print it, use a Print button under the paper.`);
+      else if (saved.unpaid) toast(goesOut ? `Bill ${saved.no} saved and sent to the printer. It waits for the payment.` : `Bill ${saved.no} saved. It waits for the payment. To print it, use a Print button under the paper.`);
       else toast(`Bill ${saved.no} saved.`);
-      openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved, guestOk: true });
+      openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved, guestOk: !saved.unpaid }); // a bill before payment prints at once (owner, 14 Dec 2026: "no question asked")
       loadOrders(); loadTabs(); refresh(); loadFreq();
     } catch (e) { toast(e.message, true); }
     S.busy = false;
@@ -1817,6 +1842,8 @@
     }
     if (d.unstock) { try { S.setup.stock = (await api('POST', '/api/desk/stock', { key: d.unstock, left: null })).stock; show('stock'); } catch (err) { toast(err.message, true); } return; }
     if (d.do === 'pay') return openPay();
+    if (d.do === 'print-bill') { $('sheet').hidden = true; return printBillNow(); }
+    if (d.printTab) { if (S.tab === 'new' && S.bill.tabId !== d.printTab && !(await leaveBill())) return; if (!openTab(d.printTab)) return; return printBillNow(); }
     if (d.do === 'pay-qr') { const rec = $('pay-rec'); if (rec) S.bill.received = rec.value; const k = $('pay-keep'); if (k) S.pay.keep = k.checked; return openQr(); }
     if (d.do === 'qr-back') return closeQr();
     if (d.do === 'fpq-back') { const r = FPQ.ref; closeQr(); if (r) api('POST', `/api/desk/fonepay/${encodeURIComponent(r)}/cancel`, {}).catch(() => {}); FPQ.ref = ''; return; }
@@ -2065,7 +2092,7 @@
     const m = /^order=(.+)$/.exec(hash);
     const pr = /^print=(.+)$/.exec(hash); // next build (5 Dec 2026): the staff app's one-tap "Print bill" after Receive
     const nw = /^new=(.+)$/.exec(hash);
-    const tb = /^tab=([^&]+)(&add)?$/.exec(hash);
+    const tb = /^tab=([^&]+)(&add|&print)?$/.exec(hash); // &print (14 Dec 2026): one-tap bill before payment
     // 2.0.2 (owner, 3 Dec 2026): tapping Billing in the staff app always opens the Billing home (the orders list),
     // not the page staff left. A table's order with changes is saved first, as when another order is opened.
     if (hash === 'home' && !first) {
@@ -2101,7 +2128,8 @@
     else {
       if (first || S.tab !== 'new') await show('new');
       // #tab=<id>&add (staff app "+ Add items"): the menu, with the table's order already open in the bar.
-      if (tb) { if (S.bill.tabId === tb[1] || openTab(tb[1])) { S.cartOpen = !tb[2]; document.body.classList.toggle('cart-open', S.cartOpen); paintCart(); paintDock(); if (tb[2]) toast(`${billTitle()}: tap a price to add it to the order.`); } }
+      if (tb && tb[2] === '&print') { if (S.bill.tabId === tb[1] || openTab(tb[1])) await printBillNow(); else toast('That order is not open any more.', true); }
+      else if (tb) { if (S.bill.tabId === tb[1] || openTab(tb[1])) { S.cartOpen = !tb[2]; document.body.classList.toggle('cart-open', S.cartOpen); paintCart(); paintDock(); if (tb[2]) toast(`${billTitle()}: tap a price to add it to the order.`); } }
       else if (nw && /^table:\d+$/.test(nw[1])) await pickTable(Number(nw[1].slice(6)));
       else if (nw && nw[1] === 'later') await newLater();
       else if (nw && nw[1] === 'delivery') await newDelivery();
