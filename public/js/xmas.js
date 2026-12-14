@@ -143,7 +143,21 @@
     for (let i = 0; i <= 10; i += 1) { const xx = (i * w) / 10; x.quadraticCurveTo(xx - w / 20, 26 + Math.sin(i * 1.7) * 10, xx, 36 + Math.cos(i * 2.3) * 7); }
     x.lineTo(w, h); x.fill();
   }
+  /* ---------- Noel (14 Dec 2026): the night scene and moving characters live in /js/xmas-noel.js ---------- */
+  const noel = () => H.classList.contains('xmas-noel');
+  function loadNoel() {
+    if (window.PMNoel) { window.PMNoel.start(); return; }
+    if (document.getElementById('xmas-noel-js')) return;
+    const sc = document.createElement('script'); sc.id = 'xmas-noel-js'; sc.src = `/js/xmas-noel.js?v=${window.PM_V || ''}`; sc.defer = true;
+    sc.onload = () => { if (on && noel() && window.PMNoel) window.PMNoel.start(); };
+    document.head.appendChild(sc);
+  }
   function dressHero() {
+    if (noel()) {
+      document.querySelectorAll('.xmas-sky, .xmas-ground, .xmas-elf').forEach((el) => el.remove());
+      loadNoel(); return;
+    }
+    if (window.PMNoel) window.PMNoel.stop();
     const hero = document.getElementById('hero');
     if (!hero || hero.querySelector('.xmas-sky')) return;
     hero.insertAdjacentHTML('afterbegin', `<div class="xmas-sky" aria-hidden="true"><div class="xmas-moon"></div>${SLEIGH}</div>`);
@@ -171,6 +185,13 @@
       on = false; if (raf) cancelAnimationFrame(raf); raf = 0;
       [G, C].forEach((el) => { if (el) el.remove(); }); G = null; C = null; gar = null; sn = null;
       document.querySelectorAll('.xmas-sky, .xmas-ground, .xmas-elf').forEach((el) => el.remove());
+      if (window.PMNoel) window.PMNoel.stop();
+    },
+    // the garland under the top bar as a curve on the screen, for the robin to sit on: u (0..1) -> [x, y]
+    garland() {
+      if (!gar || !G || H.classList.contains('xmas-no-garland')) return null;
+      const top = G.getBoundingClientRect().top; const w = gar.w;
+      return (u) => { const [x, y] = gar.at(Math.max(0, Math.min(1, u))); return [x * (window.innerWidth / w), top + y]; };
     },
   };
   window.PMXmas.refresh();
