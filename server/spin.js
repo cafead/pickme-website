@@ -29,6 +29,8 @@ module.exports = function spin(x) {
   const { app, Store, json, str, bad, limit, orders, admin, audit, CUST, sameKey, billTotal } = x;
   const box = new Store('spin-wheel.json', { on: false, maxRs: 0, days: 7, spins: [] });
   const S = () => Object.assign({ on: false, maxRs: 0, days: 7, spins: [] }, box.get() || {});
+  // Owner, 14 Dec 2026 13:13: "Switch it now". Turned on once at start; Admin > Spin the wheel can turn it off again.
+  (() => { const cur = S(); if (!cur.onceOn14) box.set({ ...cur, on: true, onceOn14: new Date().toISOString() }).catch(() => {}); })();
   const rid = () => `SP${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`.toUpperCase();
   const spinOf = (id) => S().spins.find((s) => s.order === id) || null;
 
