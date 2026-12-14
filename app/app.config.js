@@ -6,6 +6,9 @@ const STORE_VERSION = '2.2.0';
 const fs = require('fs');
 const path = require('path');
 const NATIVE = JSON.parse(fs.readFileSync(path.join(__dirname, 'native.json'), 'utf8'));
+// PM_RUNTIME (15 Dec 2026) publishes the same update once more for an older runtime listed in ota-also.json, so the
+// store app 2.1.0 (n3) gets it too. Only the update step sets it; builds always use native.json.
+const RUNTIME = process.env.PM_RUNTIME || NATIVE.runtime;
 // Android push (Firebase project pick-me-cafe): app/google-services.json. Its API key is not a secret (it is inside
 // every APK); the private service-account key is only in EAS (FCM V1, uploaded 26 Nov 2026), never in the repo.
 const googleServices = process.env.GOOGLE_SERVICES_JSON || (fs.existsSync(path.join(__dirname, 'google-services.json')) ? './google-services.json' : undefined);
@@ -23,10 +26,10 @@ module.exports = ({ config }) => {
     // The web preview (for testing on iPhone in Safari) is served by the website at /app-preview.
     experiments: { ...(config.experiments || {}), baseUrl: process.env.WEB_BASE || '' },
     web: { ...config.web, name: 'Pick Me Cafe', shortName: 'Pick Me', themeColor: '#FAF6EF', backgroundColor: '#FAF6EF' },
-    runtimeVersion: NATIVE.runtime,
+    runtimeVersion: RUNTIME,
     // GitHub APKs are not built by EAS, so they say their update channel here (EAS builds set the same from eas.json).
     updates: { ...config.updates, requestHeaders: { 'expo-channel-name': test ? 'preview' : 'production' } },
-    extra: { ...config.extra, runtime: NATIVE.runtime, store: STORE_VERSION },
+    extra: { ...config.extra, runtime: RUNTIME, store: STORE_VERSION },
   };
 };
 // test build: the GitHub emulator / simulator tests (scripts/test-build.js; real builds are not changed). Everything

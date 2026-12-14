@@ -8,6 +8,7 @@ import { imageUrl, fonepayStatus, fonepayAgain, fonepayInstead } from './api';
 import { rs } from './logic';
 import { Button, Small, Body } from './ui';
 import { useFrame } from './frame';
+import { CAN } from './native';
 
 /* Fonepay checkout (9 Dec 2026). The order waits on the server until Fonepay itself confirms the money; this screen
  * shows the QR with the amount already in it, the bank apps (a tap opens the bank app with the payment filled in), a
@@ -150,7 +151,7 @@ export default function FonepayPay({ onPlaced }) {
   // eSewa pays Fonepay QR by scanning it: take a screenshot first, then eSewa opens (Android) or the customer opens it.
   // 13 Dec 2026 (owner): the QR is saved in the phone's photos by itself, so eSewa's Scan > gallery finds it at once.
   const saveQr = async () => {
-    if (Platform.OS === 'web' || !v || !v.qrPng) return false;
+    if (!CAN.saveQr || !v || !v.qrPng) return false; // the store app 2.1.0: the screenshot steps instead
     try {
       const ML = require('expo-media-library'); // eslint-disable-line global-require
       const perm = await ML.requestPermissionsAsync(true, ['photo']);

@@ -3,6 +3,8 @@
 # The APK is kept with the run (Actions > this run > Artifacts) for 14 days, and (15 Dec 2026, owner: "send it to my
 # phone first") also put on a PRE-release "pickme-test-N", never marked latest, so it can be opened on a phone.
 # The server only reads android-N and staff-N releases, so customers never see it.
+# Run workflow with "legacy" ticked builds it like the store app 2.1.0 (scripts/legacy-n3.js), to try what an over-the-air
+# update does there before it is sent (15 Dec 2026).
 # The test app also shows the full Christmas sky on Android (EXPO_PUBLIC_XMAS_SKY_ANDROID), which the real app keeps off.
 name: Android test APK
 
@@ -11,6 +13,11 @@ on:
     branches: [app-1.0.2]
     paths: ['app/**', '.github/workflows/android-test-apk.yml']
   workflow_dispatch:
+    inputs:
+      legacy:
+        description: 'Build it like the store app 2.1.0 (runtime n3): no voice notes, file sending or QR saving inside. Tag pickme-test-N-old.'
+        type: boolean
+        default: false
 
 concurrency:
   group: android-test-apk
@@ -48,6 +55,10 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Leave out what the store app 2.1.0 does not have (legacy test only)
+        if: ${{ inputs.legacy }}
+        run: node scripts/legacy-n3.js
+
       - name: Make the Android project
         run: npx expo prebuild --platform android --no-install --clean
         env:
@@ -69,9 +80,9 @@ jobs:
       - name: Put it on a pre-release (to open on a phone)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: pickme-test-${{ github.run_number }}
+          tag_name: pickme-test-${{ github.run_number }}${{ inputs.legacy && '-old' || '' }}
           target_commitish: ${{ github.sha }}
-          name: Pick Me Test for Android (test build ${{ github.run_number }}, not for customers)
+          name: Pick Me Test for Android (test build ${{ github.run_number }}${{ inputs.legacy && ', built like store app 2.1.0' || '' }}, not for customers)
           prerelease: true
           make_latest: false
           files: PickMeTest.apk

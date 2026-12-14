@@ -79,6 +79,12 @@ jobs:
           # mentioned the tag further down published the update by mistake).
           if ! printf '%s' "$MSG" | head -n 1 | grep -q "^\[app-live\]"; then echo "::notice::Not published to customers: add [app-live] to the commit message when the owner says so."; exit 0; fi
           npx --yes eas-cli@latest update --channel production --platform all --non-interactive --message "$(printf '%s' "${MSG:-Update}" | head -n 1 | cut -c1-200)"
+          # 15 Dec 2026: the same update again for older runtimes listed in app/ota-also.json (e.g. "n3", the store app 2.1.0),
+          # whose missing native parts src/native.js hides. Empty list: nothing more is published.
+          for R in $(node -p "(require('./ota-also.json').runtimes || []).join(' ')"); do
+            echo "Also publishing for runtime $R"
+            PM_RUNTIME="$R" npx --yes eas-cli@latest update --channel production --platform all --non-interactive --message "$(printf '%s' "${MSG:-Update}" | head -n 1 | cut -c1-180) ($R)"
+          done
 
   apk:
     needs: plan

@@ -23,6 +23,7 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Pressable, tap } from './press';
 import { C, SERIF, shadow } from './theme';
 import { chatGet, chatPost, chatAct, chatReact, chatMedia, linkPreview, BASE } from './api';
+import { CAN } from './native';
 
 let WebView = null;
 if (Platform.OS !== 'web') WebView = require('react-native-webview').WebView; // eslint-disable-line global-require
@@ -206,7 +207,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
     tap(); setDel(false); setMenu(m);
   };
   // Voice messages (13 Dec 2026, native build): hold the microphone, let go to send, slide left to cancel.
-  const rec = useRecorder();
+  const rec = useRecorder(); // a stand-in that never records on the store app 2.1.0 (no expo-audio there)
   const recRef = useRef(rec); recRef.current = rec;
   const sendRef = useRef(send); sendRef.current = send;
   const holdMic = useRef(PanResponder.create({
@@ -295,7 +296,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
         <View style={[st.form, { paddingBottom: Math.max(inset.bottom, 10) }]}>
           {!editing ? <Pressable onPress={() => { Keyboard.dismiss(); setAttach(true); }} style={st.plus} accessibilityRole="button" accessibilityLabel="Send a photo, a file or your location" testID="chat-attach"><Text style={{ fontSize: 24, color: C.goldDark }}>＋</Text></Pressable> : null}
           <TextInput ref={input} value={text} onChangeText={setText} placeholder={editing ? 'Change the message' : 'Type a message'} placeholderTextColor={C.muted} multiline maxLength={2000} style={st.input} accessibilityLabel="Your message" testID="chat-input" textBreakStrategy="simple" />
-          {text.trim() || editing || Platform.OS === 'web' ? (
+          {text.trim() || editing || Platform.OS === 'web' || !CAN.voice ? (
             <Pressable onPress={() => send()} disabled={!text.trim() && !editing} style={[st.send, !text.trim() && !editing && { opacity: 0.45 }]} accessibilityRole="button" accessibilityLabel={editing ? 'Save the change' : 'Send'} testID="chat-send"><Text style={{ color: '#fff', fontSize: 19 }}>{editing ? '✓' : '➤'}</Text></Pressable>
           ) : (
             <View testID="chat-mic" {...holdMic.panHandlers} style={st.send} accessible accessibilityRole="button" accessibilityLabel="Voice message" accessibilityHint="Hold to record, let go to send, slide left to cancel"><Text style={{ color: '#fff', fontSize: 19 }}>🎤</Text></View>
@@ -316,7 +317,7 @@ export function ChatSheet({ chat, onClose, name, phone }) {
         <View style={[st.sheet, { paddingBottom: Math.max(inset.bottom, 16) }]}>
           <Text style={st.sheetTitle}>Send</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {[['photos', '🖼', 'Photos'], ['camera', '📸', 'Camera'], ...(Platform.OS === 'web' ? [] : [['file', '📄', 'File']]), ['loc', '📍', 'Location']].map(([k, i, l]) => (
+            {[['photos', '🖼', 'Photos'], ['camera', '📸', 'Camera'], ...(CAN.file ? [['file', '📄', 'File']] : []), ['loc', '📍', 'Location']].map(([k, i, l]) => (
               <Pressable key={k} onPress={() => pick(k)} style={st.attach} accessibilityRole="button" accessibilityLabel={l} testID={`attach-${k}`}><Text style={{ fontSize: 28 }}>{i}</Text><Text style={{ color: C.ink, fontWeight: '600' }}>{l}</Text></Pressable>
             ))}
           </View>
@@ -481,7 +482,13 @@ function Pics({ list, onOpen }) {
 }
 // Holding the microphone (13 Dec 2026, needs the app build with expo-audio): records AAC, one channel, 64 kbit/s
 // (about 0.5 MB a minute) until let go; sliding to the left cancels; 4 minutes at most. The same as the staff app.
+const NO_REC = { on: false, cancelling: false, secs: 0, async start() {}, slide() {}, async stop() { return null; }, cancel() {} };
+// CAN.voice never changes while the app runs, so the hooks below are always called in the same order.
 function useRecorder() {
+  if (!CAN.voice) return NO_REC;
+  return useAudioRecorderReal(); // eslint-disable-line react-hooks/rules-of-hooks
+}
+function useAudioRecorderReal() {
   const A = require('expo-audio'); // eslint-disable-line global-require
   const opts = useMemo(() => ({ ...A.RecordingPresets.HIGH_QUALITY, sampleRate: 22050, numberOfChannels: 1, bitRate: 64000 }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const r = A.useAudioRecorder(opts);

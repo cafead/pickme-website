@@ -35,7 +35,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: test.apk
-          key: customer-test-apk-${{ hashFiles('app/**') }}
+          key: customer-test-apk-${{ contains(github.event.head_commit.message, '[legacy]') && 'old-' || '' }}${{ hashFiles('app/**') }}
       - uses: gradle/actions/setup-gradle@v4
         if: steps.apk.outputs.cache-hit != 'true'
       - name: Build the test APK
@@ -45,8 +45,13 @@ jobs:
           BUILD_NUMBER: 900
           EXPO_PUBLIC_PM_SERVER: http://10.0.2.2:3111
           EXPO_NO_TELEMETRY: 1
+          # the full Christmas sky shuts the CI emulator down (real phones are fine), so tests use the simpler look
+          EXPO_PUBLIC_XMAS_SKY_ANDROID: '0'
+          # "[legacy]" in the commit message builds it like the store app 2.1.0 (runtime n3), 15 Dec 2026
+          LEGACY: ${{ contains(github.event.head_commit.message, '[legacy]') && '1' || '' }}
         run: |
           npm ci
+          if [ -n "$LEGACY" ]; then node scripts/legacy-n3.js; fi
           npx expo prebuild --platform android --no-install --clean
           cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
           cp app/build/outputs/apk/release/app-release.apk ../../test.apk
