@@ -628,7 +628,7 @@
   const PS = 178; // from one pair to the next, in the drawing's own units
   function teamSize() {
     const W = P.w; const phone = W < 821; const pairs = phone ? 2 : 3;
-    const units = 250 + pairs * PS; const want = phone ? Math.min(W * 0.96, 420) : clamp(W * 0.48, 560, 760);
+    const units = 250 + pairs * PS; const want = phone ? Math.min(W * 0.72, 320) : clamp(W * 0.36, 420, 570); // about a quarter smaller (owner, 14 Dec)
     return { pairs, sc: want / units, units };
   }
   function bakeTick() {
