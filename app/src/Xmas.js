@@ -189,7 +189,9 @@ function Bow({ left, top, red = '#A3121B' }) {
 const NEEDLES = ['#173D2B', '#21503A', '#2C6148'];
 const WARM = ['255,226,160', '255,190,110', '255,226,160', '255,140,120'];
 const NOEL_H = 40;
-const SKY_ANDROID = false; // see XmasSky
+// see XmasSky. Off in the real app; on only in a build made with EXPO_PUBLIC_XMAS_SKY_ANDROID=1 (the "Pick Me Test"
+// APK, so the owner can try the full sky on a real Android phone first)
+const SKY_ANDROID = process.env.EXPO_PUBLIC_XMAS_SKY_ANDROID === '1';
 const SKY_H = 56; // the band the website's garland hangs in (its lowest bauble ends about 50 px down)
 function NoelGarland() {
   const { width } = useWindowDimensions();

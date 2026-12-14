@@ -1,6 +1,9 @@
-# Builds "Pick Me Test" (the app version waiting for store approval) from the app-1.0.2 branch.
-# It is a separate app that installs next to the real one. Nothing goes on the Releases page: the APK is
-# kept with the run (Actions > this run > Artifacts) for 14 days.
+# Builds "Pick Me Test" (the app version waiting for store approval) from the app-1.0.2 branch, or by hand
+# (Run workflow) from any branch. It is a separate app that installs next to the real one, on the live server.
+# The APK is kept with the run (Actions > this run > Artifacts) for 14 days, and (15 Dec 2026, owner: "send it to my
+# phone first") also put on a PRE-release "pickme-test-N", never marked latest, so it can be opened on a phone.
+# The server only reads android-N and staff-N releases, so customers never see it.
+# The test app also shows the full Christmas sky on Android (EXPO_PUBLIC_XMAS_SKY_ANDROID), which the real app keeps off.
 name: Android test APK
 
 on:
@@ -17,9 +20,12 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     env:
       BUILD_NUMBER: ${{ github.run_number }}
       APP_VARIANT: test
+      EXPO_PUBLIC_XMAS_SKY_ANDROID: '1'
     defaults:
       run:
         working-directory: app
@@ -60,3 +66,15 @@ jobs:
           name: PickMeTest-apk-${{ github.run_number }}
           path: PickMeTest.apk
           retention-days: 14
+      - name: Put it on a pre-release (to open on a phone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pickme-test-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Pick Me Test for Android (test build ${{ github.run_number }}, not for customers)
+          prerelease: true
+          make_latest: false
+          files: PickMeTest.apk
+          body: |
+            A test copy of the customers' app, "Pick Me Test". It installs next to the real Pick Me Cafe app and uses the live cafe server, so an order placed in it is a real order.
+            Install: open this page on the Android phone, tap **PickMeTest.apk**, open the download and allow installing.
