@@ -1513,6 +1513,42 @@ app.get('/t/:id/:key', (req, res) => {
   if (!o || !sameKey(o.key, str(req.params.key, 40))) return res.redirect(302, '/');
   res.redirect(302, `/?track=${encodeURIComponent(o.id)}&k=${encodeURIComponent(o.key)}`);
 });
+/* A friend's referral link (14 Dec 2026): https://pickmecafe.com.np/r/PMXXXXX. Chat apps and Instagram read this page's
+ * own title, text and photo for the preview (the offer and the code), then the page goes on to /?ref=CODE, which keeps
+ * the code for the sign-up form. The customers' app shares this plain https link (on iPhone the link alone, which every
+ * app accepts; Instagram refuses a share that also carries text). The code is not checked here: the page says nothing
+ * about whether it exists. */
+app.get('/r/:code', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  if (!code) return res.redirect(302, '/');
+  const c = content.get();
+  const base = SITE_URL();
+  const R = c.referral || {};
+  const off = Number(R.welcome) > 0 ? `Rs ${Number(R.welcome)} off` : 'A treat on';
+  const title = `${off} your first order at ${c.brand.name}`;
+  const description = `Use my code ${code} at ${c.brand.name}, Hetauda. Coffee, cheesecake, mocktails and ice cream. Order on the website or the app.`;
+  const image = absUrl(base, (c.seo || {}).image || c.hero.image);
+  const to = `/?ref=${encodeURIComponent(code)}`;
+  res.set('Cache-Control', 'public, max-age=300');
+  res.type('html').send(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${attr(title)}</title>
+<meta name="description" content="${attr(description)}">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="${attr(base + '/')}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${attr(c.brand.name)}">
+<meta property="og:title" content="${attr(title)}">
+<meta property="og:description" content="${attr(description)}">
+<meta property="og:url" content="${attr(`${base}/r/${code}`)}">
+${image ? `<meta property="og:image" content="${attr(image)}">` : ''}
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0; url=${attr(to)}">
+<style>body{font-family:system-ui,sans-serif;background:#FBF6EE;color:#3b2f22;text-align:center;padding:48px 20px}a{color:#8B6A2E}</style>
+</head><body><p>${attr(title)}</p><p><a href="${attr(to)}">Open Pick Me Cafe</a></p>
+<script>location.replace(${JSON.stringify(to)})</script></body></html>`);
+});
 // Staff: the tracking link of any delivery order (also online ones), to share with the customer.
 app.get('/api/desk/orders/:id/link', desk, (req, res) => {
   const o = orders.get().find((x) => x.id === req.params.id);

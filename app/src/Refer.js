@@ -23,9 +23,11 @@ export default function ReferSheet() {
   if (!r) return err ? <Note kind="bad">{err}</Note> : <Small>Loading…</Small>;
   const ST = { waiting: 'waiting for the first order', paid: `${r.reward} points given`, capped: 'no points (limit reached)', owed: 'add your phone number to get the points', taken: 'points taken back' };
   const share = async () => {
-    const link = `${api.BASE}/?ref=${encodeURIComponent(r.code)}`;
+    // A plain https link to the website (its page carries the preview: the offer and the code). On iPhone only the link
+    // is shared: Instagram and some chat apps refuse or break a share that holds text and a link together.
+    const link = r.link && /^https:\/\//.test(r.link) ? r.link : `${api.BASE}/r/${encodeURIComponent(r.code)}`;
     const message = `Try Pick Me Cafe in Hetauda! Use my code ${r.code} for ${rs(r.welcome)} off your first order: ${link}`;
-    try { await Share.share(Platform.OS === 'ios' ? { message, url: link } : { message }); } catch (e) { /* closed */ }
+    try { await Share.share(Platform.OS === 'ios' ? { url: link } : { message }); } catch (e) { /* closed */ }
   };
   const use = async () => {
     setErr(''); setMsg('');
