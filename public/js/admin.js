@@ -1437,9 +1437,63 @@
       h('h1', {}, hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'),
       h('p', { class: 'pk-home-date' }, `${BS.label(BS.todayAD())} · You see everything. Staff see only orders and billing.`),
       h('div', { id: 'pk-greet' }),
+      xmasSwitch(),
       h('div', { class: 'pk-tiles' }, ...TILES.map(tile)),
       h('h2', { class: 'pk-home-sub' }, 'Owner only'),
       h('div', { class: 'pk-tiles' }, ...OWNER_TILES.map(tile)));
+  }
+  // 14 Dec 2026: one-tap Christmas look switch on the dashboard. It saves only the Christmas setting,
+  // so unsaved edits in the editor stay as they are.
+  const XMAS_NAMES = { velvetroyal: 'Velvet green and royal red', velvet: 'Velvet green', royal: 'Royal red', frost: 'Winter white', noel: 'Noel' };
+  function xmasSwitch() {
+    const box = h('section', { class: 'pk-xmas', 'aria-label': 'Christmas look' });
+    const draw = () => {
+      const saved = JSON.parse(A.saved || '{}');
+      const x = saved.christmas || {};
+      const today = BS.todayAD();
+      const inDates = (!x.from || today >= x.from) && (!x.to || today <= x.to);
+      const live = Boolean(x.on) && inDates;
+      const look = XMAS_NAMES[x.look || 'velvetroyal'] || x.look;
+      const line = live ? `${look} look is showing to every visitor, until ${niceDate(x.to || today)}.`
+        : x.on && x.from && today < x.from ? `Switched on. The ${look} look starts on ${niceDate(x.from)}.`
+        : 'The website and app show your normal look.';
+      const btn = h('button', { type: 'button', class: `pk-xmas-btn${live || x.on ? ' is-on' : ''}`, role: 'switch', 'aria-checked': String(Boolean(x.on)), onclick: () => flip(!x.on, btn) },
+        h('span', { class: 'pk-xmas-knob', 'aria-hidden': 'true' }), x.on ? 'On' : 'Off');
+      box.replaceChildren(
+        h('div', { class: 'pk-xmas-text' }, h('strong', {}, 'Christmas look'), h('span', {}, line),
+          h('span', { class: 'pk-xmas-small' }, 'One tap switches it for everyone. Look, dates and decorations: Edit website > Christmas look.')),
+        btn);
+    };
+    const flip = async (on, btn) => {
+      btn.disabled = true;
+      const next = JSON.parse(A.saved);
+      const x = Object.assign({}, next.christmas);
+      const today = BS.todayAD();
+      x.on = on;
+      if (on) {
+        if (!x.from || today < x.from) x.from = today;
+        if (!x.to || today > x.to) x.to = addDays(today, 21);
+      }
+      next.christmas = x;
+      try {
+        const r = await fetch(`/api/admin/content?note=${encodeURIComponent(on ? 'Christmas look switched on' : 'Christmas look switched off')}`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (r.status === 401) return login();
+        if (r.status === 409) { btn.disabled = false; return flash('The website was saved from another device. Reload this page, then try again.', true); }
+        if (!r.ok) { btn.disabled = false; return flash(data.error || 'Could not switch it. Please try again.', true); }
+        next._rev = data.rev;
+        A.saved = JSON.stringify(next);
+        A.content.christmas = Object.assign({}, A.content.christmas, x);
+        A.content._rev = data.rev;
+        status();
+        draw();
+        flash(on ? 'Christmas look is on for every visitor.' : 'Christmas look is off. Visitors see your normal look.');
+      } catch (e) { btn.disabled = false; flash('Could not switch it. Please check the internet and try again.', true); }
+    };
+    draw();
+    return box;
   }
   // Build of 9 Dec 2026: Arpana's daily greeting on the website too, once a day in total (the staff app shares it).
   async function greet() {
