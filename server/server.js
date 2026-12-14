@@ -857,7 +857,9 @@ app.get(['/driver', '/driver/', '/driver.html'], (req, res) => { res.set('Cache-
 const mapsKey = () => ((content.get().features || {}).googleMap === false ? '' : String(process.env.GOOGLE_MAPS_KEY || '').trim());
 app.get('/api/maps', (req, res) => { res.set('Cache-Control', 'no-cache'); res.json({ key: mapsKey() }); });
 // Map pages shown inside the phone app (version 12): choose the delivery spot, and follow the driver.
-const MAP_PAGES = { pick: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-pick.html'), 'utf8')), track: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-track.html'), 'utf8')) };
+const MAP_PAGES = { pick: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-pick.html'), 'utf8')), track: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-track.html'), 'utf8')),
+  // 14 Dec 2026: the website's Noel Christmas look (garland, snow, Santa, robin, reindeer), see-through over the app
+  noel: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-noel.html'), 'utf8')) };
 app.get('/m/:page', (req, res) => {
   const html = MAP_PAGES[req.params.page];
   if (!html) return res.sendStatus(404);

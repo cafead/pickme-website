@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" class="xmas xmas-noel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Noel</title>
+<style>
+  /* A see-through page: the app shows it over its own screens, touches pass through to the app. */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  html { --nav-h: 0px; --bg: #FBF6EE; }
+  #xmas-garland { position: fixed; left: 0; width: 100%; height: 108px; top: calc(var(--nav-h) - 24px); z-index: 39; pointer-events: none; }
+  #xmas-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 38; pointer-events: none; }
+  #noel-cast { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 41; pointer-events: none; }
+  html.xmas-no-garland #xmas-garland, html.xmas-no-snow #xmas-snow { display: none; }
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; height: 0; visibility: hidden; }
+  /* stand-ins for the app's own photos, at the same places: the reindeer and snowmen hide behind them */
+  #pics .pic { position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; visibility: hidden; pointer-events: none; }
+  #pics .pic img { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div class="dock" id="dock"></div>
+<div id="pics"></div>
+<script>
+// Used inside the Pick Me Cafe app while Admin > Christmas look is "Noel" (14 Dec 2026). It runs the website's own
+// Christmas scripts (/js/xmas.js: the fir garland, the heavy snow; /js/xmas-noel.js: Santa's sleigh team, the robin,
+// the reindeer and snowmen), so the app and the website show the same Noel. The app passes where its garland band is
+// (top), the room to keep at the bottom (bottom), which parts the cafe turned off (garland, snow, sleigh, elf = 0),
+// where its photos are now (noelPics), and turns it on and off with noelOn(true | false). Nothing here can be touched.
+(function () {
+  var q = new URLSearchParams(location.search);
+  var H = document.documentElement;
+  var num = function (k, d) { var v = parseFloat(q.get(k)); return isFinite(v) ? Math.max(-40, Math.min(400, v)) : d; };
+  H.style.setProperty('--nav-h', num('top', 0) + 'px');
+  document.getElementById('dock').style.height = num('bottom', 0) + 'px';
+  ['garland', 'snow', 'sleigh', 'elf'].forEach(function (k) { if (q.get(k) === '0') H.classList.add('xmas-no-' + k); });
+  // the reindeer running along the bottom waits until a page is scrolled; the app's screens are always "scrolled"
+  try { Object.defineProperty(window, 'scrollY', { configurable: true, get: function () { return 400; } }); } catch (e) { /* keep the real one */ }
+
+  // the app's photos: [[x, y, w, h, round], ...] in this page's pixels; unused stand-ins wait off the screen
+  var pool = [];
+  var box = document.getElementById('pics');
+  var px = function (v, lo, hi) { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null; };
+  window.noelPics = function (list) {
+    if (!Array.isArray(list)) return;
+    list = list.slice(0, 40);
+    for (var i = 0; i < Math.max(list.length, pool.length); i += 1) {
+      var el = pool[i];
+      if (!el) { el = document.createElement('div'); el.className = 'pic'; var im = document.createElement('img'); im.alt = ''; el.appendChild(im); box.appendChild(el); pool.push(el); }
+      var r = Array.isArray(list[i]) ? list[i] : null;
+      var x = r && px(r[0], -4000, 4000); var y = r && px(r[1], -4000, 4000); var w = r && px(r[2], 1, 4000); var h = r && px(r[3], 1, 4000);
+      if (r && x !== null && y !== null && w !== null && h !== null) {
+        el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px';
+        el.style.borderRadius = r[4] ? Math.min(w, h) / 2 + 'px' : '20px';
+      } else { el.style.left = '-9999px'; el.style.top = '-9999px'; }
+    }
+  };
+
+  function say(type) {
+    var m = JSON.stringify({ type: type });
+    try { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(m); else if (window.parent !== window) window.parent.postMessage(m, '*'); } catch (e) { /* not in the app */ }
+  }
+  var want = q.get('paused') !== '1';
+  var loaded = false;
+  window.noelOn = function (v) {
+    want = Boolean(v);
+    if (!loaded || !window.PMXmas) return;
+    if (want) { window.PMXmas.refresh(); requestAnimationFrame(function () { say('noel-ready'); }); } else window.PMXmas.stop();
+  };
+  window.addEventListener('error', function () { say('noel-error'); });
+  // xmas.js draws the garland and the snow as soon as it loads, and loads xmas-noel.js for Santa and the animals
+  var sc = document.createElement('script');
+  sc.src = '/js/xmas.js?v=' + (window.PM_V || '');
+  sc.onload = function () {
+    loaded = true;
+    if (!window.PMXmas) { say('noel-error'); return; }
+    if (!want) window.PMXmas.stop(); // starts paused: the app turns it on with noelOn(true) once it hears ready
+    requestAnimationFrame(function () { say('noel-ready'); });
+  };
+  sc.onerror = function () { say('noel-error'); };
+  document.head.appendChild(sc);
+}());
+</script>
+</body>
+</html>
