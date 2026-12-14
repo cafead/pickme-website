@@ -139,7 +139,7 @@ export function XmasGarland({ look }) {
   const up = useSkyUp();
   // the website's garland (in the sky view) hangs over this band once it is ready
   // 14 Dec iPhone test: in a 40 px band its baubles hung over the screen titles, so the band is 56 px for Noel
-  if (look && look.id === 'noel') return <View style={{ height: SKY_H }}>{up ? null : <NoelGarland />}</View>;
+  if (look && look.id === 'noel') return <View style={{ height: Platform.OS === 'android' && !SKY_ANDROID ? NOEL_H : SKY_H }}>{up ? null : <NoelGarland />}</View>;
   return <PlainGarland />;
 }
 
@@ -189,6 +189,7 @@ function Bow({ left, top, red = '#A3121B' }) {
 const NEEDLES = ['#173D2B', '#21503A', '#2C6148'];
 const WARM = ['255,226,160', '255,190,110', '255,226,160', '255,140,120'];
 const NOEL_H = 40;
+const SKY_ANDROID = false; // see XmasSky
 const SKY_H = 56; // the band the website's garland hangs in (its lowest bauble ends about 50 px down)
 function NoelGarland() {
   const { width } = useWindowDimensions();
@@ -371,6 +372,10 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
     window.addEventListener('message', on);
     return () => window.removeEventListener('message', on);
   }, []);
+  // 14 Dec 2026: Android keeps the app's own garland and snow for now. The Android test emulator shut down four times
+  // in a row as soon as this sky started (lite mode and no hardware layer made no difference), so it waits for a check
+  // on a real Android phone. SKY_ANDROID turns it on there.
+  if (Platform.OS === 'android' && !SKY_ANDROID) return null;
   if (!look || look.id !== 'noel' || reduce || failed) return null;
   const box = [StyleSheet.absoluteFill, { top, bottom, opacity: ready ? 1 : 0 }];
   if (Platform.OS === 'web') {
