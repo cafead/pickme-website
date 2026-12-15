@@ -1,0 +1,25 @@
+# One-off: send a finished EAS Android build to Google Play (owner said "submit both", 15 Dec 2026).
+name: Customer Play submit (EAS)
+on:
+  push:
+    branches: [play-submit]
+permissions:
+  contents: read
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Send the build to Google Play
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: 1
+          EAS_NO_VCS: 1
+        run: npx --yes eas-cli@latest submit -p android --profile production --id 1894ec30-330a-4a14-ba46-a50741abce96 --non-interactive --wait
