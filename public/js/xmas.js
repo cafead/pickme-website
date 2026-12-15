@@ -320,7 +320,7 @@
    * a gust that rolls across the screen; the garland, its baubles and the snow all answer to it. ---------- */
   const WIND = { gusts: [], next: 0 };
   function windAt(x, t) {
-    let v = 0.32 + 0.12 * Math.sin(t / 5300) + 0.08 * Math.sin(t / 1900 + 1.3) + 0.05 * Math.sin(t / 830 + x / 210);
+    let v = 0.32 + 0.12 * Math.sin(t / 5300) + 0.08 * Math.sin(t / 1900 + 1.3) + 0.04 * Math.sin(t / 2300 + x / 620);
     for (const g of WIND.gusts) {
       const k = (t - g.t0) / g.dur; if (k < 0 || k > 1) continue;
       const cx = g.x0 + g.v * (t - g.t0); const dd = (x - cx) / g.wid;
@@ -331,8 +331,8 @@
   function windTick(t) {
     for (let i = WIND.gusts.length - 1; i >= 0; i -= 1) if (t - WIND.gusts[i].t0 > WIND.gusts[i].dur) WIND.gusts.splice(i, 1);
     if (t > WIND.next) {
-      WIND.next = t + rnd(3500, 9000); const w = window.innerWidth;
-      WIND.gusts.push({ t0: t, dur: rnd(2600, 4200), x0: -w * 0.3, v: rnd(0.32, 0.55), wid: Math.max(260, w * 0.35), a: rnd(0.45, 1.1) });
+      WIND.next = t + rnd(7000, 15000); const w = window.innerWidth;
+      WIND.gusts.push({ t0: t, dur: rnd(4200, 6500), x0: -w * 0.3, v: rnd(0.22, 0.38), wid: Math.max(360, w * 0.45), a: rnd(0.25, 0.6) });
     }
   }
   function gust(x, a, t) { if (WIND.gusts.length < 8) WIND.gusts.push({ t0: t, dur: 900, x0: x, v: 0.12, wid: 140, a }); }
@@ -371,7 +371,18 @@
     gar.sw = lite || phone ? 8 : 6; // the width of each strip that moves
     gar.lights.forEach((b, i) => { b.p = Math.random() * TAU; b.sh = 0; b.out = 0; b.tired = Math.random() < 0.06; b.ph = i * 0.37; });
     gar.orns.forEach((o) => { o.th = rnd(-0.05, 0.05); o.w = 0; o.len = Math.max(10, o.sh * 0.62); o.pvx = 0; o.pvy = 0; });
-    gar.top = 0; gar.last = 0; gar.puffs = [];
+    // each swag (bow to bow) moves as one heavy piece of rope: a slow main swing and a softer second one, so the rope
+    // always bends in smooth curves and can never shiver or tear
+    gar.imp = new Float32Array(N); gar.sid = new Int16Array(N); gar.s1 = new Float32Array(N); gar.s2 = new Float32Array(N);
+    gar.modes = Array.from({ length: n }, (_, j) => ({ q1: 0, v1: 0, q2: 0, v2: 0, p: 0, vp: 0, n1: 0, n2: 0, c1: 0, mid: ((j + 0.5) / n) * w,
+      w1: TAU * rnd(0.78, 0.92), w2: TAU * rnd(1.45, 1.7), wp: TAU * rnd(0.55, 0.68) }));
+    for (let i = 0; i < N; i += 1) {
+      const f = Math.min(1, (i * ND) / w) * n; const j = Math.min(n - 1, Math.floor(f)); const uu = f - j;
+      gar.sid[i] = j; gar.s1[i] = Math.sin(Math.PI * uu); gar.s2[i] = Math.sin(TAU * uu);
+      const md = gar.modes[j]; md.n1 += gar.s1[i] ** 2; md.n2 += gar.s2[i] ** 2; md.c1 += 1;
+    }
+    gar.sdy = gar.dy; gar.sdx = gar.dx; gar.svx = gar.vx; gar.svy = gar.vy;
+    gar.top = 0; gar.last = 0; gar.puffs = []; gar.acc = 0; gar.scr = 0; gar.scrT = 0;
     paintGarland(0, 0);
   }
   // where the rope has moved to at x (in the garland's own pixels)
@@ -382,36 +393,50 @@
   function nodeNear(x) { return gar ? Math.max(0, Math.min(gar.N - 1, Math.round(x / gar.nd))) : 0; }
   // a push on the rope: imp in px/s, + is down; spread over rad px
   function poke(x, imp, rad) {
-    if (!gar || still()) return; const r = rad || 24; const i0 = Math.floor((x - r * 2.5) / gar.nd); const i1 = Math.ceil((x + r * 2.5) / gar.nd);
-    for (let i = Math.max(1, i0); i <= Math.min(gar.N - 2, i1); i += 1) { const dd = (i * gar.nd - x) / r; gar.vy[i] += imp * Math.exp(-dd * dd) * (0.2 + 0.8 * gar.free[i]); }
+    if (!gar || still()) return; const r = Math.max(40, rad || 40); const i0 = Math.floor((x - r * 2.5) / gar.nd); const i1 = Math.ceil((x + r * 2.5) / gar.nd);
+    for (let i = Math.max(1, i0); i <= Math.min(gar.N - 2, i1); i += 1) { const dd = (i * gar.nd - x) / r; gar.imp[i] += imp * Math.exp(-dd * dd) * (0.2 + 0.8 * gar.free[i]); }
   }
   // a weight resting on the rope for this frame (the robin sitting, the squirrel's paws)
   function weigh(x, px) { if (!gar) return; const i = nodeNear(x); gar.wt[i] += px; if (i > 0) gar.wt[i - 1] += px * 0.5; if (i < gar.N - 1) gar.wt[i + 1] += px * 0.5; }
   function stepGarland(t, dt) {
-    const g = gar; const N = g.N; const ND = g.nd;
-    const steps = Math.max(1, Math.ceil(dt / (1 / 60))); const h = dt / steps;
-    for (let s = 0; s < steps; s += 1) {
-      const tt = t - (steps - 1 - s) * h * 1000;
-      for (let i = 1; i < N - 1; i += 1) {
-        const x = i * ND; const a = g.free[i]; const W = windAt(x, tt);
-        // the wind lifts the swag and pushes it along, with a ruffle that runs down the rope
-        const flut = Math.sin(tt * 0.0061 - x * 0.021) * 1.5 + Math.sin(tt * 0.0117 - x * 0.049) * 0.7;
-        const ty = a * (-W * 3.4 + W * flut) + g.wt[i] + g.snow[i] * a * 1.2;
-        const tx = a * W * 4.2;
-        const k = 55 + (1 - a) * 520;
-        const ay = k * (ty - g.dy[i]) + 820 * (g.dy[i - 1] + g.dy[i + 1] - 2 * g.dy[i]) - 3 * g.vy[i] + g.push[i];
-        const ax = k * (tx - g.dx[i]) + 600 * (g.dx[i - 1] + g.dx[i + 1] - 2 * g.dx[i]) - 3.4 * g.vx[i];
-        g.vy[i] += ay * h; g.vx[i] += ax * h;
-      }
-      for (let i = 1; i < N - 1; i += 1) {
-        g.dy[i] = Math.max(-PAD + 2, Math.min(PAD - 2, g.dy[i] + g.vy[i] * h)); g.dx[i] = Math.max(-10, Math.min(10, g.dx[i] + g.vx[i] * h));
+    const g = gar; const N = g.N; const M = g.modes; const H2 = 1 / 240; const kl = g.nd / 25;
+    // what rests on, pushes and knocks each swag this frame, as amounts for its two swings
+    for (const md of M) { md.L1 = 0; md.L2 = 0; md.F1 = 0; md.F2 = 0; md.I1 = 0; md.I2 = 0; }
+    for (let i = 1; i < N - 1; i += 1) {
+      const md = M[g.sid[i]]; const a = g.s1[i]; const b = g.s2[i];
+      const load = g.wt[i] + g.snow[i] * g.free[i] * 1.2 * (md.c1 ? 1 / (md.c1 * kl * 0.64) : 0);
+      md.L1 += load * a * kl; md.L2 += load * b * kl; md.F1 += g.push[i] * a; md.F2 += g.push[i] * b; md.I1 += g.imp[i] * a; md.I2 += g.imp[i] * b;
+    }
+    g.wt.fill(0); g.push.fill(0); g.imp.fill(0);
+    // a scroll gives at most one soft nudge every 0.4 s
+    let nudge = 0; if (g.scr && t - g.scrT > 400) { nudge = Math.max(-8, Math.min(8, -g.scr * 0.05)); g.scr = 0; g.scrT = t; }
+    const cl = (v, m) => Math.max(-m, Math.min(m, v));
+    for (const md of M) {
+      const n1 = Math.max(0.5, md.n1); const n2 = Math.max(0.5, md.n2);
+      md.F1 = cl(md.F1 / n1, 400); md.F2 = cl(md.F2 / n2, 300);
+      md.v1 = cl(md.v1 + md.I1 / n1 + nudge, 60); md.v2 = cl(md.v2 + md.I2 / n2, 40);
+    }
+    // move every swag on a fixed small step, so a slow phone or a fast screen moves it the same way
+    g.acc = Math.min(0.1, g.acc + dt);
+    while (g.acc >= H2) {
+      g.acc -= H2; const tt = t - g.acc * 1000;
+      for (const md of M) {
+        const W = windAt(md.mid, tt);
+        md.v1 += (md.w1 * md.w1 * (-W * 2.4 + md.L1 - md.q1) - 0.4 * md.w1 * md.v1 + md.F1) * H2; md.q1 = cl(md.q1 + md.v1 * H2, PAD - 3);
+        md.v2 += (md.w2 * md.w2 * (md.L2 - md.q2) - 0.5 * md.w2 * md.v2 + md.F2) * H2; md.q2 = cl(md.q2 + md.v2 * H2, 6);
+        md.vp += (md.wp * md.wp * (W * 2.6 - md.p) - 0.4 * md.wp * md.vp) * H2; md.p = cl(md.p + md.vp * H2, 10);
       }
     }
-    g.wt.fill(0); g.push.fill(0);
+    // back onto the rope, with a slow ripple that the breeze runs along it
+    for (let i = 0; i < N; i += 1) {
+      const md = M[g.sid[i]]; const a = g.s1[i]; const b = g.s2[i]; const x = i * g.nd; const fr = g.free[i];
+      const rf = fr ? fr * windAt(x, t) * 0.9 * Math.sin(t * 0.0021 - x * 0.0075) : 0;
+      g.dy[i] = md.q1 * a + md.q2 * b + rf; g.vy[i] = md.v1 * a + md.v2 * b; g.dx[i] = md.p * a; g.vx[i] = md.vp * a;
+    }
     // a hard shake throws the settled snow off in a puff
     for (let i = 1; i < N - 1; i += 1) {
-      if (g.snow[i] > 0.25 && Math.abs(g.vy[i]) > 34 && g.puffs.length < 120) {
-        const x = i * ND + g.dx[i]; const [, y] = g.at(Math.min(1, (i * ND) / g.w));
+      if (g.snow[i] > 0.25 && Math.abs(g.vy[i]) > 24 && g.puffs.length < 120) {
+        const x = i * g.nd + g.dx[i]; const [, y] = g.at(Math.min(1, (i * g.nd) / g.w));
         for (let j = 0; j < 3 + Math.round(g.snow[i] * 5); j += 1) g.puffs.push({ x: x + rnd(-6, 6), y: PAD + y + g.dy[i] + rnd(-2, 6), vx: rnd(-14, 14) + windAt(x, t) * 16, vy: rnd(-10, 18), r: rnd(0.8, 2.2), a: 1 });
         g.snow[i] = 0;
       } else g.snow[i] = Math.min(1, g.snow[i] + dt * 0.004);
@@ -421,31 +446,33 @@
     // an old filament bulb: a slow glow, a fine shimmer, a gentle chase along the string
     let v = 0.78 + 0.1 * Math.sin(t / (1100 + (b.ph % 5) * 140) + b.p) + 0.05 * Math.sin(t / 97 + b.p * 3) + 0.08 * Math.sin(t / 780 - b.x / 70);
     b.sh = Math.max(0, Math.max(b.sh * 0.92, shake)); // a shaken wire makes it sputter
-    if (b.sh > 0.15) v *= 1 - b.sh * Math.random() * 0.75;
-    if (b.tired) { if (b.out > 0) { b.out -= 16; v *= Math.random() < 0.3 ? 0.55 : 0.08; } else if (Math.random() < 0.004) b.out = rnd(90, 420); }
+    if (b.sh > 0.3) v *= 1 - (b.sh - 0.3) * 0.5 * (0.5 + 0.5 * Math.sin(t / 60 + b.p));
+    if (b.tired) { if (b.out > 0) { b.out -= 16; const e = Math.min(1, b.out / 120, (b.ot - b.out) / 120); v *= 1 - e * (0.82 + 0.1 * Math.sin(t / 140 + b.p)); } else if (Math.random() < 0.0015) { b.out = rnd(900, 2600); b.ot = b.out; } }
     return Math.max(0.05, Math.min(1, v));
   }
   function paintGarland(t, dt) {
     if (!gar) return;
     const g = gar; const k = g.x; const d = g.d; const m = still() ? 0 : 1; const w = g.w;
-    if (m && dt > 0) { windTick(t); stepGarland(t, dt); }
+    if (m && dt > 0) {
+      windTick(t); stepGarland(t, dt);
+    }
     k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, G.width, G.height);
     // the picture, in narrow strips that follow the rope
     const sw = g.sw; const bh = g.base.height;
     // each strip's two edges follow the rope and are snapped to whole screen pixels, so neighbours meet exactly:
     // no gaps and no doubled shadow between them
-    let e0 = Math.round((m ? sampleAt(g.dx, 0) : 0) * d);
+    let e0 = Math.round((m ? sampleAt(g.sdx, 0) : 0) * d);
     for (let x = 0; x < w; x += sw) {
       const ww = Math.min(sw, w - x); const cx = x + ww / 2;
-      const e1 = Math.round((x + ww + (m ? sampleAt(g.dx, x + ww) : 0)) * d);
-      const oy = m ? sampleAt(g.dy, cx) : 0; const sx = Math.round(x * d); const sw2 = Math.max(1, Math.round((x + ww) * d) - sx);
-      if (e1 > e0) k.drawImage(g.base, sx, 0, Math.min(sw2, g.base.width - sx), bh, e0, Math.round((PAD + oy) * d), e1 - e0, bh);
+      const e1 = Math.round((x + ww + (m ? sampleAt(g.sdx, x + ww) : 0)) * d);
+      const oy = m ? sampleAt(g.sdy, cx) : 0; const sx = Math.round(x * d); const sw2 = Math.max(1, Math.round((x + ww) * d) - sx);
+      if (e1 > e0) k.drawImage(g.base, sx, 0, Math.min(sw2, g.base.width - sx), bh, e0, (PAD + oy) * d, e1 - e0, bh);
       e0 = e1;
     }
     k.setTransform(d, 0, 0, d, 0, 0);
     // the fairy lights, riding the wire
     const R = 15 * g.s;
-    const pos = g.lights.map((b) => { const ox = m ? sampleAt(g.dx, b.x) : 0; const oy = m ? sampleAt(g.dy, b.x) : 0; const sh = m ? Math.min(1, Math.abs(sampleAt(g.vy, b.x)) / 60) : 0; return [b.x + ox, PAD + b.y + oy, m ? lightLevel(b, t, sh) : 0.85]; });
+    const pos = g.lights.map((b) => { const ox = m ? sampleAt(g.sdx, b.x) : 0; const oy = m ? sampleAt(g.sdy, b.x) : 0; const sh = m ? Math.min(1, Math.abs(sampleAt(g.svy, b.x)) / 60) : 0; return [b.x + ox, PAD + b.y + oy, m ? lightLevel(b, t, sh) : 0.85]; });
     k.globalCompositeOperation = 'lighter';
     g.lights.forEach((b, i) => { const [x, y, v] = pos[i]; k.globalAlpha = v * (b.hid ? 0.55 : 0.92); const rr = R * (0.85 + v * 0.35); k.drawImage(GLOW[b.c], x - rr, y - rr, rr * 2, rr * 2); });
     k.globalCompositeOperation = 'source-over';
@@ -453,13 +480,13 @@
     k.globalAlpha = 1;
     // the baubles: pendulums on their hooks, rocked by the rope's own movement and leaned by the wind
     g.orns.forEach((o) => {
-      const ox = m ? sampleAt(g.dx, o.x) : 0; const oy = m ? sampleAt(g.dy, o.x) : 0;
+      const ox = m ? sampleAt(g.sdx, o.x) : 0; const oy = m ? sampleAt(g.sdy, o.x) : 0;
       if (m && dt > 0) {
-        const vx = sampleAt(g.vx, o.x); const vy = sampleAt(g.vy, o.x);
-        const ax = (vx - o.pvx) / dt; const ay = (vy - o.pvy) / dt; o.pvx = vx; o.pvy = vy;
+        const vx = sampleAt(g.svx, o.x); const vy = sampleAt(g.svy, o.x);
+        o.ax = (o.ax || 0) * 0.8 + ((vx - o.pvx) / dt) * 0.2; o.ay = (o.ay || 0) * 0.8 + ((vy - o.pvy) / dt) * 0.2; const ax = o.ax; const ay = o.ay; o.pvx = vx; o.pvy = vy;
         const W = windAt(o.x, t); const geff = Math.max(400, 1900 + ay);
-        const acc = -(geff / o.len) * Math.sin(o.th) - (ax / o.len) * Math.cos(o.th) - 1.6 * o.w + W * (2.2 + 1.4 * Math.sin(t / 430 + o.p)) * (o.len / 30);
-        o.w += Math.max(-60, Math.min(60, acc)) * dt; o.th = Math.max(-0.7, Math.min(0.7, o.th + o.w * dt));
+        const acc = -(geff / o.len) * Math.sin(o.th) - (ax / o.len) * Math.cos(o.th) - 2.6 * o.w + W * (2.2 + 1.4 * Math.sin(t / 430 + o.p)) * (o.len / 30);
+        o.w += Math.max(-30, Math.min(30, acc)) * dt; o.th = Math.max(-0.7, Math.min(0.7, o.th + o.w * dt));
       }
       k.save(); k.translate(o.x + ox, o.y + PAD + oy); k.rotate(m ? o.th : 0); k.drawImage(o.spr, -o.hx, 0, o.sw, o.sh); k.restore();
     });
@@ -475,15 +502,16 @@
     }
   }
   // the rope's height on the screen at x, for the snow to land on
-  function ropeY(x) { if (!gar || !G) return -1e9; const ww = gar.w; const [, y] = gar.at(Math.max(0, Math.min(1, x / ww))); return gar.top + PAD + y + sampleAt(gar.dy, x) - 2; }
+  function ropeY(x) { if (!gar || !G) return -1e9; const ww = gar.w; const [, y] = gar.at(Math.max(0, Math.min(1, x / ww))); return gar.top + PAD + y + sampleAt(gar.sdy, x) - 2; }
   // the page talks to the garland: a brush of the finger or mouse ripples it, a scroll shakes it
   let lp = null; let ls = window.scrollY;
   window.addEventListener('pointermove', (e) => {
     if (!on || !gar || still() || H.classList.contains('xmas-no-garland')) return;
     const now = performance.now();
-    if (lp && now - lp.t < 120) {
+    if (lp && now - lp.t < 60) return;
+    if (lp && now - lp.t < 160) {
       const gy = ropeY(e.clientX); const vy = ((e.clientY - lp.y) / Math.max(8, now - lp.t)) * 1000;
-      if (Math.abs(e.clientY - gy) < 34) poke(e.clientX, Math.max(-120, Math.min(120, vy * 0.14 + (e.clientX - lp.x) * 0.4)), 30);
+      if (Math.abs(e.clientY - gy) < 34) poke(e.clientX, Math.max(-60, Math.min(60, vy * 0.08 + (e.clientX - lp.x) * 0.2)), 40);
     }
     lp = { x: e.clientX, y: e.clientY, t: now };
   }, { passive: true });
@@ -491,8 +519,7 @@
   window.addEventListener('scroll', () => {
     const y = window.scrollY; const d = y - ls; ls = y;
     if (!on || !gar || still()) return;
-    const imp = Math.max(-45, Math.min(45, -d * 0.5));
-    for (let i = 1; i < gar.N - 1; i += 1) gar.vy[i] += imp * gar.free[i];
+    gar.scr += Math.max(-200, Math.min(200, d));
   }, { passive: true });
 
   /* ---------- snow with depth: far flakes small and slow, near ones large and soft ---------- */
@@ -520,7 +547,7 @@
         // a near flake that meets the garland settles on it, and now and then its weight sets the bough nodding
         if (gar && f.z > 0.5 && py < f.y && f.x > 0 && f.x < w) {
           const gy = ropeY(f.x);
-          if (py < gy && f.y >= gy && Math.random() < 0.4) { const i = nodeNear(f.x); gar.snow[i] = Math.min(1, gar.snow[i] + 0.06); if (Math.random() < 0.25) poke(f.x, 6 + f.z * 8, 14); f.y = -10; f.x = Math.random() * w; }
+          if (py < gy && f.y >= gy && Math.random() < 0.4) { const i = nodeNear(f.x); gar.snow[i] = Math.min(1, gar.snow[i] + 0.06); f.y = -10; f.x = Math.random() * w; }
         }
         if (f.y > h + 10) { f.y = -10; f.x = Math.random() * w; }
         if (f.x > w + 10) f.x = -10; else if (f.x < -10) f.x = w + 10;
@@ -612,7 +639,7 @@
     garland() {
       if (!gar || !G || H.classList.contains('xmas-no-garland')) return null;
       const top = G.getBoundingClientRect().top + PAD; const g = gar;
-      return (u) => { if (g !== gar) return [u * window.innerWidth, top + 30]; const [x, y] = g.at(Math.max(0, Math.min(1, u))); const m = still() ? 0 : 1; return [(x + m * sampleAt(g.dx, x)) * (window.innerWidth / g.w), top + y + m * sampleAt(g.dy, x)]; };
+      return (u) => { if (g !== gar) return [u * window.innerWidth, top + 30]; const [x, y] = g.at(Math.max(0, Math.min(1, u))); const m = still() ? 0 : 1; return [(x + m * sampleAt(g.sdx, x)) * (window.innerWidth / g.w), top + y + m * sampleAt(g.sdy, x)]; };
     },
     // for the characters in /js/xmas-noel.js: a push on the rope (px/s, + down), a weight resting on it this frame,
     // the breeze at x, and the wake of something flying past at (x, y)
@@ -627,8 +654,7 @@
     // a scroll passed in from outside the page: dy in px since the last call
     shake(dy) {
       if (!on || !gar || still()) return;
-      const imp = Math.max(-45, Math.min(45, -(Number(dy) || 0) * 0.5));
-      for (let i = 1; i < gar.N - 1; i += 1) gar.vy[i] += imp * gar.free[i];
+      gar.scr += Math.max(-200, Math.min(200, Number(dy) || 0));
     },
     weigh(x, px) { weigh(x * (gar ? gar.w / window.innerWidth : 1), px); },
     wind(x) { return still() ? 0 : windAt(x, performance.now()); },
@@ -637,7 +663,7 @@
       const gy = ropeY(x); const dist = Math.abs(y - gy); if (dist > 240) return;
       const f = (1 - dist / 240) ** 2 * (strength || 1);
       const i0 = nodeNear(x - 90); const i1 = nodeNear(x + 90);
-      for (let i = Math.max(1, i0); i <= Math.min(gar.N - 2, i1); i += 1) { const dd = (i * gar.nd - x) / 60; gar.push[i] += -f * 900 * Math.exp(-dd * dd) * gar.free[i]; }
+      for (let i = Math.max(1, i0); i <= Math.min(gar.N - 2, i1); i += 1) { const dd = (i * gar.nd - x) / 60; gar.push[i] += -f * 450 * Math.exp(-dd * dd) * gar.free[i]; }
       if (Math.random() < dt * 3) gust(x, 0.6 * f, performance.now());
     },
   };
