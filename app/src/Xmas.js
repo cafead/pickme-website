@@ -61,6 +61,13 @@ function useSkyUp() {
   return v;
 }
 
+/* ---------- a finger in the app ruffles the website's living garland (15 Dec 2026, owner: "interacting with elements").
+ * The sky ignores touches (so every button works), so App.js only watches touches on its root (onTouchStart and
+ * onTouchMove never take a touch from a button) and XmasSky passes them to the page's noelTouch / noelScroll, about
+ * 30 times a second at most. The page ignores them until its living garland is live, and while the look is off. ---------- */
+let feel = null;
+export function noelFeel(e, move) { if (feel) feel(e, move); }
+
 /* ---------- photos the reindeer and snowmen can peek out from behind (Home's events, the menu, the cake) ---------- */
 const pics = new Set();
 // top: only peek over the photo's top edge (the menu: anything running out sideways would cover the prices)
@@ -365,6 +372,28 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
     }), 140);
     return () => clearInterval(t);
   }, [ready, run, look && look.elf]); // eslint-disable-line react-hooks/exhaustive-deps
+  // touches on the app, passed through to the garland (see noelFeel)
+  useEffect(() => {
+    if (!ready || !run) { feel = null; return undefined; }
+    let last = null; let acc = null; let timer = 0;
+    const f = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0);
+    const flush = () => {
+      timer = 0; const a = acc; acc = null; if (!a) return;
+      let code = `window.noelTouch && window.noelTouch(${f(a.x)}, ${f(a.y)}, ${a.move ? 'true' : 'false'}, ${f(a.dx)}, ${f(a.dy)});`;
+      if (a.move && Math.abs(a.dy) > 6 && Math.abs(a.dy) > Math.abs(a.dx)) code += `window.noelScroll && window.noelScroll(${f(-a.dy)});`;
+      js(code);
+    };
+    feel = (e, move) => {
+      const t = e && e.nativeEvent; if (!t) return;
+      const x = Number(t.pageX); const y = Number(t.pageY) - top;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const dx = move && last ? x - last[0] : 0; const dy = move && last ? y - last[1] : 0;
+      last = [x, y];
+      acc = acc ? { x, y, move: acc.move || move, dx: acc.dx + dx, dy: acc.dy + dy } : { x, y, move, dx, dy };
+      if (!timer) timer = setTimeout(flush, move ? 33 : 0);
+    };
+    return () => { feel = null; if (timer) clearTimeout(timer); };
+  }, [ready, run, top]); // eslint-disable-line react-hooks/exhaustive-deps
   const onMsg = (raw) => {
     let m = null; try { m = JSON.parse(raw); } catch (e) { return; }
     if (m && m.type === 'noel-ready') { setReady(true); if (runNow.current) setSkyUp(true); }
