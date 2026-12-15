@@ -333,7 +333,7 @@
       if (i) { bows.push(a); orns.push([a - span * 0.07, 'glass', P.gold], [a + span * 0.07, 'glass', P.red]); }
     }
     gar = dressed(w, GH, { y0: 30, sag: phone ? 12 : 16, n, s, frost: 0.35, clumps: Math.round(n * 6), gap: phone ? 20 : 24, pearls: 'white', ribbon: P.bow, bows, bowCol: P.bow, holly: holly2, snowberry: berries, cones, orns, orL: [5, 26] });
-    sizeCanvas(G, w, GH, gar.d); gar.x = G.getContext('2d'); gar.look = NOEL() ? 'noel' : 'std'; gar.n = n;
+    sizeCanvas(G, w, GH, gar.d); gar.x = G.getContext('2d'); gar.look = NOEL() ? 'noel' : 'std';
     paintGarland(0);
   }
   function paintGarland(t) {
@@ -348,120 +348,6 @@
       const sw = m * (Math.sin(t / 1150 + o.p) * 0.08 + Math.sin(t / 2700 + o.p * 2) * 0.035);
       k.save(); k.translate(o.x, o.y); k.rotate(sw); k.drawImage(o.spr, -o.hx, 0, o.sw, o.sh); k.restore();
     });
-  }
-
-  /* ---------- the live garland (15 Dec 2026, owner: "moving with the flow of wind, interacting with elements, moving with
-   * animals, lights flickering"). Preview only for now: ?garland=live (website, or the app's /m/noel page). The bough is
-   * cut into thin upright strips that ride a spring line pinned at the bows: a breeze lifts and ripples it, gusts roll
-   * across, the sleigh's wake and the robin's hops shake it, baubles swing on their own strings, shaken snow falls off,
-   * the falling snow drifts with the same wind and the fairy lights flicker. Reduced motion: the still picture. ---------- */
-  const LIVE = /(^|[?&])garland=live(&|$)/.test(location.search) || Boolean(window.PMGarLive);
-  const WN = { t: 0, dir: 1, flip: 0, gusts: [], next: 2, puffs: [], now: 0 };
-  function liveInit() {
-    const w = gar.w; const M = Math.max(24, Math.min(160, Math.round(w / (w < 700 ? 6 : 8)) + 1));
-    const xs = []; const env = [];
-    for (let i = 0; i < M; i += 1) { const x = (i / (M - 1)) * w; xs.push(x); const f = ((x / w) * gar.n) % 1; env.push(Math.pow(Math.sin(Math.PI * f), 0.75)); }
-    gar.live = { M, xs, env, y: new Float32Array(M), v: new Float32Array(M), f: new Float32Array(M), dx: new Float32Array(M), last: 0, acc: 0 };
-    gar.lights.forEach((b) => { b.fl = 0; b.nx = Math.random() * 8; });
-    gar.orns.forEach((o) => { o.th = 0; o.om = 0; o.k = 30 + 900 / Math.max(12, o.sh); });
-  }
-  // wind along the garland at x (css px), -1..1: the breeze, plus gusts rolling across in the wind's direction
-  function windAt(x) {
-    const t = WN.t; let g = 0;
-    for (const q of WN.gusts) { const d = (x - q.x) * WN.dir; g += q.s * Math.exp(-(d * d) / (q.r * q.r)); }
-    const breeze = 0.35 + 0.22 * Math.sin(t * 0.21) + 0.12 * Math.sin(t * 0.53 + 1.3) + 0.06 * Math.sin(t * 1.7 + x * 0.013);
-    return WN.dir * (breeze + g);
-  }
-  function windStep(dt, w) {
-    WN.t += dt;
-    if (WN.t > WN.flip) { WN.flip = WN.t + 30 + Math.random() * 40; if (Math.random() < 0.4) WN.dir = -WN.dir; }
-    if (WN.t > WN.next) {
-      WN.next = WN.t + 5 + Math.random() * 9;
-      WN.gusts.push({ x: WN.dir > 0 ? -220 : w + 220, v: 160 + Math.random() * 200, s: 0.5 + Math.random() * 0.8, r: 120 + Math.random() * 120 });
-    }
-    for (let i = WN.gusts.length - 1; i >= 0; i -= 1) { const q = WN.gusts[i]; q.x += q.v * dt * WN.dir; if (q.x < -400 || q.x > w + 400) WN.gusts.splice(i, 1); }
-    WN.now = windAt(w / 2);
-  }
-  function liveStep(dt) {
-    const L = gar.live; const { M, y, v, f, dx, env, xs } = L;
-    for (let i = 0; i < M; i += 1) {
-      const wv = windAt(xs[i]); const a = Math.abs(wv);
-      // the wind lifts the swag (it billows toward us), with a flutter that runs along it
-      f[i] += -(a * 22 + a * a * 30) - Math.sin(WN.t * 3.1 - xs[i] * 0.02 * WN.dir) * a * 14;
-      dx[i] = wv * 2.6;
-    }
-    const K = 70; const K0 = 16; const C = 1.9;
-    for (let i = 0; i < M; i += 1) {
-      const l = i ? y[i - 1] : 0; const r = i < M - 1 ? y[i + 1] : 0;
-      v[i] += (K * (l + r - 2 * y[i]) - K0 * y[i] - C * v[i] + f[i]) * dt; f[i] = 0;
-    }
-    for (let i = 0; i < M; i += 1) {
-      y[i] += v[i] * dt; y[i] = Math.max(-26, Math.min(26, y[i]));
-      // a hard shake knocks a little snow off the bough
-      if (Math.abs(v[i]) * env[i] > 34 && Math.random() < dt * 3 && WN.puffs.length < 60) {
-        for (let k = 0; k < 3; k += 1) WN.puffs.push({ x: xs[i] + (Math.random() - 0.5) * 10, y: gar.at(xs[i] / gar.w)[1] + y[i] * env[i] + 4, vx: windAt(xs[i]) * 22 + (Math.random() - 0.5) * 10, vy: 6 + Math.random() * 18, r: 0.8 + Math.random() * 1.3, life: 1 });
-      }
-    }
-  }
-  function dispAt(x) {
-    const L = gar.live; const u = Math.max(0, Math.min(1, x / gar.w)) * (L.M - 1); const i = Math.min(L.M - 2, Math.floor(u)); const k = u - i;
-    const e = L.env[i] * (1 - k) + L.env[i + 1] * k;
-    return [(L.dx[i] * (1 - k) + L.dx[i + 1] * k) * e, (L.y[i] * (1 - k) + L.y[i + 1] * k) * e];
-  }
-  function paintLive(t) {
-    if (!gar.live) liveInit();
-    const L = gar.live; const k = gar.x; const d = gar.d; const ts = t / 1000;
-    let dt = L.last ? Math.min(0.06, ts - L.last) : 0.016; L.last = ts;
-    // steady small steps, so a slow phone (30 frames) moves the same as a fast one
-    L.acc += dt; let n = 0; while (L.acc >= 1 / 60 && n < 4) { windStep(1 / 60, gar.w); liveStep(1 / 60); L.acc -= 1 / 60; n += 1; }
-    if (n === 4) L.acc = 0;
-    dt = Math.max(dt, 1 / 60);
-    k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, G.width, G.height);
-    // the bough, strip by strip
-    const S = L.M - 1; const sw = gar.w / S; const H2 = gar.base.height;
-    for (let j = 0; j < S; j += 1) {
-      const x0 = j * sw; const [ox, oy] = dispAt(x0 + sw / 2);
-      const sx = Math.floor(x0 * d); const sW = Math.ceil(sw * d) + 1;
-      k.drawImage(gar.base, sx, 0, Math.min(sW, gar.base.width - sx), H2, sx + ox * d, oy * d, Math.min(sW, gar.base.width - sx), H2);
-    }
-    k.setTransform(d, 0, 0, d, 0, 0);
-    // fairy lights: a warm twinkle, now and then a bulb stutters, a soft sparkle runs along the wire in a gust
-    const R = 15 * gar.s; const gust = Math.min(1, Math.abs(WN.now));
-    const al = gar.lights.map((b, i) => {
-      if (ts > b.nx) { b.fl = ts + 0.15 + Math.random() * 0.45; b.nx = ts + 3 + Math.random() * 12; }
-      let a = 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(t / (650 + (i % 7) * 95) + i * 1.7));
-      if (ts < b.fl) a *= Math.floor(ts * 22 + i) % 3 ? 0.18 + Math.random() * 0.3 : 1;
-      a += 0.35 * gust * Math.pow(Math.max(0, Math.sin((b.x / gar.w) * Math.PI * 6 - ts * 2.4 * WN.dir)), 10);
-      return Math.min(1, a);
-    });
-    k.globalCompositeOperation = 'lighter';
-    gar.lights.forEach((b, i) => { const [ox, oy] = dispAt(b.x); k.globalAlpha = al[i] * (b.hid ? 0.55 : 0.9); k.drawImage(GLOW[b.c], b.x + ox - R, b.y + oy - R, R * 2, R * 2); });
-    k.globalCompositeOperation = 'source-over';
-    gar.lights.forEach((b, i) => { if (b.hid) return; const [ox, oy] = dispAt(b.x); k.globalAlpha = 0.55 + 0.4 * al[i]; k.drawImage(BULB[b.c], b.x + ox - 2.6 * gar.s, b.y + oy - 2.6 * gar.s, 5.2 * gar.s, 7.3 * gar.s); });
-    k.globalAlpha = 1;
-    // baubles: each on its own string, pushed by the wind and by the bough moving under it
-    gar.orns.forEach((o) => {
-      const [ox, oy] = dispAt(o.x); const pdx = o.pdx === undefined ? ox : o.pdx; const pv = o.pv || 0;
-      const vx = (ox - pdx) / dt; const ax = (vx - pv) / dt; o.pdx = ox; o.pv = vx;
-      o.om += (-o.k * o.th - 1.3 * o.om + windAt(o.x) * 2.2 - ax * 0.012) * dt; o.th = Math.max(-0.9, Math.min(0.9, o.th + o.om * dt));
-      k.save(); k.translate(o.x + ox, o.y + oy); k.rotate(-o.th); k.drawImage(o.spr, -o.hx, 0, o.sw, o.sh); k.restore();
-    });
-    // snow shaken off the boughs
-    if (WN.puffs.length) {
-      k.fillStyle = '#FFFFFF';
-      for (let i = WN.puffs.length - 1; i >= 0; i -= 1) {
-        const p = WN.puffs[i]; p.vy += 140 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.1;
-        if (p.life <= 0 || p.y > GH + 4) { WN.puffs.splice(i, 1); continue; }
-        k.globalAlpha = Math.min(1, p.life * 1.4); k.beginPath(); k.arc(p.x, p.y, p.r, 0, TAU); k.fill();
-      }
-      k.globalAlpha = 1;
-    }
-  }
-  // a push on the garland at x (css px across the screen): + down (a bird landing), - up (taking off)
-  function poke(x, s, r) {
-    if (!gar || !gar.live) return;
-    const L = gar.live; const xx = x * (gar.w / window.innerWidth); const rr = (r || 30) * (gar.w / window.innerWidth);
-    for (let i = 0; i < L.M; i += 1) { const q = (L.xs[i] - xx) / rr; if (q * q < 9) L.v[i] += s * Math.exp(-q * q); }
   }
 
   /* ---------- snow with depth: far flakes small and slow, near ones large and soft ---------- */
@@ -484,9 +370,9 @@
     sn.clearRect(0, 0, w, h);
     for (const f of flakes) {
       if (move) {
-        f.y += f.s; f.x += Math.sin(t / 1400 + f.w) * (0.2 + f.z * 0.6) + (LIVE ? WN.now * (0.5 + f.z * 1.1) : 0.15);
+        f.y += f.s; f.x += Math.sin(t / 1400 + f.w) * (0.2 + f.z * 0.6) + 0.15;
         if (f.y > h + 10) { f.y = -10; f.x = Math.random() * w; }
-        if (f.x > w + 10) f.x = -10; else if (f.x < -10) f.x = w + 10;
+        if (f.x > w + 10) f.x = -10;
       }
       const s = f.r * (f.z > 0.85 ? 3 : 2.2);
       sn.globalAlpha = 0.35 + f.z * 0.55;
@@ -548,7 +434,7 @@
     if (LITE() && t - lastPaint < 30) { raf = requestAnimationFrame(frame); return; } // lite: about 30 frames a second
     lastPaint = t;
     if (!H.classList.contains('xmas-no-snow')) paintSnow(t, true);
-    if (!H.classList.contains('xmas-no-garland')) { if (LIVE && gar) paintLive(t); else paintGarland(t); }
+    if (!H.classList.contains('xmas-no-garland')) paintGarland(t);
     raf = requestAnimationFrame(frame);
   }
   function go() { if (!raf && on && !still() && !document.hidden) raf = requestAnimationFrame(frame); }
@@ -573,13 +459,8 @@
     garland() {
       if (!gar || !G || H.classList.contains('xmas-no-garland')) return null;
       const top = G.getBoundingClientRect().top; const w = gar.w;
-      return (u) => {
-        const uu = Math.max(0, Math.min(1, u)); const [x, y] = gar.at(uu); const [ox, oy] = LIVE && gar.live ? dispAt(x) : [0, 0];
-        return [(x + ox) * (window.innerWidth / w), top + y + oy];
-      };
+      return (u) => { const [x, y] = gar.at(Math.max(0, Math.min(1, u))); return [x * (window.innerWidth / w), top + y]; };
     },
-    live: () => LIVE && Boolean(gar && gar.live) && !still(),
-    poke(x, s2, r) { if (LIVE) poke(x, s2, r); },
   };
   window.PMXmas.refresh();
 }());
