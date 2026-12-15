@@ -469,6 +469,7 @@ let TEAM = null;
 let ALERTS = null; // version 18: the bell's list and "the cafe phone rings first" (server/alerts.js)
 let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summaries (server/cafe.js) // version 14: driver times, chat, door payments (server/team.js)
 let FP = null; // 9 Dec 2026: Fonepay dynamic QR (server/fonepay.js)
+let STUDIO = null; // 15 Dec 2026: design studio for posts, stories, flyers and reels (server/studio.js)
 let LETTERS = null; // 12 Dec 2026: letters on the letterhead, scanned letters (server/letters.js)
 
 /* ---------- activity log ---------- */
@@ -843,6 +844,7 @@ const stamp = (html) => html
   .replace('</head>', `<script>window.PM_V = '${BUILD}';</script>\n</head>`);
 const PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'));
 const PRINT_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'print-menu.html'), 'utf8'));
+const STUDIO_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'studio.html'), 'utf8'));
 const LETTERS_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'letters.html'), 'utf8'));
 const COUNTER_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'counter.html'), 'utf8'));
 app.get(['/counter', '/counter/', '/counter.html'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.type('html').send(COUNTER_PAGE); });
@@ -999,6 +1001,12 @@ app.get(['/admin/print-menu', '/admin/print-menu/'], (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.set('X-Robots-Tag', 'noindex, nofollow');
   res.type('html').send(PRINT_PAGE);
+});
+// The design studio (15 Dec 2026, owner only; the page asks for the password when needed).
+app.get(['/admin/studio', '/admin/studio/'], (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.set('X-Robots-Tag', 'noindex, nofollow');
+  res.type('html').send(STUDIO_PAGE);
 });
 // Letters on the Pick Me letterhead (12 Dec 2026, owner only; the page asks for the password when needed).
 app.get(['/admin/letters', '/admin/letters/'], (req, res) => {
@@ -2357,6 +2365,8 @@ FP = require('./fonepay')({
 });
 // Letters on the letterhead (12 Dec 2026): owner only, page /admin/letters.
 LETTERS = require('./letters')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR });
+// Design studio (15 Dec 2026): owner only, page /admin/studio.
+STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR, UPLOADS, content, express });
 // opts.light (13 Dec 2026, the nightly automatic backup): every record of every part (billing, cash, supplies, Fonepay,
 // referrals, letters...) but no photos, payment screenshots or scanned letters, so it stays small enough for email.
 // The nightly backup used to hold only the website, orders, bookings, reviews, messages, accounts and points.
@@ -2376,6 +2386,7 @@ function makeBackup(full, opts) {
     CAFE.addToBackup(zip);
     FP.addToBackup(zip);
     LETTERS.addToBackup(zip, { light });
+    STUDIO.addToBackup(zip, { light });
   }
   return zip.toBuffer();
 }
@@ -2419,6 +2430,7 @@ async function restoreBackup(buf, by) {
   Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await FP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await LETTERS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
+  Object.assign(out, await STUDIO.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   const saved = read('content.json');
   if (saved && saved.brand && saved.menu) {
     delete saved.soldOut;
