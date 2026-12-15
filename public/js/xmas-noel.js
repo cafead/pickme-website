@@ -328,83 +328,7 @@
     c.restore();
   }
 
-  /* ================= a red squirrel (15 Dec 2026) =================
-   * Drawn facing right, feet at y = 0, about 34 px nose to rump at s = 1. o: x, y, s, dir, q (bounding stride 0..1,
-   * grows while running), run (0 sitting up .. 1 bounding), tail (flick 0..1), look (head turn), blink, t.
-   * Shapes, not lines: a soft-edged plume of a tail, a bean of a body with a big haunch, long hind feet, tufted ears. */
-  function squirrel(c, o) {
-    const run = o.run || 0; const q = frac(o.q || 0); const t = o.t || 0;
-    const ext = run * Math.cos(q * TAU); // + stretched out, - gathered
-    const hop = run * Math.max(0, Math.sin(q * TAU)) * 6;
-    c.save(); c.translate(o.x, o.y - hop); c.scale(o.s * (o.dir || 1), o.s);
-    // the tail: a plume along a spine; upright along the back when sitting, streaming behind when running
-    const wv = Math.sin(t * 3.2 + q * TAU) * (0.4 + run * 0.6) + (o.tail || 0) * Math.sin(t * 24) * 0.8;
-    const sitS = [[-9, -7], [-17, -11], [-21, -22], [-19, -34], [-12, -41], [-5, -40]];
-    const runS = [[-10, -9], [-21, -11], [-31, -15], [-39, -22], [-42, -30], [-39, -36]];
-    const spine = sitS.map((p, i) => { const r = runS[i]; const u = i / 5; return [lerp(p[0], r[0], run) + wv * u * u * 3, lerp(p[1], r[1], run) - wv * u * 2]; });
-    const N = 24; const pts = [];
-    for (let i = 0; i <= N; i += 1) {
-      const f = (i / N) * 5; const k = Math.min(4, Math.floor(f)); const u = f - k;
-      const p0 = spine[Math.max(0, k - 1)]; const p1 = spine[k]; const p2 = spine[k + 1]; const p3 = spine[Math.min(5, k + 2)];
-      const cr = (a0, a1, a2, a3) => 0.5 * (2 * a1 + (-a0 + a2) * u + (2 * a0 - 5 * a1 + 4 * a2 - a3) * u * u + (-a0 + 3 * a1 - 3 * a2 + a3) * u * u * u);
-      pts.push([cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])]);
-    }
-    const outline = (grow, jit) => {
-      const L = []; const Rr = [];
-      for (let i = 0; i <= N; i += 1) {
-        const u = i / N; const [x, y] = pts[i]; const [nx0, ny0] = pts[Math.min(N, i + 1)]; const [px, py] = pts[Math.max(0, i - 1)];
-        const dx = nx0 - px; const dy = ny0 - py; const m = Math.hypot(dx, dy) || 1;
-        const w = (2 + 7.2 * Math.sin(Math.PI * Math.min(1, u * 1.08 + 0.04)) ** 0.55) + grow + jit * Math.sin(i * 2.7 + t * 2);
-        L.push([x - (dy / m) * w, y + (dx / m) * w]); Rr.push([x + (dy / m) * w * 0.85, y - (dx / m) * w * 0.85]);
-      }
-      const path = new Path2D(); path.moveTo(L[0][0], L[0][1]);
-      for (let i = 1; i <= N; i += 1) path.lineTo(L[i][0], L[i][1]);
-      const tip = pts[N]; path.quadraticCurveTo(tip[0] + 4, tip[1] - 2, Rr[N][0], Rr[N][1]);
-      for (let i = N - 1; i >= 0; i -= 1) path.lineTo(Rr[i][0], Rr[i][1]);
-      path.closePath(); return path;
-    };
-    c.fillStyle = 'rgba(214,128,70,.32)'; c.fill(outline(1.8, 1.1)); // the frizz of the outer hairs
-    const tg = c.createLinearGradient(-40, -40, -8, -6); tg.addColorStop(0, '#C4672F'); tg.addColorStop(0.5, '#A24A20'); tg.addColorStop(1, '#7E3616');
-    c.fillStyle = tg; c.fill(outline(0, 0.5));
-    // a lighter sheen down the middle of the plume
-    c.strokeStyle = 'rgba(214,128,70,.45)'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(pts[3][0], pts[3][1]); for (let i = 4; i < N - 2; i += 1) c.lineTo(pts[i][0], pts[i][1]); c.stroke();
-    // far legs, a shade darker, behind the body
-    c.fillStyle = '#6E2F12';
-    c.beginPath(); c.ellipse(-2 - ext * 7, -0.8, 5, 1.6, 0.05, 0, TAU); c.fill();
-    c.beginPath(); c.ellipse(12 + ext * 6 - (1 - run) * 3, -1 - (1 - run) * 7, 1.6, 4, 0.3 - ext * 0.5, 0, TAU); c.fill();
-    // the body: a bean with a big haunch; it rears up when sitting
-    c.save(); c.translate(-6, -3); c.rotate(-(1 - run) * 0.75 + run * ext * 0.06); c.translate(6, 3);
-    const bg = c.createLinearGradient(0, -18, 0, 0); bg.addColorStop(0, '#8E3E1C'); bg.addColorStop(0.45, '#B5532A'); bg.addColorStop(1, '#C26434');
-    const bl = 1 + ext * 0.12;
-    c.fillStyle = bg; c.beginPath();
-    c.moveTo(-14, -7); c.bezierCurveTo(-15, -15, -6, -17, 2 * bl, -15); c.bezierCurveTo(9 * bl, -14, 14 * bl, -12, 15 * bl, -8);
-    c.bezierCurveTo(15 * bl, -4, 10, -2, 4, -2.5); c.bezierCurveTo(-2, -2, -13, -1, -14, -7); c.closePath(); c.fill();
-    c.fillStyle = '#F2E2C6'; c.beginPath(); c.ellipse(9 * bl, -5, 6, 2.6, 0.15, 0, TAU); c.fill();
-    // the haunch and the long hind foot
-    c.fillStyle = '#9E461F'; c.beginPath(); c.ellipse(-8, -6.5, 6.6, 6, -0.4, 0, TAU); c.fill();
-    c.fillStyle = '#7E3616'; c.beginPath(); c.ellipse(-4 - ext * 7, -1, 6, 1.9, 0.08, 0, TAU); c.fill();
-    // the near front leg and paw
-    c.fillStyle = '#A44A22'; c.save(); c.translate(11 * bl, -6); c.rotate(-0.2 - ext * 0.6 + (1 - run) * 0.9);
-    c.beginPath(); c.ellipse(0, 3, 1.9, 4.2, 0, 0, TAU); c.fill(); c.fillStyle = '#7E3616'; c.beginPath(); c.ellipse(0.6, 7, 1.7, 1.2, 0, 0, TAU); c.fill(); c.restore();
-    // the head
-    c.save(); c.translate(15 * bl, -12); c.rotate((o.look || 0) + (1 - run) * 0.55 - run * ext * 0.08);
-    const hg = c.createLinearGradient(0, -6, 0, 5); hg.addColorStop(0, '#9A421D'); hg.addColorStop(1, '#C26434');
-    c.fillStyle = hg; c.beginPath(); c.moveTo(-5, -3); c.bezierCurveTo(-4, -7, 3, -7, 6, -3.5); c.bezierCurveTo(8.5, -1.5, 10, 0.5, 9.5, 1.8); c.bezierCurveTo(7, 3.6, 0, 5, -4, 3); c.closePath(); c.fill();
-    c.fillStyle = '#F2E2C6'; c.beginPath(); c.ellipse(4.5, 2.6, 3.4, 1.4, 0.15, 0, TAU); c.fill();
-    // the ear, tall, with its dark winter tuft
-    c.fillStyle = '#8E3E1C'; c.beginPath(); c.moveTo(-3, -4.5); c.quadraticCurveTo(-3.5, -10, -1.5, -12); c.quadraticCurveTo(0.5, -9, 0.5, -5); c.closePath(); c.fill();
-    c.fillStyle = '#4A1E0C'; c.beginPath(); c.moveTo(-2.4, -10.6); c.quadraticCurveTo(-3.2, -14.5, -1.2, -15.2); c.quadraticCurveTo(-0.8, -13, -0.6, -11); c.closePath(); c.fill();
-    // the eye, with its pale ring
-    c.fillStyle = '#F2E2C6'; c.beginPath(); c.ellipse(3, -2.4, 2.3, 2.2 * Math.max(0.3, 1 - (o.blink || 0)), 0, 0, TAU); c.fill();
-    c.fillStyle = '#140A05'; c.beginPath(); c.ellipse(3.2, -2.4, 1.5, 1.5 * Math.max(0.12, 1 - (o.blink || 0)), 0, 0, TAU); c.fill();
-    if (!(o.blink > 0.5)) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(3.7, -3, 0.45, 0, TAU); c.fill(); }
-    c.fillStyle = '#2A1208'; c.beginPath(); c.ellipse(9.4, 1.2, 0.9, 0.7, 0, 0, TAU); c.fill();
-    c.restore();
-    c.restore();
-    c.restore();
-  }
-
-  root.NoelRig = { reindeer, deerHead, snowman, robin, squirrel, gift, seeded, lerp, clamp, frac, TAU, GIFTS };
+  root.NoelRig = { reindeer, deerHead, snowman, robin, gift, seeded, lerp, clamp, frac, TAU, GIFTS };
 }(typeof window !== 'undefined' ? window : globalThis));
 
 /* ---------------- the Noel scene on the website ----------------
@@ -486,19 +410,16 @@
     return true;
   }
 
-  function swagAt(sw, t) { const b = sw.blow || 0; const m = Math.sin(Math.PI * t); return [lerp(sw.a, sw.b, t) + b * 3 * m, sw.y + m * sw.sag * (1 - b * 0.12) + (sw.bob || 0) * m]; }
+  function swagAt(sw, t) { return [lerp(sw.a, sw.b, t), sw.y + Math.sin(Math.PI * t) * sw.sag]; }
   function drawLights(c, t, still) {
-    const hr = !still && S.cv ? S.cv.getBoundingClientRect() : null;
     for (const sw of S.swags) {
-      if (hr && window.PMXmas && window.PMXmas.wind) { const W = window.PMXmas.wind(hr.left + (sw.a + sw.b) / 2); sw.blow = lerp(sw.blow || 0, W, 0.06); sw.bob = Math.sin(t * 1.7 + sw.a * 0.01) * W * 1.6; } else { sw.blow = 0; sw.bob = 0; }
       c.strokeStyle = 'rgba(30,24,20,.75)'; c.lineWidth = 1.1; c.beginPath();
       for (let i = 0; i <= 30; i += 1) { const [px, py] = swagAt(sw, i / 30); if (i) c.lineTo(px, py); else c.moveTo(px, py); }
       c.stroke();
       sw.bulbs.forEach((b, i) => {
         const [bx, by0] = swagAt(sw, b.t); const by = by0 + 4;
         const chase = 0.5 + 0.5 * Math.sin(t * 1.8 - i * 0.55); const tw = 0.6 + 0.4 * Math.sin(t * 3.1 + b.p);
-        let a = still ? 0.9 : clamp(0.35 + chase * 0.45 + tw * 0.2 + 0.06 * Math.sin(t * 10.3 + b.p * 5), 0, 1);
-        if (!still) { if (b.out > 0) { b.out -= 1 / 60; a *= Math.random() < 0.35 ? 0.6 : 0.12; } else if ((i + sw.bulbs.length) % 9 === 4 && Math.random() < 0.003) b.out = rnd(0.1, 0.45); }
+        const a = still ? 0.9 : clamp(0.35 + chase * 0.45 + tw * 0.2, 0, 1);
         const g = c.createRadialGradient(bx, by, 0, bx, by, 14);
         g.addColorStop(0, `rgba(${b.c},${a * 0.55})`); g.addColorStop(0.3, `rgba(${b.c},${a * 0.18})`); g.addColorStop(1, `rgba(${b.c},0)`);
         c.fillStyle = g; c.beginPath(); c.arc(bx, by, 14, 0, TAU); c.fill();
@@ -617,15 +538,14 @@
     const k = t - r.t0;
     if (r.state === 'sit') {
       r.look = 0.25 * Math.sin(k * 2.2) * (Math.sin(k * 0.7) > 0 ? 1 : 0); r.tail = Math.max(0, Math.sin(k * 7)) * (k % 2.3 < 0.4 ? 1 : 0);
-      if (window.PMXmas && window.PMXmas.weigh) window.PMXmas.weigh(gx, 1.6);
       if (k > r.wait) {
         r.t0 = t; const roll = Math.random();
-        if (roll < 0.12) { r.state = 'away'; r.fx = gx; r.fy = gy; r.dir = Math.random() < 0.5 ? -1 : 1; if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(gx, -26, 16); }
+        if (roll < 0.12) { r.state = 'away'; r.fx = gx; r.fy = gy; r.dir = Math.random() < 0.5 ? -1 : 1; }
         else { r.state = 'hop'; r.from = r.u; r.to = clamp(r.u + (Math.random() < 0.5 ? -1 : 1) * rnd(0.025, 0.06), 0.15, 0.85); r.dir = r.to > r.from ? 1 : -1; }
       }
     } else if (r.state === 'hop') {
       const q = clamp(k / 0.26, 0, 1); r.u = lerp(r.from, r.to, q); [x, y] = garlandAt(r.u); hop = Math.sin(q * Math.PI); y -= hop * 10;
-      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(0.5, 2.4); if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 30, 16); }
+      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(0.5, 2.4); }
     } else if (r.state === 'away') {
       // flies off the screen, comes back a while later to a new spot
       const q = k / 1.6; flap = 1; x = r.fx + r.dir * q * P.w * 0.7; y = r.fy - Math.sin(Math.min(q, 1) * Math.PI * 0.5) * 40 + Math.sin(k * 9) * 3;
@@ -633,45 +553,9 @@
     } else if (r.state === 'back') {
       const q = clamp(k / 1.5, 0, 1); const [tx, ty] = garlandAt(r.u); flap = 1 - Math.max(0, (q - 0.85) / 0.15);
       x = lerp(tx - r.dir * P.w * 0.6, tx, ease(q)); y = lerp(ty - 60, ty, ease(q)) - Math.sin(q * Math.PI) * 20;
-      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(1, 2.5); if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 42, 18); }
+      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(1, 2.5); }
     }
     R.robin(c, { x, y, s, dir: r.dir, t, hop, flap, look: r.look, tail: r.tail });
-  }
-  /* --- a red squirrel that now and then scampers along the garland, bouncing it with every bound, stops to sit up and
-   * look about with a flick of its tail, scares the robin off if it gets too close, and runs on off the screen --- */
-  function squirrelTick(c, t, dt) {
-    if (off('garland') || off('elf')) { P.sq = null; return; }
-    if (!P.sq) {
-      if (t < P.sqNext) return;
-      P.sqNext = t + rnd(24, 42);
-      // only where there is room above the rope for it (in the app's overlay the rope hangs just under the status bar)
-      const gl = window.PMXmas && window.PMXmas.garland(); if (!gl || gl(0.5)[1] < 44) return;
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      P.sq = { dir, u: dir > 0 ? -0.04 : 1.04, q: 0, run: 1, state: 'run', stopU: rnd(0.3, 0.7), t0: t, look: 0, tail: 0, lastFoot: 0 };
-    }
-    const q = P.sq; const s = P.w < 821 ? 0.62 : 0.78; const perU = 1 / Math.max(320, P.w);
-    if (q.state === 'run') {
-      q.run = Math.min(1, q.run + dt * 3); q.u += q.dir * 210 * s * perU * dt; q.q += dt * 2.6;
-      if ((q.stopU - q.u) * q.dir <= 0 && !q.stopped) { q.state = 'sit'; q.t0 = t; q.stopped = true; }
-      if (q.u < -0.08 || q.u > 1.08) { P.sq = null; return; }
-    } else {
-      const k = t - q.t0; q.run = Math.max(0, q.run - dt * 4);
-      q.look = 0.35 * Math.sin(k * 2.4) * (k > 0.5 ? 1 : 0); q.tail = k % 1.6 < 0.35 ? 1 : 0;
-      if (k > 2.8) { q.state = 'run'; q.q = 0; }
-    }
-    const [x, y] = garlandAt(clamp(q.u, 0, 1));
-    const [x2, y2] = garlandAt(clamp(q.u + q.dir * 0.01, 0, 1));
-    const ang = clamp(Math.atan2((y2 - y) * q.dir, Math.abs(x2 - x) || 1), -0.5, 0.5);
-    // every bound lands with a little thump on the rope; sitting, its weight rests there
-    const ph = frac(q.q);
-    if (q.run > 0.3 && ph < q.lastFoot && window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 34, 20);
-    q.lastFoot = ph;
-    if (window.PMXmas && window.PMXmas.weigh) window.PMXmas.weigh(x, q.run > 0.3 ? 1.4 : 2.4);
-    if (P.robin && P.robin.state === 'sit') { const [rx] = garlandAt(P.robin.u); if (Math.abs(rx - x) < 80) { P.robin.state = 'away'; P.robin.t0 = t; const [fx, fy] = garlandAt(P.robin.u); P.robin.fx = fx; P.robin.fy = fy; P.robin.dir = rx > x ? 1 : -1; if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(rx, -30, 18); } }
-    const blink = (t % 3.1) < 0.12 ? 1 : 0;
-    c.save(); c.translate(x, y + 2); c.rotate(ang * q.dir);
-    R.squirrel(c, { x: 0, y: 0, s, dir: q.dir, q: q.q, run: q.run, tail: q.tail, look: q.look, blink, t });
-    c.restore();
   }
   function pickPhoto() {
     const list = [...document.querySelectorAll('main .pic img, .pic img')].filter((im) => !im.closest('#hero') && !im.closest('.modal, .drawer'));
@@ -858,8 +742,6 @@
         c.save(); c.globalAlpha = s.far ? 0.88 : 1;
         const { sl, sp } = flyTeam(c, s, t, bk);
         c.restore();
-        // the team's wake tugs the garland as it flies past close to it
-        if (window.PMXmas && window.PMXmas.wake) { window.PMXmas.wake(sl.x, sl.y, s.far ? 0.5 : 1, dt); const ld = place(s, (s.dir > 0 ? lerp(-40, P.w + s.len + 40, u) : lerp(P.w + 40, -s.len - 40, u)), t, 0); window.PMXmas.wake(ld.x, ld.y, s.far ? 0.4 : 0.8, dt); }
         // gifts come out of the sack
         const [bx, by] = sl.w(sp.sack);
         if (t - s.lastGift > rnd(0.55, 1.15) && bx > 20 && bx < P.w - 20) {
@@ -967,7 +849,6 @@
     c.clearRect(0, 0, P.w, P.h);
     if (document.body.classList.contains('lock') || document.querySelector('.shade')) return; // a sheet is open: keep out of the way
     robinTick(c, t, dt);
-    squirrelTick(c, t, dt);
     peekTick(c, t);
     escapeTick(c, t, dt);
     runnerTick(c, t, dt);
@@ -993,13 +874,13 @@
 
   window.PMNoel = {
     start() {
-      if (!on) { on = true; P.santaNext = performance.now() / 1000 + 1.5; P.escNext = performance.now() / 1000 + 3; S.herdNext = performance.now() / 1000 + 2.5; P.peekNext = performance.now() / 1000 + 6; P.runNext = performance.now() / 1000 + 18; P.sqNext = performance.now() / 1000 + 9; }
+      if (!on) { on = true; P.santaNext = performance.now() / 1000 + 1.5; P.escNext = performance.now() / 1000 + 3; S.herdNext = performance.now() / 1000 + 2.5; P.peekNext = performance.now() / 1000 + 6; P.runNext = performance.now() / 1000 + 18; }
       layout(); if (still()) drawStill(); else loop();
     },
     refresh() { if (on) { layout(); loop(); } },
     stop() {
       on = false; if (raf) cancelAnimationFrame(raf); raf = 0;
-      if (S.io) S.io.disconnect(); [S.cv, P.cv].forEach((el) => { if (el) el.remove(); }); S.cv = null; S.x = null; P.cv = null; P.x = null; S.herd = null; P.robin = null; P.sq = null; P.peek = null; P.runner = null; P.santa = null; P.bk = null; P.gifts = []; P.sparks = []; P.esc = [];
+      if (S.io) S.io.disconnect(); [S.cv, P.cv].forEach((el) => { if (el) el.remove(); }); S.cv = null; S.x = null; P.cv = null; P.x = null; S.herd = null; P.robin = null; P.peek = null; P.runner = null; P.santa = null; P.bk = null; P.gifts = []; P.sparks = []; P.esc = [];
     },
   };
 }());
