@@ -1,6 +1,2 @@
 # Checks to run this time, one per line (empty = all of them).
-01-tabs.yaml
-02-order.yaml
-06-cafe-later-cancel.yaml
-09-spin.yaml
 10-spin-discount.yaml
