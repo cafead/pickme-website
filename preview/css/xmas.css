@@ -1,0 +1,117 @@
+/* Pick Me Cafe: the Christmas look (13 Dec 2026). Loaded only while it is on (Admin > Christmas look, or ?xmas=<look>).
+ * Velvet green bands (top bar, bottom bar, footer) with gold, royal red bows and buttons, on Pick Me's cream.
+ * The colours of the page itself come from app.js (XMAS_LOOKS); this file adds the bands and the decorations.
+ * Nothing here covers a price or a button: every decoration has pointer-events: none. */
+html.xmas { --x-band: #0F3B2B; --x-band2: #0A2C20; --x-band-ink: #F6EBD3; --x-gold1: #8A6417; --x-gold2: #F3D78A; --x-gold3: #C79A3A; --x-red: #A3121B; --x-sil: #0B2A1F; }
+html.xmas-royal { --x-band: #5A0F18; --x-band2: #420A12; --x-red: #1E6B43; --x-sil: #3A0A10; }
+/* Noel takes every festive colour from the cafe's own theme (Admin > Colours): espresso bands, its gold, its accent */
+html.xmas-noel { --x-band: var(--ink); --x-band2: color-mix(in srgb, var(--ink) 80%, #000); --x-band-ink: var(--bg); --x-gold1: color-mix(in srgb, var(--gold) 65%, #000); --x-gold2: color-mix(in srgb, var(--gold) 55%, #fff); --x-gold3: var(--gold); --x-red: var(--accent); --x-sil: var(--ink); }
+html.xmas-frost { --x-band: #E8EEF5; --x-band2: #DCE5EF; --x-band-ink: #24324A; --x-gold1: #7A5A1E; --x-gold2: #D9BA6A; --x-gold3: #9C7A35; --x-sil: #2C3A52; }
+
+/* the top bar: a velvet band with a gold line */
+html.xmas .nav, html.xmas .nav.is-stuck { background: linear-gradient(180deg, var(--x-band), var(--x-band2)); box-shadow: 0 1px 0 color-mix(in srgb, var(--x-gold3) 70%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.xmas .nav .brand { color: var(--x-gold2); }
+html.xmas-frost .nav .brand { color: var(--x-gold1); }
+html.xmas .nav-right > button { color: var(--x-band-ink); border-color: color-mix(in srgb, var(--x-gold3) 70%, transparent); }
+html.xmas .nav-right > button:not(.help-btn) { background: color-mix(in srgb, var(--x-band-ink) 6%, transparent); }
+@media (min-width: 821px) {
+  html.xmas .nav-links a { color: var(--x-band-ink); }
+}
+html.xmas .nav .closed-bar, html.xmas .nav .table-bar { color: var(--ink); }
+
+/* the bottom bar on phones and the footer */
+html.xmas .dock { background: linear-gradient(180deg, var(--x-band), var(--x-band2)); border-top-color: color-mix(in srgb, var(--x-gold3) 70%, transparent); color: var(--x-band-ink); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.xmas .dock a, html.xmas .dock button { color: var(--x-band-ink); }
+html.xmas .foot { background: linear-gradient(180deg, var(--x-band), var(--x-band2)); color: var(--x-band-ink); border-top: 2px solid var(--x-gold3); }
+html.xmas .foot a, html.xmas .foot .foot-note, html.xmas .foot .foot-links, html.xmas .foot p { color: var(--x-band-ink); }
+html.xmas .foot svg, html.xmas .foot .foot-line { color: var(--x-gold2); }
+html.xmas-frost .foot svg, html.xmas-frost .foot .foot-line { color: var(--x-gold1); }
+
+/* headings: the script line in the cafe's red bows, titles in gold foil */
+html.xmas .head .script { color: var(--x-red); }
+html.xmas-velvet .head .script { color: #1E5C3F; }
+
+/* menu tabs: the chosen one is a velvet band with gold */
+html.xmas .tab.is-on { background: linear-gradient(180deg, var(--x-band), var(--x-band2)); border-color: var(--x-gold3); color: var(--x-gold2); }
+html.xmas-frost .tab.is-on { color: var(--x-band-ink); }
+
+/* menu cards: a shimmering gold-foil frame and a little garland with a red bow on top */
+html.xmas:not(.xmas-no-frames) .mi, html.xmas:not(.xmas-no-frames) .mc { border: 1.5px solid transparent; background-image: linear-gradient(100deg, var(--surface), color-mix(in srgb, var(--gold) 9%, var(--surface))), linear-gradient(120deg, var(--x-gold1), var(--x-gold2), var(--x-gold3), var(--x-gold2), var(--x-gold1)); background-origin: border-box; background-clip: padding-box, border-box; background-size: 100% 100%, 300% 100%; animation: xmas-foil 9s linear infinite; margin-top: 14px; }
+/* each menu item wears one of six dressed garlands (xmas.js draws them once), each shifted a little, so no two neighbours match */
+html.xmas:not(.xmas-no-frames) .mi::before, html.xmas:not(.xmas-no-frames) .mc::before { content: ""; position: absolute; left: 44px; right: 22px; top: -22px; height: 46px; background: var(--x-gar1, var(--x-gar)) center / auto 100% repeat-x; pointer-events: none; z-index: 2; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .16));
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
+html.xmas:not(.xmas-no-frames) .mc::before { left: 10px; right: 10px; top: 0; height: 36px; }
+html.xmas :is(.mi, .mc):nth-child(6n+2)::before { background-image: var(--x-gar2, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(6n+3)::before { background-image: var(--x-gar3, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(6n+4)::before { background-image: var(--x-gar4, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(6n+5)::before { background-image: var(--x-gar5, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(6n)::before { background-image: var(--x-gar6, var(--x-gar)); }
+html.xmas :is(.mi, .mc):nth-child(5n+2)::before { background-position: 31% 0; }
+html.xmas :is(.mi, .mc):nth-child(5n+3)::before { background-position: 67% 0; }
+html.xmas :is(.mi, .mc):nth-child(5n+4)::before { background-position: 12% 0; }
+html.xmas :is(.mi, .mc):nth-child(5n)::before { background-position: 84% 0; }
+@keyframes xmas-foil { to { background-position: 0 0, 300% 0; } }
+
+/* the hero: a moon glow, the sleigh crossing it, the elf running over a snow bank */
+html.xmas .hero { overflow: hidden; }
+.xmas-sky { position: absolute; inset: 0 0 auto; height: min(62vh, 520px); pointer-events: none; z-index: 0; }
+.xmas-moon { position: absolute; top: calc(var(--nav-h) + 18px); right: 6%; width: min(30vw, 190px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 42% 40%, #FFFBEA, #F4E7C0 45%, #D9C590 72%, #C4B07A); box-shadow: 0 0 60px 18px rgba(255, 236, 190, .45), 0 0 160px 50px rgba(255, 226, 160, .22); opacity: .9; }
+.xmas-sleigh { position: absolute; top: calc(var(--nav-h) + 40px); left: 0; width: min(70vw, 460px); animation: xmas-fly 16s linear infinite; }
+.xmas-sleigh path, .xmas-sleigh g, .xmas-sleigh circle { fill: var(--x-sil); }
+.xmas-sleigh .rein { fill: none; stroke: var(--x-sil); stroke-width: 1.6; }
+@keyframes xmas-fly { 0% { transform: translate(-110%, 40px) rotate(-4deg); } 50% { transform: translate(40vw, -10px) rotate(-2deg); } 100% { transform: translate(110vw, -50px) rotate(-6deg); } }
+.xmas-sleigh .leg { transform-box: fill-box; transform-origin: top; animation: xmas-gallop .5s ease-in-out infinite alternate; }
+.xmas-sleigh .leg.b { animation-delay: -.25s; }
+@keyframes xmas-gallop { from { transform: rotate(-16deg); } to { transform: rotate(18deg); } }
+.xmas-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 70px; pointer-events: none; z-index: 1; }
+.xmas-elf { position: absolute; bottom: 30px; left: 0; width: 46px; z-index: 2; pointer-events: none; animation: xmas-run 13s linear infinite; }
+.xmas-elf * { fill: var(--x-sil); }
+.xmas-elf .bob { animation: xmas-bob .32s ease-in-out infinite alternate; }
+.xmas-elf .l1, .xmas-elf .l2 { transform-box: fill-box; transform-origin: top; animation: xmas-step .32s ease-in-out infinite alternate; }
+.xmas-elf .l2 { animation-direction: alternate-reverse; }
+@keyframes xmas-run { from { transform: translateX(-60px); } to { transform: translateX(calc(100vw + 60px)); } }
+@keyframes xmas-bob { to { transform: translateY(-3px); } }
+@keyframes xmas-step { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+html.xmas .hero > *:not(.xmas-sky):not(.xmas-ground):not(.xmas-elf):not(.noel-stage) { position: relative; z-index: 3; }
+html.xmas-no-sleigh .xmas-sky { display: none; }
+html.xmas-no-elf .xmas-elf, html.xmas-no-elf .xmas-ground { display: none; }
+
+/* the garland under the top bar, and the snow over everything */
+#xmas-garland { position: fixed; left: 0; width: 100%; height: 136px; top: calc(var(--nav-h) - 38px); z-index: 39; pointer-events: none; }
+#xmas-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 38; pointer-events: none; }
+html.xmas-no-garland #xmas-garland, html.xmas-no-snow #xmas-snow { display: none; }
+
+/* phones and battery savers that ask for less motion: everything stands still */
+@media (prefers-reduced-motion: reduce) {
+  .xmas-sleigh { animation: none; transform: translate(8vw, 10px) rotate(-3deg); }
+  .xmas-sleigh .leg, .xmas-elf, .xmas-elf .bob, .xmas-elf .l1, .xmas-elf .l2 { animation: none; }
+  .xmas-elf { left: 12%; }
+  html.xmas .mi, html.xmas .mc { animation: none !important; }
+}
+@media print { #xmas-snow, #xmas-garland, .xmas-sky, .xmas-elf, .xmas-ground { display: none !important; } }
+/* light buttons on the dark bands keep their own red text */
+html.xmas .nav .help-btn, html.xmas .dock .dk--order { color: var(--btn); }
+html.xmas .nav .help-btn svg, html.xmas .dock .dk--order svg { color: var(--btn); }
+/* 14 Dec 2026: once the cart has items the order button is filled gold, so its words go white again */
+html.xmas .dock .dk--order.is-full, html.xmas .dock .dk--order.is-full .dk-total { color: #fff; text-shadow: 0 1px 2px rgba(40, 24, 8, .35); }
+html.xmas .dock .dk--order.is-full .cart-count { color: var(--accent); text-shadow: none; }
+/* computers: the moon sits over the empty left side, never behind the name */
+@media (min-width: 900px) { .xmas-moon { right: auto; left: 24%; width: 170px; } }
+
+/* ---------- Noel (14 Dec 2026): a cinematic Christmas over the cafe's own photo ----------
+ * The big photo stays exactly as the owner set it. /js/xmas-noel.js draws string lights, a snow drift, snowmen and
+ * reindeer on one canvas between the photo and the words, and on a second canvas over the whole page: Santa's sleigh
+ * flying across on changing paths dropping gifts, reindeer and snowmen running out from behind the photos, a robin on
+ * the garland. Both ignore the pointer and never cover a button or a sheet. */
+html.xmas.xmas-noel .hero > .pic.hero-media:not(.xmas-sky):not(.xmas-ground) { position: relative; z-index: -1; }
+@media (min-width: 821px) { html.xmas.xmas-noel .hero > .pic.hero-media:not(.xmas-sky):not(.xmas-ground) { position: absolute; } }
+.noel-stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#noel-cast { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 41; pointer-events: none; }
+html.xmas-noel .nav .brand { color: var(--x-gold2); }
+@media print { .noel-stage, #noel-cast { display: none !important; } }
+/* 15 Dec 2026: the menu items' little garlands sway in the same breeze, each out of step with its neighbours */
+@keyframes xmas-sway { 0%, 100% { transform: rotate(-.5deg) translateY(0); } 30% { transform: rotate(.35deg) translateY(1px); } 55% { transform: rotate(.7deg) translateY(.5px); } 80% { transform: rotate(-.2deg) translateY(1.2px); } }
+html.xmas:not(.xmas-no-frames) :is(.mi, .mc)::before { transform-origin: 50% 0; animation: xmas-sway 6.5s ease-in-out infinite; }
+html.xmas :is(.mi, .mc):nth-child(3n+2)::before { animation-duration: 7.3s; animation-delay: -2.1s; }
+html.xmas :is(.mi, .mc):nth-child(3n)::before { animation-duration: 5.8s; animation-delay: -4.4s; }
+@media (prefers-reduced-motion: reduce) { html.xmas :is(.mi, .mc)::before { animation: none; } }
