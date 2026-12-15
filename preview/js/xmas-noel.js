@@ -620,12 +620,12 @@
       if (window.PMXmas && window.PMXmas.weigh) window.PMXmas.weigh(gx, 1.6);
       if (k > r.wait) {
         r.t0 = t; const roll = Math.random();
-        if (roll < 0.12) { r.state = 'away'; r.fx = gx; r.fy = gy; r.dir = Math.random() < 0.5 ? -1 : 1; if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(gx, -26, 16); }
+        if (roll < 0.12) { r.state = 'away'; r.fx = gx; r.fy = gy; r.dir = Math.random() < 0.5 ? -1 : 1; if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(gx, -18, 40); }
         else { r.state = 'hop'; r.from = r.u; r.to = clamp(r.u + (Math.random() < 0.5 ? -1 : 1) * rnd(0.025, 0.06), 0.15, 0.85); r.dir = r.to > r.from ? 1 : -1; }
       }
     } else if (r.state === 'hop') {
       const q = clamp(k / 0.26, 0, 1); r.u = lerp(r.from, r.to, q); [x, y] = garlandAt(r.u); hop = Math.sin(q * Math.PI); y -= hop * 10;
-      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(0.5, 2.4); if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 30, 16); }
+      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(0.5, 2.4); if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 20, 40); }
     } else if (r.state === 'away') {
       // flies off the screen, comes back a while later to a new spot
       const q = k / 1.6; flap = 1; x = r.fx + r.dir * q * P.w * 0.7; y = r.fy - Math.sin(Math.min(q, 1) * Math.PI * 0.5) * 40 + Math.sin(k * 9) * 3;
@@ -633,7 +633,7 @@
     } else if (r.state === 'back') {
       const q = clamp(k / 1.5, 0, 1); const [tx, ty] = garlandAt(r.u); flap = 1 - Math.max(0, (q - 0.85) / 0.15);
       x = lerp(tx - r.dir * P.w * 0.6, tx, ease(q)); y = lerp(ty - 60, ty, ease(q)) - Math.sin(q * Math.PI) * 20;
-      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(1, 2.5); if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 42, 18); }
+      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(1, 2.5); if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 26, 40); }
     }
     R.robin(c, { x, y, s, dir: r.dir, t, hop, flap, look: r.look, tail: r.tail });
   }
@@ -664,10 +664,10 @@
     const ang = clamp(Math.atan2((y2 - y) * q.dir, Math.abs(x2 - x) || 1), -0.5, 0.5);
     // every bound lands with a little thump on the rope; sitting, its weight rests there
     const ph = frac(q.q);
-    if (q.run > 0.3 && ph < q.lastFoot && window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 34, 20);
+    if (q.run > 0.3 && ph < q.lastFoot && window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 16, 40);
     q.lastFoot = ph;
     if (window.PMXmas && window.PMXmas.weigh) window.PMXmas.weigh(x, q.run > 0.3 ? 1.4 : 2.4);
-    if (P.robin && P.robin.state === 'sit') { const [rx] = garlandAt(P.robin.u); if (Math.abs(rx - x) < 80) { P.robin.state = 'away'; P.robin.t0 = t; const [fx, fy] = garlandAt(P.robin.u); P.robin.fx = fx; P.robin.fy = fy; P.robin.dir = rx > x ? 1 : -1; if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(rx, -30, 18); } }
+    if (P.robin && P.robin.state === 'sit') { const [rx] = garlandAt(P.robin.u); if (Math.abs(rx - x) < 80) { P.robin.state = 'away'; P.robin.t0 = t; const [fx, fy] = garlandAt(P.robin.u); P.robin.fx = fx; P.robin.fy = fy; P.robin.dir = rx > x ? 1 : -1; if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(rx, -18, 40); } }
     const blink = (t % 3.1) < 0.12 ? 1 : 0;
     c.save(); c.translate(x, y + 2); c.rotate(ang * q.dir);
     R.squirrel(c, { x: 0, y: 0, s, dir: q.dir, q: q.q, run: q.run, tail: q.tail, look: q.look, blink, t });
