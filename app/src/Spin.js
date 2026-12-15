@@ -418,7 +418,7 @@ export function CafeSpinSheet({ open, onClose, go }) {
   const used = async () => {
     if (!sure) { setSure(true); return; }
     setBusy(true); setErr('');
-    try { const r = await spinUsed(spin.id, device); setSpin(r.spin); setW((x) => (x ? { ...x, open: null, cafeToday: true } : x)); } catch (e) { setErr(e.message); }
+    try { const r = await spinUsed(spin.id, device); setSpin(r.spin); setW((x) => (x ? { ...x, open: r.spin, cafeToday: true } : x)); } catch (e) { setErr(e.message); }
     setBusy(false); setSure(false);
   };
   let body = null;
