@@ -354,7 +354,7 @@
       for (let i = 0; i <= N; i += 1) {
         const u = i / N; const [x, y] = pts[i]; const [nx0, ny0] = pts[Math.min(N, i + 1)]; const [px, py] = pts[Math.max(0, i - 1)];
         const dx = nx0 - px; const dy = ny0 - py; const m = Math.hypot(dx, dy) || 1;
-        const w = (2.2 + 8.6 * Math.sin(Math.PI * Math.min(1, u * 1.08 + 0.04)) ** 0.55) + grow + jit * Math.sin(i * 2.7 + t * 2);
+        const w = (2 + 7.2 * Math.sin(Math.PI * Math.min(1, u * 1.08 + 0.04)) ** 0.55) + grow + jit * Math.sin(i * 2.7 + t * 2);
         L.push([x - (dy / m) * w, y + (dx / m) * w]); Rr.push([x + (dy / m) * w * 0.85, y - (dx / m) * w * 0.85]);
       }
       const path = new Path2D(); path.moveTo(L[0][0], L[0][1]);
@@ -366,8 +366,8 @@
     c.fillStyle = 'rgba(214,128,70,.32)'; c.fill(outline(1.8, 1.1)); // the frizz of the outer hairs
     const tg = c.createLinearGradient(-40, -40, -8, -6); tg.addColorStop(0, '#C4672F'); tg.addColorStop(0.5, '#A24A20'); tg.addColorStop(1, '#7E3616');
     c.fillStyle = tg; c.fill(outline(0, 0.5));
-    c.strokeStyle = 'rgba(232,160,100,.55)'; c.lineWidth = 0.7; c.lineCap = 'round';
-    c.beginPath(); for (let i = 3; i < N; i += 2) { const [x, y] = pts[i]; const a = i * 1.9; c.moveTo(x + Math.cos(a) * 3, y + Math.sin(a) * 3); c.lineTo(x + Math.cos(a) * 8, y + Math.sin(a) * 8); } c.stroke();
+    // a lighter sheen down the middle of the plume
+    c.strokeStyle = 'rgba(214,128,70,.45)'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(pts[3][0], pts[3][1]); for (let i = 4; i < N - 2; i += 1) c.lineTo(pts[i][0], pts[i][1]); c.stroke();
     // far legs, a shade darker, behind the body
     c.fillStyle = '#6E2F12';
     c.beginPath(); c.ellipse(-2 - ext * 7, -0.8, 5, 1.6, 0.05, 0, TAU); c.fill();
