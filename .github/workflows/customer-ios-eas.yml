@@ -33,4 +33,4 @@ jobs:
         run: |
           BID=$(cat ../.github/customer-ios-build-id 2>/dev/null || true)
           if [ -n "$BID" ]; then npx --yes eas-cli@latest submit -p ios --profile production --id "$BID" --non-interactive --wait
-          else npx --yes eas-cli@latest build -p ios --profile production --non-interactive --auto-submit --wait; fi
+          else npx --yes eas-cli@latest build -p ios --profile production --non-interactive --wait; fi
