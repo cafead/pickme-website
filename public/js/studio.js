@@ -1225,6 +1225,8 @@
 
   /* ---------- downloads and Google Drive ---------- */
   const fileBase = () => (S.meta.name || 'Pick Me Cafe design').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'design';
+  // Owner, 15 Dec 2026: no Save to Drive for now (Download only). The Drive code stays; set true to bring the button back.
+  const DRIVE_ON = false;
   function renderDownloads() {
     const host = $('#st-dl');
     if (!host || !S.doc) return;
@@ -1237,6 +1239,7 @@
       ? [item('MP4 1080p and the design file', () => exportReel(1920, true)), item('MP4 4K and the design file', () => exportReel(3840, true))]
       : [item('PNG and the design file', () => exportPic('png', 1, true)), item('PDF and the design file', () => exportPdf(true)), item('JPG and the design file', () => exportPic('jpg', 1, true))];
     const menu = (label, items, cls) => h('details', { class: 'st-menu st-menu--right' }, h('summary', { class: `st-btn ${cls || ''}` }, label), h('div', { class: 'st-menu-list' }, items));
+    if (!DRIVE_ON) return host.replaceChildren(menu('Download', dl));
     host.replaceChildren(menu('Download', dl), menu('Save to Drive', dr.concat([h('p', { class: 'st-menu-note' }, `Saves in your Google Drive, in a folder called “${(S.kit.drive && S.kit.drive.folder) || 'Pick Me Cafe Studio'}”.`)]), 'st-btn--drive'));
   }
   function progress(title) {
