@@ -644,6 +644,8 @@
     if (!P.sq) {
       if (t < P.sqNext) return;
       P.sqNext = t + rnd(24, 42);
+      // only where there is room above the rope for it (in the app's overlay the rope hangs just under the status bar)
+      const gl = window.PMXmas && window.PMXmas.garland(); if (!gl || gl(0.5)[1] < 44) return;
       const dir = Math.random() < 0.5 ? 1 : -1;
       P.sq = { dir, u: dir > 0 ? -0.04 : 1.04, q: 0, run: 1, state: 'run', stopU: rnd(0.3, 0.7), t0: t, look: 0, tail: 0, lastFoot: 0 };
     }
