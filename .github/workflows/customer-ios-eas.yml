@@ -23,6 +23,7 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
+      - run: node scripts/noel-bundle.js
       - name: Build for iPhone on EAS and send it to App Store Connect
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}

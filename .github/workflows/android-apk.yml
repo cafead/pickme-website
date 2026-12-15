@@ -66,6 +66,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - name: Install
         run: npm ci
+      - name: The app's own copy of the website's Christmas page (always the latest)
+        run: node scripts/noel-bundle.js
       - name: Publish the update over the air (production)
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}

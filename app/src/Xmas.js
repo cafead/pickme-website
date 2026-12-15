@@ -17,6 +17,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE } from './api';
+import { NOEL_HTML } from './noelPage';
 
 let WebView = null;
 if (Platform.OS !== 'web') { try { WebView = require('react-native-webview').WebView; } catch (e) { WebView = null; } } // eslint-disable-line global-require
@@ -325,6 +326,9 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
   const reduce = useReduceMotion();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  // 15 Dec 2026 (owner: the website's garland "in app build too"): the page runs from the app's own copy
+  // (noelPage.js, made by scripts/noel-bundle.js), and from the website only if that copy fails
+  const [fromSite, setFromSite] = useState(false);
   const [fg, setFg] = useState(AppState.currentState !== 'background');
   const web = useRef(null);
   const frame = useRef(null);
@@ -348,6 +352,8 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
     if (!first) q.set('paused', '1');
     return `${BASE}/m/noel?${q.toString()}`;
   }, [parts, first]);
+  const own = useMemo(() => ({ html: NOEL_HTML.replace('__NOEL_Q__', url.split('?')[1] || ''), baseUrl: url }), [url]);
+  const fail = () => { if (!fromSite && Platform.OS !== 'web') { setReady(false); setFromSite(true); } else setFailed(true); };
   const js = (code) => {
     if (web.current && web.current.injectJavaScript) web.current.injectJavaScript(`try { ${code} } catch (e) {} true;`);
     if (frame.current && frame.current.contentWindow) { try { frame.current.contentWindow.eval(code); } catch (e) { /* not loaded yet */ } }
@@ -397,7 +403,7 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
   const onMsg = (raw) => {
     let m = null; try { m = JSON.parse(raw); } catch (e) { return; }
     if (m && m.type === 'noel-ready') { setReady(true); if (runNow.current) setSkyUp(true); }
-    if (m && m.type === 'noel-error') setFailed(true);
+    if (m && m.type === 'noel-error') fail();
   };
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
@@ -426,17 +432,18 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
         pointerEvents="none"
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden
-        source={{ uri: url }}
+        key={fromSite ? 'site' : 'own'}
+        source={fromSite ? { uri: url } : own}
         style={{ flex: 1, backgroundColor: 'transparent' }}
         containerStyle={{ backgroundColor: 'transparent' }}
         // no hardware layer: the sky changes every frame, so a layer only adds a full-screen copy (14 Dec: the
         // Android test emulator died three times right after the sky started)
         androidLayerType="none"
         onMessage={(e) => onMsg(e.nativeEvent.data)}
-        onError={() => setFailed(true)}
-        onHttpError={() => setFailed(true)}
-        onContentProcessDidTerminate={() => setFailed(true)}
-        onRenderProcessGone={() => setFailed(true)}
+        onError={() => fail()}
+        onHttpError={() => fail()}
+        onContentProcessDidTerminate={() => fail()}
+        onRenderProcessGone={() => fail()}
         scrollEnabled={false}
         bounces={false}
         overScrollMode="never"
@@ -448,7 +455,7 @@ export function XmasSky({ look, top = 0, bottom = 0, active = true }) {
         mediaPlaybackRequiresUserAction
         // only the cafe's own server: anything else is refused here (a page outside this list would open in the browser)
         originWhitelist={[BASE]}
-        onShouldStartLoadWithRequest={(r) => r.url.startsWith(`${BASE}/m/noel`)}
+        onShouldStartLoadWithRequest={(r) => r.url.startsWith(`${BASE}/m/noel`) || r.url === 'about:blank' || r.url.startsWith('blob:')}
         importantForAccessibility="no-hide-descendants"
         accessible={false}
       />
