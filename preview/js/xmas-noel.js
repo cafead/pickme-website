@@ -336,14 +336,32 @@
     const hop = run * Math.max(0, Math.sin(q * TAU)) * 7; const stretch = run * Math.sin(q * TAU) * 0.18;
     c.save(); c.translate(o.x, o.y - hop); c.scale(o.s * (o.dir || 1), o.s);
     const pitch = run * Math.sin(q * TAU + 0.6) * 0.18 - (1 - run) * 0.55; // sits up when still
-    // the tail: a big bushy S that waves behind, drawn as soft layered strokes
-    const wv = Math.sin(t * 3 + q * TAU) * (0.3 + run * 0.4) + (o.tail || 0) * Math.sin(t * 22) * 0.5;
-    const tail = new Path2D();
-    tail.moveTo(-10, -8);
-    tail.bezierCurveTo(-26, -6 + wv * 4, -34, -22 - wv * 6, -24, -34 - run * -8);
-    tail.bezierCurveTo(-16, -44 + run * 8, -4 - wv * 6, -42 + run * 10, -8, -32 + run * 6);
+    // the tail: a plume of fur along a curved spine that rises behind the back and curls back at the tip, made of
+    // hundreds of fine hairs in three tones with pale ginger tips, so it reads as fur and not as a shape
+    const wv = Math.sin(t * 3 + q * TAU) * (0.25 + run * 0.35) + (o.tail || 0) * Math.sin(t * 22) * 0.45;
+    const lift = 1 - run * 0.35;
+    const sp = [];
+    for (let i = 0; i <= 16; i += 1) {
+      const u = i / 16;
+      const bx = -9 - u * 16 - Math.sin(u * Math.PI) * 4 + u * u * u * (-6 + wv * 5);
+      const by = -7 - u * 30 * lift + Math.sin(u * Math.PI * 1.2) * 3 + u * u * u * 6 * lift + wv * u * 3;
+      sp.push([bx, by]);
+    }
+    const hair = [new Path2D(), new Path2D(), new Path2D(), new Path2D()]; const rr = seeded(77);
+    for (let i = 1; i <= 16; i += 1) {
+      const u = i / 16; const [x0, y0] = sp[i - 1]; const [x1, y1] = sp[i];
+      const ang = Math.atan2(y1 - y0, x1 - x0); const wid = 2.5 + 6.5 * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.7;
+      for (let j = 0; j < 14; j += 1) {
+        const f = rr(); const px = x0 + (x1 - x0) * f; const py = y0 + (y1 - y0) * f;
+        const side = j % 2 ? 1 : -1; const a = ang + side * (1.15 + rr() * 0.5) + 0.35; const L = wid * (0.6 + rr() * 0.6);
+        const bin = j % 7 === 0 ? 3 : Math.floor(rr() * 3);
+        hair[bin].moveTo(px, py); hair[bin].quadraticCurveTo(px + Math.cos(a) * L * 0.5 - Math.cos(ang) * 1.5, py + Math.sin(a) * L * 0.5 - Math.sin(ang) * 1.5, px + Math.cos(a) * L, py + Math.sin(a) * L);
+      }
+    }
     c.lineCap = 'round'; c.lineJoin = 'round';
-    [[16, '#7A3A16'], [12, '#9B4E22'], [8, '#B9652F'], [3.5, 'rgba(232,170,110,.8)']].forEach(([lw, col]) => { c.strokeStyle = col; c.lineWidth = lw; c.stroke(tail); });
+    // a soft core so the hairs never look sparse, then the hairs
+    c.strokeStyle = 'rgba(110,52,22,.85)'; c.lineWidth = 5; c.beginPath(); c.moveTo(sp[0][0], sp[0][1]); sp.forEach(([x, y]) => c.lineTo(x, y)); c.stroke();
+    [['#6E3216', 1.1], ['#8F4520', 1], ['#B0602D', 0.9], ['rgba(226,168,112,.85)', 0.7]].forEach(([col, lw], i) => { c.strokeStyle = col; c.lineWidth = lw; c.stroke(hair[i]); });
     c.save(); c.rotate(pitch);
     // hind leg and haunch
     const kick = run * Math.cos(q * TAU);

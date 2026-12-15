@@ -431,10 +431,15 @@
     k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, G.width, G.height);
     // the picture, in narrow strips that follow the rope
     const sw = g.sw; const bh = g.base.height;
+    // each strip's two edges follow the rope and are snapped to whole screen pixels, so neighbours meet exactly:
+    // no gaps and no doubled shadow between them
+    let e0 = Math.round((m ? sampleAt(g.dx, 0) : 0) * d);
     for (let x = 0; x < w; x += sw) {
       const ww = Math.min(sw, w - x); const cx = x + ww / 2;
-      const ox = m ? sampleAt(g.dx, cx) : 0; const oy = m ? sampleAt(g.dy, cx) : 0;
-      k.drawImage(g.base, Math.round(x * d), 0, Math.max(1, Math.round(ww * d)), bh, Math.round((x + ox) * d), Math.round((PAD + oy) * d), Math.round(ww * d) + 1, bh);
+      const e1 = Math.round((x + ww + (m ? sampleAt(g.dx, x + ww) : 0)) * d);
+      const oy = m ? sampleAt(g.dy, cx) : 0; const sx = Math.round(x * d); const sw2 = Math.max(1, Math.round((x + ww) * d) - sx);
+      if (e1 > e0) k.drawImage(g.base, sx, 0, Math.min(sw2, g.base.width - sx), bh, e0, Math.round((PAD + oy) * d), e1 - e0, bh);
+      e0 = e1;
     }
     k.setTransform(d, 0, 0, d, 0, 0);
     // the fairy lights, riding the wire
