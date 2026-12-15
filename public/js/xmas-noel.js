@@ -529,6 +529,8 @@
     const dock = document.querySelector('.dock'); P.dockH = dock && dock.offsetParent !== null ? dock.getBoundingClientRect().height : 0;
   }
   function garlandAt(u) { if (P.gar === undefined) P.gar = (window.PMXmas && window.PMXmas.garland && window.PMXmas.garland()) || null; return P.gar ? P.gar(u) : [u * P.w, P.navH + 8]; }
+  // the live garland (?garland=live): the robin's hops and the sleigh's wake shake it
+  const shake = (x, s, r) => { if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, s, r); };
   function robinTick(c, t, dt) {
     if (off('garland')) return;
     let r = P.robin;
@@ -540,12 +542,12 @@
       r.look = 0.25 * Math.sin(k * 2.2) * (Math.sin(k * 0.7) > 0 ? 1 : 0); r.tail = Math.max(0, Math.sin(k * 7)) * (k % 2.3 < 0.4 ? 1 : 0);
       if (k > r.wait) {
         r.t0 = t; const roll = Math.random();
-        if (roll < 0.12) { r.state = 'away'; r.fx = gx; r.fy = gy; r.dir = Math.random() < 0.5 ? -1 : 1; }
-        else { r.state = 'hop'; r.from = r.u; r.to = clamp(r.u + (Math.random() < 0.5 ? -1 : 1) * rnd(0.025, 0.06), 0.15, 0.85); r.dir = r.to > r.from ? 1 : -1; }
+        if (roll < 0.12) { r.state = 'away'; r.fx = gx; r.fy = gy; r.dir = Math.random() < 0.5 ? -1 : 1; shake(gx, -40, 34); }
+        else { shake(gx, -14, 26); r.state = 'hop'; r.from = r.u; r.to = clamp(r.u + (Math.random() < 0.5 ? -1 : 1) * rnd(0.025, 0.06), 0.15, 0.85); r.dir = r.to > r.from ? 1 : -1; }
       }
     } else if (r.state === 'hop') {
       const q = clamp(k / 0.26, 0, 1); r.u = lerp(r.from, r.to, q); [x, y] = garlandAt(r.u); hop = Math.sin(q * Math.PI); y -= hop * 10;
-      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(0.5, 2.4); }
+      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(0.5, 2.4); shake(x, 34, 28); }
     } else if (r.state === 'away') {
       // flies off the screen, comes back a while later to a new spot
       const q = k / 1.6; flap = 1; x = r.fx + r.dir * q * P.w * 0.7; y = r.fy - Math.sin(Math.min(q, 1) * Math.PI * 0.5) * 40 + Math.sin(k * 9) * 3;
@@ -553,7 +555,7 @@
     } else if (r.state === 'back') {
       const q = clamp(k / 1.5, 0, 1); const [tx, ty] = garlandAt(r.u); flap = 1 - Math.max(0, (q - 0.85) / 0.15);
       x = lerp(tx - r.dir * P.w * 0.6, tx, ease(q)); y = lerp(ty - 60, ty, ease(q)) - Math.sin(q * Math.PI) * 20;
-      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(1, 2.5); }
+      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(1, 2.5); shake(x, 70, 36); }
     }
     R.robin(c, { x, y, s, dir: r.dir, t, hop, flap, look: r.look, tail: r.tail });
   }
@@ -742,6 +744,8 @@
         c.save(); c.globalAlpha = s.far ? 0.88 : 1;
         const { sl, sp } = flyTeam(c, s, t, bk);
         c.restore();
+        // the team's wake lifts the garland as it flies under it: stronger the nearer it passes
+        if (!s.far) { const gy = garlandAt(clamp(sl.x / P.w, 0, 1))[1]; const near = clamp(1 - (sl.y - gy) / 240, 0, 1); if (near > 0) shake(sl.x, -near * 260 * dt, 70); }
         // gifts come out of the sack
         const [bx, by] = sl.w(sp.sack);
         if (t - s.lastGift > rnd(0.55, 1.15) && bx > 20 && bx < P.w - 20) {
