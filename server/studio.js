@@ -1,0 +1,315 @@
+'use strict';
+/*
+ * Design studio (15 Dec 2026, owner only): make the cafe's posts, stories, flyers and 10-second reels in the browser.
+ *
+ * - Page /admin/studio (owner logins only; the page asks for the password when needed). Front end:
+ *   public/studio.html, public/js/studio*.js, public/css/studio.css. Everything is drawn in the browser on a canvas;
+ *   the server only keeps designs, templates, the brand kit and the studio's own photos and videos.
+ * - Files: studio.json { designs[], templates[], kit, media[] } and the folder DATA_DIR/studio/ (uploaded photos,
+ *   videos, music and design thumbnails). studio.json and the photos go into full backups; videos and music do not
+ *   (too large for a backup: they are kept on Google Drive from the page's "Save to Drive").
+ * - AI edits (POST /api/admin/studio/ai) go to Google's Gemini image model with GEMINI_API_KEY (Railway variable,
+ *   never sent to the browser). Model: GEMINI_IMAGE_MODEL, default gemini-3.1-flash-image (about $0.067 an edit at
+ *   1K, Google's price list, 15 Dec 2026). With no key the button says it is not set up and nothing is sent.
+ * - A design ("doc") is plain JSON, described in docs/studio-format.md, so other tools can make templates for it.
+ */
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+module.exports = function studio(x) {
+  const { app, Store, json, str, bad, admin, audit, who, DATA_DIR, UPLOADS, content, express } = x;
+  const DIR = path.join(DATA_DIR, 'studio');
+  fs.mkdirSync(DIR, { recursive: true });
+  const store = new Store('studio.json', { designs: [], templates: [], kit: {}, media: [] });
+  const now = () => new Date().toISOString();
+  const newId = (p) => p + crypto.randomBytes(6).toString('hex');
+  const FILE = /^[a-z0-9]{6,40}\.(jpg|png|webp|gif|mp4|mov|webm|m4a|mp3|wav|ogg)$/;
+  const ID = /^[a-z][a-z0-9]{6,30}$/;
+  const MAX_DOC = 400000; // characters of JSON for one design
+  const raw = express.raw({ type: () => true, limit: '150mb' });
+  const rawThumb = express.raw({ type: () => true, limit: '3mb' });
+
+  // What a file really is, from its first bytes (never from its name).
+  function sniff(buf) {
+    if (!buf || buf.length < 12) return null;
+    const b4 = buf.slice(4, 8).toString('latin1');
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { ext: 'jpg', mime: 'image/jpeg', kind: 'image' };
+    if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: 'png', mime: 'image/png', kind: 'image' };
+    if (buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return { ext: 'webp', mime: 'image/webp', kind: 'image' };
+    if (buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WAVE') return { ext: 'wav', mime: 'audio/wav', kind: 'audio' };
+    if (buf.slice(0, 3).toString('latin1') === 'GIF') return { ext: 'gif', mime: 'image/gif', kind: 'image' };
+    if (buf.slice(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return { ext: 'webm', mime: 'video/webm', kind: 'video' };
+    if (buf.slice(0, 4).toString('latin1') === 'OggS') return { ext: 'ogg', mime: 'audio/ogg', kind: 'audio' };
+    if (buf.slice(0, 3).toString('latin1') === 'ID3' || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0)) return { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' };
+    if (b4 === 'ftyp') {
+      const brand = buf.slice(8, 12).toString('latin1');
+      if (/^M4A /.test(brand)) return { ext: 'm4a', mime: 'audio/mp4', kind: 'audio' };
+      if (/^qt {2}/.test(brand)) return { ext: 'mov', mime: 'video/quicktime', kind: 'video' };
+      if (/^(heic|heix|mif1|msf1|avif)/.test(brand)) return null; // iPhone HEIC photos: the browser cannot draw them everywhere
+      return { ext: 'mp4', mime: 'video/mp4', kind: 'video' };
+    }
+    return null;
+  }
+  const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg' };
+
+  const urlOf = (file) => `/api/admin/studio/file/${file}`;
+  const pubMedia = (m) => ({ id: m.id, url: urlOf(m.file), kind: m.kind, name: m.name || '', size: m.size || 0, w: m.w || 0, h: m.h || 0, dur: m.dur || 0, tags: m.tags || [], addedAt: m.addedAt, by: m.by || '' });
+  const pubDesign = (d, full) => ({
+    id: d.id, name: d.name || 'Untitled', kind: d.kind === 'reel' ? 'reel' : 'photo', cat: d.cat || '', w: d.w, h: d.h,
+    thumb: d.thumb ? urlOf(d.thumb) : '', updatedAt: d.updatedAt, createdAt: d.createdAt, by: d.by || '', from: d.from || '',
+    ...(full ? { doc: d.doc } : {}),
+  });
+
+  // Photos the website already uses (menu, cakes, gallery, events, hero...), so the studio starts with real ones.
+  function websitePhotos() {
+    const text = JSON.stringify(content.get());
+    const seen = new Set();
+    const out = [];
+    const re = /\/uploads\/([a-f0-9]{16,40}\.(?:png|jpe?g|webp))/g;
+    let m;
+    while ((m = re.exec(text)) && out.length < 400) {
+      if (seen.has(m[1])) continue;
+      seen.add(m[1]);
+      if (fs.existsSync(path.join(UPLOADS, m[1]))) out.push({ id: 'w' + m[1].slice(0, 12), url: `/uploads/${m[1]}`, kind: 'image', name: 'Website photo', site: true });
+    }
+    return out;
+  }
+  function socialLinks() {
+    const c = content.get();
+    const out = {};
+    for (const s of c.social || []) if (s && s.url && /^https:\/\//.test(s.url)) out[s.type] = s.url;
+    out.website = 'https://pickmecafe.com.np';
+    out.menu = 'https://pickmecafe.com.np/menu';
+    out.app = 'https://pickmecafe.com.np/app';
+    const phone = String((c.brand && (c.brand.whatsapp || c.brand.phone)) || '9768578666').replace(/\D/g, '').slice(-10);
+    if (phone.length === 10) out.whatsapp = `https://wa.me/977${phone}`;
+    return out;
+  }
+  // A clean design: only plain data (numbers, strings, booleans, arrays, objects), and not too big.
+  function cleanDoc(doc) {
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return null;
+    let text;
+    try { text = JSON.stringify(doc); } catch { return null; }
+    if (text.length > MAX_DOC) return null;
+    // Links inside a design are only https (or the studio's own files); never javascript: and the like.
+    if (/"(?:link|url|href)"\s*:\s*"(?!https:\/\/|\/|mailto:|tel:|$)[^"]*"/i.test(text)) return null;
+    const out = JSON.parse(text);
+    out.w = Math.max(64, Math.min(8000, Math.round(Number(out.w) || 1080)));
+    out.h = Math.max(64, Math.min(8000, Math.round(Number(out.h) || 1080)));
+    return out;
+  }
+  async function saveThumb(buf, old) {
+    if (!buf || !buf.length) return old || '';
+    const s = sniff(buf);
+    if (!s || s.kind !== 'image') return old || '';
+    const file = `${crypto.randomBytes(10).toString('hex')}.${s.ext}`;
+    await fs.promises.writeFile(path.join(DIR, file), buf);
+    if (old && FILE.test(old)) fs.promises.unlink(path.join(DIR, old)).catch(() => {});
+    return file;
+  }
+  const listOf = (kind) => (kind === 'templates' ? 'templates' : 'designs');
+
+  /* ---------- everything the page needs to start ---------- */
+  app.get('/api/admin/studio', admin, (req, res) => {
+    const d = store.get();
+    const key = String(process.env.GEMINI_API_KEY || '').trim();
+    res.json({
+      designs: d.designs.map((v) => pubDesign(v)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
+      templates: d.templates.map((v) => pubDesign(v)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
+      kit: d.kit || {},
+      media: d.media.map(pubMedia).sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt))),
+      site: websitePhotos(),
+      links: socialLinks(),
+      brand: { name: (content.get().brand || {}).name || 'Pick Me Cafe' },
+      ai: { on: Boolean(key), model: String(process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image') },
+      google: { clientId: String(process.env.GOOGLE_CLIENT_ID || '').split(',').map((v) => v.trim()).filter(Boolean)[0] || '' },
+    });
+  });
+
+  /* ---------- designs and templates (same shape; templates are the owner's own starting points) ---------- */
+  for (const kind of ['designs', 'templates']) {
+    app.get(`/api/admin/studio/${kind}/:id`, admin, (req, res) => {
+      const v = store.get()[listOf(kind)].find((d) => d.id === req.params.id);
+      if (!v) return res.status(404).json({ error: 'That design is not here any more.' });
+      res.json(pubDesign(v, true));
+    });
+    // Create (no id) or update (id). Body: { id?, name, kind, cat, doc }.
+    app.post(`/api/admin/studio/${kind}`, admin, express.json({ limit: '2mb' }), async (req, res) => {
+      const b = req.body || {};
+      const doc = cleanDoc(b.doc);
+      if (!doc) return bad(res, 'That design could not be saved (too large or not a design).');
+      const d = store.get();
+      const list = d[listOf(kind)];
+      let v = b.id && ID.test(String(b.id)) ? list.find((e) => e.id === b.id) : null;
+      if (!v) {
+        if (list.length >= 2000) return bad(res, 'There are 2,000 saved already. Please delete some first.');
+        v = { id: newId(kind === 'templates' ? 't' : 'd'), createdAt: now() };
+        list.push(v);
+      }
+      Object.assign(v, {
+        name: str(b.name, 120) || 'Untitled', kind: b.kind === 'reel' || doc.kind === 'reel' ? 'reel' : 'photo', cat: str(b.cat, 40),
+        from: str(b.from, 60), w: doc.w, h: doc.h, doc, updatedAt: now(), by: who(req),
+      });
+      await store.set(d);
+      audit(who(req), kind === 'templates' ? 'studio-template-saved' : 'studio-design-saved', v.id);
+      res.json(pubDesign(v));
+    });
+    app.post(`/api/admin/studio/${kind}/:id/thumb`, admin, rawThumb, async (req, res) => {
+      const d = store.get();
+      const v = d[listOf(kind)].find((e) => e.id === req.params.id);
+      if (!v) return res.status(404).json({ error: 'That design is not here any more.' });
+      v.thumb = await saveThumb(req.body, v.thumb);
+      await store.set(d);
+      res.json({ thumb: v.thumb ? urlOf(v.thumb) : '' });
+    });
+    app.delete(`/api/admin/studio/${kind}/:id`, admin, async (req, res) => {
+      const d = store.get();
+      const list = d[listOf(kind)];
+      const i = list.findIndex((e) => e.id === req.params.id);
+      if (i < 0) return res.json({ ok: true });
+      const [v] = list.splice(i, 1);
+      if (v.thumb && FILE.test(v.thumb)) fs.promises.unlink(path.join(DIR, v.thumb)).catch(() => {});
+      await store.set(d);
+      audit(who(req), kind === 'templates' ? 'studio-template-deleted' : 'studio-design-deleted', v.id);
+      res.json({ ok: true });
+    });
+  }
+
+  /* ---------- the brand kit: theme, header, footer, links, Drive folder name ---------- */
+  app.put('/api/admin/studio/kit', admin, json, async (req, res) => {
+    const kit = cleanDoc(Object.assign({ w: 1, h: 1 }, req.body || {}));
+    if (!kit) return bad(res, 'Those settings could not be saved.');
+    delete kit.w; delete kit.h;
+    const d = store.get();
+    d.kit = kit;
+    await store.set(d);
+    res.json({ kit });
+  });
+
+  /* ---------- the studio's own photos, videos and music ---------- */
+  app.post('/api/admin/studio/media', admin, raw, async (req, res) => {
+    const s = sniff(req.body);
+    if (!s) return bad(res, 'Please upload a JPG, PNG, WEBP or GIF photo, an MP4, MOV or WEBM video, or MP3, M4A or WAV music. iPhone HEIC photos: please share them as JPG ("Most compatible" in the iPhone camera settings).');
+    if (s.kind === 'image' && req.body.length > 40e6) return bad(res, 'That photo is larger than 40 MB.');
+    const d = store.get();
+    if (d.media.length >= 3000) return bad(res, 'The studio has 3,000 files. Please delete some first.');
+    const file = `${crypto.randomBytes(10).toString('hex')}.${s.ext}`;
+    await fs.promises.writeFile(path.join(DIR, file), req.body);
+    const m = {
+      id: newId('m'), file, kind: s.kind, name: str(req.query.name, 120), size: req.body.length,
+      w: Math.round(Number(req.query.w) || 0), h: Math.round(Number(req.query.h) || 0), dur: Math.round((Number(req.query.dur) || 0) * 10) / 10,
+      tags: str(req.query.tags, 200).split(',').map((t) => t.trim()).filter(Boolean).slice(0, 10), addedAt: now(), by: who(req),
+    };
+    d.media.push(m);
+    await store.set(d);
+    res.json(pubMedia(m));
+  });
+  app.get('/api/admin/studio/file/:file', admin, (req, res) => {
+    const file = req.params.file;
+    if (!FILE.test(file)) return res.sendStatus(404);
+    const fp = path.join(DIR, file);
+    if (!fs.existsSync(fp)) return res.sendStatus(404);
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.set('Content-Security-Policy', "default-src 'none'");
+    res.type(MIME[file.split('.').pop()] || 'application/octet-stream');
+    res.sendFile(fp, { acceptRanges: true }); // ranges let videos seek
+  });
+  app.put('/api/admin/studio/media/:id', admin, json, async (req, res) => {
+    const d = store.get();
+    const m = d.media.find((e) => e.id === req.params.id);
+    if (!m) return res.status(404).json({ error: 'That file is not here any more.' });
+    if (typeof req.body.name === 'string') m.name = str(req.body.name, 120);
+    if (Array.isArray(req.body.tags)) m.tags = req.body.tags.map((t) => str(t, 30)).filter(Boolean).slice(0, 10);
+    await store.set(d);
+    res.json(pubMedia(m));
+  });
+  app.delete('/api/admin/studio/media/:id', admin, async (req, res) => {
+    const d = store.get();
+    const i = d.media.findIndex((e) => e.id === req.params.id);
+    if (i < 0) return res.json({ ok: true });
+    const [m] = d.media.splice(i, 1);
+    if (FILE.test(m.file)) fs.promises.unlink(path.join(DIR, m.file)).catch(() => {});
+    await store.set(d);
+    audit(who(req), 'studio-file-deleted', m.id);
+    res.json({ ok: true });
+  });
+
+  /* ---------- AI edit: one photo + what to change -> one new photo ---------- */
+  const aiTimes = [];
+  app.post('/api/admin/studio/ai', admin, express.json({ limit: '25mb' }), async (req, res) => {
+    const key = String(process.env.GEMINI_API_KEY || '').trim();
+    if (!key) return res.status(503).json({ error: 'AI edits are not switched on yet. They need a Google Gemini key on the website server (about $0.07 an edit).', code: 'no-key' });
+    const prompt = str(req.body && req.body.prompt, 2000);
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body && req.body.image) || ''));
+    if (!prompt) return bad(res, 'Please write what to change.');
+    if (!m) return bad(res, 'Please choose a photo first.');
+    // At most 30 edits in 10 minutes, so a stuck button cannot run up a bill.
+    const t = Date.now();
+    while (aiTimes.length && t - aiTimes[0] > 10 * 60e3) aiTimes.shift();
+    if (aiTimes.length >= 30) return res.status(429).json({ error: 'That is 30 AI edits in 10 minutes. Please wait a few minutes.' });
+    aiTimes.push(t);
+    const model = String(process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image').replace(/[^a-z0-9.-]/gi, '');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 120e3);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [
+            { text: `${prompt}\n\nKeep the photo realistic and keep everything that was not asked to change. This is for Pick Me Cafe's social media.` },
+            { inline_data: { mime_type: m[1], data: m[2] } },
+          ] }],
+          generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+        }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const why = (data.error && data.error.message) || `status ${r.status}`;
+        console.error('Studio AI edit failed:', why);
+        return res.status(502).json({ error: `The AI service said no: ${String(why).slice(0, 200)}` });
+      }
+      const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+      const img = parts.find((p) => p.inlineData || p.inline_data);
+      const note = parts.filter((p) => p.text).map((p) => p.text).join(' ').slice(0, 400);
+      if (!img) return res.status(502).json({ error: note ? `No picture came back. The AI said: ${note}` : 'No picture came back. Please try other words.' });
+      const inl = img.inlineData || img.inline_data;
+      audit(who(req), 'studio-ai-edit', model);
+      res.json({ image: `data:${inl.mimeType || inl.mime_type || 'image/png'};base64,${inl.data}`, note });
+    } catch (e) {
+      res.status(502).json({ error: e.name === 'AbortError' ? 'The AI service took too long. Please try again.' : 'Could not reach the AI service. Please try again.' });
+    } finally { clearTimeout(timer); }
+  });
+
+  /* ---------- backups ---------- */
+  function addToBackup(zip, opts) {
+    zip.addFile('studio.json', Buffer.from(JSON.stringify(store.get(), null, 1)));
+    if (opts && opts.light) return;
+    // Photos and thumbnails only; videos and music stay out of backups (they can be hundreds of MB).
+    for (const f of fs.readdirSync(DIR)) if (FILE.test(f) && /\.(jpg|png|webp|gif)$/.test(f)) zip.addLocalFile(path.join(DIR, f), 'studio/');
+  }
+  async function restoreFromBackup(read, readFile) {
+    const old = read('studio.json');
+    if (!old || typeof old !== 'object') return {};
+    const d = store.get();
+    let n = 0;
+    for (const k of ['designs', 'templates', 'media']) {
+      if (!Array.isArray(old[k])) continue;
+      const have = new Set(d[k].map((v) => v.id));
+      for (const v of old[k]) if (v && v.id && ID.test(v.id) && !have.has(v.id)) { d[k].push(v); n += 1; }
+    }
+    if (!d.kit || !Object.keys(d.kit).length) d.kit = old.kit || {};
+    // Photos and thumbnails that came in the backup (folder studio/).
+    const names = new Set(d.media.map((m) => m.file).concat(d.designs.map((v) => v.thumb), d.templates.map((v) => v.thumb)));
+    for (const name of names) {
+      if (!name || !FILE.test(name) || fs.existsSync(path.join(DIR, name)) || typeof readFile !== 'function') continue;
+      const buf = readFile(`studio/${name}`);
+      if (buf) fs.writeFileSync(path.join(DIR, name), buf);
+    }
+    await store.set(d);
+    return { studio: n };
+  }
+  return { addToBackup, restoreFromBackup, DIR, FILE };
+};
