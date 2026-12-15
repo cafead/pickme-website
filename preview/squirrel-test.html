@@ -1,0 +1,7 @@
+<!DOCTYPE html><html><body style="margin:0;background:#FBF6EE"><canvas id="c" width="1200" height="420" style="width:1200px;height:420px"></canvas>
+<script src="js/xmas-noel.js"></script><script>
+const c=document.getElementById('c').getContext('2d');
+const poses=[{run:0,q:0},{run:1,q:0.1},{run:1,q:0.35},{run:1,q:0.6},{run:1,q:0.85},{run:0,q:0,look:0.3,tail:1}];
+function draw(t){c.clearRect(0,0,1200,420);poses.forEach((p,i)=>{c.save();c.translate(100+i*190,260);c.scale(4,4);NoelRig.squirrel(c,Object.assign({x:0,y:0,s:1,dir:1,t:1.2},p));c.restore();});
+c.save();c.translate(0,380);for(let i=0;i<6;i++){NoelRig.squirrel(c,{x:100+i*190,y:0,s:0.78,dir:1,run:poses[i].run,q:poses[i].q,t:1.2});}c.restore();}
+draw();</script></body></html>
