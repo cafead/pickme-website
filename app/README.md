@@ -25,3 +25,5 @@ EXPO_OFFLINE=1 npx expo export --platform web       # a browser preview for scre
 ```
 
 - Logo (12 Dec 2026): app/assets/logo.svg is the vector source of logo.png, logo@2x.png and logo@3x.png (welcome, loading screen, Home).
+
+- 15 Dec 2026: over-the-air update to runtime n4 (website APK and store 2.2.0 phones) with the same app code as store 2.3.0 (main 022fe9d), so Santa's wheel discount screens reach Android while Google reviews 2.3.0. Not sent to 2.1.0 (n3).
