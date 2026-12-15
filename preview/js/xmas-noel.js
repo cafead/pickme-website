@@ -329,61 +329,76 @@
   }
 
   /* ================= a red squirrel (15 Dec 2026) =================
-   * Drawn facing right, feet at y = 0. o: x, y, s, dir, q (bounding stride 0..1, grows while running), run (0 sitting
-   * up .. 1 bounding), tail (flick 0..1), look (head turn), blink, t. */
+   * Drawn facing right, feet at y = 0, about 34 px nose to rump at s = 1. o: x, y, s, dir, q (bounding stride 0..1,
+   * grows while running), run (0 sitting up .. 1 bounding), tail (flick 0..1), look (head turn), blink, t.
+   * Shapes, not lines: a soft-edged plume of a tail, a bean of a body with a big haunch, long hind feet, tufted ears. */
   function squirrel(c, o) {
     const run = o.run || 0; const q = frac(o.q || 0); const t = o.t || 0;
-    const hop = run * Math.max(0, Math.sin(q * TAU)) * 7; const stretch = run * Math.sin(q * TAU) * 0.18;
+    const ext = run * Math.cos(q * TAU); // + stretched out, - gathered
+    const hop = run * Math.max(0, Math.sin(q * TAU)) * 6;
     c.save(); c.translate(o.x, o.y - hop); c.scale(o.s * (o.dir || 1), o.s);
-    const pitch = run * Math.sin(q * TAU + 0.6) * 0.18 - (1 - run) * 0.55; // sits up when still
-    // the tail: a plume of fur along a curved spine that rises behind the back and curls back at the tip, made of
-    // hundreds of fine hairs in three tones with pale ginger tips, so it reads as fur and not as a shape
-    const wv = Math.sin(t * 3 + q * TAU) * (0.25 + run * 0.35) + (o.tail || 0) * Math.sin(t * 22) * 0.45;
-    const lift = 1 - run * 0.35;
-    const sp = [];
-    for (let i = 0; i <= 16; i += 1) {
-      const u = i / 16;
-      const bx = -9 - u * 16 - Math.sin(u * Math.PI) * 4 + u * u * u * (-6 + wv * 5);
-      const by = -7 - u * 30 * lift + Math.sin(u * Math.PI * 1.2) * 3 + u * u * u * 6 * lift + wv * u * 3;
-      sp.push([bx, by]);
+    // the tail: a plume along a spine; upright along the back when sitting, streaming behind when running
+    const wv = Math.sin(t * 3.2 + q * TAU) * (0.4 + run * 0.6) + (o.tail || 0) * Math.sin(t * 24) * 0.8;
+    const sitS = [[-9, -7], [-17, -11], [-21, -22], [-19, -34], [-12, -41], [-5, -40]];
+    const runS = [[-10, -9], [-21, -11], [-31, -15], [-39, -22], [-42, -30], [-39, -36]];
+    const spine = sitS.map((p, i) => { const r = runS[i]; const u = i / 5; return [lerp(p[0], r[0], run) + wv * u * u * 3, lerp(p[1], r[1], run) - wv * u * 2]; });
+    const N = 24; const pts = [];
+    for (let i = 0; i <= N; i += 1) {
+      const f = (i / N) * 5; const k = Math.min(4, Math.floor(f)); const u = f - k;
+      const p0 = spine[Math.max(0, k - 1)]; const p1 = spine[k]; const p2 = spine[k + 1]; const p3 = spine[Math.min(5, k + 2)];
+      const cr = (a0, a1, a2, a3) => 0.5 * (2 * a1 + (-a0 + a2) * u + (2 * a0 - 5 * a1 + 4 * a2 - a3) * u * u + (-a0 + 3 * a1 - 3 * a2 + a3) * u * u * u);
+      pts.push([cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])]);
     }
-    const hair = [new Path2D(), new Path2D(), new Path2D(), new Path2D()]; const rr = seeded(77);
-    for (let i = 1; i <= 16; i += 1) {
-      const u = i / 16; const [x0, y0] = sp[i - 1]; const [x1, y1] = sp[i];
-      const ang = Math.atan2(y1 - y0, x1 - x0); const wid = 2.5 + 6.5 * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.7;
-      for (let j = 0; j < 14; j += 1) {
-        const f = rr(); const px = x0 + (x1 - x0) * f; const py = y0 + (y1 - y0) * f;
-        const side = j % 2 ? 1 : -1; const a = ang + side * (1.15 + rr() * 0.5) + 0.35; const L = wid * (0.6 + rr() * 0.6);
-        const bin = j % 7 === 0 ? 3 : Math.floor(rr() * 3);
-        hair[bin].moveTo(px, py); hair[bin].quadraticCurveTo(px + Math.cos(a) * L * 0.5 - Math.cos(ang) * 1.5, py + Math.sin(a) * L * 0.5 - Math.sin(ang) * 1.5, px + Math.cos(a) * L, py + Math.sin(a) * L);
+    const outline = (grow, jit) => {
+      const L = []; const Rr = [];
+      for (let i = 0; i <= N; i += 1) {
+        const u = i / N; const [x, y] = pts[i]; const [nx0, ny0] = pts[Math.min(N, i + 1)]; const [px, py] = pts[Math.max(0, i - 1)];
+        const dx = nx0 - px; const dy = ny0 - py; const m = Math.hypot(dx, dy) || 1;
+        const w = (2.2 + 8.6 * Math.sin(Math.PI * Math.min(1, u * 1.08 + 0.04)) ** 0.55) + grow + jit * Math.sin(i * 2.7 + t * 2);
+        L.push([x - (dy / m) * w, y + (dx / m) * w]); Rr.push([x + (dy / m) * w * 0.85, y - (dx / m) * w * 0.85]);
       }
-    }
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    // a soft core so the hairs never look sparse, then the hairs
-    c.strokeStyle = 'rgba(110,52,22,.85)'; c.lineWidth = 5; c.beginPath(); c.moveTo(sp[0][0], sp[0][1]); sp.forEach(([x, y]) => c.lineTo(x, y)); c.stroke();
-    [['#6E3216', 1.1], ['#8F4520', 1], ['#B0602D', 0.9], ['rgba(226,168,112,.85)', 0.7]].forEach(([col, lw], i) => { c.strokeStyle = col; c.lineWidth = lw; c.stroke(hair[i]); });
-    c.save(); c.rotate(pitch);
-    // hind leg and haunch
-    const kick = run * Math.cos(q * TAU);
-    c.fillStyle = '#8E4520'; c.beginPath(); c.ellipse(-6, -7, 7, 6, -0.3, 0, TAU); c.fill();
-    c.strokeStyle = '#6E3416'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-6, -3); c.lineTo(-8 - kick * 5, 0 + Math.abs(kick) * -1); c.lineTo(-3 - kick * 6, 0.5); c.stroke();
-    // the body
-    const g = c.createLinearGradient(0, -16, 0, 0); g.addColorStop(0, '#B4602D'); g.addColorStop(1, '#8B4420');
-    c.fillStyle = g; c.beginPath(); c.ellipse(1, -9, 11 * (1 + stretch), 6.4 * (1 - stretch * 0.5), -0.1, 0, TAU); c.fill();
-    c.fillStyle = '#F1E1C4'; c.beginPath(); c.ellipse(5, -5.5, 6.5, 3.4, 0.2, 0, TAU); c.fill();
-    // front paws
-    c.strokeStyle = '#7A3A16'; c.lineWidth = 2; c.beginPath(); c.moveTo(7, -6); c.lineTo(9 + kick * 4 * (run > 0.3 ? -1 : 0), -1 + (1 - run) * -3); c.stroke();
+      const path = new Path2D(); path.moveTo(L[0][0], L[0][1]);
+      for (let i = 1; i <= N; i += 1) path.lineTo(L[i][0], L[i][1]);
+      const tip = pts[N]; path.quadraticCurveTo(tip[0] + 4, tip[1] - 2, Rr[N][0], Rr[N][1]);
+      for (let i = N - 1; i >= 0; i -= 1) path.lineTo(Rr[i][0], Rr[i][1]);
+      path.closePath(); return path;
+    };
+    c.fillStyle = 'rgba(214,128,70,.32)'; c.fill(outline(1.8, 1.1)); // the frizz of the outer hairs
+    const tg = c.createLinearGradient(-40, -40, -8, -6); tg.addColorStop(0, '#C4672F'); tg.addColorStop(0.5, '#A24A20'); tg.addColorStop(1, '#7E3616');
+    c.fillStyle = tg; c.fill(outline(0, 0.5));
+    c.strokeStyle = 'rgba(232,160,100,.55)'; c.lineWidth = 0.7; c.lineCap = 'round';
+    c.beginPath(); for (let i = 3; i < N; i += 2) { const [x, y] = pts[i]; const a = i * 1.9; c.moveTo(x + Math.cos(a) * 3, y + Math.sin(a) * 3); c.lineTo(x + Math.cos(a) * 8, y + Math.sin(a) * 8); } c.stroke();
+    // far legs, a shade darker, behind the body
+    c.fillStyle = '#6E2F12';
+    c.beginPath(); c.ellipse(-2 - ext * 7, -0.8, 5, 1.6, 0.05, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(12 + ext * 6 - (1 - run) * 3, -1 - (1 - run) * 7, 1.6, 4, 0.3 - ext * 0.5, 0, TAU); c.fill();
+    // the body: a bean with a big haunch; it rears up when sitting
+    c.save(); c.translate(-6, -3); c.rotate(-(1 - run) * 0.75 + run * ext * 0.06); c.translate(6, 3);
+    const bg = c.createLinearGradient(0, -18, 0, 0); bg.addColorStop(0, '#8E3E1C'); bg.addColorStop(0.45, '#B5532A'); bg.addColorStop(1, '#C26434');
+    const bl = 1 + ext * 0.12;
+    c.fillStyle = bg; c.beginPath();
+    c.moveTo(-14, -7); c.bezierCurveTo(-15, -15, -6, -17, 2 * bl, -15); c.bezierCurveTo(9 * bl, -14, 14 * bl, -12, 15 * bl, -8);
+    c.bezierCurveTo(15 * bl, -4, 10, -2, 4, -2.5); c.bezierCurveTo(-2, -2, -13, -1, -14, -7); c.closePath(); c.fill();
+    c.fillStyle = '#F2E2C6'; c.beginPath(); c.ellipse(9 * bl, -5, 6, 2.6, 0.15, 0, TAU); c.fill();
+    // the haunch and the long hind foot
+    c.fillStyle = '#9E461F'; c.beginPath(); c.ellipse(-8, -6.5, 6.6, 6, -0.4, 0, TAU); c.fill();
+    c.fillStyle = '#7E3616'; c.beginPath(); c.ellipse(-4 - ext * 7, -1, 6, 1.9, 0.08, 0, TAU); c.fill();
+    // the near front leg and paw
+    c.fillStyle = '#A44A22'; c.save(); c.translate(11 * bl, -6); c.rotate(-0.2 - ext * 0.6 + (1 - run) * 0.9);
+    c.beginPath(); c.ellipse(0, 3, 1.9, 4.2, 0, 0, TAU); c.fill(); c.fillStyle = '#7E3616'; c.beginPath(); c.ellipse(0.6, 7, 1.7, 1.2, 0, 0, TAU); c.fill(); c.restore();
     // the head
-    c.save(); c.translate(11, -14); c.rotate((o.look || 0) - pitch * 0.6);
-    c.fillStyle = '#A9572A'; c.beginPath(); c.ellipse(0, 0, 6, 5, 0.2, 0, TAU); c.fill();
-    c.beginPath(); c.moveTo(3, -1); c.quadraticCurveTo(9, 0, 8.5, 2.5); c.quadraticCurveTo(5, 4, 1, 3); c.fill();
-    c.fillStyle = '#F1E1C4'; c.beginPath(); c.ellipse(4, 2.6, 3.4, 1.6, 0.2, 0, TAU); c.fill();
-    // ear with its winter tuft
-    c.fillStyle = '#8E4520'; c.beginPath(); c.moveTo(-2, -3); c.lineTo(-1, -10); c.lineTo(2, -4); c.fill();
-    c.strokeStyle = '#6E3416'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-1, -9); c.lineTo(-2, -12.5); c.moveTo(-1, -9); c.lineTo(0, -12.6); c.stroke();
-    c.fillStyle = '#1A0F08'; c.beginPath(); c.ellipse(3, -1, 1.5, 1.6 * Math.max(0.12, 1 - (o.blink || 0)), 0, 0, TAU); c.fill();
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(3.5, -1.6, 0.45, 0, TAU); c.fill();
-    c.fillStyle = '#2A1810'; c.beginPath(); c.arc(8.4, 1.6, 0.9, 0, TAU); c.fill();
+    c.save(); c.translate(15 * bl, -12); c.rotate((o.look || 0) + (1 - run) * 0.55 - run * ext * 0.08);
+    const hg = c.createLinearGradient(0, -6, 0, 5); hg.addColorStop(0, '#9A421D'); hg.addColorStop(1, '#C26434');
+    c.fillStyle = hg; c.beginPath(); c.moveTo(-5, -3); c.bezierCurveTo(-4, -7, 3, -7, 6, -3.5); c.bezierCurveTo(8.5, -1.5, 10, 0.5, 9.5, 1.8); c.bezierCurveTo(7, 3.6, 0, 5, -4, 3); c.closePath(); c.fill();
+    c.fillStyle = '#F2E2C6'; c.beginPath(); c.ellipse(4.5, 2.6, 3.4, 1.4, 0.15, 0, TAU); c.fill();
+    // the ear, tall, with its dark winter tuft
+    c.fillStyle = '#8E3E1C'; c.beginPath(); c.moveTo(-3, -4.5); c.quadraticCurveTo(-3.5, -10, -1.5, -12); c.quadraticCurveTo(0.5, -9, 0.5, -5); c.closePath(); c.fill();
+    c.fillStyle = '#4A1E0C'; c.beginPath(); c.moveTo(-2.4, -10.6); c.quadraticCurveTo(-3.2, -14.5, -1.2, -15.2); c.quadraticCurveTo(-0.8, -13, -0.6, -11); c.closePath(); c.fill();
+    // the eye, with its pale ring
+    c.fillStyle = '#F2E2C6'; c.beginPath(); c.ellipse(3, -2.4, 2.3, 2.2 * Math.max(0.3, 1 - (o.blink || 0)), 0, 0, TAU); c.fill();
+    c.fillStyle = '#140A05'; c.beginPath(); c.ellipse(3.2, -2.4, 1.5, 1.5 * Math.max(0.12, 1 - (o.blink || 0)), 0, 0, TAU); c.fill();
+    if (!(o.blink > 0.5)) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(3.7, -3, 0.45, 0, TAU); c.fill(); }
+    c.fillStyle = '#2A1208'; c.beginPath(); c.ellipse(9.4, 1.2, 0.9, 0.7, 0, 0, TAU); c.fill();
     c.restore();
     c.restore();
     c.restore();
