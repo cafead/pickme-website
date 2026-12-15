@@ -10,7 +10,8 @@
   const H = document.documentElement;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const DPR = () => Math.min(2, window.devicePixelRatio || 1);
+  const LITE = () => Boolean(window.PMLite); // set by the app's /m/noel page on Android: a lighter sky
+  const DPR = () => Math.min(LITE() ? 1.5 : 2, window.devicePixelRatio || 1);
   const WARM = ['255,214,140', '255,190,110', '255,236,190'];
   let raf = 0;
   let on = false;
@@ -344,7 +345,7 @@
    * the bough is shaken and a few tired ones blink out now and then, and snow that settles on it is shaken off in puffs.
    * The picture is drawn once; each frame only moves narrow strips of it, so it stays light on phones. ---------- */
   let G = null; let gar = null; const GH = 108; const PAD = 14;
-  const lite = (() => { const cn = navigator.connection || {}; return Boolean(cn.saveData) || (navigator.hardwareConcurrency || 8) <= 4; })();
+  const lite = (() => { const cn = navigator.connection || {}; return LITE() || Boolean(cn.saveData) || (navigator.hardwareConcurrency || 8) <= 4; })();
   function topGarland() {
     if (!G) { G = document.createElement('canvas'); G.id = 'xmas-garland'; G.setAttribute('aria-hidden', 'true'); document.body.appendChild(G); }
     const w = window.innerWidth; const phone = w < 700; const s = phone ? 0.8 : 1;
@@ -363,7 +364,7 @@
     gar = dressed(w, GH, { y0: 30, sag: phone ? 12 : 16, n, s, frost: 0.35, clumps: Math.round(n * 6), gap: phone ? 20 : 24, pearls: 'white', ribbon: P.bow, bows, bowCol: P.bow, holly: holly2, snowberry: berries, cones, orns, orL: [5, 26] });
     sizeCanvas(G, w, GH + PAD * 2, gar.d); gar.x = G.getContext('2d'); gar.look = NOEL() ? 'noel' : 'std'; gar.n = n;
     // the springs: one every 12 px (14 on phones), tied down hard at the bows and the screen's edges
-    const ND = phone ? 14 : 12; const N = Math.ceil(w / ND) + 1;
+    const ND = LITE() ? 16 : phone ? 14 : 12; const N = Math.ceil(w / ND) + 1; // 16 in the app's lighter mode on Android
     gar.nd = ND; gar.N = N; gar.dy = new Float32Array(N); gar.vy = new Float32Array(N); gar.dx = new Float32Array(N); gar.vx = new Float32Array(N);
     gar.free = new Float32Array(N); gar.snow = new Float32Array(N); gar.push = new Float32Array(N); gar.wt = new Float32Array(N);
     for (let i = 0; i < N; i += 1) { const u = Math.min(1, (i * ND) / w); gar.free[i] = Math.sin(Math.PI * frac(u * n)) ** 0.8; gar.snow[i] = Math.random() * 0.4; }
@@ -504,7 +505,7 @@
     if (!C) { C = document.createElement('canvas'); C.id = 'xmas-snow'; C.setAttribute('aria-hidden', 'true'); document.body.appendChild(C); }
     const w = window.innerWidth; const h = window.innerHeight;
     sn = sizeCanvas(C, w, h).x;
-    const n = Math.min(still() ? 150 : 420, Math.round((w * h) / (still() ? 6500 : 2300)));
+    const n = Math.min(still() ? 150 : (LITE() ? 220 : 420), Math.round((w * h) / (still() ? 6500 : (LITE() ? 4200 : 2300))));
     flakes = Array.from({ length: n }, () => { const z = Math.random(); return { x: Math.random() * w, y: Math.random() * h, z, r: 0.7 + z * z * 4, s: 0.45 + z * 1.6, w: Math.random() * 7 }; });
     paintSnow(0, false);
   }
@@ -581,6 +582,7 @@
   function frame(t) {
     raf = 0;
     if (!on || document.hidden || still()) { lastT = 0; return; }
+    if (LITE() && lastT && t - lastT < 30) { raf = requestAnimationFrame(frame); return; } // lite: about 30 frames a second
     const dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0.016; lastT = t;
     if (gar && G) gar.top = G.getBoundingClientRect().top;
     if (!H.classList.contains('xmas-no-garland')) paintGarland(t, dt);
@@ -615,6 +617,19 @@
     // for the characters in /js/xmas-noel.js: a push on the rope (px/s, + down), a weight resting on it this frame,
     // the breeze at x, and the wake of something flying past at (x, y)
     poke(x, imp, rad) { poke(x * (gar ? gar.w / window.innerWidth : 1), imp, rad); },
+    // a touch passed in from outside the page (the app's /m/noel overlay cannot be touched itself): x, y on the screen,
+    // move = the finger is sliding (dx, dy since the last call) rather than just landing
+    touch(x, y, move, dx, dy) {
+      if (!on || !gar || still() || H.classList.contains('xmas-no-garland')) return;
+      if (Math.abs(y - ropeY(x)) > 34) return;
+      poke(x, move ? Math.max(-120, Math.min(120, (dy || 0) * 4 + (dx || 0) * 0.4)) : 110, move ? 30 : 34);
+    },
+    // a scroll passed in from outside the page: dy in px since the last call
+    shake(dy) {
+      if (!on || !gar || still()) return;
+      const imp = Math.max(-45, Math.min(45, -(Number(dy) || 0) * 0.5));
+      for (let i = 1; i < gar.N - 1; i += 1) gar.vy[i] += imp * gar.free[i];
+    },
     weigh(x, px) { weigh(x * (gar ? gar.w / window.innerWidth : 1), px); },
     wind(x) { return still() ? 0 : windAt(x, performance.now()); },
     wake(x, y, strength, dt) {

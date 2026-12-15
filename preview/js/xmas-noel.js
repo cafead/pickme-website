@@ -422,7 +422,7 @@
   const H = document.documentElement;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const conn = navigator.connection || {};
-  const lite = Boolean(conn.saveData || /(^|-)2g|3g/.test(conn.effectiveType || '')) || (navigator.hardwareConcurrency || 8) <= 4;
+  const lite = Boolean(window.PMLite || conn.saveData || /(^|-)2g|3g/.test(conn.effectiveType || '')) || (navigator.hardwareConcurrency || 8) <= 4;
   const DPR = () => Math.min(lite ? 1.5 : 2, window.devicePixelRatio || 1);
   const rnd = (a, b) => a + Math.random() * (b - a);
   const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -682,7 +682,7 @@
     if (!P.peek) {
       if (t < P.peekNext) return;
       const ph = pickPhoto(); P.peekNext = t + rnd(7, 13); if (!ph) return;
-      const r = ph.r; const fromTop = Math.random() < 0.4 || r.width > P.w * 0.7;
+      const r = ph.r; const fromTop = Math.random() < 0.4 || r.width > P.w * 0.7 || ph.el.getAttribute('data-noel') === 'top';
       const right = r.right < P.w - 70 ? (r.left > 70 ? Math.random() < 0.5 : true) : false;
       const round = parseFloat(getComputedStyle(ph.el).borderTopLeftRadius) >= Math.min(r.width, r.height) * 0.4;
       P.peek = { el: ph.el, t0: t, fromTop, right, round, dur: rnd(3.6, 5), seed: Math.floor(rnd(1, 99)) };
@@ -715,7 +715,7 @@
     c.restore();
   }
   function runnerTick(c, t, dt) {
-    if (off('elf')) return;
+    if (off('elf') || H.classList.contains('xmas-no-runner')) return; // xmas-no-runner: the app, where it would cross the order bar
     if (!P.runner) {
       if (t < P.runNext) return;
       P.runNext = t + rnd(22, 38); if (window.scrollY < 200) return;
@@ -909,7 +909,8 @@
     if (t > P.escNext && P.esc.length < 2) {
       P.escNext = t + rnd(4, 8);
       const ph = pickPhoto();
-      if (ph && !P.esc.some((e) => e.el === ph.el) && (!P.peek || P.peek.el !== ph.el)) {
+      // data-noel="top" (the app's menu photos): nobody runs out sideways over the prices
+      if (ph && ph.el.getAttribute('data-noel') !== 'top' && !P.esc.some((e) => e.el === ph.el) && (!P.peek || P.peek.el !== ph.el)) {
         const r = ph.r; const deer = Math.random() < 0.62;
         const dir = r.left + r.width / 2 < P.w / 2 ? 1 : -1;
         const round = parseFloat(getComputedStyle(ph.el).borderTopLeftRadius) >= Math.min(r.width, r.height) * 0.4;
@@ -975,6 +976,7 @@
   let raf = 0; let on = false; let last = 0;
   function frame(ms) {
     raf = 0; if (!on || document.hidden) return;
+    if (window.PMLite && last && ms / 1000 - last < 0.03) { raf = requestAnimationFrame(frame); return; } // lite: about 30 frames a second
     const t = ms / 1000; const dt = Math.min(0.05, last ? t - last : 0.016); last = t;
     if (S.vis) heroFrame(t, dt, false);
     pageFrame(t, dt);
