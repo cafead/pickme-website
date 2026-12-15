@@ -387,8 +387,8 @@
     for (let i = 0; i < M; i += 1) {
       const wv = windAt(xs[i]); const a = Math.abs(wv);
       // the wind lifts the swag (it billows toward us), with a flutter that runs along it
-      f[i] += -(a * 22 + a * a * 30) - Math.sin(WN.t * 3.1 - xs[i] * 0.02 * WN.dir) * a * 14;
-      dx[i] = wv * 2.6;
+      f[i] += -(a * 36 + a * a * 40) - (Math.sin(WN.t * 3.1 - xs[i] * 0.02 * WN.dir) + 0.6 * Math.sin(WN.t * 5.3 - xs[i] * 0.045 * WN.dir)) * a * 62;
+      dx[i] = wv * 6 + Math.sin(WN.t * 1.3 - xs[i] * 0.012 * WN.dir) * a * 2.5;
     }
     const K = 70; const K0 = 16; const C = 1.9;
     for (let i = 0; i < M; i += 1) {
@@ -443,7 +443,8 @@
     gar.orns.forEach((o) => {
       const [ox, oy] = dispAt(o.x); const pdx = o.pdx === undefined ? ox : o.pdx; const pv = o.pv || 0;
       const vx = (ox - pdx) / dt; const ax = (vx - pv) / dt; o.pdx = ox; o.pv = vx;
-      o.om += (-o.k * o.th - 1.3 * o.om + windAt(o.x) * 2.2 - ax * 0.012) * dt; o.th = Math.max(-0.9, Math.min(0.9, o.th + o.om * dt));
+      const ow = windAt(o.x);
+      o.om += (-o.k * o.th - 1.3 * o.om + ow * 8 + Math.sin(WN.t * 1.9 + o.p) * Math.abs(ow) * 7 - ax * 0.03) * dt; o.th = Math.max(-0.9, Math.min(0.9, o.th + o.om * dt));
       k.save(); k.translate(o.x + ox, o.y + oy); k.rotate(-o.th); k.drawImage(o.spr, -o.hx, 0, o.sw, o.sh); k.restore();
     });
     // snow shaken off the boughs
