@@ -390,7 +390,7 @@
       f[i] += -(a * 36 + a * a * 40) - (Math.sin(WN.t * 3.1 - xs[i] * 0.02 * WN.dir) + 0.6 * Math.sin(WN.t * 5.3 - xs[i] * 0.045 * WN.dir)) * a * 62;
       dx[i] = wv * 6 + Math.sin(WN.t * 1.3 - xs[i] * 0.012 * WN.dir) * a * 2.5;
     }
-    const K = 70; const K0 = 11; const C = 1.7;
+    const K = 70; const K0 = 16; const C = 1.9;
     for (let i = 0; i < M; i += 1) {
       const l = i ? y[i - 1] : 0; const r = i < M - 1 ? y[i + 1] : 0;
       v[i] += (K * (l + r - 2 * y[i]) - K0 * y[i] - C * v[i] + f[i]) * dt; f[i] = 0;
