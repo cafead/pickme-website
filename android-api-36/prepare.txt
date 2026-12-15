@@ -1,0 +1,10 @@
+{"ok":true,"token":"eyJjIjoiY19iM2MyYTdkYjJjMDYzOWNkIiwidiI6MSwiZXhwIjoyMTEyNjU4
+{"ok":true,"rev":14}
+wheel on 200 true
+sita token true
+order pickup 200 {"ok":true,"id":"PM-261215-KN94","key":"46702ac9e952c0c63bcd35f2","total":420,"points":null,"welcome":0,"wheel":null,"te
+paid 200
+spin ready
+{"ok":true,"rev":15}
+{"ok":true,"on":true,"rules":"discount","maxRs":0,"days":7}
+{"ok":true,"on":true,"rules":"cashback","maxRs":0,"days":7}
