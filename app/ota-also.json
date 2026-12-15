@@ -1,0 +1,4 @@
+{
+  "runtimes": [],
+  "note": "Older runtimes that also get each [app-live] over-the-air update. Add \"n3\" (store app 2.1.0) only on the owner's yes, and only while src/native.js hides what n3 lacks (voice notes, file sending, saving the QR). Never list a runtime whose app is missing a native part the JavaScript uses without such a check."
+}

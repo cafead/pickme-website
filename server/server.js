@@ -460,6 +460,7 @@ const auth = new Store('auth.json', {});
 const trash = new Store('trash.json', []);
 // Version 11: accounts, points, table calls, sold out, sales, backups (server/customers.js, mounted below).
 let CUST = null;
+let SPIN = null; // 14 Dec 2026: cashback wheel in the customers' app (server/spin.js)
 let GROW = null; // version 16: referrals, offer notifications, Google review asks, profile photos (server/grow.js)
 let BILLS = null; // billing and stock (version 13), set further down
 // Version 12: drivers, delivery tracking and push notifications (server/delivery.js).
@@ -856,7 +857,9 @@ app.get(['/driver', '/driver/', '/driver.html'], (req, res) => { res.set('Cache-
 const mapsKey = () => ((content.get().features || {}).googleMap === false ? '' : String(process.env.GOOGLE_MAPS_KEY || '').trim());
 app.get('/api/maps', (req, res) => { res.set('Cache-Control', 'no-cache'); res.json({ key: mapsKey() }); });
 // Map pages shown inside the phone app (version 12): choose the delivery spot, and follow the driver.
-const MAP_PAGES = { pick: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-pick.html'), 'utf8')), track: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-track.html'), 'utf8')) };
+const MAP_PAGES = { pick: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-pick.html'), 'utf8')), track: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-track.html'), 'utf8')),
+  // 14 Dec 2026: the website's Noel Christmas look (garland, snow, Santa, robin, reindeer), see-through over the app
+  noel: stamp(fs.readFileSync(path.join(ROOT, 'public', 'm-noel.html'), 'utf8')) };
 app.get('/m/:page', (req, res) => {
   const html = MAP_PAGES[req.params.page];
   if (!html) return res.sendStatus(404);
@@ -1427,6 +1430,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   // Account and points (server/customers.js): links the order to a signed-in customer and takes points off.
   const pointsError = await CUST.onPlace(order, b, req);
   if (pointsError) return bad(res, pointsError);
+  if (SPIN) SPIN.stamp(order);
   // Fonepay checkout (9 Dec 2026): the order waits as a draft until Fonepay itself says the money arrived.
   if (fpAsked) {
     if (!(order.total >= 1)) { order.payment = { method: 'later', proof: '', txn: '' }; }
@@ -1642,6 +1646,7 @@ app.get('/api/orders/:id/status', limit('status', 600, 15 * 60e3), (req, res) =>
   const last = (o.log || [])[(o.log || []).length - 1];
   res.json({
     ...(TEAM ? TEAM.statusExtra(o) : {}),
+    ...(SPIN && SPIN.brief(o) ? { spin: SPIN.brief(o) } : {}),
     id: o.id, status: o.status, paid: Boolean(o.paid), type: o.type, total: o.total, createdAt: o.createdAt, cancelLeft: cancelLeft(o), cancelledBy: o.cancelledBy || '',
     updatedAt: last ? last.at : o.createdAt, schedule: o.schedule, hasWhole: Boolean(o.hasWhole), tableNo: o.tableNo || '',
     points: o.points ? { used: o.points.used || 0, asked: o.points.asked || 0, approved: o.points.approved } : null, pointsEarned: o.pointsEarned || 0,
@@ -2311,6 +2316,11 @@ CAFE = require('./cafe')({
 });
 GROW = require('./grow')({ app, Store, json, str, bad, limit, content, orders, admin, audit, CUST, DELIV, rawImage, sniffImage, UPLOADS, NP_OFFSET });
 CUST.useGrow(GROW);
+SPIN = require('./spin')({
+  app, Store, json, str, bad, limit, orders, admin, audit, CUST, sameKey,
+  billTotal: (o) => { const bl = BILLS && o && o.billNo ? BILLS.book.get().bills.find((v) => v.no === o.billNo && !v.cancelled) : null; return bl ? Number(bl.total) || 0 : null; },
+});
+CUST.useSpin(SPIN);
 // Fonepay dynamic QR (server/fonepay.js, 9 Dec 2026).
 FP = require('./fonepay')({
   app, Store, json, str, bad, limit, orders, allow, audit, who,
@@ -2356,6 +2366,7 @@ function makeBackup(full, opts) {
     if (!light) for (const f of fs.readdirSync(PROOFS)) if (PROOF_NAME.test(f)) zip.addLocalFile(path.join(PROOFS, f), 'proofs/');
     CUST.addToBackup(zip);
     GROW.addToBackup(zip);
+    SPIN.addToBackup(zip);
     BILLS.addToBackup(zip);
     CAFE.addToBackup(zip);
     FP.addToBackup(zip);
@@ -2398,6 +2409,7 @@ async function restoreBackup(buf, by) {
   }
   Object.assign(out, await CUST.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await GROW.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
+  Object.assign(out, await SPIN.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await BILLS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await FP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));

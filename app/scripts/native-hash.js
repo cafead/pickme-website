@@ -32,7 +32,9 @@ function fingerprint() {
   for (const f of ['plugins/with-bank-queries.js', 'src/fonepay-banks.json']) if (fs.existsSync(path.join(dir, f))) h.update(read(f));
   // app.config.js, without the lines that change on every build (version numbers come from the environment).
   // The test-build lines at the end (GitHub emulator / simulator tests only) are left out too.
-  h.update(String(read('app.config.js')).replace(/^.*STORE_VERSION = .*$/m, '').replace(/\n\/\/ test build:[\s\S]*$/, '\n'));
+  // 15 Dec 2026: the PM_RUNTIME lines (an update published again for an older runtime) change no native part either.
+  h.update(String(read('app.config.js')).replace(/^.*STORE_VERSION = .*$/m, '').replace(/\n\/\/ test build:[\s\S]*$/, '\n')
+    .replace(/^\/\/ PM_RUNTIME[^\n]*\n\/\/[^\n]*\nconst RUNTIME = [^\n]*\n/m, '').replace(/\bRUNTIME,/g, 'NATIVE.runtime,'));
   return h.digest('hex').slice(0, 16);
 }
 

@@ -6,6 +6,7 @@ import { useApp } from './store';
 import { STATUS, BOOKING_STATUS, rs, t12, finished } from './logic';
 import { Script, Title, Body, Small, Sheet, Button, Card, Note } from './ui';
 import { tableCall, cancelOrder } from './api';
+import { SpinCard } from './Spin';
 
 const TYPE = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery' };
 const clock = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const h = d.getHours(); return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -67,6 +68,7 @@ export default function Orders({ openOrder, go, openChat }) {
             </View>
             <View style={{ alignItems: 'flex-end', gap: 8 }}>
               <View style={[s.pill, { borderColor: color(o) }]}><Text style={[s.pillText, { color: color(o) }]}>{info.label}</Text></View>
+              {o.spin && o.spin.state === 'ready' ? <View style={[s.pill, { borderColor: C.gold, backgroundColor: C.goldSoft }]}><Text style={[s.pillText, { color: C.goldDark }]}>🎡 Spin to win</Text></View> : null}
               {/* Next build (owner, 5 Dec 2026): every order has its own chat with the cafe, about that order. */}
               {o.kind !== 'booking' && o.key && openChat ? (
                 <Pressable onPress={() => openChat(o)} style={({ pressed }) => [s.help, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`Help (Chat with us) about order ${o.id}`} testID={`help-${o.id}`} hitSlop={6}>
@@ -126,6 +128,7 @@ export function OrderSheet({ id, onClose, openChat }) {
           ))}
         </View>
       ) : null}
+      {o.kind !== 'booking' ? <SpinCard o={o} /> : null}
       {o.type === 'delivery' && d && !finished(o) && (riderAnswered(d) || d.unreach) ? (
         <Card style={{ marginTop: 14 }}>
           {/* Next build (5 Dec 2026): the server's one line of what has really happened (d.stage). */}

@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import * as api from './src/api';
 import { Pressable } from './src/press';
 import { StatusBar } from 'expo-status-bar';
-import { xmasLook, XmasGarland, XmasSnow } from './src/Xmas';
+import { xmasLook, useXmasMine, XmasGarland, XmasSnow, XmasSky } from './src/Xmas';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store';
 import { setupNotifications } from './src/notify';
@@ -179,6 +179,9 @@ function Shell() {
   // so a box near the bottom (Book a table: name, phone) stayed hidden behind it. The screen now ends above the
   // keyboard, and the bottom bar and the order bar step aside while it is up.
   const [kb, setKb] = useState(false);
+  // Christmas look: the cafe's switch (content.christmas) and this customer's own (Me > App settings > Christmas look)
+  const xmasMine = useXmasMine();
+  const [tabsH, setTabsH] = useState(0);
   useEffect(() => {
     const ios = Platform.OS === 'ios';
     const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
@@ -202,7 +205,7 @@ function Shell() {
   }
 
   const tabList = TABS;
-  const xm = xmasLook(content);
+  const xm = xmasMine ? xmasLook(content) : null;
 
   const count = cart.reduce((s, l) => s + l.qty, 0);
   const total = cart.reduce((s, l) => s + l.qty * l.price, 0);
@@ -221,7 +224,7 @@ function Shell() {
 
   return (
     <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={{ flex: 1, backgroundColor: C.bg, paddingTop: inset.top }}>
-      {xm && xm.garland ? <XmasGarland /> : null}
+      {xm && xm.garland ? <XmasGarland look={xm} /> : null}
       <View style={{ flex: 1 }}>
         {tab === 'home' ? <Home go={go} openEvent={setEvent} orderUsual={orderUsual} /> : null}
         {tab === 'menu' ? <Menu go={go} pickItem={pickItem} /> : null}
@@ -239,8 +242,9 @@ function Shell() {
         </Pressable>
       ) : null}
 
-      {xm && xm.snow ? <XmasSnow /> : null}
-      <View style={[st.tabs, { paddingBottom: Math.max(inset.bottom, 8) }, xm && { backgroundColor: xm.band, borderTopColor: xm.mark }, kb && { display: 'none' }]}>
+      {xm && xm.snow ? <XmasSnow look={xm} /> : null}
+      {xm && tabsH ? <XmasSky look={xm} top={inset.top} bottom={tabsH} active={!kb} /> : null}
+      <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h && h !== tabsH) setTabsH(h); }} style={[st.tabs, { paddingBottom: Math.max(inset.bottom, 8) }, xm && { backgroundColor: xm.band, borderTopColor: xm.mark }, kb && { display: 'none' }]}>
         {tabList.map((t) => (
           <Pressable key={t.id} onPress={() => setTab(t.id)} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} accessibilityLabel={t.label}>
             <Text style={[st.tabIcon, tab === t.id && { opacity: 1 }]}>{t.icon}</Text>

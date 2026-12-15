@@ -21,6 +21,7 @@ module.exports = function customers(x) {
 
   const people = new Store('customers.json', []);
   let G = null; // version 16: the referral / offers module (grow.js), set once it exists
+  let SP = null; // 14 Dec 2026: the cashback wheel (spin.js)
   const points = new Store('points.json', []);
   const calls = new Store('calls.json', []);
   const soldout = new Store('soldout.json', { date: '', ids: [] });
@@ -584,7 +585,7 @@ module.exports = function customers(x) {
     }).slice(0, 100);
   }
   // Points page (next build, 7 Dec 2026): the newest 40 ledger lines as history (kind, amount, date, order).
-  const HIST = { earn: 'Order', spend: 'Used on an order', refund: 'Given back (order cancelled)', reverse: 'Taken back (order cancelled)', adjust: 'From the cafe', birthday: 'Birthday gift', closed: 'Closed', referral: 'Friend you referred', expire: 'Ran out' };
+  const HIST = { earn: 'Order', spend: 'Used on an order', refund: 'Given back (order cancelled)', reverse: 'Taken back (order cancelled)', adjust: 'From the cafe', birthday: 'Birthday gift', closed: 'Closed', referral: 'Friend you referred', expire: 'Ran out', cashback: 'Cashback from the wheel' };
   const historyOf = (phone) => {
     const p = normPhone(phone);
     return points.get().filter((l) => l.phone === p).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40)
@@ -765,6 +766,7 @@ module.exports = function customers(x) {
       if (n > 0) { await addPoints(o.phone, n, 'earn', { order: o.id, by }); o.pointsEarned = n; o.log.push({ at: new Date().toISOString(), by, what: `${n} points added` }); }
     }
     if (o.status === 'cancelled' && before !== 'cancelled') {
+      if (SP) await SP.onCancel(o, by).catch((e) => console.error(`Wheel cashback ${o.id}: ${e.message}`));
       if (o.pointsEarned) { await addPoints(o.phone, -o.pointsEarned, 'reverse', { order: o.id, by, note: 'Order cancelled' }); o.log.push({ at: new Date().toISOString(), by, what: `${o.pointsEarned} points taken back` }); o.pointsEarned = 0; }
       if (o.points && o.points.used && o.points.approved && !o.points.refunded) {
         await addPoints(o.phone, o.points.used, 'refund', { order: o.id, by, note: 'Order cancelled' });
@@ -1117,5 +1119,5 @@ ${store ? `<meta name="apple-itunes-app" content="app-id=${esc((/id(\d+)/.exec(s
     if (n > 0) await addPoints(o.phone, n, 'adjust', { order: o.id, by, note: `Kept as points: ${o.id} not delivered / cancelled` });
     return '';
   }
-  return { onCashReceived, creditOrder, useGrow: (g) => { G = g; }, useBackup: (f) => { wholeBackup = f; }, orderSms, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
+  return { onCashReceived, creditOrder, useGrow: (g) => { G = g; }, useSpin: (sp) => { SP = sp; }, useBackup: (f) => { wholeBackup = f; }, orderSms, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
 };

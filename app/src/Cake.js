@@ -38,7 +38,7 @@ export default function Cake({ preselect, startCheckout }) {
       {k.text ? <Body style={{ marginTop: 6 }}>{k.text}</Body> : null}
 
       <View style={[st.big, shadow]}>
-        <Photo uri={cakePhoto(c, cake.item)} style={{ width: '100%', height: 230 }} />
+        <Photo uri={cakePhoto(c, cake.item)} style={{ width: '100%', height: 230 }} noel />
         {/* The cake's name is on the chooser below (owner, 29 Nov 2026); only its description stays here. */}
         {cake.item.desc ? <View style={{ padding: 14 }}><Small>{cake.item.desc}</Small></View> : null}
       </View>

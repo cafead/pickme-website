@@ -135,7 +135,7 @@ const Item = memo(function Item({ it, g, fav, onFav, onPick, onCake }) {
   const prices = (it.prices || []).filter((p) => Number(p.price) > 0);
   return (
     <View style={[st.item, (off || later) && { opacity: 0.6 }]}>
-      <View style={st.ring}><Photo uri={it.image} style={st.pic} round /></View>
+      <View style={st.ring}><Photo uri={it.image} style={st.pic} round noel="top" /></View>
       <Pressable onPress={() => onFav(it.id)} style={st.heart} hitSlop={8} accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={`${fav ? 'Remove from' : 'Add to'} favourites: ${it.name}`}>
         <Text style={[st.heartText, fav && { color: '#C4434B' }]}>{fav ? '♥' : '♡'}</Text>
       </Pressable>

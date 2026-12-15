@@ -41,10 +41,14 @@ for NAME in "$@"; do
   fi
   [ -z "$LIST" ] && LIST=$(cd "$HERE/flows" && ls *.yaml)
   echo "checks this time: $LIST"
+  # 15 Dec 2026: the server's own Christmas dates turn the look on for every check; only flow 08 checks it
+  bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1
   for F in $LIST; do
+    case "$F" in 08-*) bash "$HERE/xmas.sh" on >> "$OUT/prepare.txt" 2>&1 ;; esac
     echo "=== $F $(date +%T)"; ( cd "$OUT" && maestro --device "$UDID" test "$HERE/flows/$F" > "$OUT/log-$F.txt" 2>&1 ) & pid=$!
     ( sleep 900; kill $pid 2>/dev/null ) & w=$!; wait $pid; r=$?; kill $w 2>/dev/null
     echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${F%.yaml}"; tail -12 "$OUT/log-$F.txt"; }; gather
+    case "$F" in 08-*) bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1 ;; esac
   done
   cp /tmp/server.log "$OUT/server-log.txt" 2>/dev/null
   xcrun simctl shutdown "$UDID" 2>/dev/null; rm -f "$OUT/.start"

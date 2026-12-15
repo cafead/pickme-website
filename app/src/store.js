@@ -169,6 +169,8 @@ export function AppProvider({ children }) {
         if (info) notify(`${o.kind === 'booking' ? 'Table booking' : 'Order'} ${o.id}: ${info.label}`, info.text);
       }
       const { quiet, ...rest } = s;
+      // 14 Dec 2026: the cashback wheel opens once the order is paid.
+      if (s.spin && s.spin.state === 'ready' && !(o.spin && o.spin.state === 'ready')) notify("Santa's magical wheel 🎅", `Order ${o.id} is paid. Open it to spin for up to 50% cashback.`);
       return { ...o, ...rest, kind: o.kind, key: o.key, checkedAt: Date.now() };
     }));
   }, []);
@@ -191,6 +193,8 @@ export function AppProvider({ children }) {
   const setQty = useCallback((uid, qty) => setCart((list) => (qty <= 0 ? list.filter((l) => l.uid !== uid) : list.map((l) => (l.uid === uid ? { ...l, qty: Math.min(50, qty) } : l)))), []);
   const clearCart = useCallback(() => setCart([]), []);
   const addOrder = useCallback((o) => setOrders((list) => [o, ...list].slice(0, 60)), []);
+  // A few fields of one kept order (the wheel's result, 14 Dec 2026).
+  const patchOrder = useCallback((id, fields) => setOrders((list) => list.map((o) => (o.id === id ? { ...o, ...fields } : o))), []);
   // Removing past orders from the list (the cafe keeps them). Removed ones do not come back from the account.
   const removeOrder = useCallback((ids) => {
     const list = Array.isArray(ids) ? ids : [ids];
@@ -226,9 +230,9 @@ export function AppProvider({ children }) {
     content, loadError, refresh, ready, platform: Platform.OS,
     cart, addToCart, setQty, clearCart,
     profile, setProfile,
-    orders, addOrder, removeOrder, checkOrders: check,
+    orders, addOrder, patchOrder, removeOrder, checkOrders: check,
     device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses,
-  }), [favourites, toggleFav, offers, setOffers, updates, setUpdates, content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses]);
+  }), [favourites, toggleFav, offers, setOffers, updates, setUpdates, content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, patchOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses]);
 
   return React.createElement(Ctx.Provider, { value }, children);
 }
