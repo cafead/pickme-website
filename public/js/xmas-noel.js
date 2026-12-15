@@ -328,7 +328,50 @@
     c.restore();
   }
 
-  root.NoelRig = { reindeer, deerHead, snowman, robin, gift, seeded, lerp, clamp, frac, TAU, GIFTS };
+  /* ================= a red squirrel (15 Dec 2026) =================
+   * Drawn facing right, feet at y = 0. o: x, y, s, dir, q (bounding stride 0..1, grows while running), run (0 sitting
+   * up .. 1 bounding), tail (flick 0..1), look (head turn), blink, t. */
+  function squirrel(c, o) {
+    const run = o.run || 0; const q = frac(o.q || 0); const t = o.t || 0;
+    const hop = run * Math.max(0, Math.sin(q * TAU)) * 7; const stretch = run * Math.sin(q * TAU) * 0.18;
+    c.save(); c.translate(o.x, o.y - hop); c.scale(o.s * (o.dir || 1), o.s);
+    const pitch = run * Math.sin(q * TAU + 0.6) * 0.18 - (1 - run) * 0.55; // sits up when still
+    // the tail: a big bushy S that waves behind, drawn as soft layered strokes
+    const wv = Math.sin(t * 3 + q * TAU) * (0.3 + run * 0.4) + (o.tail || 0) * Math.sin(t * 22) * 0.5;
+    const tail = new Path2D();
+    tail.moveTo(-10, -8);
+    tail.bezierCurveTo(-26, -6 + wv * 4, -34, -22 - wv * 6, -24, -34 - run * -8);
+    tail.bezierCurveTo(-16, -44 + run * 8, -4 - wv * 6, -42 + run * 10, -8, -32 + run * 6);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    [[16, '#7A3A16'], [12, '#9B4E22'], [8, '#B9652F'], [3.5, 'rgba(232,170,110,.8)']].forEach(([lw, col]) => { c.strokeStyle = col; c.lineWidth = lw; c.stroke(tail); });
+    c.save(); c.rotate(pitch);
+    // hind leg and haunch
+    const kick = run * Math.cos(q * TAU);
+    c.fillStyle = '#8E4520'; c.beginPath(); c.ellipse(-6, -7, 7, 6, -0.3, 0, TAU); c.fill();
+    c.strokeStyle = '#6E3416'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-6, -3); c.lineTo(-8 - kick * 5, 0 + Math.abs(kick) * -1); c.lineTo(-3 - kick * 6, 0.5); c.stroke();
+    // the body
+    const g = c.createLinearGradient(0, -16, 0, 0); g.addColorStop(0, '#B4602D'); g.addColorStop(1, '#8B4420');
+    c.fillStyle = g; c.beginPath(); c.ellipse(1, -9, 11 * (1 + stretch), 6.4 * (1 - stretch * 0.5), -0.1, 0, TAU); c.fill();
+    c.fillStyle = '#F1E1C4'; c.beginPath(); c.ellipse(5, -5.5, 6.5, 3.4, 0.2, 0, TAU); c.fill();
+    // front paws
+    c.strokeStyle = '#7A3A16'; c.lineWidth = 2; c.beginPath(); c.moveTo(7, -6); c.lineTo(9 + kick * 4 * (run > 0.3 ? -1 : 0), -1 + (1 - run) * -3); c.stroke();
+    // the head
+    c.save(); c.translate(11, -14); c.rotate((o.look || 0) - pitch * 0.6);
+    c.fillStyle = '#A9572A'; c.beginPath(); c.ellipse(0, 0, 6, 5, 0.2, 0, TAU); c.fill();
+    c.beginPath(); c.moveTo(3, -1); c.quadraticCurveTo(9, 0, 8.5, 2.5); c.quadraticCurveTo(5, 4, 1, 3); c.fill();
+    c.fillStyle = '#F1E1C4'; c.beginPath(); c.ellipse(4, 2.6, 3.4, 1.6, 0.2, 0, TAU); c.fill();
+    // ear with its winter tuft
+    c.fillStyle = '#8E4520'; c.beginPath(); c.moveTo(-2, -3); c.lineTo(-1, -10); c.lineTo(2, -4); c.fill();
+    c.strokeStyle = '#6E3416'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-1, -9); c.lineTo(-2, -12.5); c.moveTo(-1, -9); c.lineTo(0, -12.6); c.stroke();
+    c.fillStyle = '#1A0F08'; c.beginPath(); c.ellipse(3, -1, 1.5, 1.6 * Math.max(0.12, 1 - (o.blink || 0)), 0, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(3.5, -1.6, 0.45, 0, TAU); c.fill();
+    c.fillStyle = '#2A1810'; c.beginPath(); c.arc(8.4, 1.6, 0.9, 0, TAU); c.fill();
+    c.restore();
+    c.restore();
+    c.restore();
+  }
+
+  root.NoelRig = { reindeer, deerHead, snowman, robin, squirrel, gift, seeded, lerp, clamp, frac, TAU, GIFTS };
 }(typeof window !== 'undefined' ? window : globalThis));
 
 /* ---------------- the Noel scene on the website ----------------
@@ -410,16 +453,19 @@
     return true;
   }
 
-  function swagAt(sw, t) { return [lerp(sw.a, sw.b, t), sw.y + Math.sin(Math.PI * t) * sw.sag]; }
+  function swagAt(sw, t) { const b = sw.blow || 0; const m = Math.sin(Math.PI * t); return [lerp(sw.a, sw.b, t) + b * 3 * m, sw.y + m * sw.sag * (1 - b * 0.12) + (sw.bob || 0) * m]; }
   function drawLights(c, t, still) {
+    const hr = !still && S.cv ? S.cv.getBoundingClientRect() : null;
     for (const sw of S.swags) {
+      if (hr && window.PMXmas && window.PMXmas.wind) { const W = window.PMXmas.wind(hr.left + (sw.a + sw.b) / 2); sw.blow = lerp(sw.blow || 0, W, 0.06); sw.bob = Math.sin(t * 1.7 + sw.a * 0.01) * W * 1.6; } else { sw.blow = 0; sw.bob = 0; }
       c.strokeStyle = 'rgba(30,24,20,.75)'; c.lineWidth = 1.1; c.beginPath();
       for (let i = 0; i <= 30; i += 1) { const [px, py] = swagAt(sw, i / 30); if (i) c.lineTo(px, py); else c.moveTo(px, py); }
       c.stroke();
       sw.bulbs.forEach((b, i) => {
         const [bx, by0] = swagAt(sw, b.t); const by = by0 + 4;
         const chase = 0.5 + 0.5 * Math.sin(t * 1.8 - i * 0.55); const tw = 0.6 + 0.4 * Math.sin(t * 3.1 + b.p);
-        const a = still ? 0.9 : clamp(0.35 + chase * 0.45 + tw * 0.2, 0, 1);
+        let a = still ? 0.9 : clamp(0.35 + chase * 0.45 + tw * 0.2 + 0.06 * Math.sin(t * 10.3 + b.p * 5), 0, 1);
+        if (!still) { if (b.out > 0) { b.out -= 1 / 60; a *= Math.random() < 0.35 ? 0.6 : 0.12; } else if ((i + sw.bulbs.length) % 9 === 4 && Math.random() < 0.003) b.out = rnd(0.1, 0.45); }
         const g = c.createRadialGradient(bx, by, 0, bx, by, 14);
         g.addColorStop(0, `rgba(${b.c},${a * 0.55})`); g.addColorStop(0.3, `rgba(${b.c},${a * 0.18})`); g.addColorStop(1, `rgba(${b.c},0)`);
         c.fillStyle = g; c.beginPath(); c.arc(bx, by, 14, 0, TAU); c.fill();
@@ -538,14 +584,15 @@
     const k = t - r.t0;
     if (r.state === 'sit') {
       r.look = 0.25 * Math.sin(k * 2.2) * (Math.sin(k * 0.7) > 0 ? 1 : 0); r.tail = Math.max(0, Math.sin(k * 7)) * (k % 2.3 < 0.4 ? 1 : 0);
+      if (window.PMXmas && window.PMXmas.weigh) window.PMXmas.weigh(gx, 1.6);
       if (k > r.wait) {
         r.t0 = t; const roll = Math.random();
-        if (roll < 0.12) { r.state = 'away'; r.fx = gx; r.fy = gy; r.dir = Math.random() < 0.5 ? -1 : 1; }
+        if (roll < 0.12) { r.state = 'away'; r.fx = gx; r.fy = gy; r.dir = Math.random() < 0.5 ? -1 : 1; if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(gx, -26, 16); }
         else { r.state = 'hop'; r.from = r.u; r.to = clamp(r.u + (Math.random() < 0.5 ? -1 : 1) * rnd(0.025, 0.06), 0.15, 0.85); r.dir = r.to > r.from ? 1 : -1; }
       }
     } else if (r.state === 'hop') {
       const q = clamp(k / 0.26, 0, 1); r.u = lerp(r.from, r.to, q); [x, y] = garlandAt(r.u); hop = Math.sin(q * Math.PI); y -= hop * 10;
-      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(0.5, 2.4); }
+      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(0.5, 2.4); if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 30, 16); }
     } else if (r.state === 'away') {
       // flies off the screen, comes back a while later to a new spot
       const q = k / 1.6; flap = 1; x = r.fx + r.dir * q * P.w * 0.7; y = r.fy - Math.sin(Math.min(q, 1) * Math.PI * 0.5) * 40 + Math.sin(k * 9) * 3;
@@ -553,9 +600,43 @@
     } else if (r.state === 'back') {
       const q = clamp(k / 1.5, 0, 1); const [tx, ty] = garlandAt(r.u); flap = 1 - Math.max(0, (q - 0.85) / 0.15);
       x = lerp(tx - r.dir * P.w * 0.6, tx, ease(q)); y = lerp(ty - 60, ty, ease(q)) - Math.sin(q * Math.PI) * 20;
-      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(1, 2.5); }
+      if (q >= 1) { r.state = 'sit'; r.t0 = t; r.wait = rnd(1, 2.5); if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 42, 18); }
     }
     R.robin(c, { x, y, s, dir: r.dir, t, hop, flap, look: r.look, tail: r.tail });
+  }
+  /* --- a red squirrel that now and then scampers along the garland, bouncing it with every bound, stops to sit up and
+   * look about with a flick of its tail, scares the robin off if it gets too close, and runs on off the screen --- */
+  function squirrelTick(c, t, dt) {
+    if (off('garland') || off('elf')) { P.sq = null; return; }
+    if (!P.sq) {
+      if (t < P.sqNext) return;
+      P.sqNext = t + rnd(24, 42);
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      P.sq = { dir, u: dir > 0 ? -0.04 : 1.04, q: 0, run: 1, state: 'run', stopU: rnd(0.3, 0.7), t0: t, look: 0, tail: 0, lastFoot: 0 };
+    }
+    const q = P.sq; const s = P.w < 821 ? 0.62 : 0.78; const perU = 1 / Math.max(320, P.w);
+    if (q.state === 'run') {
+      q.run = Math.min(1, q.run + dt * 3); q.u += q.dir * 210 * s * perU * dt; q.q += dt * 2.6;
+      if ((q.stopU - q.u) * q.dir <= 0 && !q.stopped) { q.state = 'sit'; q.t0 = t; q.stopped = true; }
+      if (q.u < -0.08 || q.u > 1.08) { P.sq = null; return; }
+    } else {
+      const k = t - q.t0; q.run = Math.max(0, q.run - dt * 4);
+      q.look = 0.35 * Math.sin(k * 2.4) * (k > 0.5 ? 1 : 0); q.tail = k % 1.6 < 0.35 ? 1 : 0;
+      if (k > 2.8) { q.state = 'run'; q.q = 0; }
+    }
+    const [x, y] = garlandAt(clamp(q.u, 0, 1));
+    const [x2, y2] = garlandAt(clamp(q.u + q.dir * 0.01, 0, 1));
+    const ang = clamp(Math.atan2((y2 - y) * q.dir, Math.abs(x2 - x) || 1), -0.5, 0.5);
+    // every bound lands with a little thump on the rope; sitting, its weight rests there
+    const ph = frac(q.q);
+    if (q.run > 0.3 && ph < q.lastFoot && window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(x, 34, 20);
+    q.lastFoot = ph;
+    if (window.PMXmas && window.PMXmas.weigh) window.PMXmas.weigh(x, q.run > 0.3 ? 1.4 : 2.4);
+    if (P.robin && P.robin.state === 'sit') { const [rx] = garlandAt(P.robin.u); if (Math.abs(rx - x) < 80) { P.robin.state = 'away'; P.robin.t0 = t; const [fx, fy] = garlandAt(P.robin.u); P.robin.fx = fx; P.robin.fy = fy; P.robin.dir = rx > x ? 1 : -1; if (window.PMXmas && window.PMXmas.poke) window.PMXmas.poke(rx, -30, 18); } }
+    const blink = (t % 3.1) < 0.12 ? 1 : 0;
+    c.save(); c.translate(x, y + 2); c.rotate(ang * q.dir);
+    R.squirrel(c, { x: 0, y: 0, s, dir: q.dir, q: q.q, run: q.run, tail: q.tail, look: q.look, blink, t });
+    c.restore();
   }
   function pickPhoto() {
     const list = [...document.querySelectorAll('main .pic img, .pic img')].filter((im) => !im.closest('#hero') && !im.closest('.modal, .drawer'));
@@ -742,6 +823,8 @@
         c.save(); c.globalAlpha = s.far ? 0.88 : 1;
         const { sl, sp } = flyTeam(c, s, t, bk);
         c.restore();
+        // the team's wake tugs the garland as it flies past close to it
+        if (window.PMXmas && window.PMXmas.wake) { window.PMXmas.wake(sl.x, sl.y, s.far ? 0.5 : 1, dt); const ld = place(s, (s.dir > 0 ? lerp(-40, P.w + s.len + 40, u) : lerp(P.w + 40, -s.len - 40, u)), t, 0); window.PMXmas.wake(ld.x, ld.y, s.far ? 0.4 : 0.8, dt); }
         // gifts come out of the sack
         const [bx, by] = sl.w(sp.sack);
         if (t - s.lastGift > rnd(0.55, 1.15) && bx > 20 && bx < P.w - 20) {
@@ -848,6 +931,7 @@
     c.clearRect(0, 0, P.w, P.h);
     if (document.body.classList.contains('lock') || document.querySelector('.shade')) return; // a sheet is open: keep out of the way
     robinTick(c, t, dt);
+    squirrelTick(c, t, dt);
     peekTick(c, t);
     escapeTick(c, t, dt);
     runnerTick(c, t, dt);
@@ -872,13 +956,13 @@
 
   window.PMNoel = {
     start() {
-      if (!on) { on = true; P.santaNext = performance.now() / 1000 + 1.5; P.escNext = performance.now() / 1000 + 3; S.herdNext = performance.now() / 1000 + 2.5; P.peekNext = performance.now() / 1000 + 6; P.runNext = performance.now() / 1000 + 18; }
+      if (!on) { on = true; P.santaNext = performance.now() / 1000 + 1.5; P.escNext = performance.now() / 1000 + 3; S.herdNext = performance.now() / 1000 + 2.5; P.peekNext = performance.now() / 1000 + 6; P.runNext = performance.now() / 1000 + 18; P.sqNext = performance.now() / 1000 + 9; }
       layout(); if (still()) drawStill(); else loop();
     },
     refresh() { if (on) { layout(); loop(); } },
     stop() {
       on = false; if (raf) cancelAnimationFrame(raf); raf = 0;
-      if (S.io) S.io.disconnect(); [S.cv, P.cv].forEach((el) => { if (el) el.remove(); }); S.cv = null; S.x = null; P.cv = null; P.x = null; S.herd = null; P.robin = null; P.peek = null; P.runner = null; P.santa = null; P.bk = null; P.gifts = []; P.sparks = []; P.esc = [];
+      if (S.io) S.io.disconnect(); [S.cv, P.cv].forEach((el) => { if (el) el.remove(); }); S.cv = null; S.x = null; P.cv = null; P.x = null; S.herd = null; P.robin = null; P.sq = null; P.peek = null; P.runner = null; P.santa = null; P.bk = null; P.gifts = []; P.sparks = []; P.esc = [];
     },
   };
 }());
