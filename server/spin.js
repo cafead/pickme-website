@@ -39,7 +39,12 @@ module.exports = function spin(x) {
   const box = new Store('spin-wheel.json', { on: false, maxRs: 0, days: 7, spins: [] });
   const S = () => Object.assign({ on: false, maxRs: 0, days: 7, spins: [] }, box.get() || {});
   // Owner, 14 Dec 2026 13:13: "Switch it now". Turned on once at start; Admin > Spin the wheel can turn it off again.
-  (() => { const cur = S(); if (!cur.onceOn14) box.set({ ...cur, on: true, onceOn14: new Date().toISOString() }).catch(() => {}); })();
+  // Owner, 15 Dec 2026 01:55: "Switch it" (discount rules: every spin wins 5/10/50% off before paying, at the cafe too).
+  // Set once at start (flag onceDisc15); Admin > Santa's wheel > Rules can switch back to cashback.
+  (async () => {
+    if (!S().onceOn14) await box.set({ ...S(), on: true, onceOn14: new Date().toISOString() });
+    if (!S().onceDisc15) await box.set({ ...S(), on: true, rules: 'discount', onceDisc15: new Date().toISOString() });
+  })().catch(() => {});
   const rid = () => `SP${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`.toUpperCase();
   const spinOf = (id) => S().spins.find((s) => s.order === id) || null;
 
