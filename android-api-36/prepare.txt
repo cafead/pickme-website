@@ -1,0 +1,10 @@
+{"ok":true,"token":"eyJjIjoiY181NDRjNDNkOWQ4NGJlMjVmIiwidiI6MSwiZXhwIjoyMTEyNjU1
+{"ok":true,"rev":14}
+wheel on 200 true
+sita token true
+order pickup 200 {"ok":true,"id":"PM-261215-WML3","key":"917b8d8135aef15406f9e0e8","total":420,"points":null,"welcome":0,"text":"Order PM
+paid 200
+spin ready
+{"ok":true,"rev":15}
+{"ok":true,"rev":16}
+{"ok":true,"rev":17}
