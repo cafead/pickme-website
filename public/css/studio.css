@@ -221,3 +221,7 @@ button { cursor: pointer; }
 }
 @media (max-width: 520px) { .st-grid { grid-template-columns: 1fr 1fr; } .st-tiles { grid-template-columns: repeat(3, 1fr); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* 16 Dec 2026: other sizes, share, background removal, videos */
+.st-checks { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 4px 0 10px; }
+.st-wide + .st-wide { margin-top: 8px; }
+.st-label { margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--ink, #2b1d14); }

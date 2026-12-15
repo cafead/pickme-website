@@ -1,0 +1,2 @@
+u2netp.onnx: the U-2-Netp model (https://github.com/xuebinqin/U-2-Net), Apache License 2.0 (see u2netp-LICENSE-Apache-2.0.txt).
+ONNX file as published by rembg (https://github.com/danielgatis/rembg, MIT), copied from the npm package @planby-tech/rmbg-webgpu 0.2.1.

@@ -53,9 +53,10 @@ Every layer has `id`, `type`, `x`, `y`, `w`, `h` (pixels from the top left), and
 
 ## Photo sliders (`adj`)
 
-All numbers, 0 means unchanged: `exposure`, `contrast`, `highlights`, `shadows`, `whites`,
-`blacks`, `temp`, `tint`, `vibrance`, `saturation`, `clarity`, `sharpen`, `fade`, `vignette`,
-`grain`. Most run from -100 to 100. `look` names one of the 12 looks in `StudioTemplates.LOOKS`;
+All numbers, 0 means unchanged: `exposure`, `brightness`, `contrast`, `highlights`, `shadows`, `whites`,
+`blacks`, `warmth`, `tint`, `vibrance`, `saturation`, `clarity`, `sharpen`, `blur`, `fade`, `vignette`,
+`grain`. They run on the graphics chip (WebGL2, `public/js/studio-gl.js`) when the browser has it, for photos
+and for every frame of a video clip, and on the processor otherwise; both give the same picture. Most run from -100 to 100. `look` names one of the 12 looks in `StudioTemplates.LOOKS`;
 the sliders are added on top of it.
 
 ## Reel clips
@@ -68,7 +69,8 @@ the sliders are added on top of it.
 - `dur`: seconds on screen. A reel is the clips one after another; the templates add up to 10 s.
 - `motion`: `in`, `out`, `left`, `right`, `up`, `down`, `none` (slow camera move).
 - `trans`: how the clip comes in (`fade`, `cut`, `slide`, `zoom`, `flash`), 0.5 s.
-- `vstart`: where a video clip starts, in seconds.
+- `vstart`: where a video clip starts, in seconds. A finished video can be one clip (its whole length) and be
+  split into shots: each shot is a clip of the same `src` with its own `vstart`, `dur`, `trans: "cut"` and sliders.
 - `audio`: `{ "src": "...", "start": 0, "volume": 1, "fade": true }` or `null`.
 
 ## The brand kit

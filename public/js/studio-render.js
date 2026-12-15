@@ -183,15 +183,25 @@
     return a;
   }
   const procCache = new Map();
+  const frameCache = new Map();
   // Draws `src` (cropped to the box's shape) into a new canvas of w x h with every adjustment applied.
   // crop: { zoom (1 = cover), x, y (0..1 = which part shows) }, fit 'cover' | 'contain'.
   function processed(img, w, h, adj, crop, fit, flipX, key) {
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+    // Video frames ('frame:<clip>' keys) reuse one canvas per clip instead of caching every frame.
+    const frame = key && key.startsWith('frame:');
+    if (frame) key = null;
     const ck = key && `${key}|${w}x${h}|${JSON.stringify(adj || {})}|${JSON.stringify(crop || {})}|${fit}|${flipX ? 1 : 0}`;
     if (ck && procCache.has(ck)) return procCache.get(ck);
-    const cv = document.createElement('canvas');
+    let cv;
+    if (frame) {
+      const fk = `${arguments[7]}|${w}x${h}`;
+      cv = frameCache.get(fk);
+      if (!cv) { cv = document.createElement('canvas'); frameCache.set(fk, cv); if (frameCache.size > 12) frameCache.delete(frameCache.keys().next().value); }
+    } else cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
-    const ctx = cv.getContext('2d', { willReadFrequently: hasAdj(adj) });
+    const gpu = hasAdj(adj) && window.StudioGL && window.StudioGL.ok(w, h);
+    const ctx = cv.getContext('2d', { willReadFrequently: hasAdj(adj) && !gpu });
     ctx.imageSmoothingQuality = 'high';
     const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height;
     if (iw && ih) {
@@ -205,7 +215,7 @@
       ctx.drawImage(img, flipX ? w - dx - dw : dx, dy, dw, dh);
       if (flipX) ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
-    if (hasAdj(adj)) applyAdj(ctx, w, h, adj);
+    if (hasAdj(adj) && !(gpu && window.StudioGL.apply(cv, adj, toneLut))) applyAdj(ctx, w, h, adj);
     if (ck) {
       procCache.set(ck, cv);
       if (procCache.size > 60) procCache.delete(procCache.keys().next().value);
@@ -650,9 +660,14 @@
         const z = Math.max(0.3, Number(c.crop && c.crop.zoom) || 1);
         const s = Math.max(w / vw, h / vh) * z;
         const cx = c.crop && c.crop.x != null ? c.crop.x : 0.5, cy = c.crop && c.crop.y != null ? c.crop.y : 0.5;
-        ctx.filter = cssFilter(c.adj);
-        ctx.drawImage(v, (w - vw * s) * cx, (h - vh * s) * cy, vw * s, vh * s);
-        ctx.filter = 'none';
+        if (hasAdj(c.adj) && window.StudioGL && window.StudioGL.ok(Math.round(w * o.scale), Math.round(h * o.scale))) {
+          // Full slider maths on every frame (graphics chip), the same as photos get.
+          ctx.drawImage(processed(v, w * o.scale, h * o.scale, c.adj, c.crop, 'cover', false, 'frame:' + (c.id || c.src)), 0, 0, w, h);
+        } else {
+          ctx.filter = cssFilter(c.adj);
+          ctx.drawImage(v, (w - vw * s) * cx, (h - vh * s) * cy, vw * s, vh * s);
+          ctx.filter = 'none';
+        }
       } else { ctx.fillStyle = color('@dark', doc); ctx.fillRect(0, 0, w, h); }
     } else {
       const im = src && loaded.get(src);

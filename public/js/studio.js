@@ -116,7 +116,14 @@
     const size = TP.SIZES.find((s) => s.id === tpl.size) || TP.SIZES[0];
     return { v: 1, kind: 'photo', w: size.w, h: size.h, theme: tpl.theme || 'ivory', bg: '@bg', fx: tpl.fx || 'none', layers: tpl.layers(S.kit).map((l) => Object.assign(clone(l), { id: uid() })) };
   }
-  const leaveOk = () => !S.dirty || window.confirm('Leave this design without saving it?');
+  // With auto-save, moving to another design saves this one first (the save starts now, with this design).
+  function leaveOk() {
+    if (!S.dirty) return true;
+    const empty = !(S.doc.layers || []).length && !(S.doc.clips || []).length;
+    if (empty && !S.meta.id) return true;
+    if (!saving) { if (S.editing) endEdit(); saveDesign(false, true); return true; }
+    return window.confirm('Leave this design without saving it?');
+  }
   function today() { const d = new Date(); return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}`; }
   function setDoc(doc, meta) {
     stop();
@@ -161,7 +168,7 @@
     S.lastKey = key || ''; S.lastAt = now;
   }
   function changed(o) {
-    S.dirty = true;
+    S.dirty = true; lastEditAt = Date.now();
     $('#st-state').textContent = 'Not saved';
     refresh();
     if (o && o.props) renderProps();
@@ -176,7 +183,7 @@
     if (S.sel && !layer(S.sel)) S.sel = null;
     if (S.clip >= (S.doc.clips || []).length) S.clip = -1;
     S.lastKey = '';
-    S.dirty = true;
+    S.dirty = true; lastEditAt = Date.now();
     fit(true);
     changed({ props: true, timeline: true, layers: true });
   }
@@ -352,7 +359,7 @@
       l.x = Math.round(cx - nw / 2);
       l.y = Math.round(cy - (o.type === 'line' ? o.h : (o.type === 'text' && hy === 0 ? d.hh : nh)) / 2);
     }
-    S.dirty = true;
+    S.dirty = true; lastEditAt = Date.now();
     draw();
   }
   function onUp() {
@@ -384,7 +391,7 @@
         color: R.color(l.color || '@ink', S.doc), padding: `${(Number(l.pad) || 0) * z}px`, textTransform: l.upper ? 'uppercase' : 'none',
         background: l.bg ? R.color(l.bg, S.doc) : 'rgba(255,255,255,.08)',
       },
-      oninput: (e) => { l.text = e.target.value; S.dirty = true; e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; },
+      oninput: (e) => { l.text = e.target.value; S.dirty = true; lastEditAt = Date.now(); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; },
       onblur: () => endEdit(),
       onkeydown: (e) => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.target.blur(); } e.stopPropagation(); },
     });
@@ -481,7 +488,7 @@
     app.replaceChildren(
       h('header', { class: 'st-top' },
         h('a', { class: 'st-back', href: '/admin' }, '‹ Admin'),
-        h('input', { id: 'st-name', class: 'st-name', 'aria-label': 'Design name', maxlength: '120', oninput: (e) => { S.meta.name = e.target.value; S.dirty = true; $('#st-state').textContent = 'Not saved'; } }),
+        h('input', { id: 'st-name', class: 'st-name', 'aria-label': 'Design name', maxlength: '120', oninput: (e) => { S.meta.name = e.target.value; S.dirty = true; lastEditAt = Date.now(); $('#st-state').textContent = 'Not saved'; } }),
         h('span', { id: 'st-state', class: 'st-state' }),
         h('div', { class: 'st-top-gap' }),
         h('button', { class: 'st-icon', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => undoRedo(true) }, '↶'),
@@ -561,7 +568,7 @@
   function onDrop(e) {
     e.preventDefault();
     const url = e.dataTransfer.getData('text/x-studio');
-    if (!url) return;
+    if (!url) { if (e.dataTransfer.files && e.dataTransfer.files.length) uploadFiles([...e.dataTransfer.files]); return; }
     const m = JSON.parse(url);
     const p = docPoint(e);
     const l = layerAt(p.x, p.y);
@@ -576,7 +583,7 @@
     const p = $('#st-panel');
     if (!p || !S.data) return;
     const fn = { templates: panelTemplates, photos: panelPhotos, text: panelText, elements: panelElements, brand: panelBrand, mine: panelMine }[S.tab];
-    p.replaceChildren(...[].concat(fn()));
+    p.replaceChildren(...[].concat(fn()).flat(Infinity).filter((k) => k != null && k !== false));
   }
   const H2 = (t, extra) => h('div', { class: 'st-h2' }, h('h2', {}, t), extra || null);
   // A small rendered preview of a design (templates, headers, footers).
@@ -606,6 +613,7 @@
       mine.length ? [H2('My templates'), h('div', { class: 'st-grid' }, mine.map((t) => h('div', { class: 'st-card st-card--mine' },
         h('button', { class: 'st-card-open', onclick: () => openSaved('templates', t.id) }, t.thumb ? h('img', { src: t.thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'st-noimg' }, t.kind === 'reel' ? 'Reel' : 'Design'), h('span', {}, t.name)),
         h('button', { class: 'st-x', title: 'Delete this template', 'aria-label': `Delete ${t.name}`, onclick: () => delSaved('templates', t) }, '×'))))] : null,
+      fromPictureBlock(),
       H2('Reels (10 seconds)'),
       h('div', { class: 'st-grid st-grid--tall' }, TP.REELS.map((t) => card(t, 'reel'))),
       H2('Posts, stories and print'),
@@ -624,17 +632,52 @@
       m.site ? null : h('button', { class: 'st-x', title: 'Delete from the studio', 'aria-label': 'Delete', onclick: () => delMedia(m) }, '×'));
     return tile;
   }
+  // A promo picture found online becomes a new design: same kind of layout, the cafe's own photos, colours and words.
+  let picSize = 'post45';
+  function fromPictureBlock() {
+    const on = S.data.picture && S.data.picture.on;
+    const msg = h('p', { class: 'st-hint' }, 'Choose a promo picture you like (a screenshot is fine). Only its layout is used: its photos, logo and words are not copied.');
+    const inp = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, onchange: async (e) => {
+      let f = e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      if (!leaveOk()) return;
+      btn.disabled = true; msg.textContent = 'Reading the picture… this takes about 10 to 30 seconds.';
+      try {
+        if (isHeic(f)) f = await heicToJpeg(f);
+        const im = await R.loadImage(URL.createObjectURL(f));
+        if (!im) throw new Error('That picture could not be opened.');
+        const k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        const size = TP.SIZES.find((z) => z.id === picSize) || TP.SIZES[0];
+        const r = await api('POST', '/api/admin/studio/from-picture', { image: c.toDataURL('image/jpeg', 0.88), w: size.w, h: size.h });
+        setDoc(fillSlots(r.doc, pool()), { name: `From a picture · ${today()}` });
+        msg.textContent = 'Done. It is open on the page: change the photos and words, and it saves by itself.';
+      } catch (x) { msg.textContent = x.message; }
+      btn.disabled = !on;
+    } });
+    const btn = h('button', { class: 'st-btn st-btn--main st-wide', disabled: on ? null : true, onclick: () => inp.click() }, 'Choose a picture');
+    const sizes = TP.SIZES.filter((z) => ['post45', 'square', 'story'].includes(z.id));
+    return [
+      H2('Make a template from a picture'),
+      on ? null : h('p', { class: 'st-note' }, 'This is free, but it needs a free Google Gemini key on the website server first (a Google AI Studio key with no billing, so Google cannot charge it). Claude can show you how.'),
+      h('div', { class: 'st-chips' }, sizes.map((z) => h('button', { class: 'st-chip' + (picSize === z.id ? ' is-on' : ''), onclick: () => { picSize = z.id; renderPanel(); } }, z.name))),
+      h('div', { class: 'st-upload' }, inp, btn), msg,
+    ];
+  }
   function panelPhotos() {
     const imgs = S.data.media.filter((m) => m.kind === 'image');
     const vids = S.data.media.filter((m) => m.kind === 'video');
     const music = S.data.media.filter((m) => m.kind === 'audio');
-    const file = h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg', hidden: true, onchange: (e) => uploadFiles([...e.target.files]) });
+    const file = h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg', hidden: true, onchange: (e) => uploadFiles([...e.target.files]) });
     const l = selLayer();
     const hint = isReel()
       ? (S.clip >= 0 ? 'Click a photo or video to swap it into the chosen clip.' : 'Click photos or videos to add them to the reel. Click music to use it.')
       : (l && l.type === 'image' ? 'Click a photo to put it in the chosen frame.' : 'Click a photo to add it, or drag it onto a frame.');
     return [
-      h('div', { class: 'st-upload' }, file, h('button', { class: 'st-btn st-btn--main st-wide', onclick: () => file.click() }, 'Upload photos, videos or music'), h('p', { class: 'st-hint' }, 'Full quality is kept. iPhone: share photos as JPG. Videos: MP4 or MOV.')),
+      h('div', { class: 'st-upload' }, file, h('button', { class: 'st-btn st-btn--main st-wide', onclick: () => file.click() }, 'Upload photos, videos or music'), h('p', { class: 'st-hint' }, 'Full quality is kept. iPhone photos (HEIC) are changed to JPG for you. Videos: MP4 or MOV.')),
       h('p', { class: 'st-hint st-hint--tip' }, hint),
       H2(`Your photos (${imgs.length})`),
       imgs.length ? h('div', { class: 'st-tiles' }, imgs.map(mediaTile)) : h('p', { class: 'st-hint' }, 'No photos yet.'),
@@ -653,11 +696,53 @@
       return { w: el.videoWidth || 0, h: el.videoHeight || 0, dur: el.duration && isFinite(el.duration) ? el.duration : 0 };
     } finally { URL.revokeObjectURL(url); }
   }
+  // iPhone photos (HEIC/HEIF) become full-size JPEGs before upload: Safari draws them itself, other browsers use
+  // /vendor/heic2any.min.js (MIT, libheif inside), loaded only the first time it is needed.
+  async function isHeic(f) {
+    if (/\.(heic|heif)$/i.test(f.name || '') || /image\/hei[cf]/i.test(f.type || '')) return true;
+    if (f.type && !/^(application\/octet-stream)?$/.test(f.type)) return false;
+    const b = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+    const s = String.fromCharCode(...b);
+    return s.slice(4, 8) === 'ftyp' && /^(heic|heix|hevc|heim|heis|mif1|msf1)/.test(s.slice(8, 12));
+  }
+  let heicLib = null;
+  function loadHeicLib() {
+    if (!heicLib) heicLib = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = '/vendor/heic2any.min.js';
+      sc.onload = () => (window.heic2any ? resolve(window.heic2any) : reject(new Error('converter missing')));
+      sc.onerror = () => { heicLib = null; reject(new Error('The iPhone photo converter could not load. Please try again.')); };
+      document.head.append(sc);
+    });
+    return heicLib;
+  }
+  async function heicToJpeg(f) {
+    const name = (f.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+    let blob = null;
+    try {
+      const bmp = await createImageBitmap(f); // Safari (iPhone, Mac) reads HEIC itself
+      const c = document.createElement('canvas');
+      c.width = bmp.width; c.height = bmp.height;
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      bmp.close && bmp.close();
+      blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95));
+    } catch { /* this browser cannot read HEIC: use the converter */ }
+    if (!blob) {
+      const conv = await loadHeicLib();
+      const out = await conv({ blob: f, toType: 'image/jpeg', quality: 0.95 });
+      blob = Array.isArray(out) ? out[0] : out;
+    }
+    return new File([blob], name, { type: 'image/jpeg' });
+  }
   async function uploadFiles(files) {
     if (!files.length) return;
     let ok = 0;
     for (let i = 0; i < files.length; i++) {
-      const f = files[i];
+      let f = files[i];
+      if (await isHeic(f)) {
+        flash(`Changing iPhone photo ${i + 1} of ${files.length} to JPG: ${f.name}`);
+        try { f = await heicToJpeg(f); } catch (x) { flash(`${f.name}: ${x.message || 'could not read this iPhone photo.'}`, true); continue; }
+      }
       flash(`Uploading ${i + 1} of ${files.length}: ${f.name}`);
       if (f.size > 150e6) { flash(`${f.name} is larger than 150 MB.`, true); continue; }
       try {
@@ -749,6 +834,7 @@
   }
   function panelMine() {
     const imp = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: importFile });
+    const rest = h('input', { type: 'file', accept: 'application/zip,.zip', hidden: true, onchange: restoreStudio });
     const list = S.data.designs;
     return [
       h('div', { class: 'st-upload' }, imp, h('button', { class: 'st-btn st-wide', onclick: () => imp.click() }, 'Open a design file (.json)')),
@@ -758,7 +844,25 @@
         h('div', { class: 'st-card-acts' },
           h('button', { class: 'st-link', onclick: () => openSaved('designs', d.id, true) }, 'Copy'),
           h('button', { class: 'st-link st-link--bad', onclick: () => delSaved('designs', d) }, 'Delete'))))) : h('p', { class: 'st-hint' }, 'Designs you save show here.'),
+      H2('Backup of the studio'),
+      h('p', { class: 'st-hint' }, 'One ZIP with every design, template, photo, video and music file. The website backups leave videos and music out, so keep this one too. Free: it goes straight to this device.'),
+      h('a', { class: 'st-btn st-wide', href: '/api/admin/studio/backup.zip', download: '' }, 'Download studio backup'),
+      h('div', { class: 'st-upload' }, rest, h('button', { class: 'st-btn st-wide', onclick: () => rest.click() }, 'Bring back a studio backup')),
+      h('p', { class: 'st-hint' }, 'Bringing one back only adds what is missing. Nothing here is deleted.'),
     ];
+  }
+  async function restoreStudio(e) {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > 600 * 1024 * 1024) return flash('That backup is over 600 MB. Please ask Claude to bring it back for you.', true);
+    flash('Bringing the backup back…');
+    try {
+      const r = await api('POST', '/api/admin/studio/restore', f, 'application/zip');
+      S.data = await api('GET', '/api/admin/studio');
+      renderPanel();
+      flash(r.added ? `Added ${r.added} item${r.added === 1 ? '' : 's'} from the backup.` : 'Everything in that backup was already here.');
+    } catch (x) { flash(x.message, true); }
   }
   async function importFile(e) {
     const f = e.target.files[0];
@@ -874,10 +978,34 @@
       } catch (x) { msg.textContent = x.message; }
       run.disabled = !on;
     } }, 'Edit with AI');
-    return sec('AI edit', [
-      on ? null : h('p', { class: 'st-note' }, 'AI edits are not switched on yet. They need a Google Gemini key on the website server, which costs about $0.07 (about Rs 9) for each edit.'),
-      h('div', { class: 'st-chips' }, quick.map((t) => h('button', { class: 'st-chip', onclick: () => { ta.value = t; } }, t))),
-      ta, run, msg,
+    const cmsg = h('p', { class: 'st-hint' }, 'Free. Runs on this device, and the photo never leaves it. Best on one clear subject: a cake, a drink, a person.');
+    const cutBtn = h('button', { class: 'st-btn st-btn--main st-wide', onclick: async () => {
+      const src = getSrc();
+      if (!src) return (cmsg.textContent = 'Choose a photo first.');
+      if (!window.StudioCutout) return (cmsg.textContent = 'The background tool did not load. Please reload the page.');
+      cutBtn.disabled = true;
+      cmsg.textContent = 'Removing the background… the first time takes a little longer while the tool loads.';
+      try {
+        const im = await R.loadImage(src);
+        if (!im) throw new Error('The photo could not be read.');
+        const cv = await window.StudioCutout.cut(im);
+        const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+        if (!blob) throw new Error('The cut-out could not be saved.');
+        const q = new URLSearchParams({ name: 'No background', w: cv.width, h: cv.height, tags: 'cutout' });
+        const m = await api('POST', `/api/admin/studio/media?${q}`, blob, 'image/png');
+        S.data.media.unshift(m);
+        setSrc(m.url);
+        cmsg.textContent = 'Done. The cut-out is in your photos, and Undo brings back the old one.';
+        if (S.tab === 'photos') renderPanel();
+      } catch (x) { cmsg.textContent = x.message || 'That did not work. Please try again.'; }
+      cutBtn.disabled = false;
+    } }, 'Remove the background');
+    return sec('AI tools', [
+      h('p', { class: 'st-label' }, 'Remove the background'), cutBtn, cmsg,
+      h('p', { class: 'st-label' }, 'Edit with words'),
+      on ? null : h('p', { class: 'st-note' }, 'Editing a photo with words is off. Google charges for every AI photo edit (about $0.07 each) and has no free option, so it stays off unless you choose to pay.'),
+      on ? h('div', { class: 'st-chips' }, quick.map((t) => h('button', { class: 'st-chip', onclick: () => { ta.value = t; } }, t))) : null,
+      on ? ta : null, on ? run : null, on ? msg : null,
     ], false);
   }
 
@@ -892,6 +1020,56 @@
     p.replaceChildren(...[].concat(body).filter(Boolean), h('div', { id: 'st-layers', class: 'st-layers' }));
     renderLayers();
   }
+  // A copy of a design in another size. Full-page photos and shapes fill the new page, full-width bands stay full
+  // width, things near the top or bottom (headers, footers) keep their distance from that edge, the rest keeps its
+  // place in the middle. Sizes of text and shapes follow the smaller of the two stretches, so nothing gets squashed.
+  function resizedDoc(src, s) {
+    const d = clone(src);
+    const W = d.w, H = d.h, kx = s.w / W, ky = s.h / H, k = Math.min(kx, ky);
+    for (const l of d.layers) {
+      const full = l.w >= W * 0.9 && l.h >= H * 0.9 && !l.rot;
+      if (full) { l.x = Math.round(l.x * kx); l.y = Math.round(l.y * ky); l.w = Math.round(l.w * kx); l.h = Math.round(l.h * ky); continue; }
+      const band = l.w >= W * 0.9 && !l.rot && l.type !== 'text';
+      const cy = l.y + l.h / 2;
+      const top = l.group === 'header' || (l.group !== 'footer' && cy < H * 0.22);
+      const bottom = l.group === 'footer' || (!top && cy > H * 0.78);
+      const nw = band ? Math.round(l.w * kx) : Math.round(l.w * k);
+      const nh = Math.round(l.h * k);
+      const nx = band ? Math.round(l.x * kx) : Math.round((l.x + l.w / 2) * kx - nw / 2);
+      let ny;
+      if (top) ny = Math.round(l.y * k);
+      else if (bottom) ny = Math.round(s.h - (H - (l.y + l.h)) * k - nh);
+      else ny = Math.round(cy * ky - nh / 2);
+      if (l.size) l.size = round(l.size * k, 1);
+      if (l.pad) l.pad = round(l.pad * k, 1);
+      if (l.sw) l.sw = round(l.sw * k, 1);
+      if (l.radius && l.type !== 'image') l.radius = round(l.radius * k, 1);
+      l.x = nx; l.y = ny; l.w = nw; l.h = nh;
+    }
+    d.w = s.w; d.h = s.h;
+    return d;
+  }
+  // Saves copies of this design in the sizes ticked, as new designs in My designs.
+  async function saveSizes(ids) {
+    const base = ((S.meta.name || '').trim() || 'Untitled').replace(/ · [^·]+$/, '');
+    const pg = progress('Making the other sizes');
+    let n = 0;
+    try {
+      for (const id of ids) {
+        const sz = TP.SIZES.find((x) => x.id === id);
+        if (!sz) continue;
+        pg.set(n / ids.length, `${sz.name}…`);
+        const doc = resizedDoc(S.doc, sz);
+        const v = await api('POST', '/api/admin/studio/designs', { name: `${base} · ${sz.name}`, kind: 'photo', cat: S.meta.cat || '', from: S.meta.from, doc });
+        const r = await api('POST', `/api/admin/studio/designs/${v.id}/thumb`, await thumbBlob(doc), 'image/jpeg').catch(() => null);
+        if (r) v.thumb = r.thumb;
+        S.data.designs = [v].concat(S.data.designs);
+        n++;
+      }
+      pg.done([h('h3', {}, `${n} size${n === 1 ? '' : 's'} saved`), h('p', {}, 'They are in My designs. Open each one to check the layout before you download it.')]);
+      if (S.tab === 'mine') renderPanel();
+    } catch (x) { pg.done(); flash(x.message, true); }
+  }
   function pageProps() {
     const d = S.doc;
     const sizeOpts = [['', `${d.w} × ${d.h}`]].concat(TP.SIZES.filter((s) => !(s.w === d.w && s.h === d.h)).map((s) => [s.id, `${s.name} (${s.w} × ${s.h})`]));
@@ -899,17 +1077,10 @@
       const s = TP.SIZES.find((x) => x.id === id);
       if (!s) return;
       snap();
-      const kx = s.w / d.w, ky = s.h / d.h, k = Math.min(kx, ky);
-      for (const l of d.layers) {
-        const cx = (l.x + l.w / 2) * kx, cy = (l.y + l.h / 2) * ky;
-        l.w = Math.round(l.w * k); l.h = Math.round(l.h * k);
-        if (l.size) l.size = round(l.size * k, 1);
-        if (l.pad) l.pad = round(l.pad * k, 1);
-        l.x = Math.round(cx - l.w / 2); l.y = Math.round(cy - l.h / 2);
-      }
-      d.w = s.w; d.h = s.h;
+      const nd = resizedDoc(d, s);
+      d.w = nd.w; d.h = nd.h; d.layers = nd.layers;
       fit();
-      changed({ props: true });
+      changed({ props: true, layers: true });
     };
     return [
       h('h3', { class: 'st-props-h' }, isReel() ? 'Reel' : 'Page'),
@@ -921,6 +1092,15 @@
         select_('Effect', d.fx || 'none', [['none', 'None'], ['snow', 'Snow'], ['sparkle', 'Sparkle'], ['lights', 'Warm lights'], ['confetti', 'Confetti']], setter(d, 'fx', 'page')),
         isReel() ? check('Fade to dark at the end', d.fadeOut, setter(d, 'fadeOut', 'page')) : null,
       ]),
+      isReel() ? null : sec('Other sizes', (() => {
+        const pick = new Set(['post45', 'square', 'story'].filter((id) => { const z = TP.SIZES.find((x) => x.id === id); return z && !(z.w === d.w && z.h === d.h); }));
+        return [
+          h('p', { class: 'st-hint' }, 'Make this design in more sizes at once. Each one is saved as its own design.'),
+          h('div', { class: 'st-checks' }, TP.SIZES.filter((z) => !(z.w === d.w && z.h === d.h)).map((z) => h('label', { class: 'st-check' },
+            h('input', { type: 'checkbox', checked: pick.has(z.id), onchange: (e) => { if (e.target.checked) pick.add(z.id); else pick.delete(z.id); } }), ` ${z.name}`))),
+          h('button', { class: 'st-btn st-wide', onclick: () => (pick.size ? saveSizes([...pick]) : flash('Tick at least one size.', true)) }, 'Save in these sizes'),
+        ];
+      })(), false),
       isReel() ? sec('Length', [
         h('p', { class: 'st-hint' }, `${round(R.reelLength(d), 1)} seconds, ${d.clips.length} clip${d.clips.length === 1 ? '' : 's'}.`),
         h('button', { class: 'st-btn st-wide', onclick: fitTen }, 'Fit to 10 seconds'),
@@ -1051,14 +1231,19 @@
   }
   function clipProps(c, i) {
     const id = c.id || `clip${i}`;
+    const med = c.type === 'video' ? S.data.media.find((m) => m.url === c.src) : null;
+    const vlen = med && med.dur ? Number(med.dur) : 0;
     const out = [h('h3', { class: 'st-props-h' }, `Clip ${i + 1}`, h('small', {}, c.type === 'video' ? ' · video' : ' · photo'))];
     out.push(sec('Clip', [
       h('p', { class: 'st-hint' }, 'To swap it, click a photo or video in Photos on the left.'),
       h('button', { class: 'st-btn st-wide', onclick: () => setTab('photos') }, 'Choose a photo or video'),
-      slider('Length', c.dur || 2, 0.5, 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
+      slider('Length', c.dur || 2, 0.5, Math.max(10, Math.min(120, Math.ceil(vlen - (c.vstart || 0)) || 10)), 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
       select_('Camera move', c.motion || 'in', [['in', 'Slow zoom in'], ['out', 'Slow zoom out'], ['left', 'Pan left'], ['right', 'Pan right'], ['up', 'Pan up'], ['down', 'Pan down'], ['none', 'Still']], setter(c, 'motion', id)),
       i > 0 ? select_('Change into this clip', c.trans || 'fade', [['fade', 'Soft fade'], ['slide', 'Slide across'], ['slideup', 'Slide up'], ['zoom', 'Zoom through'], ['wipe', 'Gold wipe'], ['flash', 'Bright flash'], ['cut', 'Straight cut']], setter(c, 'trans', id)) : null,
       c.type === 'video' ? num('Start the video at (seconds)', c.vstart || 0, setter(c, 'vstart', id), { step: 0.1, dec: 1, min: 0 }) : null,
+      c.type === 'video' && vlen ? h('button', { class: 'st-btn st-btn--s st-wide', onclick: () => { snap(); c.dur = round(Math.max(0.5, vlen - (c.vstart || 0)), 2); c.motion = 'none'; changed({ props: true, timeline: true }); } }, `Use the whole video (${round(vlen - (c.vstart || 0), 1)} s)`) : null,
+      c.type === 'video' ? h('button', { class: 'st-btn st-btn--s st-wide', title: 'Cuts this clip in two where the play line is, so each shot can get its own colour and sliders', onclick: () => splitClip(i) }, 'Split into two shots at the play line') : null,
+      c.type === 'video' ? h('p', { class: 'st-hint' }, 'To fix the colour of one shot in a finished video: use the whole video, play to where a shot starts, press Split, then change that shot\'s sliders.') : null,
       h('div', { class: 'st-row' },
         h('button', { class: 'st-btn st-btn--s', disabled: i === 0 ? true : null, onclick: () => moveClip(i, -1) }, '‹ Earlier'),
         h('button', { class: 'st-btn st-btn--s', disabled: i === S.doc.clips.length - 1 ? true : null, onclick: () => moveClip(i, 1) }, 'Later ›')),
@@ -1071,6 +1256,20 @@
     out.push(...adjustBlock(c, id));
     if (c.type !== 'video') out.push(aiBlock(() => resolve(c.src), (url) => { snap(); c.src = url; changed({ props: true, timeline: true }); }));
     return out;
+  }
+  // Cuts a video clip in two at the play line: both halves play on from the same video, with a straight cut between.
+  function splitClip(i) {
+    const c = S.doc.clips[i];
+    const tm = R.clipTimes(S.doc)[i];
+    const at = round(S.t - tm.s, 2);
+    if (!(at > 0.3 && at < (Number(c.dur) || 2) - 0.3)) return flash('Move the play line inside this clip first (not right at its start or end).', true);
+    snap();
+    const b = Object.assign(clone(c), { id: uid('c'), vstart: round((c.vstart || 0) + at, 2), dur: round((Number(c.dur) || 2) - at, 2), trans: 'cut', motion: 'none' });
+    c.dur = at;
+    S.doc.clips.splice(i + 1, 0, b);
+    S.clip = i + 1;
+    changed({ props: true, timeline: true });
+    flash('Split. The second shot is selected: its sliders change only that shot.');
   }
   function moveClip(i, d) { snap(); const cs = S.doc.clips; const [c] = cs.splice(i, 1); cs.splice(i + d, 0, c); S.clip = i + d; changed({ props: true, timeline: true }); }
   function removeClip(i) { snap(); S.doc.clips.splice(i, 1); S.clip = -1; changed({ props: true, timeline: true }); }
@@ -1177,8 +1376,8 @@
       h('div', { class: 'st-tl-music' },
         d.audio && d.audio.src
           ? [h('span', {}, `♪ ${d.audio.name || 'Music'}`),
-            slider('Volume', Math.round((d.audio.vol == null ? 1 : d.audio.vol) * 100), 0, 150, 1, (v) => { S.doc.audio.vol = v / 100; audioEl.volume = Math.min(1, v / 100); S.dirty = true; }, '%'),
-            num('Start the song at (s)', d.audio.start || 0, (v) => { S.doc.audio.start = v; S.dirty = true; }, { step: 0.5, dec: 1, min: 0 }),
+            slider('Volume', Math.round((d.audio.vol == null ? 1 : d.audio.vol) * 100), 0, 150, 1, (v) => { S.doc.audio.vol = v / 100; audioEl.volume = Math.min(1, v / 100); S.dirty = true; lastEditAt = Date.now(); }, '%'),
+            num('Start the song at (s)', d.audio.start || 0, (v) => { S.doc.audio.start = v; S.dirty = true; lastEditAt = Date.now(); }, { step: 0.5, dec: 1, min: 0 }),
             h('button', { class: 'st-link st-link--bad', onclick: () => { snap(); S.doc.audio = null; stop(); changed({ timeline: true }); } }, 'Remove music')]
           : h('span', { class: 'st-hint' }, 'Music: upload an MP3 or M4A in Photos, then click it. Use music you have the right to use.')),
     );
@@ -1186,9 +1385,10 @@
   }
 
   /* ---------- saving ---------- */
-  async function thumbBlob() {
-    const k = Math.min(1, 520 / Math.max(S.doc.w, S.doc.h));
-    const c = await X.render(S.doc, { mult: k, resolve, kit: S.kit, t: isReel() ? Math.min(1.6, R.reelLength(S.doc) / 2) : 0 });
+  async function thumbBlob(doc) {
+    doc = doc || S.doc;
+    const k = Math.min(1, 520 / Math.max(doc.w, doc.h));
+    const c = await X.render(doc, { mult: k, resolve, kit: S.kit, t: doc.kind === 'reel' ? Math.min(1.6, R.reelLength(doc) / 2) : 0 });
     return X.blobOf(c, 'image/jpeg', 0.85);
   }
   async function save(store, asCopy) {
@@ -1208,20 +1408,56 @@
       } catch (x) { flash(x.message, true); }
       return;
     }
-    $('#st-state').textContent = 'Saving…';
-    try {
-      const v = await api('POST', '/api/admin/studio/designs', { id: asCopy ? undefined : S.meta.id || undefined, name: asCopy ? `${name} (copy)` : name, kind: S.doc.kind, cat, from: S.meta.from, doc: S.doc });
-      S.meta.id = v.id; S.meta.store = 'designs'; S.meta.name = v.name;
-      $('#st-name').value = v.name;
-      S.dirty = false;
-      $('#st-state').textContent = 'Saved';
-      history.replaceState(null, '', `#${v.id}`);
-      const r = await api('POST', `/api/admin/studio/designs/${v.id}/thumb`, await thumbBlob(), 'image/jpeg').catch(() => null);
-      if (r) v.thumb = r.thumb;
-      S.data.designs = [v].concat(S.data.designs.filter((x) => x.id !== v.id));
-      if (S.tab === 'mine') renderPanel();
-    } catch (x) { $('#st-state').textContent = 'Not saved'; flash(x.message, true); }
+    return saveDesign(asCopy, false);
   }
+  // Saves the open design to My designs. Auto-save calls this too (quiet: no messages, thumbnail at most every 30 s).
+  // What was sent is remembered, so a change made while the save is on its way still counts as not saved.
+  let saving = null, thumbAt = 0;
+  async function saveDesign(asCopy, quiet) {
+    if (saving) { await saving.catch(() => {}); if (quiet && !S.dirty) return; }
+    const meta = S.meta, doc = S.doc;
+    const name = (meta.name || '').trim() || 'Untitled';
+    const sent = JSON.stringify(doc) + '\n' + name;
+    const mine = () => S.meta === meta;
+    $('#st-state').textContent = 'Saving…';
+    const job = (async () => {
+      const v = await api('POST', '/api/admin/studio/designs', { id: asCopy ? undefined : meta.id || undefined, name: asCopy ? `${name} (copy)` : name, kind: doc.kind, cat: meta.cat || '', from: meta.from, doc });
+      if (!asCopy || mine()) { meta.id = v.id; meta.store = 'designs'; meta.name = v.name; }
+      if (mine()) {
+        if ($('#st-name').value !== v.name && !quiet) $('#st-name').value = v.name;
+        S.dirty = JSON.stringify(S.doc) + '\n' + ((S.meta.name || '').trim() || 'Untitled') !== sent;
+        $('#st-state').textContent = S.dirty ? 'Not saved' : (quiet ? 'Saved automatically' : 'Saved');
+        if (S.meta.store === 'designs') history.replaceState(null, '', `#${v.id}`);
+      }
+      const old = S.data.designs.find((x) => x.id === v.id);
+      if (old && old.thumb && !v.thumb) v.thumb = old.thumb;
+      if (!quiet || !v.thumb || Date.now() - thumbAt > 30000) {
+        thumbAt = Date.now();
+        const r = await api('POST', `/api/admin/studio/designs/${v.id}/thumb`, await thumbBlob(doc), 'image/jpeg').catch(() => null);
+        if (r) v.thumb = r.thumb;
+      }
+      S.data.designs = [v].concat(S.data.designs.filter((x) => x.id !== v.id));
+      if (S.tab === 'mine' && !quiet) renderPanel();
+    })();
+    saving = job;
+    try { await job; } catch (x) {
+      if (mine()) $('#st-state').textContent = 'Not saved';
+      if (!quiet || x.status === 401) flash(x.message, true);
+      else autoFails += 1;
+    } finally { if (saving === job) saving = null; }
+  }
+  // Auto-save: a few seconds after the last change, the design is saved to My designs on its own.
+  let autoFails = 0, lastEditAt = 0;
+  function autoSaveTick() {
+    if (!S.doc || !S.dirty || saving || S.editing || !$('#st-modal').hidden) return;
+    if (Date.now() - lastEditAt < 2500) return;
+    const empty = !(S.doc.layers || []).length && !(S.doc.clips || []).length;
+    if (empty && !S.meta.id) return; // a blank page is not worth a saved design yet
+    if (autoFails >= 3) { if (autoFails === 3) { autoFails += 1; flash('Auto-save stopped working. Please press Save.', true); } return; }
+    saveDesign(false, true).then(() => { if (!S.dirty) autoFails = 0; });
+  }
+  setInterval(autoSaveTick, 1500);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { lastEditAt = 0; autoSaveTick(); } });
 
   /* ---------- downloads and Google Drive ---------- */
   const fileBase = () => (S.meta.name || 'Pick Me Cafe design').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'design';
@@ -1239,8 +1475,26 @@
       ? [item('MP4 1080p and the design file', () => exportReel(1920, true)), item('MP4 4K and the design file', () => exportReel(3840, true))]
       : [item('PNG and the design file', () => exportPic('png', 1, true)), item('PDF and the design file', () => exportPdf(true)), item('JPG and the design file', () => exportPic('jpg', 1, true))];
     const menu = (label, items, cls) => h('details', { class: 'st-menu st-menu--right' }, h('summary', { class: `st-btn ${cls || ''}` }, label), h('div', { class: 'st-menu-list' }, items));
-    if (!DRIVE_ON) return host.replaceChildren(menu('Download', dl));
-    host.replaceChildren(menu('Download', dl), menu('Save to Drive', dr.concat([h('p', { class: 'st-menu-note' }, `Saves in your Google Drive, in a folder called “${(S.kit.drive && S.kit.drive.folder) || 'Pick Me Cafe Studio'}”.`)]), 'st-btn--drive'));
+    const share = reel
+      ? (canShare('video/mp4') ? [item('Video, 1080p', () => exportReel(1920, false, true), 'Instagram, TikTok, WhatsApp…'), item('Video, 4K', () => exportReel(3840, false, true))] : [])
+      : (canShare('image/png') ? [item('Picture (PNG)', () => exportPic('png', 1, false, true), 'Instagram, TikTok, WhatsApp…'), item('Picture (JPG)', () => exportPic('jpg', 1, false, true), 'Smaller file')] : []);
+    if (!DRIVE_ON) return host.replaceChildren(menu('Download', dl), share.length ? menu('Share', share) : '');
+    host.replaceChildren(menu('Download', dl), share.length ? menu('Share', share) : '', menu('Save to Drive', dr.concat([h('p', { class: 'st-menu-note' }, `Saves in your Google Drive, in a folder called “${(S.kit.drive && S.kit.drive.folder) || 'Pick Me Cafe Studio'}”.`)]), 'st-btn--drive'));
+  }
+  // Share straight to Instagram, TikTok, WhatsApp... through the phone's own share sheet (phones, Safari on a Mac).
+  const mimeOf = (name) => ({ png: 'image/png', jpg: 'image/jpeg', pdf: 'application/pdf', mp4: 'video/mp4', webm: 'video/webm' })[name.split('.').pop()] || 'application/octet-stream';
+  function canShare(type) {
+    try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type })], type === 'video/mp4' ? 'x.mp4' : 'x.png', { type })] })); } catch { return false; }
+  }
+  // The share sheet only opens from a tap, and the tap that started a long export no longer counts, so the
+  // finished file waits behind a Share button.
+  function shareReady(pg, blob, name, info) {
+    const file = new File([blob], name, { type: blob.type || mimeOf(name) });
+    pg.done([h('h3', {}, 'Ready to share'), h('p', {}, info || name),
+      h('button', { class: 'st-btn st-btn--main st-wide', onclick: async () => {
+        try { await navigator.share({ files: [file], title: S.meta.name || 'Pick Me Cafe' }); $('#st-modal').hidden = true; } catch (x) { if (x && x.name !== 'AbortError') flash('This phone could not share the file. Use Download instead.', true); }
+      } }, 'Share'),
+      h('button', { class: 'st-btn st-wide', onclick: () => X.download(blob, name) }, 'Download instead')]);
   }
   function progress(title) {
     const m = $('#st-modal');
@@ -1265,7 +1519,7 @@
     pg.done([h('h3', {}, 'Saved to Google Drive'), h('ul', { class: 'st-done' }, r.files.map((f) => h('li', {}, h('a', { href: f.link, target: '_blank', rel: 'noopener' }, f.name)))), h('p', {}, h('a', { href: r.folder, target: '_blank', rel: 'noopener' }, 'Open the folder in Drive'))]);
   }
   const designJson = () => ({ name: `${fileBase()}.json`, blob: X.designFile(S.doc, S.meta.name), sub: 'Designs' });
-  async function exportPic(format, mult, drive) {
+  async function exportPic(format, mult, drive, toShare) {
     if (drive && !(await driveFirst())) return;
     const pg = progress(drive ? 'Saving to Google Drive' : 'Making the picture');
     try {
@@ -1273,6 +1527,7 @@
       const blob = await X.picture(S.doc, { format, mult, resolve, kit: S.kit, t: isReel() ? Math.min(1.6, R.reelLength(S.doc) / 2) : 0 });
       const name = `${fileBase()}${mult > 1 ? ' @2x' : ''}.${format}`;
       if (drive) await toDrive([{ name, blob, sub: 'Photos' }, designJson()], pg);
+      else if (toShare) shareReady(pg, blob, name);
       else { X.download(blob, name); pg.done(); flash(`Downloaded ${name}`); }
     } catch (x) { pg.done(); flash(x.message, true); }
   }
@@ -1287,7 +1542,7 @@
       else { X.download(blob, name); pg.done(); flash(`Downloaded ${name}`); }
     } catch (x) { pg.done(); flash(x.message, true); }
   }
-  async function exportReel(height, drive) {
+  async function exportReel(height, drive, toShare) {
     if (!S.doc.clips.length) return flash('Add photos or videos to the reel first.', true);
     if (drive && !(await driveFirst())) return;
     stop();
@@ -1296,6 +1551,7 @@
       const r = await X.reel(S.doc, { height, fps: 30, resolve, kit: S.kit, signal: pg.signal, onProgress: (p, t) => pg.set(p * (drive ? 0.9 : 1), t) });
       const name = `${fileBase()} ${r.height}p.${r.ext}`;
       if (drive) await toDrive([{ name, blob: r.blob, sub: 'Reels' }, designJson()], pg);
+      else if (toShare && r.ext === 'mp4') shareReady(pg, r.blob, name, `${name} (${r.width} × ${r.height}, ${(r.blob.size / 1e6).toFixed(1)} MB)`);
       else {
         X.download(r.blob, name);
         pg.done([h('h3', {}, 'Video ready'), h('p', {}, `${name} (${r.width} × ${r.height}, ${(r.blob.size / 1e6).toFixed(1)} MB) is in your downloads.`), r.ext !== 'mp4' ? h('p', { class: 'st-hint' }, 'This browser could only make a WEBM video. Chrome or Edge on a computer makes MP4.') : null]);

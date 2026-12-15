@@ -123,6 +123,7 @@ module.exports = function studio(x) {
       links: socialLinks(),
       brand: { name: (content.get().brand || {}).name || 'Pick Me Cafe' },
       ai: { on: Boolean(key), model: String(process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image') },
+      picture: { on: Boolean(String(process.env.GEMINI_FREE_KEY || '').trim()) },
       google: { clientId: String(process.env.GOOGLE_CLIENT_ID || '').split(',').map((v) => v.trim()).filter(Boolean)[0] || '' },
     });
   });
@@ -190,7 +191,7 @@ module.exports = function studio(x) {
   /* ---------- the studio's own photos, videos and music ---------- */
   app.post('/api/admin/studio/media', admin, raw, async (req, res) => {
     const s = sniff(req.body);
-    if (!s) return bad(res, 'Please upload a JPG, PNG, WEBP or GIF photo, an MP4, MOV or WEBM video, or MP3, M4A or WAV music. iPhone HEIC photos: please share them as JPG ("Most compatible" in the iPhone camera settings).');
+    if (!s) return bad(res, 'Please upload a JPG, PNG, WEBP or GIF photo, an MP4, MOV or WEBM video, or MP3, M4A or WAV music. iPhone HEIC photos are changed to JPG by the studio page before upload.');
     if (s.kind === 'image' && req.body.length > 40e6) return bad(res, 'That photo is larger than 40 MB.');
     const d = store.get();
     if (d.media.length >= 3000) return bad(res, 'The studio has 3,000 files. Please delete some first.');
@@ -281,6 +282,186 @@ module.exports = function studio(x) {
     } catch (e) {
       res.status(502).json({ error: e.name === 'AbortError' ? 'The AI service took too long. Please try again.' : 'Could not reach the AI service. Please try again.' });
     } finally { clearTimeout(timer); }
+  });
+
+  /* ---------- template from a picture: a promo picture found online -> a new design in the cafe's own look ----------
+   * Free: it uses Google's free Gemini tier, with a key from a Google AI Studio project that has no billing (Google cannot
+   * charge such a key). The key is GEMINI_FREE_KEY on the server; GEMINI_API_KEY (the paid photo edits) is never used here.
+   * Only the layout idea is taken: the picture's own photos, logos and words are not copied. */
+  const pictureTimes = [];
+  const FONT_LIST = ['@display', '@script', '@body', '@serif', 'Playfair Display', 'Cinzel', 'DM Serif Display', 'Montserrat', 'Oswald', 'Josefin Sans', 'Lato', 'Bitter', 'Alfa Slab One'];
+  const ICONS = ['instagram', 'tiktok', 'facebook', 'whatsapp', 'web', 'phone', 'pin', 'clock', 'calendar', 'star', 'heart', 'sparkle', 'coffee', 'cake', 'gift', 'tree', 'bauble', 'holly', 'snowflake', 'check', 'arrow'];
+  const THEME_IDS = ['ivory', 'christmas', 'noel', 'espresso', 'blush', 'minimal', 'newyear'];
+  const COLOR = /^(@(?:bg|ink|accent|gold|dark|light|muted|surface|red|green)|#[0-9a-f]{6}|#[0-9a-f]{3}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*(?:0|1|0?\.\d+)\s*)?\))$/i;
+  function layoutFromAi(j, W, H) {
+    const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+    const col = (v, d) => (typeof v === 'string' && COLOR.test(v.trim()) ? v.trim() : d);
+    const layers = [];
+    for (const l of (Array.isArray(j && j.layers) ? j.layers : []).slice(0, 30)) {
+      if (!l || typeof l !== 'object') continue;
+      const box = { id: `l${crypto.randomBytes(4).toString('hex')}`, x: Math.round(num(l.x, -W, W * 2, 0)), y: Math.round(num(l.y, -H, H * 2, 0)), w: Math.round(num(l.w, 8, W * 3, W / 2)), h: Math.round(num(l.h, 8, H * 3, H / 4)) };
+      if (l.rot) box.rot = num(l.rot, -180, 180, 0);
+      if (l.opacity != null) box.opacity = num(l.opacity, 0, 1, 1);
+      if (l.type === 'text') {
+        const text = str(l.text, 300);
+        if (!text) continue;
+        layers.push(Object.assign(box, { type: 'text', text, font: FONT_LIST.includes(l.font) ? l.font : '@body', size: Math.round(num(l.size, 12, 600, 64)), weight: [300, 400, 500, 600, 700, 800].includes(Number(l.weight)) ? Number(l.weight) : 400,
+          italic: !!l.italic, upper: !!l.upper, color: col(l.color, '@ink'), align: ['left', 'center', 'right'].includes(l.align) ? l.align : 'center', lh: num(l.lh, 0.8, 2, 1.15), ls: num(l.ls, -5, 40, 0),
+          bgColor: l.bgColor ? col(l.bgColor, undefined) : undefined, pad: l.bgColor ? Math.round(num(l.pad, 0, 80, 16)) : undefined }));
+      } else if (l.type === 'image') {
+        const slot = Math.round(num(String(l.src || '').replace('@', ''), 1, 6, 1));
+        layers.push(Object.assign(box, { type: 'image', src: `@${slot}`, shape: ['rect', 'round', 'circle', 'arch'].includes(l.shape) ? l.shape : 'rect', radius: Math.round(num(l.radius, 0, 400, 0)) }));
+      } else if (l.type === 'rect' || l.type === 'ellipse') {
+        layers.push(Object.assign(box, { type: l.type, fill: col(l.fill, '@accent'), stroke: l.stroke ? col(l.stroke, undefined) : undefined, sw: l.stroke ? Math.round(num(l.sw, 1, 40, 3)) : undefined, radius: l.type === 'rect' ? Math.round(num(l.radius, 0, 400, 0)) : undefined }));
+      } else if (l.type === 'line') {
+        layers.push(Object.assign(box, { type: 'line', stroke: col(l.stroke, '@gold'), sw: Math.round(num(l.sw, 1, 30, 3)) }));
+      } else if (l.type === 'logo') {
+        layers.push(Object.assign(box, { type: 'logo', tone: l.tone === 'light' ? 'light' : 'dark' }));
+      } else if (l.type === 'icon' && ICONS.includes(l.name)) {
+        layers.push(Object.assign(box, { type: 'icon', name: l.name, color: col(l.color, '@gold') }));
+      } else if (l.type === 'qr') {
+        layers.push(Object.assign(box, { type: 'qr', text: '{website}' }));
+      }
+    }
+    for (const l of layers) for (const k of Object.keys(l)) if (l[k] === undefined) delete l[k];
+    return { v: 1, kind: 'photo', w: W, h: H, theme: THEME_IDS.includes(j && j.theme) ? j.theme : 'ivory', bg: col(j && j.bg, '@bg'), fx: 'none', layers };
+  }
+  app.post('/api/admin/studio/from-picture', admin, express.json({ limit: '15mb' }), async (req, res) => {
+    const key = String(process.env.GEMINI_FREE_KEY || '').trim();
+    if (!key) return res.status(503).json({ error: 'This needs a free Google Gemini key on the website server first.', code: 'no-key' });
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body && req.body.image) || ''));
+    if (!m) return bad(res, 'Please choose a picture first.');
+    const W = Math.max(320, Math.min(4000, Math.round(Number(req.body.w) || 1080)));
+    const H = Math.max(320, Math.min(4000, Math.round(Number(req.body.h) || 1350)));
+    const t = Date.now();
+    while (pictureTimes.length && t - pictureTimes[0] > 10 * 60e3) pictureTimes.shift();
+    if (pictureTimes.length >= 10) return res.status(429).json({ error: 'That is 10 in 10 minutes, the free limit here. Please wait a few minutes.' });
+    pictureTimes.push(t);
+    const model = String(process.env.GEMINI_FREE_MODEL || 'gemini-3.5-flash').replace(/[^a-z0-9.-]/gi, '');
+    const ask = `You design social media posts for Pick Me Cafe, a cafe and bakery. Look at the attached promo picture (made by someone else) and copy only its LAYOUT idea: where the photos, headline, small text, shapes and badges sit, and the mood. Do not copy its words, brand names, logos or photos.
+Make a new design of ${W} x ${H} pixels for Pick Me Cafe and answer with JSON only, in this shape:
+{"theme": one of ${JSON.stringify(THEME_IDS)} (christmas or noel for Christmas red and green, espresso for dark coffee, ivory or minimal for light), "bg": colour, "layers": [ ... ]}
+Layers are drawn in order (first = at the back). Every layer has "type", "x", "y", "w", "h" in pixels from the top left, and may have "rot" (degrees) and "opacity" (0 to 1). Types:
+- {"type":"image","src":"@1"} a photo slot (@1 to @6; the studio fills them with the cafe's own photos), optional "shape" (rect, round, circle, arch) and "radius".
+- {"type":"text","text":"...","font":one of ${JSON.stringify(FONT_LIST)},"size":px,"weight":400 or 700,"color":colour,"align":"left|center|right","upper":true/false,"italic":true/false,"ls":letter spacing,"bgColor":colour for a badge behind the text (optional),"pad":px}. Write short, warm English for a cafe that fits the layout (for example a headline, an offer line, "Order on the Pick Me app"). Use {website}, {instagram} or {phone} where the original shows contact details.
+- {"type":"rect" or "ellipse","fill":colour,"radius":px,"stroke":colour,"sw":px}; {"type":"line","stroke":colour,"sw":px}; {"type":"logo","tone":"dark|light"} for the cafe logo; {"type":"icon","name":one of ${JSON.stringify(ICONS)},"color":colour}; {"type":"qr"}.
+Colours: theme tokens "@bg", "@ink", "@accent", "@gold", "@dark", "@light", "@red", "@green", or "#rrggbb" or "rgba(r,g,b,a)". Keep text inside the page and readable (headline at least ${Math.round(W / 14)} px). Use 4 to 18 layers.`;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 90e3);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: ask }, { inline_data: { mime_type: m[1], data: m[2] } }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const why = String((data.error && data.error.message) || `status ${r.status}`);
+        console.error('Studio template from picture failed:', why);
+        if (r.status === 429) return res.status(429).json({ error: 'Google\'s free limit for today is used up. Please try again later.' });
+        return res.status(502).json({ error: `Google said no: ${why.slice(0, 200)}` });
+      }
+      const text = ((((data.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || '').join('');
+      let j;
+      try { j = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { return res.status(502).json({ error: 'The answer could not be read. Please try again.' }); }
+      const doc = layoutFromAi(j, W, H);
+      if (!doc.layers.length) return res.status(502).json({ error: 'No layout came back. Please try another picture.' });
+      audit(who(req), 'studio-template-from-picture', model);
+      res.json({ doc });
+    } catch (e) {
+      res.status(502).json({ error: e.name === 'AbortError' ? 'Google took too long. Please try again.' : 'Could not reach Google. Please try again.' });
+    } finally { clearTimeout(timer); }
+  });
+  app.locals.studioLayoutFromAi = layoutFromAi; // for tests
+
+  /* ---------- the studio's own backup: every photo, video and music file, free, straight to the owner's device ----------
+   * The website backups leave videos and music out (too big). GET /api/admin/studio/backup.zip streams studio.json and
+   * every studio file as one ZIP (stored, not squeezed: photos and videos are already compressed), read from the disk a
+   * piece at a time so the server never holds a big file in memory. Same layout as a full website backup's studio part
+   * (studio.json + studio/<file>), so POST /api/admin/studio/restore can bring it back. */
+  const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+  function crc32(buf, crc) { let c = ~crc; for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return ~c; }
+  async function crcOfFile(fp) {
+    let c = 0;
+    for await (const chunk of fs.createReadStream(fp, { highWaterMark: 1 << 20 })) c = crc32(chunk, c);
+    return c >>> 0;
+  }
+  function dosTime(d) {
+    return { time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date: ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate() };
+  }
+  app.get('/api/admin/studio/backup.zip', admin, async (req, res) => {
+    const d = store.get();
+    const entries = [{ name: 'studio.json', buf: Buffer.from(JSON.stringify(d, null, 1)) }];
+    let total = entries[0].buf.length;
+    const files = new Set(d.media.map((m) => m.file).concat(d.designs.map((v) => v.thumb), d.templates.map((v) => v.thumb)));
+    for (const f of files) {
+      if (!f || !FILE.test(f)) continue;
+      const fp = path.join(DIR, f);
+      let st;
+      try { st = fs.statSync(fp); } catch { continue; }
+      entries.push({ name: `studio/${f}`, fp, size: st.size });
+      total += st.size;
+    }
+    if (total > 3.9e9 || entries.length > 60000) return bad(res, 'The studio is too big for one backup file (over 3.9 GB). Please delete old videos first.');
+    const when = new Date();
+    const { time, date } = dosTime(when);
+    res.set('Content-Type', 'application/zip');
+    res.set('Content-Disposition', `attachment; filename="pick-me-studio-backup-${when.toISOString().slice(0, 10)}.zip"`);
+    res.set('Cache-Control', 'no-store');
+    let off = 0;
+    const central = [];
+    const write = (b) => new Promise((resolve, reject) => {
+      if (res.destroyed) return reject(new Error('closed'));
+      off += b.length;
+      if (res.write(b)) resolve(); else res.once('drain', resolve);
+    });
+    try {
+      for (const e of entries) {
+        const crc = e.buf ? crc32(e.buf, 0) >>> 0 : await crcOfFile(e.fp);
+        const size = e.buf ? e.buf.length : e.size;
+        const name = Buffer.from(e.name);
+        const lh = Buffer.alloc(30);
+        lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(0, 8);
+        lh.writeUInt16LE(time, 10); lh.writeUInt16LE(date, 12); lh.writeUInt32LE(crc, 14);
+        lh.writeUInt32LE(size, 18); lh.writeUInt32LE(size, 22); lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(0, 28);
+        central.push({ name, crc, size, at: off });
+        await write(lh); await write(name);
+        if (e.buf) await write(e.buf);
+        else for await (const chunk of fs.createReadStream(e.fp, { highWaterMark: 1 << 20 })) await write(chunk);
+      }
+      const cdStart = off;
+      for (const c of central) {
+        const ch = Buffer.alloc(46);
+        ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(0, 10);
+        ch.writeUInt16LE(time, 12); ch.writeUInt16LE(date, 14); ch.writeUInt32LE(c.crc, 16); ch.writeUInt32LE(c.size, 20); ch.writeUInt32LE(c.size, 24);
+        ch.writeUInt16LE(c.name.length, 28); ch.writeUInt16LE(0, 30); ch.writeUInt16LE(0, 32); ch.writeUInt16LE(0, 34); ch.writeUInt16LE(0, 36);
+        ch.writeUInt32LE(0, 38); ch.writeUInt32LE(c.at, 42);
+        await write(ch); await write(c.name);
+      }
+      const end = Buffer.alloc(22);
+      end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length, 8); end.writeUInt16LE(central.length, 10);
+      end.writeUInt32LE(off - cdStart, 12); end.writeUInt32LE(cdStart, 16);
+      await write(end);
+      res.end();
+      audit(who(req), 'studio-backup-downloaded', String(entries.length));
+    } catch (e) {
+      if (!res.destroyed) res.destroy();
+    }
+  });
+  // Brings back a studio backup (or the studio part of a full website backup). Adds what is missing; never deletes.
+  app.post('/api/admin/studio/restore', admin, express.raw({ type: () => true, limit: '600mb' }), async (req, res) => {
+    try {
+      const AdmZip = require('adm-zip');
+      const zip = new AdmZip(req.body);
+      const names = zip.getEntries().map((e) => e.entryName);
+      const top = names.find((n) => /(^|\/)studio\.json$/.test(n));
+      if (!top) return bad(res, 'That ZIP has no studio.json. Choose a studio backup (pick-me-studio-backup-...zip).');
+      const base = top.slice(0, -'studio.json'.length);
+      const read = (n) => { const e = zip.getEntry(base + n); if (!e) throw new Error('missing'); return JSON.parse(e.getData().toString('utf8')); };
+      const out = await restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; });
+      audit(who(req), 'studio-backup-restored', String(out.studio || 0));
+      res.json({ ok: true, added: out.studio || 0 });
+    } catch (e) { bad(res, 'That backup could not be read. Please choose the ZIP the studio made.'); }
   });
 
   /* ---------- backups ---------- */
