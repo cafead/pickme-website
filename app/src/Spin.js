@@ -7,8 +7,8 @@ import { View, Text, StyleSheet, Animated, Easing, Platform, AccessibilityInfo, 
 import { Pressable, tap } from './press';
 import { C, SERIF, shadow } from './theme';
 import { useApp } from './store';
-import { Small, Body } from './ui';
-import { spinView, spinGo } from './api';
+import { Small, Body, Sheet } from './ui';
+import { spinView, spinGo, spinState, spinNow, spinUsed } from './api';
 import { xmasLook } from './Xmas';
 
 let Haptics = null;
@@ -16,7 +16,7 @@ if (Platform.OS !== 'web') { try { Haptics = require('expo-haptics'); } catch (e
 
 // How many slices each prize gets on the wheel (only for looks: the slices of one prize add up to its chances).
 const PIECES = { again: 6, p5: 3, p10: 2, p50: 1 }; // one Try again after every prize slice
-const SHORT = { again: 'TRY AGAIN', p5: '5%', p10: '10%', p50: '50%' };
+const SHORT = { again: 'TRY AGAIN', p5: '5%', p5b: '5%', p10: '10%', p50: '50%' };
 
 function colours(look) {
   if (look && look.id !== 'frost') {
@@ -25,6 +25,7 @@ function colours(look) {
       p5: { bg: look.id === 'royal' ? '#0F3D2B' : '#7E1219', ink: '#FFFFFF' },
       p10: { bg: '#C9A24A', ink: '#2A1D12' },
       p50: { bg: '#FFD34D', ink: '#7E1219' },
+      p5b: { bg: look.id === 'royal' ? '#5E0D13' : '#0F3D2B', ink: '#F3E3B5' },
       rim: '#C9A24A', rimDark: '#8A6A2A', bulbs: ['#FFE9A8', '#E05A4E'], hub: '#7E1219', hubInk: '#F3E3B5',
     };
   }
@@ -33,6 +34,7 @@ function colours(look) {
     p5: { bg: '#EFE5CF', ink: C.brown },
     p10: { bg: '#A8843A', ink: '#FFFFFF' },
     p50: { bg: '#FFD34D', ink: '#4A3220' },
+    p5b: { bg: '#FFFDF9', ink: C.brown },
     rim: '#A8843A', rimDark: '#8A6A2A', bulbs: ['#FFF4D6', '#F3E3B5'], hub: '#4A3220', hubInk: '#F3E3B5',
   };
 }
@@ -62,6 +64,32 @@ function slicesOf(odds) {
     at += size;
     return sl;
   });
+}
+
+// Rules "discount" (15 Dec 2026): every slice wins. The 5% slices take two shades so they never run together.
+const ORDER2 = ['p5', 'p10', 'p5b', 'p50', 'p5', 'p10', 'p5b'];
+function slicesOf2(odds) {
+  const tierOf = (k) => (k === 'p5b' ? 'p5' : k);
+  const by = Object.fromEntries(odds.map((o) => [o.tier, o]));
+  const keys = ORDER2.filter((k) => by[tierOf(k)]);
+  const count = {};
+  keys.forEach((k) => { count[tierOf(k)] = (count[tierOf(k)] || 0) + 1; });
+  const total = odds.reduce((n, o) => n + o.chances, 0) || 100;
+  let at = 0;
+  return keys.map((k) => {
+    const tier = tierOf(k);
+    const size = by[tier].chances / count[tier] / total * 360;
+    const sl = { tier, paint: k, start: at, size };
+    at += size;
+    return sl;
+  });
+}
+// How far to turn so the pointer lands inside one slice of the server's prize, away from its edges.
+function turnFor(slices, tier, still) {
+  const mine = slices.filter((sl) => sl.tier === tier);
+  const sl = mine[Math.floor(Math.random() * mine.length)] || slices[0];
+  const inSlice = sl.size < 10 ? sl.size / 2 : sl.size * (0.25 + Math.random() * 0.5);
+  return 360 * (still ? 1 : 7) + ((360 - (sl.start + inSlice)) % 360);
 }
 
 // Words on the right half of the wheel turn the other way, so they never sit upside down when the wheel is still.
@@ -110,7 +138,7 @@ function Wheel({ d, slices, pal, spinTo, onDone, still }) {
           </View>
         ))}
         <View style={{ position: 'absolute', left: rim, top: rim, width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', backgroundColor: pal.again.bg }}>
-          {slices.map((sl, n) => <Slice key={n} d={inner} start={sl.start} size={sl.size} colour={pal[sl.tier].bg} />)}
+          {slices.map((sl, n) => <Slice key={n} d={inner} start={sl.start} size={sl.size} colour={pal[sl.paint || sl.tier].bg} />)}
           {/* thin gold lines between slices */}
           {slices.map((sl, n) => (
             <View key={`l${n}`} pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${sl.start}deg` }] }]}>
@@ -127,7 +155,7 @@ function Wheel({ d, slices, pal, spinTo, onDone, still }) {
           {slices.map((sl, n) => (sl.size < 10 ? null : (
             <View key={`t${n}`} pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${sl.start + sl.size / 2}deg` }] }]}>
               <View style={{ position: 'absolute', width: inner * 0.36, height: 20, left: inner / 2 - inner * 0.18, top: inner * 0.25 - 10, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: upright(sl) ? '-90deg' : '90deg' }] }}>
-                <Text numberOfLines={1} style={{ color: pal[sl.tier].ink, fontWeight: '800', fontSize: sl.tier === 'again' ? 10 : 15, letterSpacing: sl.tier === 'again' ? 1 : 0 }}>{SHORT[sl.tier]}</Text>
+                <Text numberOfLines={1} style={{ color: pal[sl.paint || sl.tier].ink, fontWeight: '800', fontSize: sl.tier === 'again' ? 10 : 15, letterSpacing: sl.tier === 'again' ? 1 : 0 }}>{SHORT[sl.tier]}</Text>
               </View>
             </View>
           )))}
@@ -256,6 +284,204 @@ function Result({ r }) {
   );
 }
 
+
+/* ---------- Rules "discount" (owner, 15 Dec 2026): every spin wins a discount before paying ---------- */
+// Nepal time without Intl (Hermes on older phones): 5:45 ahead of UTC.
+const npt = (t) => new Date((typeof t === 'number' ? t : Date.parse(t) || Date.now()) + 5.75 * 3600e3);
+const two = (n) => String(n).padStart(2, '0');
+const clock = (t, secs) => { const d = npt(t); const h = d.getUTCHours(); return `${h % 12 || 12}:${two(d.getUTCMinutes())}${secs ? `:${two(d.getUTCSeconds())}` : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dateOf = (t) => { const d = npt(t); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const leftOf = (until, now) => Math.max(0, (Date.parse(until) || 0) - now);
+const mmss = (ms) => `${Math.floor(ms / 60000)}:${two(Math.floor(ms / 1000) % 60)}`;
+
+// The rules the server runs now, for this phone. null while loading or when the server is not reachable.
+export function useWheel(device, again) {
+  const [w, setW] = useState(null);
+  useEffect(() => {
+    let live = true;
+    if (!device) return undefined;
+    spinState(device).then((x) => { if (live) setW(x); }).catch(() => {});
+    return () => { live = false; };
+  }, [device, again]);
+  return [w, setW];
+}
+export const wheelDiscountOn = (w) => Boolean(w && w.on && w.rules === 'discount');
+
+// The wheel that every spin wins. onSpin asks the server and gives back the spin; onLanded runs once it stops.
+function DiscountWheel({ odds, size, onSpin, onLanded, testID }) {
+  const { content } = useApp();
+  const look = xmasLook(content);
+  const pal = useMemo(() => colours(look), [look && look.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slices = useMemo(() => slicesOf2(odds || []), [odds]);
+  const [spinTo, setSpinTo] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [still, setStill] = useState(false);
+  const got = useRef(null);
+  useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then((x) => setStill(Boolean(x))).catch(() => {}); }, []);
+  const d = size;
+  const go = async () => {
+    if (busy || spinTo != null) return;
+    setBusy(true); setErr(''); tap();
+    try {
+      const sp = await onSpin();
+      if (!sp || !sp.tier) throw new Error('Something went wrong. Please try again.');
+      got.current = sp;
+      if (sp.used) { onLanded(sp); setBusy(false); return; }
+      setSpinTo(turnFor(slices, sp.tier, still));
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  const done = () => {
+    if (Haptics) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    onLanded(got.current);
+  };
+  const ready = spinTo == null;
+  return (
+    <View>
+      <View style={{ width: d, alignSelf: 'center', marginTop: 8 }}>
+        <Wheel d={d} slices={slices} pal={pal} spinTo={spinTo} onDone={done} still={still} />
+        <Pressable onPress={go} disabled={!ready || busy} accessibilityRole="button" accessibilityLabel="Spin Santa's magical wheel" testID={testID}
+          style={({ pressed }) => [s.hub, { top: 14 + d / 2 - 34, left: d / 2 - 34, backgroundColor: pal.hub, borderColor: pal.rim }, pressed && { transform: [{ scale: 0.95 }] }]}>
+          <Text style={[s.hubText, { color: pal.hubInk }]}>{busy ? '…' : ready ? 'SPIN' : '★'}</Text>
+        </Pressable>
+      </View>
+      {ready ? (
+        <Pressable onPress={go} disabled={busy} accessibilityRole="button" testID={testID ? `${testID}-btn` : undefined} style={({ pressed }) => [s.spinBtn, { backgroundColor: pal.hub }, pressed && { opacity: 0.85 }]}>
+          <Text style={[s.spinBtnText, { color: pal.hubInk }]}>{busy ? 'One moment…' : 'Spin now'}</Text>
+        </Pressable>
+      ) : null}
+      {err ? <Text style={s.err}>{err}</Text> : null}
+    </View>
+  );
+}
+
+// At checkout, before paying: one spin, its % comes off this order (the server works it out again).
+export function CheckoutSpin({ w, spin, onSpin }) {
+  const { device } = useApp();
+  const { width } = useWindowDimensions();
+  const [opened, setOpened] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (spin && !leftOf(spin.until, now)) onSpin(null); }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!wheelDiscountOn(w)) return null;
+  if (spin) {
+    return (
+      <View style={[s.won, { marginTop: 10 }]} testID="spin-won">
+        <Text style={s.wonBig}>🎁 {spin.percent}% off this order</Text>
+        <Small>From Santa's magical wheel · use it by {clock(spin.until)}</Small>
+      </View>
+    );
+  }
+  const d = Math.min(260, Math.max(210, width - 120));
+  return (
+    <View style={[s.card, { marginTop: 10 }]}>
+      <Text style={s.kicker}>✦ Santa's magical wheel ✦</Text>
+      <Text style={[s.title, { fontSize: 22 }]}>Spin before you pay</Text>
+      <Body style={{ textAlign: 'center', marginTop: 4 }}>Every spin wins: 5%, 10% or even 50% off this order.</Body>
+      {opened ? (
+        <DiscountWheel odds={w.odds} size={d} testID="spin2-go"
+          onSpin={async () => { const r = await spinNow(device, 'checkout'); return r.spin; }}
+          onLanded={(sp) => onSpin(sp)} />
+      ) : (
+        <Pressable onPress={() => { tap(); setOpened(true); }} accessibilityRole="button" testID="spin2-open" style={({ pressed }) => [s.spinBtn, { backgroundColor: C.brown }, pressed && { opacity: 0.85 }]}>
+          <Text style={[s.spinBtnText, { color: '#F3E3B5' }]}>🎡 Spin the wheel</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// "Spin at the cafe": the screen the customer shows at the counter. No code: a big %, their name, today's date and
+// a clock that ticks every second (so an old screenshot gives itself away). Staff enter the % in Billing, then tap Used.
+export function CafeSpinSheet({ open, onClose, go }) {
+  const { device, custToken, account } = useApp();
+  const { width } = useWindowDimensions();
+  const [again, setAgain] = useState(0);
+  const [w, setW] = useWheel(open ? device : '', again);
+  const [spin, setSpin] = useState(null);
+  const [now, setNow] = useState(Date.now());
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { if (open) { setAgain((n) => n + 1); setErr(''); setSure(false); } }, [open]);
+  useEffect(() => { if (w) setSpin(w.open || null); }, [w]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [open]);
+  const name = (spin && spin.name) || (account && account.me && account.me.name) || '';
+  const left = spin ? leftOf(spin.until, now) : 0;
+  const used = async () => {
+    if (!sure) { setSure(true); return; }
+    setBusy(true); setErr('');
+    try { const r = await spinUsed(spin.id, device); setSpin(r.spin); setW((x) => (x ? { ...x, open: r.spin, cafeToday: true } : x)); } catch (e) { setErr(e.message); }
+    setBusy(false); setSure(false);
+  };
+  let body = null;
+  if (!w) body = <Body style={{ textAlign: 'center', paddingVertical: 30 }}>One moment…</Body>;
+  else if (!wheelDiscountOn(w)) body = <Body style={{ textAlign: 'center', paddingVertical: 30 }}>Santa's wheel is resting right now. Please come back soon.</Body>;
+  else if (!custToken || !w.signedIn) {
+    body = (
+      <View style={{ paddingVertical: 20, gap: 12 }}>
+        <Body style={{ textAlign: 'center' }}>Please sign in first, so the wheel knows it is you. It takes a minute.</Body>
+        <Pressable onPress={() => { onClose(); go('me'); }} accessibilityRole="button" style={({ pressed }) => [s.spinBtn, { backgroundColor: C.brown }, pressed && { opacity: 0.85 }]}>
+          <Text style={[s.spinBtnText, { color: '#F3E3B5' }]}>Sign in</Text>
+        </Pressable>
+      </View>
+    );
+  } else if (spin && spin.used) {
+    body = (
+      <View style={[s.pass, s.passUsed]} testID="cafe-used">
+        <Text style={[s.passPct, { color: C.muted }]}>{spin.percent}%</Text>
+        <Text style={s.passName}>{name}</Text>
+        <Small style={{ textAlign: 'center' }}>Used {spin.used.kind === 'cafe' ? 'at the cafe' : 'on an app order'} at {clock(spin.used.at)} · {dateOf(spin.used.at)}</Small>
+        <Body style={{ textAlign: 'center', marginTop: 8 }}>Thank you! Santa's wheel is back tomorrow.</Body>
+      </View>
+    );
+  } else if (spin && left > 0) {
+    body = (
+      <View>
+        <View style={s.pass} testID="cafe-pass">
+          <Text style={s.kicker}>✦ Santa's magical wheel ✦</Text>
+          <Text style={s.passPct}>{spin.percent}%</Text>
+          <Text style={s.passOff}>OFF</Text>
+          <Text style={s.passName}>{name}</Text>
+          <Text style={s.passDate}>{dateOf(now)}</Text>
+          <Text style={s.passClock}>{clock(now, true)}</Text>
+          <Text style={s.passLeft}>Good for 30 minutes · {mmss(left)} left</Text>
+        </View>
+        <Body style={{ textAlign: 'center', marginTop: 12 }}>Show this screen at the counter before you pay.</Body>
+        <Pressable onPress={used} disabled={busy} accessibilityRole="button" testID="cafe-used-btn" style={({ pressed }) => [s.staffBtn, sure && { backgroundColor: C.brown }, pressed && { opacity: 0.85 }]}>
+          <Text style={[s.staffText, sure && { color: '#F3E3B5' }]}>{busy ? 'One moment…' : sure ? `Yes, ${spin.percent}% is on the bill. Mark it used` : `Staff: tap when ${spin.percent}% is entered in Billing`}</Text>
+        </Pressable>
+        {sure ? <Small style={{ textAlign: 'center', marginTop: 6 }}>Tap once more to confirm. A used spin can't be used again.</Small> : null}
+      </View>
+    );
+  } else if (w.cafeToday) {
+    body = <Body style={{ textAlign: 'center', paddingVertical: 30 }}>You've used today's cafe spin. Santa's wheel is back tomorrow.</Body>;
+  } else {
+    const d = Math.min(300, Math.max(220, width - 96));
+    body = (
+      <View>
+        <Body style={{ textAlign: 'center' }}>Every spin wins: 5%, 10% or even 50% off your bill at the cafe. Spin before you pay, then show the screen at the counter.</Body>
+        <DiscountWheel odds={w.odds} size={d} testID="cafe-spin"
+          onSpin={async () => { const r = await spinNow(device, 'cafe'); return r.spin; }}
+          onLanded={(sp) => { setSpin(sp); setNow(Date.now()); }} />
+      </View>
+    );
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title="Spin at the cafe">
+      {body}
+      {err ? <Text style={s.err}>{err}</Text> : null}
+    </Sheet>
+  );
+}
+
 const s = StyleSheet.create({
   card: { marginTop: 14, borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 16, backgroundColor: C.card, alignItems: 'stretch' },
   waitCard: { paddingVertical: 12, backgroundColor: C.goldSoft, borderColor: C.goldSoft },
@@ -275,4 +501,16 @@ const s = StyleSheet.create({
   resultBig: { fontFamily: SERIF, fontSize: 24, color: C.ink, textAlign: 'center' },
   resultRs: { fontSize: 30, fontWeight: '800', color: C.goldDark },
   err: { color: C.bad, textAlign: 'center', marginTop: 10 },
+  won: { borderRadius: 16, padding: 12, backgroundColor: C.goldSoft, borderWidth: 1, borderColor: C.gold, gap: 2 },
+  wonBig: { fontSize: 17, fontWeight: '800', color: C.ink },
+  pass: { marginTop: 8, borderRadius: 24, borderWidth: 2, borderColor: C.gold, backgroundColor: '#FFFBF2', paddingVertical: 20, paddingHorizontal: 16, alignItems: 'center' },
+  passUsed: { borderColor: C.line, backgroundColor: C.card, opacity: 0.8 },
+  passPct: { fontSize: 96, lineHeight: 104, fontWeight: '900', color: '#7E1219', marginTop: 6 },
+  passOff: { fontSize: 22, fontWeight: '900', letterSpacing: 6, color: '#7E1219', marginTop: -6 },
+  passName: { fontFamily: SERIF, fontSize: 26, color: C.ink, marginTop: 10, textAlign: 'center' },
+  passDate: { fontSize: 16, color: C.brown, marginTop: 4, fontWeight: '600' },
+  passClock: { fontSize: 34, fontWeight: '800', color: C.ink, marginTop: 6, fontVariant: ['tabular-nums'] },
+  passLeft: { fontSize: 14, color: C.goldDark, fontWeight: '700', marginTop: 6 },
+  staffBtn: { marginTop: 14, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center', borderWidth: 1, borderColor: C.brown },
+  staffText: { fontSize: 15, fontWeight: '700', color: C.brown, textAlign: 'center' },
 });
