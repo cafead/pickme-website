@@ -549,3 +549,6 @@ button, .btn { max-width: 100%; white-space: normal; }
 .actions .printbill { border: 2px solid #2F6DB5; background: #EEF5FD; color: #1E4C82; font-weight: 700; }
 .printed { margin: 8px 0; }
 .orow .rowprint { flex: none; min-width: 44px; min-height: 44px; font-size: 1.15rem; padding: 0 6px; }
+.wheelq { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 4px; font-weight: 600; color: #8A1C1C; }
+.wheelq button { min-width: 56px; }
+.wheelq button.on { background: #FFD34D; color: #3A2A00; border-color: #E0B100; }

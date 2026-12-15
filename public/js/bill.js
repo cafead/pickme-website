@@ -300,6 +300,7 @@
       <details class="more"${more ? ' open' : ''}><summary>Discount, PAN number, note on the bill</summary><div class="fields">
         <label>Discount<select data-f="dKind"><option value="amount"${b.dKind === 'amount' ? ' selected' : ''}>Rs off</option><option value="percent"${b.dKind === 'percent' ? ' selected' : ''}>% off</option></select></label>
         <label>How much<input data-f="dValue" type="number" inputmode="decimal" min="0" step="any" value="${esc(b.dValue)}" placeholder="0"></label>
+        ${S.wheel && S.wheel.on && S.wheel.rules === 'discount' && !b.orderId ? `<p class="wide wheelq">🎡 Santa's wheel on the customer's phone: ${[5, 10, 50].map((n) => `<button type="button" class="quiet${b.dWheel && Number(b.dValue) === n ? ' on' : ''}" data-wheel-pct="${n}">${n}%</button>`).join(' ')}</p>` : ''}
         ${over ? `<p class="wide warn">More than ${cap}% off: the owner's password is asked when you take the payment.</p>` : ''}
         <label>Customer PAN (9 digits)<input data-f="pan" inputmode="numeric" maxlength="9" value="${esc(b.pan)}" autocomplete="off"></label>
         <label>Note on the bill<input data-f="note" maxlength="200" value="${esc(b.note)}" autocomplete="off"></label>
@@ -755,7 +756,9 @@
     if (o.deliveryFee) b.lines.push({ key: '', name: 'Delivery charge', label: '', price: Number(o.deliveryFee), qty: 1 });
     const used = o.points && Number(o.points.used) > 0 ? Number(o.points.value || o.points.used) : 0;
     const welcome = o.referral && Number(o.referral.welcome) > 0 ? Number(o.referral.welcome) : 0;
-    if (used || welcome) { b.dKind = 'amount'; b.dValue = String(used + welcome); b.dReason = [used ? 'Pick Me points' : '', welcome ? "Friend's welcome" : ''].filter(Boolean).join(' + '); }
+    // Santa's wheel as a discount before paying (15 Dec 2026): the app already took it off, so the bill shows the same.
+    const wheel = o.wheel && Number(o.wheel.amount) > 0 ? Number(o.wheel.amount) : 0;
+    if (used || welcome || wheel) { b.dKind = 'amount'; b.dValue = String(used + welcome + wheel); b.dReason = [used ? 'Pick Me points' : '', welcome ? "Friend's welcome" : '', wheel ? `Santa's wheel ${o.wheel.percent}%` : ''].filter(Boolean).join(' + '); }
     b.name = o.name || ''; b.phone = o.phone || ''; b.table = o.tableNo || ''; b.orderId = o.id;
     b.kind = 'takeaway'; b.orderType = o.type; if (o.type === 'dinein' && o.tableNo) b.table = String(o.tableNo);
     S.bill = b; S.cartOpen = true;
@@ -1462,6 +1465,7 @@
       const [c, s] = await Promise.all([api('GET', '/api/content'), api('GET', '/api/desk/bill-setup')]);
       const was = JSON.stringify([S.content.menu, S.setup.items, S.setup.stock]);
       S.content = c;
+      api('GET', '/api/spin').then((w) => { S.wheel = w; }).catch(() => {});
       if (S.tab !== 'setup') { const logoWas = JSON.stringify([S.setup.logo, S.setup.logoText, S.setup.logoWidth]); S.setup = s; if (logoWas !== JSON.stringify([s.logo, s.logoText, s.logoWidth])) loadLogo(); }
       if (S.tab === 'new' && was !== JSON.stringify([c.menu, s.items, s.stock])) { const pg = $('pages'); if (was.length && pg && JSON.stringify([c.menu, s.items]) === JSON.stringify(JSON.parse(was).slice(0, 2))) paintCounts(); else paintItems(); paintPicker(); }
       if (S.tab === 'stock' && !document.activeElement.matches('input, select')) $('view').innerHTML = stockView();
@@ -1473,7 +1477,7 @@
     if (b.pan && !/^\d{9}$/.test(b.pan.trim())) return toast('A PAN number has 9 digits. Check it, or leave it empty.', true);
     S.busy = true;
     const body = {
-      ref: b.ref, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), discount: { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason },
+      ref: b.ref, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), discount: { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason, ...(b.dWheel ? { wheel: true } : {}) },
       customer: { name: b.name, pan: b.pan.trim(), phone: b.phone }, table: b.table, note: b.note, payment: b.payment, received: Number(b.received) || 0,
       orderId: b.orderId, tabId: keepPaid ? '' : b.tabId, usePoints: Math.floor(Number(b.usePoints) || 0),
       ...(b.kind === 'delivery' && !b.orderId ? { delivery: { fee: money(Number(b.fee) || 0), address: b.address } } : {}),
@@ -1785,6 +1789,7 @@
     if (d.closeSheet) { $('sheet').hidden = true; return; }
     if (d.tab) { if (S.tab === 'new' && d.tab !== 'new' && !(await leaveBill())) return; return show(d.tab); }
     if (d.go) { $('sheet').hidden = true; return route(d.go, false); }
+    if (d.wheelPct) { const b = S.bill; b.dKind = 'percent'; b.dValue = d.wheelPct; b.dReason = "Santa's wheel"; b.dWheel = true; S.moreOpen = true; if (b.tabId) b.dirty = true; paintCart(); paintDock(); return; }
     if (d.do === 'pick-order') return openPicker();
     if (d.do === 'resume') { await show('new'); S.cartOpen = true; paintDock(); return; }
     if (d.do === 'item-pic') { const f = $('item-pic'); if (f) f.click(); return; }
@@ -1991,6 +1996,7 @@
       const f = t.dataset.f;
       S.bill[f] = t.value;
       if (S.bill.tabId) S.bill.dirty = true;
+      if (f === 'dValue' || f === 'dKind') S.bill.dWheel = false;
       if (f === 'phone') { clearTimeout(S.pt); S.pt = setTimeout(lookPoints, 500); }
       // The totals depend on these; redraw after a pause and put the cursor back.
       if (['dValue', 'received', 'usePoints'].includes(f)) { clearTimeout(S.rt); S.rt = setTimeout(() => { const had = document.activeElement === t; paintCart(); paintDock(); if (had) { const n = document.querySelector(`[data-f="${f}"]`); if (n) n.focus(); } }, 700); }
@@ -2004,7 +2010,7 @@
       return;
     }
     const t = e.target;
-    if (t.dataset.f === 'dKind') { S.bill.dKind = t.value; paintCart(); paintDock(); }
+    if (t.dataset.f === 'dKind') { S.bill.dKind = t.value; S.bill.dWheel = false; paintCart(); paintDock(); }
     if ((t.id === 'tot-from' || t.id === 'tot-to') && $('tot-from').value && $('tot-to').value) { try { await loadTotals('custom', $('tot-from').value, $('tot-to').value); if (!$('sheet').hidden) totalsSheet(); else $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'day' && t.value) { try { await loadBills(t.value); $('view').innerHTML = billsView(); } catch (err) { toast(err.message, true); } }
     if (t.id === 'bank-day' && t.value) { try { await loadMoney(t.value); if (S.tab === 'cash') $('view').innerHTML = cashView(); } catch (err) { toast(err.message, true); } }
@@ -2171,6 +2177,7 @@
     paintVibe();
     if (IN_APP) { $('to-counter').hidden = true; $('logout').hidden = true; }
     try { [S.content, S.setup] = await Promise.all([api('GET', '/api/content'), api('GET', '/api/desk/bill-setup')]); } catch (e) { return toast(e.message, true); }
+    api('GET', '/api/spin').then((w) => { S.wheel = w; }).catch(() => {});
     await loadLogo();
     await Promise.all([loadOrders(), loadTabs(), loadFreq()]);
     const hash = decodeURIComponent(window.location.hash.slice(1));

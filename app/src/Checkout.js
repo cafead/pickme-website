@@ -6,6 +6,7 @@ import { useFrame } from './frame';
 import { Pressable } from './press';
 import { C, SERIF } from './theme';
 import { useApp } from './store';
+import { CheckoutSpin, useWheel, wheelDiscountOn } from './Spin';
 import { placeOrder, uploadPhoto, lookup, deliveryEstimate, deliveryQuote, fonepayAvailable } from './api';
 import { startFonepay } from './Fonepay';
 import { MapPicker } from './MapView';
@@ -51,6 +52,10 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const [refBusy, setRefBusy] = useState(false);
   const [guestPts, setGuestPts] = useState({});
   const [est, setEst] = useState(null); // delivery right now: { off } or { busy, text } or { rideMin }
+  const [spin, setSpin] = useState(null); // Santa's wheel: the spin won at checkout, until the order is made
+  const [wheelAgain, setWheelAgain] = useState(0);
+  const [wheelInfo] = useWheel(open && step === 'details' ? device : '', wheelAgain);
+  useEffect(() => { if (wheelInfo) setSpin(wheelInfo.open && !wheelInfo.open.used ? wheelInfo.open : null); }, [wheelInfo]);
 
   const pay = c.payment || {};
   const hasWhole = cart.some((l) => l.whole);
@@ -79,7 +84,9 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const ptsUse = canPts ? Math.min(bal, Math.floor((subtotal - welcome) / value)) : 0;
   const ptsOff = canPts && usePts && sure ? ptsUse * value : 0;
   const earn = ptsOn ? Math.floor(Math.max(0, subtotal - ptsOff - welcome) * (Number(L.percent) || 0) / 100 / value) : 0;
-  const total = Math.max(0, subtotal + fee - ptsOff - welcome);
+  // Santa's wheel (15 Dec 2026, rules "discount"): the spin's % comes off the food before paying; the server checks it.
+  const wheelOff = spin ? Math.min(Math.floor(Math.max(0, subtotal - ptsOff - welcome) * spin.percent / 100), Number(wheelInfo && wheelInfo.maxRs) > 0 ? Number(wheelInfo.maxRs) : Infinity) : 0;
+  const total = Math.max(0, subtotal + fee - ptsOff - welcome - wheelOff);
   const codOn = on('cod');
   const pinOn = on('mapPin');
   const online = ['esewa', 'fonepay'].filter((m) => pay[m] && pay[m].enabled !== false && pay[m].qr && !(m === 'fonepay' && fpOn));
@@ -178,6 +185,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         device, location: type === 'delivery' && loc ? { lat: loc.lat, lng: loc.lng, acc: 0 } : null,
         change: method === 'cod' ? change : 0, usePoints: canPts && usePts ? ptsUse : 0,
         refPhoto: hasWhole && ref ? ref.file : '',
+        spinId: spin && wheelDiscountOn(wheelInfo) ? spin.id : '',
       });
       setProfile((x) => ({ ...x, name: name.trim(), phone: phone.trim() || x.phone, address: address.trim() || x.address }));
       const snapshot = {
@@ -201,10 +209,10 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       clearCart();
       askPermission();
       setStep('cart'); setNotes(''); setCakeMessage(''); setOccasion(''); setTxn(''); setDay(null); setTime(''); setWhen('now'); setMethod('later'); setType(oneWay ? ways[0] : nearRef.current && ways.includes('dinein') ? 'dinein' : '');
-      setLoc(null); setChange(0); setUsePts(false); setRef(null);
+      setLoc(null); setChange(0); setUsePts(false); setRef(null); setSpin(null); setWheelAgain((n) => n + 1);
       refreshAccount();
       onPlaced(r.id);
-    } catch (e) { setErr(e.message); }
+    } catch (e) { setErr(e.message); if (/spin/i.test(e.message)) { setSpin(null); setWheelAgain((n) => n + 1); } }
     setBusy(false);
   };
 
@@ -235,12 +243,13 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   return (
     <Sheet open={open} onClose={close} onBack={() => setStep('cart')} title="Order details"
       footer={<View style={{ gap: 8 }}>
-        {fee || ptsOff || welcome ? (
+        {fee || ptsOff || welcome || wheelOff ? (
           <View style={{ gap: 2 }}>
             <View style={s.sumRow}><Small>Subtotal</Small><Small>{rs(subtotal)}</Small></View>
             {fee ? <View style={s.sumRow}><Small>Delivery charge</Small><Small>+{rs(fee)}</Small></View> : null}
             {welcome ? <View style={s.sumRow}><Small>Friend's welcome (first order)</Small><Small>−{rs(welcome)}</Small></View> : null}
             {ptsOff ? <View style={s.sumRow}><Small>Points</Small><Small>−{rs(ptsOff)}</Small></View> : null}
+            {wheelOff ? <View style={s.sumRow}><Small>Santa's wheel {spin.percent}%</Small><Small>−{rs(wheelOff)}</Small></View> : null}
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Small>Total to pay</Small><Text style={s.total}>{rs(total)}</Text></View>
@@ -248,6 +257,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         <Button title={busy ? 'Sending…' : 'Place order'} onPress={send} disabled={busy} />
       </View>}>
       <Pressable onPress={() => setStep('cart')}><Text style={s.back}>‹ Back to your order</Text></Pressable>
+      <CheckoutSpin w={wheelInfo} spin={spin} onSpin={setSpin} />
 
       <Text style={s.h}>How</Text>
       {oneWay ? <Note>{{ dinein: '☕ At the cafe', pickup: '🛍 Pickup from the cafe', delivery: '🛵 Delivery in Hetauda' }[ways[0]]}</Note> : (

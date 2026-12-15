@@ -29,6 +29,6 @@ echo "checks this time: $LIST"
 # 15 Dec 2026: the server's own Christmas dates (from 15 Dec) turned the look on for every check, and the falling snow
 # kept the checks waiting; only flow 08 checks the look, so the others run with it off.
 bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1
-for f in $LIST; do case "$f" in 08-*) bash "$HERE/xmas.sh" on >> "$OUT/prepare.txt" 2>&1 ;; esac; flow $f; case "$f" in 08-*) bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1 ;; esac; done
+for f in $LIST; do case "$f" in 08-*) bash "$HERE/xmas.sh" on >> "$OUT/prepare.txt" 2>&1 ;; 10-*) bash "$HERE/spin-rules.sh" discount >> "$OUT/prepare.txt" 2>&1 ;; esac; flow $f; case "$f" in 08-*) bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1 ;; 10-*) bash "$HERE/spin-rules.sh" cashback >> "$OUT/prepare.txt" 2>&1 ;; esac; done
 adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200 > "$OUT/logcat.txt"
 ls "$OUT" | wc -l

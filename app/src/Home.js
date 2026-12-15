@@ -6,6 +6,7 @@ import { C, SERIF, shadow } from './theme';
 import { useApp } from './store';
 import { eventSlides, openState, menuGroups, extrasFor, rs } from './logic';
 import { Photo, Button, Script, Title, Body, Small, Sheet, Note } from './ui';
+import { CafeSpinSheet, useWheel, wheelDiscountOn } from './Spin';
 
 const LOGO = require('../assets/logo.png');
 
@@ -47,6 +48,8 @@ export default function Home({ go, openEvent, orderUsual }) {
         <Action icon="🪑" text="Book a table" onPress={() => go('book')} />
       </View>
 
+      <CafeSpin go={go} />
+
       <Usual orderUsual={orderUsual} />
 
       <Events go={go} openEvent={openEvent} />
@@ -65,6 +68,26 @@ export default function Home({ go, openEvent, orderUsual }) {
         {(c.visit || {}).mapLink ? <Button kind="line" title="Open in Google Maps" style={{ marginTop: 10 }} onPress={() => Linking.openURL(c.visit.mapLink)} /> : null}
       </View>
     </ScrollView>
+  );
+}
+
+// Santa's wheel at the cafe (15 Dec 2026, rules "discount"): spin before paying and show the screen at the counter.
+function CafeSpin({ go }) {
+  const { device } = useApp();
+  const [open, setOpen] = useState(false);
+  const [w] = useWheel(device, open);
+  if (!wheelDiscountOn(w)) return null;
+  return (
+    <View style={{ paddingHorizontal: 16 }}>
+      <Pressable onPress={() => setOpen(true)} testID="cafe-spin-open" accessibilityRole="button" accessibilityLabel="Spin at the cafe" style={({ pressed }) => [st_.spin, shadow, pressed && { opacity: 0.85 }]}>
+        <Text style={{ fontSize: 30 }}>🎡</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={st_.spinT}>Spin at the cafe</Text>
+          <Text style={st_.spinS}>Santa's magical wheel: every spin wins a discount on your bill. Spin before you pay.</Text>
+        </View>
+      </Pressable>
+      <CafeSpinSheet open={open} onClose={() => setOpen(false)} go={go} />
+    </View>
   );
 }
 
@@ -270,6 +293,9 @@ export function EventSheet({ event, onClose, onAdd }) {
 }
 
 const st_ = StyleSheet.create({
+  spin: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, backgroundColor: '#7E1219', borderWidth: 2, borderColor: '#C9A24A' },
+  spinT: { color: '#FFE9A8', fontSize: 18, fontWeight: '800' },
+  spinS: { color: '#F3E3B5', fontSize: 13, lineHeight: 18, marginTop: 2 },
   usual: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 14, padding: 14, borderRadius: 22, backgroundColor: C.brown },
   usualT: { color: '#fff', fontFamily: SERIF, fontSize: 18 },
   usualS: { color: '#EADFCB', fontSize: 13, marginTop: 2 },

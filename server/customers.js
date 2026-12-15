@@ -571,7 +571,7 @@ module.exports = function customers(x) {
   const orderView = (o) => ({
     id: o.id, key: o.key, status: o.status, paid: Boolean(o.paid), type: o.type, tableNo: o.tableNo || '', total: o.total, subtotal: o.subtotal,
     deliveryFee: o.deliveryFee || 0, createdAt: o.createdAt, schedule: o.schedule, hasWhole: Boolean(o.hasWhole),
-    points: o.points ? { used: o.points.used || 0, asked: o.points.asked || 0, approved: o.points.approved } : null, pointsEarned: o.pointsEarned || 0,
+    points: o.points ? { used: o.points.used || 0, asked: o.points.asked || 0, approved: o.points.approved } : null, pointsEarned: o.pointsEarned || 0, wheel: o.wheel ? { percent: o.wheel.percent, amount: o.wheel.amount } : null,
     lines: (o.lines || []).map((l) => ({ itemId: l.itemId, name: l.name, label: l.label, qty: l.qty, price: l.price, extras: l.extras || [], extraIds: l.extraIds || [], whole: Boolean(l.whole) })),
   });
   function visibleOrders(c, phone, device) {

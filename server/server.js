@@ -747,6 +747,7 @@ function orderText(o) {
     o.deliveryFee ? `Delivery = Rs. ${o.deliveryFee}` : null,
     o.referral && o.referral.welcome ? `Friend's welcome (first order) = -Rs. ${o.referral.welcome}` : null,
     o.points && o.points.used ? `Points used = -Rs. ${o.points.value || o.points.used}` : null,
+    o.wheel && o.wheel.amount ? `Santa's wheel ${o.wheel.percent}% = -Rs. ${o.wheel.amount}` : null,
     o.points && o.points.asked && !o.points.used ? `Wants to use ${o.points.asked} points (staff to approve)` : null,
     `Total: Rs. ${o.total}`,
     o.cakeMessage ? `On the cake: ${o.cakeMessage}` : null,
@@ -1431,6 +1432,8 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
   const pointsError = await CUST.onPlace(order, b, req);
   if (pointsError) return bad(res, pointsError);
   if (SPIN) SPIN.stamp(order);
+  // Santa's wheel, rules "discount" (15 Dec 2026): the spin's % comes off before paying.
+  if (SPIN) { const wheelError = await SPIN.applyToOrder(order, b); if (wheelError) return bad(res, wheelError); }
   // Fonepay checkout (9 Dec 2026): the order waits as a draft until Fonepay itself says the money arrived.
   if (fpAsked) {
     if (!(order.total >= 1)) { order.payment = { method: 'later', proof: '', txn: '' }; }
@@ -1439,7 +1442,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
         const p = await FP.startDraft(order);
         p.lookAt = Date.now();
         audit('public', 'order-fonepay-started', `${order.id} ${p.ref}`);
-        return res.json({ ok: true, pay: 'fonepay', id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, fonepay: await FP.withBanks(p, order.phone) });
+        return res.json({ ok: true, pay: 'fonepay', id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, wheel: order.wheel || null, fonepay: await FP.withBanks(p, order.phone) });
       } catch (e) {
         console.error(`Fonepay start ${order.id}: ${e.message}`);
         return res.status(502).json({ error: 'Fonepay is not answering right now. Choose "Pay later" (at the counter or to the rider), or try again in a minute.', code: 'fonepay' });
@@ -1447,7 +1450,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
     }
   }
   await commitOrder(order);
-  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, text: orderText(order) });
+  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, wheel: order.wheel || null, text: orderText(order) });
 });
 // Saves a new website / app order and tells everyone (also used when a Fonepay draft is paid or switched to pay later).
 async function commitOrder(order) {
@@ -1455,6 +1458,7 @@ async function commitOrder(order) {
   if (ALERTS) ALERTS.stamp(order);
   await orders.set([order, ...orders.get()]);
   await CUST.afterPlace(order);
+  if (SPIN) await SPIN.onCommit(order).catch((e) => console.error('Wheel:', e.message));
   if (BILLS) await BILLS.takeStock(order.lines.map((l) => ({ key: `${l.itemId}|${l.label || ''}`, qty: l.qty }))).catch(() => {});
   DELIV.onNewOrder(order);
   if (TEAM && !(order.ring && order.ring.driverHeld)) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
@@ -2288,6 +2292,7 @@ BILLS = require('./billing')({
   deskLog: (row) => (CAFE ? CAFE.deskLog(row) : null),
   onLowStock: (rows) => { if (CAFE) CAFE.onLowStock(rows); },
   onBill: (b) => (GROW ? GROW.onBill(b) : null),
+  wheelOn: () => Boolean(SPIN && SPIN.discountOn()),
   onApproval: (a) => DELIV.push(DELIV.tokens.get().filter((t) => t.kind === 'staff' && t.staffId === 'owner'), `${a.by} asks for ${a.percent}% off`, `${a.what ? a.what + ': ' : ''}Rs. ${a.amount} off a bill of Rs. ${a.total}. Open the app to approve or refuse.`, { kind: 'approval', id: a.id, channel: 'alarm' }),
   isOwner: (req) => { const s = readSession(req); return Boolean(s && s.role === 'admin'); },
   // The owner's password typed at the counter (for a big discount). Wrong tries count like wrong logins.

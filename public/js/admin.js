@@ -1266,17 +1266,25 @@
       const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' }) : '');
       const tile = (label, value) => `<div class="pk-tile"><span>${label}</span><b>${value}</b></div>`;
       const T = W.totals;
-      const label = (r) => (r.percent ? `${r.percent}% cashback` : 'Try again');
-      const state = (r) => (r.reversed ? 'Taken back (order cancelled)' : r.owed ? 'Owed: give it by hand' : r.givenAt ? 'Given by hand' : r.credited ? `${r.points} points given` : r.amount ? '' : '');
+      const label = (r) => (r.v === 2 ? `${r.percent}% off` : r.percent ? `${r.percent}% cashback` : 'Try again');
+      const D = W.rules === 'discount';
+      const T2 = W.totals2 || { spins: 0, used: 0, cafe: 0, orders: 0, count: {}, amount: 0 };
+      const where2 = (r) => (r.used && r.used.kind === 'order' ? r.used.id : r.where === 'cafe' ? 'At the cafe' : 'Checkout');
+      const state2 = (r) => (r.used ? (r.used.kind === 'cafe' ? `Used at the cafe ${esc(when(r.used.at))}` : 'Taken off the order') : Date.now() - Date.parse(r.at) > 30 * 60e3 ? 'Not used (30 minutes ran out)' : 'Open');
+      const state = (r) => (r.v === 2 ? state2(r) : r.reversed ? 'Taken back (order cancelled)' : r.owed ? 'Owed: give it by hand' : r.givenAt ? 'Given by hand' : r.credited ? `${r.points} points given` : r.amount ? '' : '');
       box.innerHTML = `<h2>Spin the wheel</h2>
         <p class="pk-note">After paying for an order made in the customers' app, the customer spins a wheel once. The server picks the result at random: 50% cashback 1 time in 100, 10% cashback 10 times, 5% cashback 39 times, Try again 50 times. Cashback goes to the customer as Pick Me points (1 point = Rs 1), on the money paid for the food (delivery fee not counted). Nothing is paid back through Fonepay or the bank. A cancelled order takes its cashback back.</p>
         <section class="pk-xmas" aria-label="Spin the wheel"><div class="pk-xmas-text"><strong>Spin the wheel</strong><span>${W.on ? 'On: app orders made from now get a spin once they are paid.' : 'Off: no new spins. Customers do not see the wheel.'}</span><span class="pk-xmas-small">Orders made while it is off never get a spin.</span></div>
           <button type="button" class="pk-xmas-btn${W.on ? ' is-on' : ''}" role="switch" aria-checked="${W.on}" data-spinflip="${W.on ? 'off' : 'on'}"><span class="pk-xmas-knob" aria-hidden="true"></span>${W.on ? 'On' : 'Off'}</button></section>
+        <section class="pk-card" aria-label="Rules"><header><strong>Rules</strong></header>
+          <p class="pk-note">${D ? '<b>Discount before paying</b> is on: every spin wins. 5% most of the time, 10% 10 times in 100, 50% 1 time in 100. In the app the customer spins at checkout and the % comes off before paying. At the cafe, the customer taps Spin at the cafe (signed in, once a day), shows the screen, staff enter the % in Billing (Santa\'s wheel buttons, no owner password) and tap Used on the phone. A spin is good for 30 minutes.' : '<b>Cashback after paying</b> is on: the wheel above. Switch to Discount before paying to make every spin win a discount instead (also at the cafe).'}</p>
+          <div class="pk-row"><button type="button" class="pk-btn${D ? ' pk-btn--quiet' : ''}" data-spinrules="cashback"${D ? '' : ' disabled'}>Cashback after paying</button> <button type="button" class="pk-btn${D ? '' : ' pk-btn--quiet'}" data-spinrules="discount"${D ? ' disabled' : ''}>Discount before paying</button></div></section>
         <form class="pk-card pk-form" id="pk-spin-form"><header><strong>Limits</strong></header>
           <div class="pk-grid pk-grid--2"><label>Most cashback from one spin (Rs, 0 = no limit)<input name="maxRs" type="number" min="0" max="100000" value="${Number(W.maxRs) || 0}"></label><label>Days a customer has to spin after paying<input name="days" type="number" min="1" max="60" value="${Number(W.days) || 7}"></label></div>
           <footer><button class="pk-btn" type="submit">Save limits</button></footer></form>
+        ${D || T2.spins ? `<div class="pk-tiles">${tile('Discount spins', T2.spins)}${tile('Used', T2.used)}${tile('At the cafe', T2.cafe)}${tile('On app orders', T2.orders)}${tile('50% used', T2.count.p50 || 0)}${tile('10% used', T2.count.p10 || 0)}${tile('5% used', T2.count.p5 || 0)}${tile('Taken off app orders', rs(T2.amount))}</div>` : ''}
         <div class="pk-tiles">${tile('Spins', T.spins)}${tile('50% wins', T.count.p50 || 0)}${tile('10% wins', T.count.p10 || 0)}${tile('5% wins', T.count.p5 || 0)}${tile('Try again', T.count.again || 0)}${tile('Cashback given', `${T.points} points`)}${tile('Owed by hand', rs(T.owed))}</div>
-        <div class="pk-card"><header><strong>Every spin (newest first)</strong></header>${W.rows.length ? `<div class="pk-log"><table><thead><tr><th>When</th><th>Order</th><th>Customer</th><th>Result</th><th>Rs</th><th></th></tr></thead><tbody>${W.rows.map((r) => `<tr><td>${esc(when(r.at))}</td><td>${esc(r.order)}</td><td>${esc(r.name || '—')}${r.phone ? ` <small>${esc(r.phone)}</small>` : ''}</td><td>${esc(label(r))}${r.capped ? ' <span class="pk-tag">limit</span>' : ''}</td><td>${r.amount ? `${rs(r.amount)} <small>of ${rs(r.base)}</small>` : '—'}</td><td>${esc(state(r))}${r.owed && !r.reversed ? ` <button type="button" class="pk-btn pk-btn--quiet" data-spingiven="${esc(r.id)}">Mark given</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">No spins yet.</p>'}</div>`;
+        <div class="pk-card"><header><strong>Every spin (newest first)</strong></header>${W.rows.length ? `<div class="pk-log"><table><thead><tr><th>When</th><th>Order</th><th>Customer</th><th>Result</th><th>Rs</th><th></th></tr></thead><tbody>${W.rows.map((r) => `<tr><td>${esc(when(r.at))}</td><td>${esc(r.v === 2 ? where2(r) : r.order)}</td><td>${esc(r.name || '—')}${r.phone ? ` <small>${esc(r.phone)}</small>` : ''}</td><td>${esc(label(r))}${r.capped ? ' <span class="pk-tag">limit</span>' : ''}</td><td>${r.amount ? `${rs(r.amount)}${r.base ? ` <small>of ${rs(r.base)}</small>` : ''}` : '—'}</td><td>${r.v === 2 ? state(r) : esc(state(r))}${r.owed && !r.reversed ? ` <button type="button" class="pk-btn pk-btn--quiet" data-spingiven="${esc(r.id)}">Mark given</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">No spins yet.</p>'}</div>`;
     } else if (kind === 'referrals') {
       const R = A.refs || { rows: [], accounts: [], rules: {} };
       const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -1434,7 +1442,7 @@
     ['sales', '📊', 'Sales', 'Totals, best sellers, busiest hours'],
     ['offers', '📣', 'Offer notifications', 'Send an offer to customers\' phones, Google review asks'],
     ['referrals', '🤝', 'Referrals', 'Who referred whom, points given'],
-    ['spin', '🎡', 'Spin the wheel', 'Cashback wheel after paying in the app: on/off, spins'],
+    ['spin', '🎡', 'Spin the wheel', "Santa's wheel in the app: on/off, rules, spins"],
     ['reviews', '💬', 'Reviews', 'Approve or hide guest reviews'],
     ['messages', '✉️', 'Messages', 'Messages sent from the website'],
     ['tables', '🔳', 'Table QR codes', 'Print a QR code for every table'],
@@ -1676,6 +1684,12 @@
       if (doIt && doIt.dataset.do === 'backup-now') { await api('POST', '/api/admin/auto-backups/now'); await reload('history'); flash('Backup made.'); return; }
       const flipW = e.target.closest('[data-spinflip]');
       if (flipW) { flipW.disabled = true; const on = flipW.dataset.spinflip === 'on'; await api('PUT', '/api/admin/spin', { on }); await reload('spin'); flash(on ? 'The wheel is on. App orders made from now get a spin once paid.' : 'The wheel is off.'); return; }
+      const rulesW = e.target.closest('[data-spinrules]');
+      if (rulesW) {
+        const to = rulesW.dataset.spinrules;
+        if (!window.confirm(to === 'discount' ? 'Switch to Discount before paying? Every spin then wins 5%, 10% or 50% off, in the app and at the cafe.' : 'Switch back to Cashback after paying?')) return;
+        rulesW.disabled = true; await api('PUT', '/api/admin/spin', { rules: to }); await reload('spin'); flash(to === 'discount' ? 'Discount before paying is on.' : 'Cashback after paying is on.'); return;
+      }
       const givenW = e.target.closest('[data-spingiven]');
       if (givenW) { if (!window.confirm('Mark this cashback as given by hand?')) return; await api('POST', `/api/admin/spin/${encodeURIComponent(givenW.dataset.spingiven)}/paid`, {}); await reload('spin'); flash('Marked as given.'); return; }
       const take = e.target.closest('[data-reftake]');
