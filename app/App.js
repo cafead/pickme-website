@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import * as api from './src/api';
 import { Pressable } from './src/press';
 import { StatusBar } from 'expo-status-bar';
-import { xmasLook, useXmasMine, XmasGarland, XmasSnow, XmasSky } from './src/Xmas';
+import { xmasLook, useXmasMine, XmasGarland, XmasSnow, XmasSky, noelFeel } from './src/Xmas';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store';
 import { setupNotifications } from './src/notify';
@@ -223,7 +223,7 @@ function Shell() {
   const orderUsual = (lines) => { const had = cart.length; lines.forEach((l) => addToCart(l)); setCartStep(had ? 'cart' : 'details'); setCartOpen(true); };
 
   return (
-    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={{ flex: 1, backgroundColor: C.bg, paddingTop: inset.top }}>
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={{ flex: 1, backgroundColor: C.bg, paddingTop: inset.top }} onTouchStart={(e) => noelFeel(e, false)} onTouchMove={(e) => noelFeel(e, true)}>
       {xm && xm.garland ? <XmasGarland look={xm} /> : null}
       <View style={{ flex: 1 }}>
         {tab === 'home' ? <Home go={go} openEvent={setEvent} orderUsual={orderUsual} /> : null}
