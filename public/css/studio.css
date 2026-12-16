@@ -227,7 +227,7 @@ button { cursor: pointer; }
 .st-dialog { background: #fff; border-radius: 18px; padding: 22px; width: min(440px, 100%); display: grid; gap: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
 .st-dialog h3 { margin: 0; font: 400 22px/1.2 'Marcellus', Georgia, serif; }
 .st-dialog p { margin: 0; }
-.st-bar { height: 8px; background: #efe6d3; border-radius: 99px; overflow: hidden; }
+.st-prog { height: 8px; background: #efe6d3; border-radius: 99px; overflow: hidden; }
 .st-bar-in { height: 100%; width: 0; background: var(--brown); transition: width .2s; }
 .st-done { margin: 0; padding-left: 18px; }
 .st-done a, .st-dialog a { color: #1d3c8f; }

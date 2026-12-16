@@ -2764,6 +2764,7 @@
     try { await job; } catch (x) {
       if (mine()) $('#st-state').textContent = 'Not saved';
       if (!quiet || x.status === 401) flash(x.message, true);
+      else if (!mine()) flash(`"${name}" could not be saved before you left it. Open it from My designs to check your last changes.`, true);
       else autoFails += 1;
     } finally { if (saving === job) saving = null; }
   }
@@ -2823,7 +2824,7 @@
     const bar = h('div', { class: 'st-bar-in' });
     const txt = h('p', { class: 'st-hint' }, 'Starting…');
     m.hidden = false;
-    m.replaceChildren(h('div', { class: 'st-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', {}, title), h('div', { class: 'st-bar' }, bar), txt, h('button', { class: 'st-btn', onclick: () => ctrl.abort() }, 'Stop')));
+    m.replaceChildren(h('div', { class: 'st-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', {}, title), h('div', { class: 'st-prog' }, bar), txt, h('button', { class: 'st-btn', onclick: () => ctrl.abort() }, 'Stop')));
     return {
       signal: ctrl.signal,
       set: (p, t) => { bar.style.width = `${Math.round(p * 100)}%`; if (t) txt.textContent = t; },
