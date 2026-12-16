@@ -142,7 +142,8 @@
     shell();
     const want = /^#(d[a-z0-9]{6,30})$/.exec(location.hash);
     if (want && S.data.designs.some((d) => d.id === want[1])) openSaved('designs', want[1]);
-    else newFromTemplate(TP.PHOTO[0], 'photo');
+    // A fresh open starts blank (an Instagram post 4:5, no photo or words); ready-made designs are in Templates.
+    else newBlank(TP.SIZES.find((x) => x.id === 'post45') || TP.SIZES[0]);
     thumbsLater();
     window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
   }
@@ -1258,7 +1259,10 @@
         stepsSoon();
       };
       const b = brandBits();
+      const empty = !(d.layers || []).length && !d.bgImage;
       return [
+        empty ? h('div', { class: 'st-field' }, h('p', { class: 'st-hint' }, 'This design starts blank. You add photos in step 2, or you can start from a ready-made design instead.'),
+          h('button', { class: 'st-btn st-btn--s', onclick: () => { setView('all'); setTab('templates'); } }, 'Use a ready-made design')) : null,
         H2('Size'),
         h('div', { class: 'st-chips' }, TP.SIZES.map((s) => h('button', { class: 'st-chip' + (s.w === d.w && s.h === d.h ? ' is-on' : ''), title: `${s.w} × ${s.h}`, onclick: () => resize(s) }, s.name))),
         h('p', { class: 'st-hint' }, `${d.w} × ${d.h}. Changing the size moves everything to fit.`),
