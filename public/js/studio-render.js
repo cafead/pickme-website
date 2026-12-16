@@ -462,8 +462,10 @@
   }
   function drawLayer(ctx, l, doc, o) {
     if (l.hidden) return;
-    const st = animState(l, o.t);
+    let st = animState(l, o.t);
     if (!st) return;
+    // Paused in the editor: show the layer whole while it is on, without its coming-in animation.
+    if (o.still) st = { a: 1, dx: 0, dy: 0, s: 1, chars: 1 };
     const res = o.resolve || ((s) => s);
     ctx.save();
     ctx.globalAlpha = (l.opacity == null ? 1 : Number(l.opacity)) * st.a;
@@ -615,7 +617,7 @@
       ctx.drawImage(processed(bgi, w * o.scale * k, h * o.scale * k, doc.bgAdj, doc.bgCrop, 'cover', false, bgSrc), 0, 0, w, h);
     }
     if (doc.kind === 'reel' && doc.clips && doc.clips.length) drawClips(ctx, doc, o.t || 0, o);
-    for (const l of doc.layers || []) if (l.id !== o.skip) drawLayer(ctx, l, doc, o);
+    for (const l of doc.layers || []) if (!(o.skip && l.id === o.skip)) drawLayer(ctx, l, doc, o);
     drawFx(ctx, doc, doc.kind === 'reel' ? (o.t || 0) : 0.5, w, h);
     if (doc.kind === 'reel' && doc.fadeOut && o.t != null) {
       const left = reelLength(doc) - o.t;
