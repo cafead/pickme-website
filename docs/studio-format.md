@@ -30,6 +30,11 @@ these files, such as a separate editor, should write this shape so the studio ca
 - `bg`: page colour (photo) or colour behind clips (reel).
 - `fx`: a whole-page effect (`none`, `grain`, `vignette`, `glow`, `snow`).
 - `clips`, `audio`, `fadeOut`: reels only.
+- `win` (reels): a frame's window `{ x, y, w, h, r }`. When set, every shot is drawn inside that rounded window,
+  filling it. `frameOld` keeps the page colour (`bg`, `bgGrad`) from before the frame, so removing the frame
+  puts it back.
+- `look`: a style for every text not styled by hand: `{ preset, anim }`. `preset` is one of the text looks
+  (`classic`, `modern`, `elegant`, `bold`, `slab`, ...) and swaps the theme fonts; `anim` is the entrance used in reels.
 
 ## Layers
 
@@ -43,6 +48,15 @@ Every layer has `id`, `type`, `x`, `y`, `w`, `h` (pixels from the top left), and
   whole reel. `anim` says how it comes in: `fade`, `rise`, `drop`, `slide`, `pop`, `zoom`, `type` or `none`. It
   goes out the same way, except at the very start and end of the reel, where it is already there or stays.
 - A layer without an `id` is given one when the design opens.
+- `clip` (reels): the id of the shot the item belongs to. Its `t0` and `t1` are then seconds from that shot's start
+  (no `t0` = the shot's start, no `t1` = the shot's end), and it leaves before the change into the next shot. If the
+  shot is removed, `clip`, `t0` and `t1` are dropped and the item shows for the whole reel.
+- `gid`: items with the same `gid` move and resize together as one block (a header or footer gets one when it opens).
+- `own: true`: the text was styled by hand, so `look` leaves it alone. `lookBase` remembers the font before a look
+  swapped it.
+- `part`: `frame` for items that came with a frame; `logo` or `photo` for pieces of a template made from a picture.
+  `cut` on such a piece is the box `{ x, y, w, h }` (0 to 1 of the picture) that is cut out of the picture and
+  uploaded as the piece's photo.
 
 | type | extra fields |
 | --- | --- |
@@ -84,9 +98,36 @@ the sliders are added on top of it.
 - `audio`: `{ "src": "...", "name": "...", "start": 0, "vol": 1 }` or `null`. `vol` runs from 0 to 1.5; the last
   1.2 s fade out. (Older files may say `volume`; it is read as `vol`.)
 - `fadeOut`: when true the picture fades to dark in the last 0.6 s.
+- `transDur`: how long the change into this clip takes, 0.2 to 1.5 s (0.5 s when absent).
+- `type: "color"`: a plain colour shot with `fill` and an optional `grad` { c2, angle }, used by intros and outros.
+- `role`: `intro` or `outro` marks the reel's intro (always the first clip) or outro (always the last). The owner's
+  saved intros and outros are stored as `parts` beside designs and templates (`cat` `intro` or `outro`).
 
 ## The brand kit
 
 Saved once (`PUT /api/admin/studio/kit`), used by headers, footers and new designs:
 `handles` { instagram, tiktok, phone }, `links` { instagram, tiktok, website, order },
 `theme`, `qr` (what the QR opens), `header`, `footer`, `drive` { folder }.
+
+## Template from a picture
+
+`POST /api/admin/studio/from-picture` takes `{ image, w, h, copy, note }`. `copy` says what is taken from the picture:
+`colors` (true/false), `text` (`as` = the same words, `new` = placeholder words, `off`), `logo` (`mine` = the cafe's
+logo, `cut` = cut from the picture, `none`), `photos` (`slots` = filled with the newest photos, `cut` = cut from the
+picture). `note` is a short wish (at most 300 characters) that is passed on as a quote. Uses only the free Gemini key.
+
+## Ask Claude (switched off)
+
+`POST /api/admin/studio/assistant` takes `{ doc, ask, image? }` and asks Claude (`claude-opus-5-5` by default,
+`STUDIO_CLAUDE_MODEL`) for a list of edits, which the server checks and applies before sending the design back:
+
+- `set` { id, field, value }: only listed fields per item type; never `src`, `link` or locked items. Words with a
+  link, an address or code are refused.
+- `add` { type, ... }: text, shapes, lines, the logo, the QR code and icons only (no pictures).
+- `remove` { id }, `order` { id, to: front | back | forward | backward }.
+- `clip` { n, field, value } (shot number from 1) and `doc` { field, value } (never the page size).
+- At most 40 edits at a time; anything not allowed is listed as skipped. One Undo puts the design back.
+
+It is on only when `ANTHROPIC_API_KEY` is set and the `@anthropic-ai/sdk` package is installed. Limits: a monthly
+dollar limit (`STUDIO_CLAUDE_MONTHLY_USD`, default 5; every attempt is counted at its own price in
+`studio-ai-usage.json`), 15 requests in 10 minutes and 50 a day.
