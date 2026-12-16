@@ -1,0 +1,68 @@
+Running on test
+ > Flow 10-spin-discount
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Continue as a guest
+Assert that "Me" is visible... COMPLETED
+Tap on "Me"... COMPLETED
+Wait for animation to end... COMPLETED
+Run flow when "Sign in or create an account" is visible...
+Run flow when "Sign in or create an account" is visible... SKIPPED
+Tap on "Home"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until id: cafe-spin-open is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Take screenshot j01-home-cafe-spin... COMPLETED
+Tap on id: cafe-spin-open... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until id: cafe-spin is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Take screenshot j02-cafe-wheel... COMPLETED
+Tap on id: cafe-spin... COMPLETED
+Take screenshot j03-cafe-wheel-turning... COMPLETED
+Assert that "OFF" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot j04-cafe-pass... COMPLETED
+Scrolling DOWN until id: cafe-used-btn is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Take screenshot j05-cafe-pass-staff... COMPLETED
+Tap on id: cafe-used-btn... COMPLETED
+Take screenshot j06-cafe-confirm... COMPLETED
+Tap on id: cafe-used-btn... COMPLETED
+Assert that "Used at the cafe.*" is visible... COMPLETED
+Take screenshot j07-cafe-used... COMPLETED
+Press back... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Menu"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on ".*Single Rs. 140.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Add to order.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that id: view-order is visible... COMPLETED
+Tap on id: view-order... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Continue.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that "Spin before you pay" is visible... COMPLETED
+Take screenshot j08-checkout-spin... COMPLETED
+Tap on id: spin2-open... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until id: spin2-go is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Take screenshot j09-checkout-wheel... COMPLETED
+Tap on id: spin2-go... COMPLETED
+Assert that ".*% off this order" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot j10-checkout-won... COMPLETED
+Tap on id: how-pickup... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until id: f-phone is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-phone... COMPLETED
+Erase 20 characters... COMPLETED
+Input text 9800000001... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until "Place order" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Take screenshot j11-checkout-total... COMPLETED
+Tap on "Place order"... COMPLETED
+Assert that "Received" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot j12-placed... COMPLETED

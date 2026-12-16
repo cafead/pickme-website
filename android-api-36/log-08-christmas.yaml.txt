@@ -1,0 +1,26 @@
+Running on test
+ > Flow 08-christmas
+Stop np.com.pickmecafe.app... COMPLETED
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Continue as a guest
+Assert that "Menu" is visible... COMPLETED
+Tap on "Home"... COMPLETED
+Swiping in DOWN direction in 400 ms... COMPLETED
+Wait for animation to end within 4000 ms... COMPLETED
+Take screenshot x01-home-noel... COMPLETED
+Wait for animation to end within 2500 ms... COMPLETED
+Take screenshot x02-home-noel-later... COMPLETED
+Wait for animation to end within 2500 ms... COMPLETED
+Take screenshot x03-home-noel-later... COMPLETED
+Wait for animation to end within 2500 ms... COMPLETED
+Take screenshot x04-home-noel-later... COMPLETED
+Tap on "Menu"... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Run flow when ".*Single Rs. 140.*" is not visible...
+Run flow when ".*Single Rs. 140.*" is not visible... SKIPPED
+Assert that ".*Single Rs. 140.*" is visible... COMPLETED
+Take screenshot x05-menu-noel... COMPLETED
+Tap on ".*Single Rs. 140.*"...
