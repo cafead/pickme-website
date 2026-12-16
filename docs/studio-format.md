@@ -128,6 +128,6 @@ picture). `note` is a short wish (at most 300 characters) that is passed on as a
 - `clip` { n, field, value } (shot number from 1) and `doc` { field, value } (never the page size).
 - At most 40 edits at a time; anything not allowed is listed as skipped. One Undo puts the design back.
 
-It is on only when `ANTHROPIC_API_KEY` is set and the `@anthropic-ai/sdk` package is installed. Limits: a monthly
+It is on only when `ANTHROPIC_API_KEY` is set (the `@anthropic-ai/sdk` package is in package.json). Limits: a monthly
 dollar limit (`STUDIO_CLAUDE_MONTHLY_USD`, default 5; every attempt is counted at its own price in
 `studio-ai-usage.json`), 15 requests in 10 minutes and 50 a day.

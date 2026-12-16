@@ -332,7 +332,13 @@ button { cursor: pointer; }
 
 /* Phase 6: step by step (reels). The picture on one side, one step at a time on the other. */
 .st-viewsw { display: flex; }
-.st-viewsw .st-sm { display: none; }
+.st-viewseg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 99px; overflow: hidden; background: #fff; }
+.st-viewb { border: 0; background: transparent; padding: 0 12px; min-height: 30px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.st-viewb + .st-viewb { border-left: 1px solid var(--line-2); }
+.st-viewb.is-on { background: var(--ink); color: #fff; }
+.st-viewseg--panel { display: flex; }
+.st-viewseg--panel .st-viewb { flex: 1; min-height: 36px; }
+.st-viewseg .st-sm { display: none; }
 .st-steps { display: none; }
 #st-app.is-steps .st-body { grid-template-columns: minmax(0, 1fr) 440px; }
 #st-app.is-steps .st-rail, #st-app.is-steps .st-panel, #st-app.is-steps .st-props, #st-app.is-steps .st-timeline { display: none !important; }
@@ -379,6 +385,7 @@ button { cursor: pointer; }
 @media (max-width: 960px) {
   .st-viewsw .st-lg { display: none; }
   .st-viewsw .st-sm { display: inline; }
+  .st-viewsw .st-viewb { padding: 0 9px; }
   #st-app.is-steps .st-body { display: flex; flex-direction: column; }
   #st-app.is-steps .st-main { flex: 0 0 45%; min-height: 0; }
   #st-app.is-steps .st-steps { order: 2; flex: 1 1 auto; border: 0; border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(60,40,10,.08); }
@@ -392,7 +399,7 @@ button { cursor: pointer; }
 @media (max-width: 400px) {
   .st-top { gap: 2px; padding: 0 6px; }
   .st-top .st-btn { padding: 0 6px; font-size: 12px; }
-  .st-top .st-icon { width: 30px; }
+  .st-top .st-icon { width: 30px; flex-shrink: 0; }
   .st-name { min-width: 28px; }
 }
 
@@ -420,3 +427,9 @@ button { cursor: pointer; }
 
 .st-compare { margin-bottom: 8px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .st-compare.is-on { background: var(--st-accent, #2a6); color: #fff; }
+
+/* Narrow phones: the top bar shows only the other choice, so it is one switch. */
+@media (max-width: 520px) {
+  .st-viewsw .st-viewb.is-on { display: none; }
+  .st-viewsw .st-viewb + .st-viewb { border-left: 0; }
+}

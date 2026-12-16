@@ -973,6 +973,21 @@
     renderAll();
     if (v === 'steps') seekTo(stepRange(stepId()).a);
   }
+  // The choice between the step-by-step reel maker and every tool at once. On a computer both show side by side;
+  // on a narrow phone only the other choice shows, so it acts as one switch. The choice is remembered.
+  function viewChoice(on, small) {
+    const b = (v, lg, sm, tip) => h('button', { type: 'button', class: 'st-viewb' + ((v === 'steps') === on ? ' is-on' : ''), 'aria-pressed': String((v === 'steps') === on), title: tip, onclick: () => (S.doc && isReel() ? setView(v) : pickView(v)) },
+      h('span', { class: 'st-lg' }, lg), h('span', { class: 'st-sm' }, sm));
+    return h('div', { class: 'st-viewseg' + (small ? ' st-viewseg--panel' : ''), role: 'group', 'aria-label': 'How to make reels' },
+      b('steps', 'Step by step', 'Steps', 'Make the reel one step at a time'),
+      b('all', 'All tools', 'All', 'Show every tool at once'));
+  }
+  // Choosing before a reel is open (in Templates): only remembered for the next reel.
+  function pickView(v) {
+    S.view = v;
+    try { localStorage.setItem('st-view', v); } catch (x) { /* private mode */ }
+    if (S.tab === 'templates') renderPanel();
+  }
   function applyView() {
     const app = $('#st-app');
     if (!app) return;
@@ -981,8 +996,7 @@
     const sw = $('#st-viewsw');
     if (sw) {
       sw.hidden = !(S.doc && isReel());
-      sw.replaceChildren(h('button', { class: 'st-btn st-btn--s', title: on ? 'Show every tool at once' : 'Make the reel one step at a time', onclick: () => setView(on ? 'all' : 'steps') },
-        h('span', { class: 'st-lg' }, on ? 'Show everything' : 'Step by step'), h('span', { class: 'st-sm' }, on ? 'All tools' : 'Steps')));
+      sw.replaceChildren(viewChoice(on));
     }
     requestAnimationFrame(() => fit());
   }
@@ -1284,6 +1298,7 @@
         h('button', { class: 'st-x', title: 'Delete this template', 'aria-label': `Delete ${t.name}`, onclick: () => delSaved('templates', t) }, '×'))))] : null,
       fromPictureBlock(),
       H2('Reels (10 seconds)'),
+      h('div', { class: 'st-field' }, h('span', {}, 'Make reels'), viewChoice(S.view === 'steps', true)),
       h('div', { class: 'st-grid st-grid--tall' }, TP.REELS.map((t) => card(t, 'reel'))),
       H2('Posts, stories and print'),
       h('div', { class: 'st-chips' }, cats.map((c) => h('button', { class: 'st-chip' + (S.cat === c ? ' is-on' : ''), onclick: () => { S.cat = c; renderPanel(); } }, c))),
