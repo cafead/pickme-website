@@ -122,7 +122,7 @@ module.exports = {
     card: { show: true, image: photo('1533134242443-d4fd215305ad', 300), label: 'House speciality', title: 'Cheesecake', text: 'By the slice, or pre-order a whole one' },
     image: photo('1554118811-1e0d58224f24', 1800),
     layout: 'right',
-    glass: false,
+    glass: true,
     glassText: '',
     glassXmas: 'Merry Christmas',
     marquee: 'Fresh espresso • Baked cheesecake • Handmade mocktails • Ice cream • Celebration cakes',
