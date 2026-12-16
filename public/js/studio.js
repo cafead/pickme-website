@@ -57,6 +57,7 @@
     undo: [], redo: [], lastKey: '', lastAt: 0, dirty: false,
     t: 0, playing: false, editing: null, clipboard: null, drag: null,
     swap: -1, lastLen: 0, sheet: '', pop: 0, sels: [], multi: false,
+    view: 'all', step: 0, join: 0, loop: null, addTo: null,
   };
   const resolve = (src) => (!src || src[0] === '@' ? '' : src);
   const layer = (id) => (S.doc.layers || []).find((l) => l.id === id) || null;
@@ -192,6 +193,7 @@
     S.swap = -1;
     S.meta = Object.assign({ id: '', name: 'Untitled', store: 'designs', from: '', cat: '' }, meta);
     S.sel = null; S.sels = []; S.multi = false; S.clip = -1; S.t = 0; S.undo = []; S.redo = []; S.dirty = false;
+    S.step = 0; S.join = 0; S.addTo = null; S.loop = null;
     $('#st-name').value = S.meta.name;
     R.clearCache();
     renderAll();
@@ -605,7 +607,11 @@
       l.x = Math.round((S.doc.w - l.w) / 2);
       if (!(o && o.keepY)) l.y = Math.round((S.doc.h - (l.h || 0)) / 2);
     }
-    if (isReel() && l.t0 == null && l.t1 == null && !l.clip) {
+    if (isReel() && l.t0 == null && l.t1 == null && !l.clip && viewSteps() && stepId() === 'words' && S.addTo) {
+      // Step by step: new words go where the Words step says (one shot or the whole reel).
+      if (S.addTo !== 'whole' && S.doc.clips.some((c) => c.id === S.addTo)) l.clip = S.addTo;
+      l.anim = l.anim || 'fade';
+    } else if (isReel() && l.t0 == null && l.t1 == null && !l.clip) {
       // A new item shows from the play line. With the play line on a shot it belongs to that shot (travels and ends
       // with it); at the very start with no clip chosen it is for the whole reel (Phase 3, decision 3).
       const len = R.reelLength(S.doc);
@@ -620,6 +626,7 @@
       } else if (at > 0) l.t0 = at;
       l.anim = l.anim || 'fade';
     }
+    if (l.type === 'text' && S.doc.look) applyLook(l);
     S.doc.layers.push(l);
     S.sel = l.id;
     sheet('props');
@@ -725,6 +732,7 @@
         h('a', { class: 'st-back', href: '/admin' }, '‹ Admin'),
         h('input', { id: 'st-name', class: 'st-name', 'aria-label': 'Design name', maxlength: '120', oninput: (e) => { S.meta.name = e.target.value; S.dirty = true; lastEditAt = Date.now(); $('#st-state').textContent = 'Not saved'; } }),
         h('span', { id: 'st-state', class: 'st-state' }),
+        h('div', { id: 'st-viewsw', class: 'st-viewsw', hidden: true }),
         h('div', { class: 'st-top-gap' }),
         h('button', { class: 'st-icon', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => undoRedo(true) }, '↶'),
         h('button', { class: 'st-icon', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', onclick: () => undoRedo(false) }, '↷'),
@@ -749,17 +757,22 @@
               h('canvas', { id: 'st-canvas' }), h('div', { id: 'st-ov', class: 'st-ov' }))),
           h('div', { id: 'st-timeline', class: 'st-timeline' })),
         h('aside', { id: 'st-props', class: 'st-props' }),
+        h('aside', { id: 'st-steps', class: 'st-steps', 'aria-label': 'Make the reel step by step', onpointerdown: () => { stepsHold = true; }, onfocusout: stepsFlush }),
       ),
       h('div', { id: 'st-modal', class: 'st-modal', hidden: true }),
     );
+    S.view = readView();
     document.addEventListener('keydown', onKey);
+    const release = () => { if (stepsHold) { stepsHold = false; stepsFlush(); } };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
     document.addEventListener('click', (e) => { if (!e.target.closest('.st-menu')) document.querySelectorAll('.st-menu[open]').forEach((m) => m.removeAttribute('open')); });
     window.addEventListener('resize', () => fit());
     window.addEventListener('resize', () => { if (!phone() && S.sheet) sheet(''); });
     setTab('templates', true);
   }
   function closeMenus() { document.querySelectorAll('.st-menu[open]').forEach((m) => m.removeAttribute('open')); }
-  function renderAll() { renderDownloads(); renderPanel(); renderProps(); renderTimeline(); }
+  function renderAll() { applyView(); renderDownloads(); renderPanel(); renderProps(); renderTimeline(); }
   function setTab(id, quiet) {
     const again = S.tab === id && S.sheet === 'panel';
     if (id !== 'photos') S.swap = -1;
@@ -771,7 +784,7 @@
   // On a phone the left panel and the settings open as sheets from the bottom, one at a time, under the picture.
   const phone = () => window.matchMedia('(max-width: 960px)').matches;
   function sheet(name) {
-    if (!phone()) name = '';
+    if (!phone() || viewSteps()) name = '';
     if ((name || '') === S.sheet) return;
     S.sheet = name || '';
     const p = $('#st-panel'), q = $('#st-props');
@@ -925,12 +938,256 @@
   }
 
   /* ---------- left panel ---------- */
+  /* ---------- Phase 6: step-by-step maker for reels ---------- */
+  // Two ways to make a reel: everything at once (the panels round the picture) or one step at a time. The steps call
+  // the same panel pieces as the full view, so both always edit the same design. The choice is kept on this device.
+  const STEPS = [['intro', 'Intro'], ['look', 'Look'], ['photos', 'Photos'], ['joins', 'Changes'], ['words', 'Words'], ['music', 'Music'], ['outro', 'Outro'], ['check', 'Check']];
+  const STEP_TITLES = { intro: 'Choose how the reel starts', look: 'Header, footer and how words look', photos: 'Photos and clips', joins: 'The change between shots', words: 'Words on each shot', music: 'Music', outro: 'Choose how the reel ends', check: 'Check and download' };
+  // doc.look: a text style and an entrance for every text not styled by hand (own: true).
+  const TEXT_LOOKS = [
+    ['classic', 'Classic', {}],
+    ['modern', 'Modern', { '@display': 'Montserrat', '@serif': 'Lato', '@body': 'Lato' }],
+    ['elegant', 'Elegant', { '@display': 'Playfair Display', '@serif': 'Cormorant Garamond', '@body': 'Cormorant Garamond' }],
+    ['bold', 'Bold', { '@display': 'Oswald', '@serif': 'Josefin Sans', '@body': 'Josefin Sans' }],
+    ['slab', 'Slab', { '@display': 'Roboto Slab', '@serif': 'Bitter', '@body': 'Bitter' }],
+  ];
+  const TEXT_ANIMS = [['none', 'None'], ['fade', 'Fade'], ['rise', 'Rise'], ['drop', 'Drop'], ['pop', 'Pop'], ['zoom', 'Zoom'], ['slide', 'Slide'], ['type', 'Typing']];
+  const OWN_KEYS = new Set(['font', 'size', 'weight', 'color', 'italic', 'upper', 'ls', 'lh', 'anim', 'align', 'shadow', 'stroke']);
+  const viewSteps = () => Boolean(S.doc && isReel() && S.view === 'steps');
+  const stepId = () => STEPS[Math.max(0, Math.min(STEPS.length - 1, S.step || 0))][0];
+  function readView() {
+    try { const v = localStorage.getItem('st-view'); if (v === 'steps' || v === 'all') return v; } catch (x) { /* private mode */ }
+    return phone() ? 'steps' : 'all';
+  }
+  function setView(v) {
+    if (S.view === v) return;
+    stop(); closePop();
+    S.view = v;
+    try { localStorage.setItem('st-view', v); } catch (x) { /* private mode */ }
+    if (v === 'steps') sheet('');
+    applyView();
+    renderAll();
+    if (v === 'steps') seekTo(stepRange(stepId()).a);
+  }
+  function applyView() {
+    const app = $('#st-app');
+    if (!app) return;
+    const on = viewSteps();
+    app.classList.toggle('is-steps', on);
+    const sw = $('#st-viewsw');
+    if (sw) {
+      sw.hidden = !(S.doc && isReel());
+      sw.replaceChildren(h('button', { class: 'st-btn st-btn--s', title: on ? 'Show every tool at once' : 'Make the reel one step at a time', onclick: () => setView(on ? 'all' : 'steps') },
+        h('span', { class: 'st-lg' }, on ? 'Show everything' : 'Step by step'), h('span', { class: 'st-sm' }, on ? 'All tools' : 'Steps')));
+    }
+    requestAnimationFrame(() => fit());
+  }
+  function seekTo(t) {
+    if (!S.doc) return;
+    S.t = Math.max(0, Math.min(reelLen(), Number(t) || 0));
+    R.seekReel(S.doc, S.t, resolve).then(draw);
+    draw(); timeUi();
+  }
+  // The part of the reel a step is about: the preview plays it in a loop.
+  function stepRange(id) {
+    const len = reelLen(), whole = { a: 0, b: len };
+    const tm = R.clipTimes(S.doc);
+    if (!tm.length) return whole;
+    const span = (list) => (list.length ? { a: list[0].s, b: list[list.length - 1].e } : null);
+    const plain = tm.filter((x) => !x.c.role);
+    let r = whole;
+    if (id === 'intro') r = span(tm.filter((x) => x.c.role === 'intro')) || { a: 0, b: Math.min(len, 2.5) };
+    else if (id === 'outro') r = span(tm.filter((x) => x.c.role === 'outro')) || { a: Math.max(0, len - 2.5), b: len };
+    else if (id === 'look') r = span(plain.slice(0, 1)) || whole;
+    else if (id === 'photos') r = span(plain) || whole;
+    else if (id === 'joins' && S.join > 0 && tm[S.join]) r = { a: Math.max(0, tm[S.join].s - 1.2), b: Math.min(len, tm[S.join].s + 1.2) };
+    else if (id === 'words') { const l = selLayer(); const w = l && absWin(l); if (w) r = { a: w.a, b: Math.min(len, w.b) }; }
+    return { a: Math.max(0, Math.min(r.a, len)), b: Math.max(0, Math.min(r.b, len)) };
+  }
+  function playStep() {
+    if (S.playing) { stop(); return; }
+    const r = stepRange(stepId());
+    S.loop = r.b - r.a >= 0.3 ? r : null;
+    play();
+  }
+  const stepPlayUi = () => { const b = $('#st-steps-play'); if (b) b.textContent = S.playing ? '❚❚ Pause' : '▶ Play this part'; };
+  function goStep(i) {
+    i = Math.max(0, Math.min(STEPS.length - 1, i));
+    stop(); closePop();
+    S.step = i; S.swap = -1;
+    if (STEPS[i][0] !== 'words' && S.sel) { S.sel = null; S.sels = []; renderProps(); }
+    renderSteps(true);
+    seekTo(stepRange(STEPS[i][0]).a + 0.05);
+  }
+  function stepOk(id) { return id !== 'photos' || S.doc.clips.some((c) => !c.role); }
+  // A step re-draws after a change, but not while a finger or the mouse is on one of its sliders or a box is being
+  // typed in: it waits for the release, so the drag or the typing is never cut off.
+  let stepsQ = false, stepsHold = false, stepsWait = false;
+  function stepBusy() {
+    const box = $('#st-steps'), a = document.activeElement;
+    return stepsHold || Boolean(box && a && box.contains(a) && (/^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && /^(text|number|color|search|url|email|tel)$/.test(a.type))));
+  }
+  function stepsSoon() {
+    if (!viewSteps()) return;
+    if (stepBusy()) { stepsWait = true; return; }
+    if (stepsQ) return;
+    stepsQ = true;
+    queueMicrotask(() => { stepsQ = false; if (stepBusy()) stepsWait = true; else renderSteps(); });
+  }
+  const stepsFlush = () => setTimeout(() => { if (stepsWait && !stepBusy()) { stepsWait = false; renderSteps(); } }, 0);
+  function shotName(i) {
+    const c = S.doc.clips[i];
+    if (!c) return '';
+    if (c.role) return c.role === 'intro' ? 'Intro' : 'Outro';
+    return `Shot ${S.doc.clips.slice(0, i).filter((x) => !x.role).length + 1}`;
+  }
+  function renderSteps(top) {
+    const box = $('#st-steps');
+    if (!box || !viewSteps()) return;
+    const k = Math.max(0, Math.min(STEPS.length - 1, S.step || 0));
+    S.step = k;
+    const id = STEPS[k][0];
+    const old = box.querySelector('.st-steps-body');
+    const keep = !top && old && old.dataset.step === id ? old.scrollTop : 0;
+    const body = h('div', { class: 'st-steps-body', 'data-step': id }, stepBody(id));
+    const ok = stepOk(id);
+    box.replaceChildren(
+      h('div', { class: 'st-steps-hd' },
+        h('ol', { class: 'st-steps-names' }, STEPS.map(([, name], i) => h('li', {}, h('button', { class: 'st-stepname' + (i === k ? ' is-on' : '') + (i < k ? ' is-done' : ''), 'aria-current': i === k ? 'step' : null, onclick: () => goStep(i) }, h('b', {}, String(i + 1)), h('span', {}, name))))),
+        h('div', { class: 'st-steps-title' }, h('h2', {}, `${k + 1}. ${STEP_TITLES[id]}`),
+          S.doc.clips.length ? h('button', { id: 'st-steps-play', class: 'st-btn st-btn--s', onclick: playStep }, S.playing ? '❚❚ Pause' : '▶ Play this part') : null)),
+      body,
+      h('div', { class: 'st-steps-ft' },
+        h('button', { class: 'st-btn', disabled: k === 0 ? true : null, onclick: () => goStep(k - 1) }, '‹ Back'),
+        h('span', { class: 'st-dots', role: 'img', 'aria-label': `Step ${k + 1} of ${STEPS.length}` }, STEPS.map((s, i) => h('i', { class: i === k ? 'is-on' : i < k ? 'is-done' : '' }))),
+        k < STEPS.length - 1
+          ? h('button', { class: 'st-btn st-btn--main st-next', disabled: ok ? null : true, title: ok ? null : 'Add at least one photo or clip first', onclick: () => goStep(k + 1) }, 'Next ›')
+          : h('button', { class: 'st-btn st-btn--main', onclick: () => save('designs') }, 'Save')),
+    );
+    body.scrollTop = keep;
+  }
+  function stepBody(id) {
+    const d = S.doc;
+    if (id === 'intro') return [h('p', { class: 'st-hint' }, phone() ? 'Tap one to see it move, tap it again to use it. Its words come from your details.' : 'Point at one to see it move, click to use it. Its words come from your details.'), partShelves('intro')];
+    if (id === 'outro') return [h('p', { class: 'st-hint' }, 'The last shot: how people find and order from the cafe.'), partShelves('outro')];
+    if (id === 'look') {
+      const lk = d.look || {};
+      const b = brandBits();
+      return [
+        H2('How the words look'),
+        h('div', { class: 'st-chips' }, TEXT_LOOKS.map(([v, n, map]) => h('button', { class: 'st-chip' + ((lk.preset || 'classic') === v ? ' is-on' : ''), style: { fontFamily: `"${map['@display'] || 'Marcellus'}", serif` }, onclick: () => setLook({ preset: v }) }, n))),
+        H2('How the words come in'),
+        h('div', { class: 'st-chips' }, TEXT_ANIMS.map(([v, n]) => h('button', { class: 'st-chip' + (lk.anim === v ? ' is-on' : ''), onclick: () => setLook({ anim: v }) }, n))),
+        h('p', { class: 'st-hint' }, 'These change every text you have not styled by hand. Text you style yourself keeps its own look.'),
+        b.themes, b.scope, b.headers, b.footers, partShelves('frame'),
+      ];
+    }
+    if (id === 'photos') {
+      const rows = d.clips.map((c, i) => (c.role ? null : clipRow(c, i))).filter(Boolean);
+      return [
+        rows.length
+          ? [H2(`Your shots (${rows.length})`, h('span', { class: 'st-hint' }, `${round(reelLen(), 1)} s in all`)), h('div', { class: 'st-shots' }, rows),
+            h('button', { class: 'st-btn st-btn--s', onclick: fitTen }, 'Fit the reel to 10 seconds')]
+          : h('p', { class: 'st-hint st-hint--tip' }, 'Add at least one photo or clip to go on.'),
+        panelPhotos(true),
+      ];
+    }
+    if (id === 'joins') {
+      if (d.clips.length < 2) return h('p', { class: 'st-hint' }, 'Add two or more shots to choose how one changes into the next.');
+      return [
+        h('p', { class: 'st-hint' }, 'Tap a change to see the choices moving.'),
+        h('div', { class: 'st-joins' }, d.clips.map((c, i) => (i > 0 ? h('button', { class: 'st-join' + (S.pop === i ? ' is-on' : ''), 'data-i': i, onclick: (e) => { S.join = i; transPicker(i, e.currentTarget); } },
+          h('span', {}, `${shotName(i - 1)} → ${shotName(i)}`), h('b', {}, transName(c.trans))) : null))),
+      ];
+    }
+    if (id === 'words') {
+      const tm = R.clipTimes(d);
+      if (S.addTo !== 'whole' && !d.clips.some((c) => c.id === S.addTo)) { const p = d.clips.find((c) => !c.role) || d.clips[0]; S.addTo = p ? p.id : 'whole'; }
+      const texts = d.layers.filter((l) => l.type === 'text' && l.part !== 'frame');
+      const l = selLayer();
+      const where = (l2) => { const k = l2.clip ? d.clips.findIndex((c) => c.id === l2.clip) : -1; return k >= 0 ? shotName(k) : 'Whole reel'; };
+      const onto = (v, name, k) => h('button', { class: 'st-chip' + (S.addTo === v ? ' is-on' : ''), onclick: () => { S.addTo = v; if (k >= 0 && tm[k]) seekTo(tm[k].s + Math.min(0.5, (tm[k].e - tm[k].s) / 2)); renderSteps(); } }, name);
+      return [
+        texts.length ? [H2('Your words'), h('div', { class: 'st-chips st-chips--words' }, texts.map((t) => h('button', { class: 'st-chip' + (S.sel === t.id ? ' is-on' : ''), onclick: () => { select(t.id); renderSteps(); } },
+          `${String(R.fillText ? R.fillText(t.text || '', S.kit) : t.text || '').replace(/\s+/g, ' ').slice(0, 28) || 'Text'} · ${where(t)}`)))] : null,
+        l && l.type === 'text' ? h('div', { class: 'st-steps-sub' }, h('div', { class: 'st-row' }, h('strong', {}, 'Change this text'), h('button', { class: 'st-link', onclick: () => { select(null); renderSteps(); } }, 'Done')), layerProps(l)) : null,
+        H2('Add words'),
+        h('div', { class: 'st-field' }, h('span', {}, 'Put new words on'), h('div', { class: 'st-chips' }, onto('whole', 'Whole reel', -1), d.clips.map((c, k) => onto(c.id, shotName(k), k)))),
+        panelText(),
+      ];
+    }
+    if (id === 'music') {
+      const music = S.data.media.filter((m) => m.kind === 'audio');
+      return [
+        h('div', { class: 'st-tl-music st-tl-music--step' }, musicCtl()),
+        H2('Your music'),
+        music.length ? h('div', { class: 'st-tiles' }, music.map(mediaTile)) : h('p', { class: 'st-hint' }, 'No music uploaded yet.'),
+        uploadBox('Upload music', 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg,.mp3,.m4a', 'MP3 or M4A. Use music you have the right to use.'),
+      ];
+    }
+    // check
+    const cs = d.clips, plain = cs.filter((c) => !c.role);
+    const texts = d.layers.filter((l) => l.type === 'text' && l.part !== 'frame').length;
+    const row = (ok, text, step) => h('button', { class: 'st-checkrow' + (ok ? ' is-ok' : ''), onclick: () => goStep(step) }, h('b', {}, ok ? '✓' : '–'), h('span', {}, text));
+    return [
+      h('div', { class: 'st-checklist' },
+        row(cs.some((c) => c.role === 'intro'), cs.some((c) => c.role === 'intro') ? 'Intro' : 'No intro', 0),
+        row(plain.length > 0, `${plain.length} shot${plain.length === 1 ? '' : 's'}, ${round(reelLen(), 1)} seconds in all`, 2),
+        row(texts > 0, texts ? `${texts} text${texts === 1 ? '' : 's'}` : 'No words', 4),
+        row(Boolean(d.audio && d.audio.src), d.audio && d.audio.src ? `Music: ${d.audio.name || 'Music'}` : 'No music', 5),
+        row(cs.some((c) => c.role === 'outro'), cs.some((c) => c.role === 'outro') ? 'Outro' : 'No outro', 6)),
+      h('p', { class: 'st-hint' }, 'Press Play this part to watch the whole reel. Tap a line to go back to that step.'),
+      H2('Download'),
+      h('div', { class: 'st-row st-row--wrap' },
+        h('button', { class: 'st-btn', onclick: () => exportReel(1920, false) }, 'MP4 video, 1080p'),
+        h('button', { class: 'st-btn', onclick: () => exportReel(3840, false) }, 'MP4 video, 4K'),
+        canShare('video/mp4') ? h('button', { class: 'st-btn', onclick: () => exportReel(1920, false, true) }, 'Share video') : null),
+    ];
+  }
+  // One shot in the Photos step: its picture, how long it lasts, and buttons to move, swap or remove it.
+  function clipRow(c, i) {
+    const id = c.id || `clip${i}`;
+    const cs = S.doc.clips;
+    const med = c.type === 'video' ? S.data.media.find((m) => m.url === c.src) : null;
+    const vlen = med && med.dur ? Number(med.dur) : 0;
+    const name = shotName(i);
+    const can = (dd) => { const j = i + dd; return j >= 0 && j < cs.length && !cs[j].role; };
+    const pic = c.type === 'color' ? h('span', { class: 'st-shot-c', style: { background: R.color(c.fill || '@bg', S.doc) } })
+      : c.type === 'video' ? h('span', { class: 'st-shot-c st-shot-v' }, '▶') : h('img', { class: 'st-shot-c', src: resolve(c.src) || '', alt: '', loading: 'lazy' });
+    return h('div', { class: 'st-shot' + (S.swap === i ? ' is-swap' : '') },
+      pic,
+      h('div', { class: 'st-shot-hd' }, h('strong', {}, name),
+        h('span', { class: 'st-shot-btns' },
+          h('button', { class: 'st-icon', title: 'Earlier', 'aria-label': `Move ${name} earlier`, disabled: can(-1) ? null : true, onclick: () => moveClip(i, -1) }, '↑'),
+          h('button', { class: 'st-icon', title: 'Later', 'aria-label': `Move ${name} later`, disabled: can(1) ? null : true, onclick: () => moveClip(i, 1) }, '↓'),
+          h('button', { class: 'st-icon', title: 'Swap the photo', 'aria-label': `Swap the photo in ${name}`, onclick: () => { S.swap = i; S.clip = i; renderSteps(); } }, '⇄'),
+          h('button', { class: 'st-icon', title: 'Remove', 'aria-label': `Remove ${name}`, onclick: () => removeClip(i) }, '×'))),
+      h('div', { class: 'st-shot-len' }, slider('Seconds', c.dur || 2, 0.5, vlen ? Math.max(0.5, round(vlen - (c.vstart || 0), 1)) : 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s')));
+  }
+  function lookFont(l, preset) {
+    const base = l.lookBase || l.font;
+    const map = (TEXT_LOOKS.find((x) => x[0] === preset) || [])[2] || {};
+    if (!map[base]) { l.font = base; delete l.lookBase; } else { l.lookBase = base; l.font = map[base]; }
+  }
+  function applyLook(l, look) {
+    look = look || S.doc.look;
+    if (!look || l.type !== 'text' || l.own || l.part === 'frame') return;
+    if (look.preset) lookFont(l, look.preset);
+    if (look.anim && isReel()) l.anim = look.anim;
+  }
+  function setLook(part) {
+    snap();
+    S.doc.look = Object.assign({}, S.doc.look, part);
+    for (const l of S.doc.layers) applyLook(l, part);
+    changed({ props: true, layers: true });
+  }
   function renderPanel() {
     const p = $('#st-panel');
     if (!p || !S.data) return;
     const fn = { templates: panelTemplates, photos: panelPhotos, text: panelText, elements: panelElements, brand: panelBrand, mine: panelMine }[S.tab];
     const name = (TABS.find((t) => t[0] === S.tab) || [])[1] || '';
     p.replaceChildren(sheetHead(name, 'panel'), ...[].concat(fn()).flat(Infinity).filter((k) => k != null && k !== false));
+    stepsSoon();
   }
   const H2 = (t, extra) => h('div', { class: 'st-h2' }, h('h2', {}, t), extra || null);
   // A small rendered preview of a design (templates, headers, footers).
@@ -989,6 +1246,7 @@
     const k = 84 * 2 / doc.w;
     let raf = 0, t0 = 0;
     const loop = (now) => {
+      if (!c.isConnected) { raf = 0; return; } // the shelf was drawn again: stop this card's loop
       if (!t0) t0 = now;
       const t = ((now - t0) / 1000) % Math.max(0.5, R.reelLength(doc));
       R.renderDoc(c.getContext('2d'), doc, { scale: k, resolve, kit: S.kit, t });
@@ -1007,7 +1265,7 @@
       } }, c, h('span', {}, name), h('b', { class: 'st-part-use' }, 'Use this'));
     return extra ? h('div', { class: 'st-part-wrap' }, btn, extra) : btn;
   }
-  function partShelves() {
+  function partShelves(only) {
     const d = S.doc;
     const has = (role) => d.clips.find((c) => c.role === role);
     const mine = (role) => (S.data.parts || []).filter((p) => p.cat === role);
@@ -1016,19 +1274,20 @@
       mine(role).map((p) => partCard(p.name, null, () => insertMine(role, p),
         h('button', { class: 'st-x', title: `Delete ${p.name}`, 'aria-label': `Delete ${p.name}`, onclick: () => delSaved('parts', p) }, '×'), p.thumb)));
     const frame = d.layers.some((l) => l.part === 'frame') || R.winOf(d);
+    const want = (k) => !only || only === k;
     return [
-      H2('Intros', has('intro') ? h('button', { class: 'st-link', onclick: () => removeRole('intro') }, 'Remove intro') : null),
-      h('p', { class: 'st-hint' }, has('intro') ? 'Choose another to swap it. Change its words and colours on the page.' : 'Choose one to put it at the start of the reel. Words come from the Brand tab.'),
-      shelf('intro', TP.INTROS),
-      H2('Outros', has('outro') ? h('button', { class: 'st-link', onclick: () => removeRole('outro') }, 'Remove outro') : null),
-      shelf('outro', TP.OUTROS),
-      H2('Frames', frame ? h('button', { class: 'st-link', onclick: removeFrame }, 'Remove frame') : null),
+      want('intro') ? [H2('Intros', has('intro') ? h('button', { class: 'st-link', onclick: () => removeRole('intro') }, 'Remove intro') : null),
+      has('intro') || !only ? h('p', { class: 'st-hint' }, has('intro') ? 'Choose another to swap it. Change its words and colours on the page.' : 'Choose one to put it at the start of the reel. Words come from the Brand tab.') : null,
+      shelf('intro', TP.INTROS)] : null,
+      want('outro') ? [H2('Outros', has('outro') ? h('button', { class: 'st-link', onclick: () => removeRole('outro') }, 'Remove outro') : null),
+      shelf('outro', TP.OUTROS)] : null,
+      want('frame') ? [H2('Frames', frame ? h('button', { class: 'st-link', onclick: removeFrame }, 'Remove frame') : null),
       h('p', { class: 'st-hint' }, 'A frame goes round every shot: the shots play inside its window.'),
       h('div', { class: 'st-shelf' }, TP.FRAMES.map((f) => {
         const fr = f.make(S.kit, 1080, 1920);
         const doc = { v: 1, kind: 'reel', w: 1080, h: 1920, theme: d.theme, bg: fr.bg, bgGrad: fr.bgGrad, win: fr.win, fx: 'none', clips: d.clips.length ? [clone(d.clips[0])] : [], layers: fr.layers };
         return partCard(f.name, doc, () => insertFrame(f));
-      })),
+      }))] : null,
     ];
   }
   // Puts an intro or outro in the reel (or swaps the one that is there): one shot with role, and its items tied to it.
@@ -1161,24 +1420,28 @@
       h('div', { class: 'st-upload' }, inp, btn), msg,
     ];
   }
-  function panelPhotos() {
+  const ACCEPT_ALL = 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg';
+  function uploadBox(label, accept, note) {
+    const file = h('input', { type: 'file', multiple: true, accept, hidden: true, onchange: (e) => uploadFiles([...e.target.files]) });
+    return h('div', { class: 'st-upload' }, file, h('button', { class: 'st-btn st-btn--main st-wide', onclick: () => file.click() }, label), h('p', { class: 'st-hint' }, note));
+  }
+  function panelPhotos(inSteps) {
     const imgs = S.data.media.filter((m) => m.kind === 'image');
     const vids = S.data.media.filter((m) => m.kind === 'video');
     const music = S.data.media.filter((m) => m.kind === 'audio');
-    const file = h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg', hidden: true, onchange: (e) => uploadFiles([...e.target.files]) });
     const l = selLayer();
     const hint = isReel()
-      ? 'Each photo or video you click is added as a new clip at the end of the reel. Click music to use it.'
+      ? (inSteps ? 'Tap a photo or video to add it as the next shot.' : 'Each photo or video you click is added as a new clip at the end of the reel. Click music to use it.')
       : (l && l.type === 'image' ? 'Click a photo to put it in the chosen frame.' : 'Click a photo to add it, or drag it onto a frame.');
     return [
-      h('div', { class: 'st-upload' }, file, h('button', { class: 'st-btn st-btn--main st-wide', onclick: () => file.click() }, 'Upload photos, videos or music'), h('p', { class: 'st-hint' }, 'Full quality is kept. iPhone photos (HEIC) are changed to JPG for you. Videos: MP4 or MOV.')),
+      uploadBox('Upload photos, videos or music', ACCEPT_ALL, 'Full quality is kept. iPhone photos (HEIC) are changed to JPG for you. Videos: MP4 or MOV.'),
       isReel() && S.swap >= 0 && S.doc.clips[S.swap]
-        ? h('div', { class: 'st-swapbar' }, h('span', {}, `Click a photo or video to put it in clip ${S.swap + 1}.`), h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; renderPanel(); } }, 'Cancel'))
+        ? h('div', { class: 'st-swapbar' }, h('span', {}, `${inSteps ? 'Tap' : 'Click'} a photo or video to put it in ${inSteps ? shotName(S.swap) : `clip ${S.swap + 1}`}.`), h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; renderPanel(); } }, 'Cancel'))
         : h('p', { class: 'st-hint st-hint--tip' }, hint),
       H2(`Your photos (${imgs.length})`),
       imgs.length ? h('div', { class: 'st-tiles' }, imgs.map(mediaTile)) : h('p', { class: 'st-hint' }, 'No photos yet.'),
       vids.length ? [H2(`Videos (${vids.length})`), h('div', { class: 'st-tiles' }, vids.map(mediaTile))] : null,
-      music.length ? [H2('Music'), h('div', { class: 'st-tiles' }, music.map(mediaTile))] : null,
+      music.length && !inSteps ? [H2('Music'), h('div', { class: 'st-tiles' }, music.map(mediaTile))] : null,
       S.data.site.length ? [H2(`Website photos (${S.data.site.length})`), h('div', { class: 'st-tiles' }, S.data.site.map(mediaTile))] : null,
     ];
   }
@@ -1303,30 +1566,47 @@
       h('div', { class: 'st-icons' }, R.ICON_NAMES.map(iconBtn)),
     ];
   }
-  function panelBrand() {
+  function brandBits() {
     const th = Object.entries(R.THEMES).map(([id, t]) => h('button', { class: 'st-theme' + (S.doc.theme === id ? ' is-on' : ''), onclick: () => { snap(); S.doc.theme = id; changed(); renderPanel(); } },
       h('span', { class: 'st-sw' }, ['bg', 'ink', 'accent', 'gold', 'red', 'green'].map((k) => h('i', { style: { background: t[k] } }))), h('span', {}, t.name)));
     const hdr = TP.HEADERS.map((it) => h('button', { class: 'st-card st-card--wide', onclick: () => applyHeaderFooter('header', it) }, preview({ w: 1080, h: 260, theme: S.doc.theme, bg: '@bg', layers: it.make(1080, S.kit) }, 240), h('span', {}, it.name)));
     const ftr = TP.FOOTERS.map((it) => h('button', { class: 'st-card st-card--wide', onclick: () => applyHeaderFooter('footer', it) }, preview({ w: 1080, h: 280, theme: S.doc.theme, bg: '@bg', layers: it.make(1080, 280, S.kit) }, 240), h('span', {}, it.name)));
     const fx = [['none', 'None'], ['snow', 'Snow'], ['sparkle', 'Sparkle'], ['lights', 'Warm lights'], ['confetti', 'Confetti']];
     const field = (group, key, label) => h('label', { class: 'st-field' }, h('span', {}, label), h('input', { class: 'st-input', value: S.kit[group][key] || '', oninput: (e) => { S.kit[group][key] = e.target.value.trim(); draw(); } }));
-    return [
-      H2('Colour theme'), h('div', { class: 'st-themes' }, th),
-      H2('Effect over the picture'), h('div', { class: 'st-chips' }, fx.map(([v, n]) => h('button', { class: 'st-chip' + ((S.doc.fx || 'none') === v ? ' is-on' : ''), onclick: () => { snap(); S.doc.fx = v; changed(); renderPanel(); } }, n))),
-      isReel() && S.doc.clips.length ? [H2('Put headers and footers on'), h('div', { class: 'st-seg st-seg--big' }, [['reel', 'The whole reel'], ['shot', 'This shot only'], ['every', 'Every shot, each its own']].map(([v, n]) =>
-        h('button', { class: 'st-chip' + ((S.hfScope || 'reel') === v ? ' is-on' : ''), onclick: () => { S.hfScope = v; renderPanel(); } }, n))),
-      h('p', { class: 'st-hint' }, (S.hfScope || 'reel') === 'shot' ? 'Goes on the clip under the play line (or the clip you chose).' : (S.hfScope || 'reel') === 'every' ? 'One copy on each clip, so each shot can say something different.' : 'Stays for the whole reel, however you change the clips.')] : null,
-      H2('Headers'), h('p', { class: 'st-hint' }, 'Click one to put it on the design (it replaces the header already there).'), h('div', { class: 'st-list' }, hdr),
-      H2('Footers'), h('p', { class: 'st-hint' }, 'QR code, Instagram, TikTok and website, all clickable in a PDF.'), h('div', { class: 'st-list' }, ftr),
-      H2('Your details'),
-      h('div', { class: 'st-fields' },
-        field('handles', 'website', 'Website'), field('handles', 'instagram', 'Instagram name'), field('handles', 'tiktok', 'TikTok name'), field('handles', 'phone', 'Phone'),
-        field('handles', 'address', 'Address'), field('handles', 'hours', 'Opening hours'), field('handles', 'facebook', 'Facebook name')),
-      h('details', { class: 'st-fold' }, h('summary', {}, 'Links that QR codes and footers open'),
-        h('div', { class: 'st-fields' }, ['website', 'menu', 'app', 'instagram', 'tiktok', 'facebook', 'whatsapp', 'maps'].map((k) => field('links', k, k[0].toUpperCase() + k.slice(1))))),
-      h('button', { class: 'st-btn st-wide', onclick: saveKit }, 'Save my details'),
-    ];
+    return {
+      themes: [
+        H2('Colour theme'), h('div', { class: 'st-themes' }, th),
+      ],
+      fx: [
+        H2('Effect over the picture'), h('div', { class: 'st-chips' }, fx.map(([v, n]) => h('button', { class: 'st-chip' + ((S.doc.fx || 'none') === v ? ' is-on' : ''), onclick: () => { snap(); S.doc.fx = v; changed(); renderPanel(); } }, n))),
+      ],
+      scope: [
+        isReel() && S.doc.clips.length ? [H2('Put headers and footers on'), h('div', { class: 'st-seg st-seg--big' }, [['reel', 'The whole reel'], ['shot', 'This shot only'], ['every', 'Every shot, each its own']].map(([v, n]) =>
+          h('button', { class: 'st-chip' + ((S.hfScope || 'reel') === v ? ' is-on' : ''), onclick: () => { S.hfScope = v; renderPanel(); } }, n))),
+        h('p', { class: 'st-hint' }, (S.hfScope || 'reel') === 'shot' ? 'Goes on the clip under the play line (or the clip you chose).' : (S.hfScope || 'reel') === 'every' ? 'One copy on each clip, so each shot can say something different.' : 'Stays for the whole reel, however you change the clips.')] : null,
+      ],
+      headers: [
+        H2('Headers'), h('p', { class: 'st-hint' }, 'Click one to put it on the design (it replaces the header already there).'), h('div', { class: 'st-list' }, hdr),
+      ],
+      footers: [
+        H2('Footers'), h('p', { class: 'st-hint' }, 'QR code, Instagram, TikTok and website, all clickable in a PDF.'), h('div', { class: 'st-list' }, ftr),
+      ],
+      details: [
+        H2('Your details'),
+        h('div', { class: 'st-fields' },
+          field('handles', 'website', 'Website'), field('handles', 'instagram', 'Instagram name'), field('handles', 'tiktok', 'TikTok name'), field('handles', 'phone', 'Phone'),
+          field('handles', 'address', 'Address'), field('handles', 'hours', 'Opening hours'), field('handles', 'facebook', 'Facebook name')),
+        h('details', { class: 'st-fold' }, h('summary', {}, 'Links that QR codes and footers open'),
+          h('div', { class: 'st-fields' }, ['website', 'menu', 'app', 'instagram', 'tiktok', 'facebook', 'whatsapp', 'maps'].map((k) => field('links', k, k[0].toUpperCase() + k.slice(1))))),
+        h('button', { class: 'st-btn st-wide', onclick: saveKit }, 'Save my details'),
+      ],
+    };
   }
+  function panelBrand() {
+    const b = brandBits();
+    return [b.themes, b.fx, b.scope, b.headers, b.footers, b.details];
+  }
+
   async function saveKit() {
     for (const [k, v] of Object.entries(S.kit.links)) if (v && !/^https:\/\//.test(v)) return flash(`The ${k} link must start with https://`, true);
     try { const r = await api('PUT', '/api/admin/studio/kit', S.kit); S.data.kit = r.kit; flash('Your details are saved.'); refresh(); } catch (x) { flash(x.message, true); }
@@ -1422,7 +1702,12 @@
   }
   const sec = (title, kids, open) => h('details', { class: 'st-sec', open: open === false ? null : true }, h('summary', {}, title), h('div', { class: 'st-sec-in' }, kids));
   // A setter for one property of one thing, with undo grouped per property.
-  const setter = (obj, key, id, o) => (v) => { snap(`p:${id}:${key}`); if (v === null || v === undefined) delete obj[key]; else obj[key] = v; changed(o); };
+  const setter = (obj, key, id, o) => (v) => {
+    snap(`p:${id}:${key}`);
+    if (v === null || v === undefined) delete obj[key]; else obj[key] = v;
+    if (obj && obj.type === 'text' && OWN_KEYS.has(key)) obj.own = true; // styled by hand: the reel's look leaves it alone
+    changed(o);
+  };
 
   function adjustBlock(target, id) {
     target.adj = target.adj || {};
@@ -1520,6 +1805,7 @@
     else body = pageProps();
     p.replaceChildren(sheetHead(set.length > 1 ? 'Block' : l ? 'Settings' : (isReel() && S.clip >= 0 ? `Clip ${S.clip + 1}` : 'Page'), 'props'), ...[].concat(body).filter(Boolean), h('div', { id: 'st-layers', class: 'st-layers' }));
     renderLayers();
+    stepsSoon();
   }
   // A copy of a design in another size. Full-page photos and shapes fill the new page, full-width bands stay full
   // width, things near the top or bottom (headers, footers) keep their distance from that edge, the rest keeps its
@@ -1615,6 +1901,7 @@
     const S_ = (k, o) => setter(l, k, id, o);
     const type = { image: 'Photo', text: 'Text', rect: 'Shape', ellipse: 'Shape', line: 'Line', logo: 'Logo', qr: 'QR code', icon: 'Icon' }[l.type] || 'Layer';
     const out = [h('h3', { class: 'st-props-h' }, type, l.group ? h('small', {}, ` · ${l.group}`) : null)];
+    if (l.type === 'text' && l.own && S.doc.look) out.push(h('div', { class: 'st-row' }, h('span', { class: 'st-hint' }, 'Styled by hand.'), h('button', { class: 'st-link', onclick: () => { snap(); delete l.own; applyLook(l); changed({ props: true }); } }, "Use the reel's look")));
     if (l.gid && members(l.gid).length > 1) out.push(h('div', { class: 'st-row' }, h('span', { class: 'st-hint' }, 'Part of a block.'), h('button', { class: 'st-link', onclick: () => selectSet(members(l.gid).map((m) => m.id)) }, 'Choose the whole block')));
     out.push(h('button', { class: 'st-btn st-btn--s st-wide st-more' + (S.multi ? ' is-on' : ''), onclick: () => { S.multi = !S.multi; renderProps(); flash(S.multi ? 'Tap more items on the picture to add them. Tap Done choosing when ready.' : 'Choosing more is off.'); } }, S.multi ? 'Done choosing' : 'Choose more items'));
     if (isReel()) {
@@ -1954,7 +2241,9 @@
     const len = R.reelLength(S.doc);
     const last = Math.max(0, len - 1 / 30);
     if (S.t >= last - 0.02) S.t = 0;
+    if (S.loop && (S.t < S.loop.a || S.t >= S.loop.b - 0.05)) S.t = S.loop.a;
     S.playing = true;
+    stepPlayUi();
     playT0 = performance.now(); playFrom = S.t;
     if (S.doc.audio && S.doc.audio.src) {
       if (audioEl.src.indexOf(S.doc.audio.src) < 0) audioEl.src = S.doc.audio.src;
@@ -1965,6 +2254,11 @@
     const tick = () => {
       if (!S.playing) return;
       S.t = playFrom + (performance.now() - playT0) / 1000;
+      if (S.loop && S.t >= S.loop.b) {
+        // Step preview: play the step's part again from its start.
+        S.t = playFrom = S.loop.a; playT0 = performance.now();
+        if (S.doc.audio && S.doc.audio.src) audioEl.currentTime = (Number(S.doc.audio.start) || 0) + S.t;
+      }
       if (S.t >= last) { S.t = last; stop(); return; }
       musicGain(len);
       R.syncVideos(S.doc, S.t, true, resolve);
@@ -1992,8 +2286,10 @@
     else audioEl.volume = Math.max(0, Math.min(1, vol * fade));
   }
   function stop() {
+    S.loop = null;
     if (!S.playing) return;
     S.playing = false;
+    stepPlayUi();
     audioEl.pause();
     if (S.doc) R.syncVideos(S.doc, S.t, false, resolve);
     renderTimeline();
@@ -2119,6 +2415,17 @@
     };
     bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
   }
+  // Music settings, in the timeline and in the Music step.
+  function musicCtl() {
+    const d = S.doc;
+    return (
+      d.audio && d.audio.src
+        ? [h('span', {}, `♪ ${d.audio.name || 'Music'}`),
+          slider('Volume', Math.round((d.audio.vol == null ? 1 : d.audio.vol) * 100), 0, 150, 1, (v) => { snap('music:vol'); S.doc.audio.vol = v / 100; if (S.playing) musicGain(R.reelLength(S.doc)); changed(); }, '%'),
+          num('Start the song at (s)', d.audio.start || 0, (v) => { snap('music:start'); S.doc.audio.start = Math.max(0, v); changed(); }, { step: 0.5, dec: 1, min: 0 }),
+          h('button', { class: 'st-link st-link--bad', onclick: () => { snap(); S.doc.audio = null; stop(); changed({ timeline: true }); } }, 'Remove music')]
+        : h('span', { class: 'st-hint' }, viewSteps() ? 'No music yet. Upload an MP3 or M4A below, then tap it.' : 'Music: upload an MP3 or M4A in Photos, then click it. Use music you have the right to use.'));
+  }
   function renderTimeline() {
     const tl = $('#st-timeline');
     if (!tl) return;
@@ -2143,15 +2450,10 @@
         h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; S.clip = -1; S.sel = null; setTab('photos'); renderProps(); renderTimeline(); } }, '+ Add photos or videos')),
       d.clips.length ? strip : h('p', { class: 'st-hint st-tl-empty' }, 'No clips yet. Open Photos and click photos or videos to add them.'),
       d.clips.length && d.layers.some((l) => l.part !== 'frame') ? h('div', { class: 'st-lane-wrap' }, itemsLane()) : '',
-      h('div', { class: 'st-tl-music' },
-        d.audio && d.audio.src
-          ? [h('span', {}, `♪ ${d.audio.name || 'Music'}`),
-            slider('Volume', Math.round((d.audio.vol == null ? 1 : d.audio.vol) * 100), 0, 150, 1, (v) => { snap('music:vol'); S.doc.audio.vol = v / 100; if (S.playing) musicGain(R.reelLength(S.doc)); changed(); }, '%'),
-            num('Start the song at (s)', d.audio.start || 0, (v) => { snap('music:start'); S.doc.audio.start = Math.max(0, v); changed(); }, { step: 0.5, dec: 1, min: 0 }),
-            h('button', { class: 'st-link st-link--bad', onclick: () => { snap(); S.doc.audio = null; stop(); changed({ timeline: true }); } }, 'Remove music')]
-          : h('span', { class: 'st-hint' }, 'Music: upload an MP3 or M4A in Photos, then click it. Use music you have the right to use.')),
+      h('div', { class: 'st-tl-music' }, musicCtl()),
     );
     timeUi();
+    stepsSoon();
   }
 
   /* ---------- the change between two shots (Phase 2) ---------- */
@@ -2166,9 +2468,9 @@
     const p = $('#st-pop');
     if (p) p.remove();
     document.removeEventListener('pointerdown', popOutside, true);
-    if (S.pop) { S.pop = 0; document.querySelectorAll('.st-trans.is-on').forEach((b) => b.classList.remove('is-on')); }
+    if (S.pop) { S.pop = 0; document.querySelectorAll('.st-trans.is-on, .st-join.is-on').forEach((b) => b.classList.remove('is-on')); }
   }
-  function popOutside(e) { const p = $('#st-pop'); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('.st-trans'))) closePop(); }
+  function popOutside(e) { const p = $('#st-pop'); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('.st-trans, .st-join'))) closePop(); }
   // Seven small pictures of the change, made with this reel's own two shots. The one under the pointer (or the one in
   // use) plays 1.5 s around the join; the others show the middle of the change, so a phone draws one picture at a time.
   function transPicker(i, anchor) {
@@ -2241,6 +2543,12 @@
       const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth;
       pop.style.left = `${Math.max(8, Math.min(window.innerWidth - pw - 8, r.left + r.width / 2 - pw / 2))}px`;
       pop.style.bottom = `${Math.max(8, window.innerHeight - r.top + 10)}px`;
+      if (anchor.classList.contains('st-join')) {
+        // Step by step: the choices open beside the step panel, next to the picture.
+        pop.style.left = `${Math.max(8, r.left - pw - 12)}px`;
+        pop.style.bottom = 'auto';
+        pop.style.top = `${Math.max(8, Math.min(window.innerHeight - pop.offsetHeight - 8, r.top - 40))}px`;
+      }
     }
     stills();
     R.preload(S.doc, { resolve, kit: S.kit }).then(stills);
