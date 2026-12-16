@@ -2,7 +2,7 @@
  * Design studio, ready-made designs (15 Dec 2026): sizes, photo looks, photo templates, headers, footers and
  * 10-second reel templates. All original Pick Me Cafe designs (ivory and gold, Marcellus / Allura / Jost).
  * "@1", "@2"... are photo slots: the studio fills them with the newest photos and the owner swaps them.
- * window.StudioTemplates = { SIZES, LOOKS, PHOTO, REELS, HEADERS, FOOTERS, TEXTS, defaultKit, INTROS, OUTROS, FRAMES }
+ * window.StudioTemplates = { SIZES, LOOKS, PHOTO, REELS, HEADERS, FOOTERS, TEXTS, defaultKit, INTROS, OUTROS, FRAMES, and the layer makers }
  */
 (function () {
   'use strict';
@@ -13,6 +13,7 @@
   const L = (x, y, w, o) => Object.assign({ type: 'line', x, y: y - 10, w, h: 20, stroke: '@gold', strokeW: 3 }, o || {});
   const Ic = (name, x, y, s, o) => Object.assign({ type: 'icon', name, x, y, w: s, h: s, color: '@accent' }, o || {});
   const Lg = (x, y, w, h, o) => Object.assign({ type: 'logo', variant: 'mark', x, y, w, h, color: '@gold' }, o || {});
+  const G = (x, y, w, h, o) => Object.assign({ type: 'glass', x, y, w, h, radius: Math.round(h / 2), bend: 50, frost: 50, tint: '#FBF6EE' }, o || {});
   const Q = (text, x, y, s, o) => Object.assign({ type: 'qr', text, x, y, w: s, h: s, dark: '@ink', light: '#ffffff' }, o || {});
 
   const SIZES = [
@@ -156,6 +157,22 @@
 
   /* ---------- photo templates ---------- */
   const PHOTO = [
+    { id: 'glass-post', name: 'Liquid glass', cat: 'Glass', size: 'square', theme: 'ivory', layers: () => [
+      I('@1', 0, 0, 1080, 1080, { adj: { exposure: 4, vibrance: 10, warmth: 6 } }),
+      G(151, 222, 778, 248, { radius: 124, gid: 'glass' }),
+      T('Christmas Week', 151, 246, 778, 150, { font: '@script', size: 118, color: '#3B2A1A', gid: 'glass' }),
+      T('Pick Me Cafe · Hetauda', 151, 384, 778, 40, { size: 24, weight: 500, ls: 30, upper: true, color: '#785822', gid: 'glass' }),
+      Lg(49, 43, 130, 135, { color: '@gold' }),
+    ] },
+    { id: 'glass-story', name: 'Liquid glass (story 9:16)', cat: 'Glass', size: 'story', theme: 'ivory', layers: () => [
+      I('@1', 0, 0, 1080, 1920, { adj: { exposure: 4, vibrance: 10, warmth: 6 } }),
+      G(110, 560, 860, 300, { radius: 150, gid: 'glass' }),
+      T('Christmas Week', 110, 588, 860, 180, { font: '@script', size: 140, color: '#3B2A1A', gid: 'glass' }),
+      T('Pick Me Cafe · Hetauda', 110, 760, 860, 46, { size: 28, weight: 500, ls: 30, upper: true, color: '#785822', gid: 'glass' }),
+      Lg(60, 70, 150, 156, { color: '@gold' }),
+      G(190, 1640, 700, 120, { radius: 60, bend: 40, gid: 'glass2' }),
+      T('{website}', 190, 1676, 700, 50, { size: 34, weight: 500, ls: 8, color: '#3B2A1A', gid: 'glass2' }),
+    ] },
     { id: 'xmas-feast', name: 'Christmas feast', cat: 'Christmas', size: 'post45', theme: 'christmas', fx: 'snow', layers: (k) => [
       I('@1', 0, 0, 1080, 1350, { adj: { exposure: 4, warmth: 20, vibrance: 14, vignette: 20 }, overlay: { c: 'rgba(36,18,15,0)', c2: 'rgba(36,18,15,0.85)', angle: 180, a: 1 } }),
       T('Merry', 0, 830, 1080, 150, { font: '@script', size: 150, color: '#F3D98B' }),
@@ -281,6 +298,16 @@
   /* ---------- 10-second reel templates (1080 x 1920) ---------- */
   const clip = (src, dur, motion, trans) => ({ src, type: 'image', dur, motion, trans, adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 } });
   const REELS = [
+    { id: 'r-glass', name: 'Liquid glass', cat: 'Glass', theme: 'ivory', fx: 'none', fadeOut: true,
+      clips: [clip('@1', 5, 'in'), clip('@2', 5, 'out', 'fade')],
+      layers: (k) => [
+        Lg(60, 70, 150, 156, { color: '@gold', t0: 0.2, anim: 'fade' }),
+        G(110, 560, 860, 300, { radius: 150, t0: 0.3, t1: 9.4, anim: 'glide', gid: 'glass' }),
+        T('Christmas Week', 110, 588, 860, 180, { font: '@script', size: 140, color: '#3B2A1A', t0: 0.3, t1: 9.4, anim: 'glide', gid: 'glass' }),
+        T('Pick Me Cafe · Hetauda', 110, 760, 860, 46, { size: 28, weight: 500, ls: 30, upper: true, color: '#785822', t0: 0.3, t1: 9.4, anim: 'glide', gid: 'glass' }),
+        G(190, 1640, 700, 120, { radius: 60, bend: 40, t0: 5.4, anim: 'rise', gid: 'glass2' }),
+        T('{website}', 190, 1676, 700, 50, { size: 34, weight: 500, ls: 8, color: '#3B2A1A', t0: 5.4, anim: 'rise', link: k.links.website, gid: 'glass2' }),
+      ] },
     { id: 'r-xmas', name: 'Christmas sparkle', cat: 'Christmas', theme: 'christmas', fx: 'snow', fadeOut: true,
       clips: [clip('@1', 2.5, 'in'), clip('@2', 2.5, 'left', 'fade'), clip('@3', 2.5, 'out', 'zoom'), clip('@4', 2.5, 'in', 'fade')],
       layers: (k) => [
@@ -456,5 +483,5 @@
     } },
   ];
 
-  window.StudioTemplates = { SIZES, LOOKS, PHOTO, REELS, HEADERS, FOOTERS, TEXTS, defaultKit, INTROS, OUTROS, FRAMES, T, I, R, E, L, Ic, Lg, Q };
+  window.StudioTemplates = { SIZES, LOOKS, PHOTO, REELS, HEADERS, FOOTERS, TEXTS, defaultKit, INTROS, OUTROS, FRAMES, T, I, R, E, L, Ic, Lg, Q, G };
 })();

@@ -955,7 +955,7 @@
     ['bold', 'Bold', { '@display': 'Oswald', '@serif': 'Josefin Sans', '@body': 'Josefin Sans' }],
     ['slab', 'Slab', { '@display': 'Roboto Slab', '@serif': 'Bitter', '@body': 'Bitter' }],
   ];
-  const TEXT_ANIMS = [['none', 'None'], ['fade', 'Fade'], ['rise', 'Rise'], ['drop', 'Drop'], ['pop', 'Pop'], ['zoom', 'Zoom'], ['slide', 'Slide'], ['type', 'Typing']];
+  const TEXT_ANIMS = [['none', 'None'], ['fade', 'Fade'], ['rise', 'Rise'], ['drop', 'Drop'], ['pop', 'Pop'], ['zoom', 'Zoom'], ['slide', 'Slide'], ['glide', 'Glide'], ['type', 'Typing']];
   const OWN_KEYS = new Set(['font', 'size', 'weight', 'color', 'italic', 'upper', 'ls', 'lh', 'anim', 'align', 'shadow', 'stroke']);
   const viewSteps = () => Boolean(S.doc && isReel() && S.view === 'steps');
   const stepId = () => STEPS[Math.max(0, Math.min(STEPS.length - 1, S.step || 0))][0];
@@ -1704,6 +1704,11 @@
         h('button', { class: 'st-chip', onclick: () => addLayer(TP.R(0, 0, Math.round(W * 0.8), Math.round(S.doc.h * 0.8), { fill: null, stroke: '@gold', strokeW: 6, radius: 24 })) }, 'Gold frame'),
         h('button', { class: 'st-chip', onclick: () => addLayer(TP.R(0, 0, W, Math.round(S.doc.h * 0.35), { fill: 'rgba(36,18,15,0)', grad: { c2: 'rgba(36,18,15,0.8)', angle: 180 } }), { center: true }) }, 'Dark fade (for text on photos)'),
       ),
+      H2('Liquid glass'),
+      h('div', { class: 'st-chips' },
+        h('button', { class: 'st-chip', onclick: () => addLayer(TP.G(0, 0, Math.round(W * 0.72), Math.round(W * 0.23))) }, 'Glass panel'),
+        h('button', { class: 'st-chip', onclick: () => addLayer(TP.G(0, 0, Math.round(W * 0.6), Math.round(W * 0.11), { bend: 40 })) }, 'Glass bar'),
+        h('button', { class: 'st-chip', onclick: () => addLayer(TP.G(0, 0, Math.round(W * 0.4), Math.round(W * 0.4), { radius: Math.round(W * 0.2) })) }, 'Glass circle')),
       H2('Photo frames'),
       h('div', { class: 'st-chips' },
         ['rect', 'circle', 'arch', 'pill'].map((mask) => h('button', { class: 'st-chip', onclick: () => addLayer(TP.I('', 0, 0, Math.round(W * 0.5), Math.round(W * (mask === 'circle' ? 0.5 : mask === 'pill' ? 0.3 : 0.62)), { mask, radius: mask === 'rect' ? 24 : 0 })) }, { rect: 'Rounded photo', circle: 'Round photo', arch: 'Arch photo', pill: 'Pill photo' }[mask]))),
@@ -2061,7 +2066,7 @@
   function layerProps(l) {
     const id = l.id;
     const S_ = (k, o) => setter(l, k, id, o);
-    const type = { image: 'Photo', text: 'Text', rect: 'Shape', ellipse: 'Shape', line: 'Line', logo: 'Logo', qr: 'QR code', icon: 'Icon' }[l.type] || 'Layer';
+    const type = { image: 'Photo', text: 'Text', rect: 'Shape', ellipse: 'Shape', line: 'Line', logo: 'Logo', qr: 'QR code', icon: 'Icon', glass: 'Liquid glass' }[l.type] || 'Layer';
     const out = [h('h3', { class: 'st-props-h' }, type, l.group ? h('small', {}, ` · ${l.group}`) : null)];
     if (l.type === 'text' && l.own && S.doc.look) out.push(h('div', { class: 'st-row' }, h('span', { class: 'st-hint' }, 'Styled by hand.'), h('button', { class: 'st-link', onclick: () => { snap(); delete l.own; applyLook(l); changed({ props: true }); } }, "Use the reel's look")));
     if (l.gid && members(l.gid).length > 1) out.push(h('div', { class: 'st-row' }, h('span', { class: 'st-hint' }, 'Part of a block.'), h('button', { class: 'st-link', onclick: () => selectSet(members(l.gid).map((m) => m.id)) }, 'Choose the whole block')));
@@ -2108,7 +2113,7 @@
         h('button', { class: 'st-btn st-wide', onclick: () => setT('t0', at()) }, 'Start at the play line'),
         h('button', { class: 'st-btn st-wide', onclick: () => setT('t1', at()) }, 'End at the play line'),
         h('button', { class: 'st-link', onclick: () => { snap(); delete l.t0; delete l.t1; changed({ props: true, layers: true, timeline: true }); } }, tied ? 'Show it for the whole shot' : 'Show it the whole time'),
-        select_('Comes in by', l.anim || 'fade', [['fade', 'Fading in'], ['rise', 'Rising up'], ['drop', 'Dropping down'], ['slide', 'Sliding in'], ['pop', 'Popping'], ['zoom', 'Zooming'], ['type', 'Typing'], ['none', 'Just appearing']], S_('anim')),
+        select_('Comes in by', l.anim || 'fade', [['fade', 'Fading in'], ['rise', 'Rising up'], ['drop', 'Dropping down'], ['slide', 'Sliding in'], ['glide', 'Gliding in slowly'], ['pop', 'Popping'], ['zoom', 'Zooming'], ['type', 'Typing'], ['none', 'Just appearing']], S_('anim')),
         h('p', { class: 'st-hint' }, 'Move the play line under the video, then use the buttons. Press play to see it come in.'),
       ]));
     }
@@ -2163,6 +2168,16 @@
         slider('Outline width', l.strokeW || 0, 0, 40, 1, S_('strokeW')),
         slider('Dashes', l.dash || 0, 0, 60, 1, S_('dash')),
         slider('Shadow', l.shadow || 0, 0, 100, 1, S_('shadow')),
+      ]));
+    }
+    if (l.type === 'glass') {
+      out.push(sec('Liquid glass', [
+        slider('Corner roundness', l.radius == null ? Math.round(l.h / 2) : l.radius, 0, Math.round(Math.min(l.w, l.h) / 2), 1, S_('radius')),
+        slider('Bend at the edges', l.bend == null ? 50 : l.bend, 0, 100, 1, S_('bend')),
+        slider('Frost', l.frost == null ? 50 : l.frost, 0, 100, 1, S_('frost')),
+        colorCtl('Glass tint', l.tint || '#FBF6EE', S_('tint')),
+        check('Plain glass (no bending)', l.plain, S_('plain')),
+        h('p', { class: 'st-hint' }, 'Put text above the glass in Layers. Phones that cannot draw the bending show plain frosted glass instead.'),
       ]));
     }
     if (l.type === 'line') {

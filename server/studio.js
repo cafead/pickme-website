@@ -504,7 +504,7 @@ ${cp.colors ? 'Colours' : 'Colours (theme tokens only)'}: theme tokens "@bg", "@
 
   const TRANS_IDS = ['fade', 'slide', 'slideup', 'zoom', 'wipe', 'flash', 'cut'];
   const MOTIONS = ['in', 'out', 'left', 'right', 'up', 'down', 'none'];
-  const ANIMS = ['none', 'fade', 'rise', 'drop', 'slide', 'pop', 'zoom', 'type'];
+  const ANIMS = ['none', 'fade', 'rise', 'drop', 'slide', 'glide', 'pop', 'zoom', 'type'];
   const FXS = ['none', 'grain', 'vignette', 'glow', 'snow'];
   const ADD_TYPES = ['text', 'rect', 'ellipse', 'line', 'logo', 'qr', 'icon'];
   const NOT_SAFE = /(https?:|www\.|javascript:|data:|mailto:|tel:|<|>|\bon\w+=)/i;
@@ -520,6 +520,7 @@ ${cp.colors ? 'Colours' : 'Colours (theme tokens only)'}: theme tokens "@bg", "@
     icon: { name: ['e', ICONS], color: ['c'], bg: ['c0'] },
     image: { mask: ['e', ['rect', 'circle', 'arch', 'pill']], radius: ['n', 0, 400], fit: ['e', ['cover', 'contain']] },
     qr: { dark: ['c'], light: ['c0'] },
+    glass: { radius: ['n', 0, 2000], bend: ['n', 0, 100], frost: ['n', 0, 100], tint: ['c'], plain: ['b'] },
   };
   const CLIP_F = { dur: ['n', 0.3, 30], trans: ['e', TRANS_IDS], motion: ['e', MOTIONS], transDur: ['n', 0.2, 1.5] };
   const DOC_F = { bg: ['c'], fadeOut: ['b'], theme: ['e', THEME_IDS], fx: ['e', FXS] };

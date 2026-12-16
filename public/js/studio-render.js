@@ -465,6 +465,11 @@
       const typeDur = Number.isFinite(win) ? Math.min(1.6, Math.max(0.15, Math.min(win * 0.6, Math.max(0.5, win * 0.5)))) : 1.6;
       return { a: e(pout), dx: 0, dy: 0, s: 1, chars: startEdge ? 1 : Math.min(1, (t - t0) / typeDur) };
     }
+    if (an === 'glide') {
+      const G = Number.isFinite(win) ? Math.max(0.3, Math.min(1.8, win / 2.5)) : 1.8;
+      const gi = startEdge ? 1 : e(Math.min(1, (t - t0) / G));
+      return { a: Math.min(1, gi * 2.5, e(pout)), dx: (1 - gi) * -300, dy: (1 - gi) * 340, s: 1, chars: 1 };
+    }
     if (an === 'zoom') return { a: k, dx: 0, dy: 0, s: 1.25 - 0.25 * e(pin), chars: 1 };
     return { a: k, dx: 0, dy: 0, s: 1, chars: 1 };
   }
@@ -598,6 +603,137 @@
     }
     return doc;
   }
+
+  /* ---------- liquid glass (16 Dec): a glass panel that bends the picture under it at its edges ---------- */
+  // Drawn from the pixels already on the canvas, so it works over photos, shots and anything below it. Where the
+  // canvas can't be read back (a very old phone, a picture from another site, l.plain, or a preview that is too
+  // slow while a reel plays) it falls back to a plain frosted panel that still keeps the text readable.
+  let glassSlow = 0; // set when a preview frame took too long; plain glass is then used while a reel plays
+  function glassTint(l, doc) {
+    const c = color(l.tint || '#FBF6EE', doc, '#FBF6EE');
+    const m = /^#([0-9a-f]{6})$/i.exec(c);
+    if (!m) return [251, 246, 238];
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function glassRadius(l) { return Math.max(0, Math.min(l.w / 2, l.h / 2, l.radius == null ? l.h / 2 : Number(l.radius) || 0)); }
+  function glassPlain(ctx, l, doc) {
+    const r = glassRadius(l), [tr, tg, tb] = glassTint(l, doc);
+    const frost = l.frost == null ? 50 : Number(l.frost);
+    ctx.save();
+    ctx.shadowColor = 'rgba(40,24,10,0.28)'; ctx.shadowBlur = l.h * 0.3 * Math.hypot(ctx.getTransform().a, ctx.getTransform().b); ctx.shadowOffsetY = l.h * 0.08 * Math.hypot(ctx.getTransform().a, ctx.getTransform().b);
+    roundRect(ctx, 0, 0, l.w, l.h, r);
+    ctx.fillStyle = `rgba(${tr},${tg},${tb},${Math.min(0.92, 0.5 + frost / 250)})`;
+    ctx.fill();
+    ctx.restore();
+    const g = ctx.createLinearGradient(0, 0, l.w * 0.4, l.h);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(120,90,50,0.25)');
+    roundRect(ctx, 0, 0, l.w, l.h, r);
+    ctx.strokeStyle = g; ctx.lineWidth = Math.max(1, l.h * 0.02); ctx.stroke();
+  }
+  // The soft copy of the picture under the glass: the browser's own blur where it has one (fast), else boxBlur.
+  let canFilter = null;
+  function glassBlur(img, w, h, r) {
+    if (canFilter == null) { try { const t = document.createElement('canvas').getContext('2d'); t.filter = 'blur(2px)'; canFilter = t.filter === 'blur(2px)'; } catch { canFilter = false; } }
+    if (canFilter) {
+      try {
+        const a = document.createElement('canvas'); a.width = w; a.height = h; a.getContext('2d').putImageData(img, 0, 0);
+        const b = document.createElement('canvas'); b.width = w; b.height = h;
+        const bx = b.getContext('2d', { willReadFrequently: true });
+        bx.drawImage(a, 0, 0); // edges: start from the sharp copy so the blur does not fade to black at the sides
+        bx.filter = `blur(${Math.round(r * 1.2)}px)`; bx.drawImage(a, 0, 0); bx.filter = 'none';
+        return bx.getImageData(0, 0, w, h).data;
+      } catch { canFilter = false; }
+    }
+    return boxBlur(img.data, w, h, r);
+  }
+  function drawGlass(ctx, l, doc, o) {
+    const plainNow = l.plain || typeof ctx.getImageData !== 'function' || typeof ctx.getTransform !== 'function' || (o.preview && glassSlow && !o.still && o.t != null);
+    if (plainNow) return glassPlain(ctx, l, doc);
+    const started = (typeof performance !== 'undefined' ? performance : Date).now();
+    const m = ctx.getTransform();
+    const sc = Math.hypot(m.a, m.b) || 1;
+    const W = l.w, H = l.h, r = glassRadius(l), cx = W / 2, cy = H / 2, hw = W / 2, hh = H / 2;
+    const bend = (l.bend == null ? 50 : Number(l.bend)) / 50, frost = (l.frost == null ? 50 : Number(l.frost)) / 50;
+    const mg = H * Math.max(0.75, 0.6 * bend);
+    const cs = [[-mg, -mg], [W + mg, -mg], [W + mg, H + mg * 1.4], [-mg, H + mg * 1.4]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
+    const cw = ctx.canvas.width, chh = ctx.canvas.height;
+    const x0 = Math.max(0, Math.floor(Math.min(...cs.map((p) => p[0])))), y0 = Math.max(0, Math.floor(Math.min(...cs.map((p) => p[1]))));
+    const x1 = Math.min(cw, Math.ceil(Math.max(...cs.map((p) => p[0])))), y1 = Math.min(chh, Math.ceil(Math.max(...cs.map((p) => p[1]))));
+    const bw = x1 - x0, bh = y1 - y0;
+    if (bw < 2 || bh < 2) return;
+    if (bw * bh > 9e6) return glassPlain(ctx, l, doc);
+    let B, C;
+    try { B = ctx.getImageData(x0, y0, bw, bh); } catch { return glassPlain(ctx, l, doc); }
+    // the soft shadow under the glass
+    ctx.save();
+    ctx.shadowColor = 'rgba(40,24,10,0.32)'; ctx.shadowBlur = H * 0.32 * sc; ctx.shadowOffsetY = H * 0.10 * sc;
+    roundRect(ctx, 0, 0, W, H, r); ctx.fillStyle = '#000'; ctx.fill();
+    ctx.restore();
+    try { C = ctx.getImageData(x0, y0, bw, bh); } catch { return glassPlain(ctx, l, doc); }
+    const src = B.data, soft = glassBlur(B, bw, bh, Math.max(1, H * sc * 0.02 * Math.max(0.2, frost)));
+    const out = C.data;
+    // device pixel -> layer coordinates (the inverse of m), and back
+    const det = m.a * m.d - m.b * m.c || 1;
+    const ia = m.d / det, ib = -m.b / det, ic = -m.c / det, id = m.a / det, ie = (m.c * m.f - m.d * m.e) / det, iF = (m.b * m.e - m.a * m.f) / det;
+    const [tr, tg, tb] = glassTint(l, doc).map((v) => v / 255);
+    const tintK = Math.min(0.6, 0.22 * frost);
+    const band = hh * 0.55, mag = 1 - 0.14 * bend, rimW = hh * 0.035;
+    const alpha = ctx.globalAlpha;
+    let sheen = l.sheen == null ? 0.28 : Number(l.sheen);
+    if (o.t != null && doc.kind === 'reel') sheen = -0.3 + 1.6 * (((Number(o.t) || 0) % 5) / 5);
+    const ld = [-0.55, -0.83];
+    const samp = (arr, x, y, ch) => {
+      x = x < 0 ? 0 : x > bw - 1.001 ? bw - 1.001 : x; y = y < 0 ? 0 : y > bh - 1.001 ? bh - 1.001 : y;
+      const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, i = (yi * bw + xi) * 4 + ch;
+      const a = arr[i], b = arr[i + 4], c = arr[i + bw * 4], d = arr[i + bw * 4 + 4];
+      return ((a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy) / 255;
+    };
+    const K = [1.0, 1.07, 1.15];
+    const ps = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => [m.a * x + m.c * y + m.e - x0, m.b * x + m.d * y + m.f - y0]);
+    const px0 = Math.max(0, Math.floor(Math.min(...ps.map((p) => p[0])) - 2)), px1 = Math.min(bw, Math.ceil(Math.max(...ps.map((p) => p[0])) + 2));
+    const py0 = Math.max(0, Math.floor(Math.min(...ps.map((p) => p[1])) - 2)), py1 = Math.min(bh, Math.ceil(Math.max(...ps.map((p) => p[1])) + 2));
+    for (let py = py0; py < py1; py++) {
+      for (let px = px0; px < px1; px++) {
+        const dx = px + x0 + 0.5, dy = py + y0 + 0.5;
+        const lx = ia * dx + ic * dy + ie, ly = ib * dx + id * dy + iF;
+        const ax = Math.abs(lx - cx), ay = Math.abs(ly - cy);
+        const qx = ax - (hw - r), qy = ay - (hh - r);
+        const ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
+        const d = Math.sqrt(ox * ox + oy * oy) + Math.min(Math.max(qx, qy), 0) - r;
+        const mask = Math.min(1, Math.max(0, 0.5 - d * sc)) * alpha;
+        if (mask <= 0) continue;
+        let nx, ny;
+        if (qx > 0 && qy > 0) { const n = Math.sqrt(qx * qx + qy * qy) || 1; nx = qx / n; ny = qy / n; } else if (qx > qy) { nx = 1; ny = 0; } else { nx = 0; ny = 1; }
+        if (lx < cx) nx = -nx;
+        if (ly < cy) ny = -ny;
+        const t = Math.min(1, Math.max(0, -d / band));
+        const u1 = 1 - t;
+        let slope = u1 / Math.sqrt(Math.max(1 - u1 * u1, 0.02));
+        if (slope > 6) slope = 6;
+        const disp = band * 0.42 * slope / 6 * 4.0 * bend;
+        const rim = d < rimW * 0.5 ? Math.exp(-Math.abs(d) / rimW) : 0;
+        const facing = -(nx * ld[0] + ny * ld[1]);
+        const inner = d < 0 ? Math.exp(-Math.max(-d - hh * 0.06, 0) / (hh * 0.05)) : 0;
+        const us = ((lx - (cx - hw)) + (ly - (cy - hh)) * 0.6) / (2 * hw + 1.2 * hh);
+        const sh = Math.exp(-(((us - sheen) / 0.05) ** 2)) * 0.16;
+        const add = rim * Math.max(0, -facing) * 0.85 + rim * Math.max(0, facing) * 0.25 + inner * 0.10 + sh;
+        const o4 = (py * bw + px) * 4;
+        for (let ch = 0; ch < 3; ch++) {
+          const k = K[ch];
+          const sx = cx + (lx - cx) * mag + nx * disp * k, sy = cy + (ly - cy) * mag + ny * disp * k;
+          const gx = m.a * sx + m.c * sy + m.e - x0 - 0.5, gy = m.b * sx + m.d * sy + m.f - y0 - 0.5;
+          let v = samp(src, gx, gy, ch) * 0.6 + samp(soft, gx, gy, ch) * 0.4;
+          v = (v * (1 - tintK) + (ch === 0 ? tr : ch === 1 ? tg : tb) * tintK) * 1.04 + add;
+          v = v < 0 ? 0 : v > 1 ? 1 : v;
+          out[o4 + ch] = out[o4 + ch] * (1 - mask) + v * 255 * mask;
+        }
+        out[o4 + 3] = Math.max(out[o4 + 3], 255 * mask);
+      }
+    }
+    ctx.putImageData(C, x0, y0);
+    if (o.preview) { const ms = (typeof performance !== 'undefined' ? performance : Date).now() - started; glassSlow = ms > 60 ? Math.min(5, glassSlow + 1) : Math.max(0, glassSlow - 1); }
+  }
   function drawLayer(ctx, l, doc, o) {
     if (l.hidden) return;
     const tl = l.clip ? absTimes(doc, l, o.times, o.len) : l;
@@ -683,6 +819,7 @@
         if (im) { ctx.imageSmoothingEnabled = false; ctx.drawImage(im, 0, 0, l.w, l.h); ctx.imageSmoothingEnabled = true; }
         break;
       }
+      case 'glass': drawGlass(ctx, l, doc, o); break;
       case 'icon': {
         if (l.bg) { ctx.fillStyle = color(l.bg, doc); if (l.bgShape === 'square') roundRect(ctx, 0, 0, l.w, l.h, Math.min(l.w, l.h) * 0.22); else { ctx.beginPath(); ctx.ellipse(l.w / 2, l.h / 2, l.w / 2, l.h / 2, 0, 0, Math.PI * 2); } ctx.fill(); }
         const inset = l.bg ? 0.22 : 0;
@@ -933,7 +1070,7 @@
   window.StudioRender = {
     THEMES, FONTS, FONT_TOKENS, ICON_NAMES, ADJ_KEYS, TRANS,
     theme, color, fontName, fillText, loadFont, loadImage, logoImage, qrImage, preload, loaded, getVideo, videoReady, seekVideo,
-    processed, hasAdj, cssFilter, winOf, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, transDur, animState, absTimes, shotAt, followClips, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
+    processed, hasAdj, drawGlass, cssFilter, winOf, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, transDur, animState, absTimes, shotAt, followClips, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
     clearCache: () => procCache.clear(),
   };
 })();

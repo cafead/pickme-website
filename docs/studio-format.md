@@ -45,7 +45,7 @@ Every layer has `id`, `type`, `x`, `y`, `w`, `h` (pixels from the top left), and
   anything else). Footers set it for the QR, Instagram and TikTok.
 - In reels, `t0` and `t1` (seconds) say when a layer shows. No `t0` means from the start of the reel; no `t1`
   means to the end of the reel, however long the clips make it. A header or footer has neither, so it stays for the
-  whole reel. `anim` says how it comes in: `fade`, `rise`, `drop`, `slide`, `pop`, `zoom`, `type` or `none`. It
+  whole reel. `anim` says how it comes in: `fade`, `rise`, `drop`, `slide`, `pop`, `zoom`, `type`, `glide` (slowly in from the lower left) or `none`. It
   goes out the same way, except at the very start and end of the reel, where it is already there or stays.
 - A layer without an `id` is given one when the design opens.
 - `clip` (reels): the id of the shot the item belongs to. Its `t0` and `t1` are then seconds from that shot's start
@@ -66,6 +66,7 @@ Every layer has `id`, `type`, `x`, `y`, `w`, `h` (pixels from the top left), and
 | `line` | `stroke`, `strokeW`, `dash`, `ends` |
 | `logo` | `variant` (`mark` or `full`), `color` |
 | `qr` | `text` (what the code opens), `dark`, `light` (`none` for see-through), `frame` |
+| `glass` | liquid glass: bends and frosts the picture under it. `radius` (corners; default half the height), `bend` (0 to 100, how much the edges bend the picture), `frost` (0 to 100), `tint` (colour), `plain` (true = plain frosted glass with no bending). A browser that cannot read the canvas back draws the plain glass. Text goes above it in the layer list |
 | `icon` | `name` (one of the icons in `StudioRender.ICON_NAMES`), `color`, `bg`, `bgShape` (`circle` or `square`) |
 
 Older files may use `bgColor` (now `bg`), `sw` (now `strokeW`), `shape` on photos (now `mask`; `round` is a
