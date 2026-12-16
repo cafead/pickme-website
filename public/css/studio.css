@@ -409,3 +409,11 @@ button { cursor: pointer; }
   .st-dialog--pic { grid-template-columns: 1fr; width: 100%; max-height: none; height: 100dvh; border-radius: 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
   .st-pic-prev { position: static; max-height: 32vh; }
 }
+
+/* Phase 8: Ask Claude panel */
+.st-ask-out { border: 1px solid var(--line, #e6dccd); border-radius: 12px; padding: 10px 12px; margin: 10px 0; background: #fff; display: grid; gap: 6px; }
+.st-ask-out p { margin: 0; }
+.st-ask-list { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 2px; }
+.st-ask-skip { color: #8a5a2b; }
+.st-note.st-bad { background: #fdecea; border-color: #f2b8b0; color: #8c1d12; }
+.st-note.st-ask-used { background: none; border: 0; padding: 0; color: #6b5a4a; }

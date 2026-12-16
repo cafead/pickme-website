@@ -130,6 +130,7 @@ module.exports = function studio(x) {
       brand: { name: (content.get().brand || {}).name || 'Pick Me Cafe' },
       ai: { on: Boolean(key), model: String(process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image') },
       picture: { on: Boolean(String(process.env.GEMINI_FREE_KEY || '').trim()) },
+      claude: assistState(),
       google: { clientId: String(process.env.GOOGLE_CLIENT_ID || '').split(',').map((v) => v.trim()).filter(Boolean)[0] || '' },
     });
   });
@@ -454,6 +455,253 @@ ${cp.colors ? 'Colours' : 'Colours (theme tokens only)'}: theme tokens "@bg", "@
   });
   app.locals.studioLayoutFromAi = layoutFromAi; // for tests
   app.locals.studioPictureAsk = pictureAsk;
+
+  /* ---------- Phase 8: ask Claude to edit the open design. Switched OFF unless the owner puts ANTHROPIC_API_KEY on Railway ----
+   * Paid from the owner's own Anthropic credit, so it stays off (no box in the studio, route answers "off") until the key
+   * exists AND the official package @anthropic-ai/sdk is installed (it is loaded only when a request comes, so the site runs
+   * without it). Optional: STUDIO_CLAUDE_MODEL (default claude-opus-5-5), STUDIO_CLAUDE_MONTHLY_USD (default 5).
+   * Claude never writes code or a design: it returns a list of edits in a fixed JSON shape (structured output), and every
+   * edit is checked here against a short list of fields and values (applyOps). Claude cannot add pictures, links or outside
+   * addresses, change the page size, or save, delete or export anything. The browser shows the result as one undo step.
+   * Limits: 15 requests in 10 minutes, 50 a day, a design of at most 120,000 characters, and a monthly money limit counted
+   * from the token numbers Anthropic sends back, kept in studio-ai-usage.json in the data folder (not in git). */
+  const CLAUDE_PRICES = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-opus-5': [5, 25], 'claude-opus-4-8': [5, 25], 'claude-sonnet-5': [2, 10] };
+  const ASSIST_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+  const usageStore = new Store('studio-ai-usage.json', { month: '', usd: 0, input: 0, output: 0, requests: 0 });
+  const assistTimes = [];
+  function assistConfig() {
+    const key = String(process.env.ANTHROPIC_API_KEY || '').trim();
+    const m = String(process.env.STUDIO_CLAUDE_MODEL || '').trim();
+    const lim = Number(process.env.STUDIO_CLAUDE_MONTHLY_USD);
+    return { key, model: ASSIST_MODELS.includes(m) ? m : 'claude-opus-5-5', limit: Number.isFinite(lim) && lim >= 0 ? Math.min(lim, 500) : 5 };
+  }
+  let sdkLoaded; // the Anthropic class, false when the package is not installed
+  function claudeClass() {
+    if (app.locals.studioClaudeStub) return app.locals.studioClaudeStub; // tests: a stand-in, never the network
+    if (sdkLoaded === undefined) { try { const m = require('@anthropic-ai/sdk'); sdkLoaded = m.default || m.Anthropic || m; } catch { sdkLoaded = false; } }
+    return sdkLoaded;
+  }
+  const thisMonth = () => new Date().toISOString().slice(0, 7);
+  function monthUsage() { const u = usageStore.get(); return u.month === thisMonth() ? u : { month: thisMonth(), usd: 0, input: 0, output: 0, requests: 0 }; }
+  function assistState() {
+    const c = assistConfig();
+    return { on: Boolean(c.key && claudeClass()), usd: Math.round(monthUsage().usd * 100) / 100, limit: c.limit };
+  }
+  // Dollars for one answer: every attempt in usage.iterations (a refused attempt and the fallback model's attempt) at its own model's price.
+  function answerCost(r, model) {
+    const price = (m) => CLAUDE_PRICES[m] || CLAUDE_PRICES[model] || CLAUDE_PRICES['claude-opus-5-5'];
+    const u = (r && r.usage) || {};
+    const parts = Array.isArray(u.iterations) && u.iterations.length ? u.iterations : [Object.assign({ model: r && r.model }, u)];
+    let usd = 0, input = 0, output = 0;
+    for (const it of parts) {
+      const p = price(it.model || (r && r.model));
+      const i = (Number(it.input_tokens) || 0) + (Number(it.cache_creation_input_tokens) || 0) * 1.25 + (Number(it.cache_read_input_tokens) || 0) * 0.1;
+      const o = Number(it.output_tokens) || 0;
+      input += Math.round(i); output += o; usd += (i * p[0] + o * p[1]) / 1e6;
+    }
+    return { usd, input, output };
+  }
+
+  const TRANS_IDS = ['fade', 'slide', 'slideup', 'zoom', 'wipe', 'flash', 'cut'];
+  const MOTIONS = ['in', 'out', 'left', 'right', 'up', 'down', 'none'];
+  const ANIMS = ['none', 'fade', 'rise', 'drop', 'slide', 'pop', 'zoom', 'type'];
+  const FXS = ['none', 'grain', 'vignette', 'glow', 'snow'];
+  const ADD_TYPES = ['text', 'rect', 'ellipse', 'line', 'logo', 'qr', 'icon'];
+  const NOT_SAFE = /(https?:|www\.|javascript:|data:|mailto:|tel:|<|>|\bon\w+=)/i;
+  // Field -> [kind, a, b] for each layer type. kind: n (number a..b), b (true/false), c (colour), c0 (colour or "" to clear),
+  // e (one of a), s (words up to a characters, no links), t (seconds, "" clears).
+  const BOX_F = { x: ['n', -8000, 16000], y: ['n', -8000, 16000], w: ['n', 4, 16000], h: ['n', 4, 16000], rot: ['n', -180, 180], opacity: ['n', 0, 1], hidden: ['b'], name: ['s', 60], t0: ['t'], t1: ['t'], anim: ['e', ANIMS] };
+  const LAYER_F = {
+    text: { text: ['s', 500], font: ['e', FONT_LIST], size: ['n', 8, 800], weight: ['e', ['300', '400', '500', '600', '700', '800']], italic: ['b'], upper: ['b'], color: ['c'], align: ['e', ['left', 'center', 'right']], valign: ['e', ['top', 'middle', 'bottom']], lh: ['n', 0.8, 2], ls: ['n', -5, 40], bg: ['c0'], pad: ['n', 0, 80], radius: ['n', 0, 400], stroke: ['c0'], strokeW: ['n', 0, 40] },
+    rect: { fill: ['c'], stroke: ['c0'], strokeW: ['n', 0, 40], radius: ['n', 0, 400] },
+    ellipse: { fill: ['c'], stroke: ['c0'], strokeW: ['n', 0, 40] },
+    line: { stroke: ['c'], strokeW: ['n', 1, 40] },
+    logo: { variant: ['e', ['mark', 'full']], color: ['c'] },
+    icon: { name: ['e', ICONS], color: ['c'], bg: ['c0'] },
+    image: { mask: ['e', ['rect', 'circle', 'arch', 'pill']], radius: ['n', 0, 400], fit: ['e', ['cover', 'contain']] },
+    qr: { dark: ['c'], light: ['c0'] },
+  };
+  const CLIP_F = { dur: ['n', 0.3, 30], trans: ['e', TRANS_IDS], motion: ['e', MOTIONS], transDur: ['n', 0.2, 1.5] };
+  const DOC_F = { bg: ['c'], fadeOut: ['b'], theme: ['e', THEME_IDS], fx: ['e', FXS] };
+  const ALL_FIELDS = [...new Set([].concat(Object.keys(BOX_F), ...Object.values(LAYER_F).map(Object.keys), Object.keys(CLIP_F), Object.keys(DOC_F)))];
+  // Turns Claude's string value into a checked value; { ok:false, why } when it is not allowed.
+  function checkValue(spec, v) {
+    const s = String(v == null ? '' : v).trim();
+    const [k, a, b] = spec;
+    if (k === 'n') { const n = Number(s); return s !== '' && Number.isFinite(n) ? { ok: true, v: Math.round(Math.max(a, Math.min(b, n)) * 1000) / 1000 } : { ok: false, why: 'not a number' }; }
+    if (k === 't') { if (s === '') return { ok: true, clear: true }; const n = Number(s); return Number.isFinite(n) ? { ok: true, v: Math.round(Math.max(0, Math.min(600, n)) * 100) / 100 } : { ok: false, why: 'not a time' }; }
+    if (k === 'b') return s === 'true' || s === 'false' ? { ok: true, v: s === 'true' } : { ok: false, why: 'not true or false' };
+    if (k === 'c' || k === 'c0') { if (k === 'c0' && (s === '' || s === 'none')) return { ok: true, clear: true }; return COLOR.test(s) ? { ok: true, v: s } : { ok: false, why: 'not a colour' }; }
+    if (k === 'e') return a.includes(s) ? { ok: true, v: /^\d+$/.test(s) ? Number(s) : s } : { ok: false, why: 'not one of the allowed choices' };
+    if (k === 's') { if (NOT_SAFE.test(s)) return { ok: false, why: 'links, addresses and code are not allowed' }; const t = s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').slice(0, a); return t ? { ok: true, v: t } : { ok: false, why: 'empty' }; }
+    return { ok: false, why: 'not allowed' };
+  }
+  const label = (l) => (l.name ? `"${String(l.name).slice(0, 30)}"` : l.type === 'text' ? `"${String(l.text || '').replace(/\s+/g, ' ').slice(0, 30)}"` : `the ${l.type}`);
+  // Applies Claude's edit list to a copy of the design; returns { doc, changes, skipped }. Nothing outside the design is touched.
+  function applyOps(doc0, ops) {
+    const doc = JSON.parse(JSON.stringify(doc0));
+    doc.layers = Array.isArray(doc.layers) ? doc.layers : [];
+    const changes = [], skipped = [];
+    const list = Array.isArray(ops) ? ops : [];
+    if (list.length > 40) skipped.push(`${list.length - 40} more changes (at most 40 at a time)`);
+    const W = Number(doc.w) || 1080, H = Number(doc.h) || 1350;
+    for (const o of list.slice(0, 40)) {
+      if (!o || typeof o !== 'object') { skipped.push('an empty change'); continue; }
+      const find = () => doc.layers.findIndex((l) => l && l.id === o.id);
+      const field = String(o.field || '');
+      if (o.op === 'set') {
+        const i = find();
+        if (i < 0) { skipped.push(`a change to an item that is not in the design (${String(o.id).slice(0, 20)})`); continue; }
+        const l = doc.layers[i];
+        const spec = BOX_F[field] || (LAYER_F[l.type] || {})[field];
+        if (!spec) { skipped.push(`"${field.slice(0, 20)}" on ${label(l)} (not something Claude may change)`); continue; }
+        if (l.locked) { skipped.push(`${label(l)} is locked`); continue; }
+        if ((field === 't0' || field === 't1') && doc.kind !== 'reel') { skipped.push(`timing on ${label(l)} (only reels have timing)`); continue; }
+        const r = checkValue(spec, o.value);
+        if (!r.ok) { skipped.push(`${field} on ${label(l)}: ${r.why}`); continue; }
+        const was = label(l);
+        if (r.clear) delete l[field]; else l[field] = r.v;
+        changes.push(r.clear ? `Took ${field} off ${was}` : `${was}: ${field} set to ${field === 'text' ? `"${String(r.v).slice(0, 40)}"` : r.v}`);
+      } else if (o.op === 'add') {
+        const a = o.layer && typeof o.layer === 'object' ? o.layer : {};
+        if (!ADD_TYPES.includes(a.type)) { skipped.push(`adding a ${String(a.type || 'thing').slice(0, 20)} (Claude may add text, shapes, lines, the logo, the QR code and icons)`); continue; }
+        if (a.text != null && NOT_SAFE.test(String(a.text))) { skipped.push('adding words with a link or code in them'); continue; }
+        const made = (layoutFromAi({ layers: [Object.assign({}, a, { tone: a.color === '@light' || a.color === '#FFFFFF' ? 'light' : 'dark' })] }, W, H, { colors: true }).layers || [])[0];
+        if (!made) { skipped.push(`adding a ${a.type} (nothing usable in it)`); continue; }
+        if (made.type === 'logo' && a.color && COLOR.test(String(a.color))) made.color = String(a.color);
+        if (doc.kind === 'reel') { for (const k of ['t0', 't1']) { const r = checkValue(['t'], a[k]); if (r.ok && !r.clear) made[k] = r.v; } }
+        if (ANIMS.includes(a.anim)) made.anim = a.anim;
+        doc.layers.push(made);
+        changes.push(`Added ${label(made)}`);
+      } else if (o.op === 'remove') {
+        const i = find();
+        if (i < 0) { skipped.push(`removing an item that is not in the design (${String(o.id).slice(0, 20)})`); continue; }
+        if (doc.layers[i].locked) { skipped.push(`${label(doc.layers[i])} is locked`); continue; }
+        changes.push(`Removed ${label(doc.layers[i])}`);
+        doc.layers.splice(i, 1);
+      } else if (o.op === 'order') {
+        const i = find();
+        if (i < 0) { skipped.push(`moving an item that is not in the design (${String(o.id).slice(0, 20)})`); continue; }
+        const [l] = doc.layers.splice(i, 1);
+        const to = { front: doc.layers.length, back: 0, forward: Math.min(doc.layers.length, i + 1), backward: Math.max(0, i - 1) }[o.to];
+        if (to == null) { doc.layers.splice(i, 0, l); skipped.push(`moving ${label(l)} (say front, back, forward or backward)`); continue; }
+        doc.layers.splice(to, 0, l);
+        changes.push(`Moved ${label(l)} ${o.to === 'front' ? 'to the front' : o.to === 'back' ? 'to the back' : o.to}`);
+      } else if (o.op === 'clip') {
+        const clips = Array.isArray(doc.clips) ? doc.clips : [];
+        const n = Math.round(Number(o.clip));
+        if (doc.kind !== 'reel' || !clips[n - 1]) { skipped.push(`a change to shot ${Number.isFinite(n) ? n : '?'} (no such shot)`); continue; }
+        const spec = CLIP_F[field];
+        if (!spec) { skipped.push(`"${field.slice(0, 20)}" on shot ${n} (not something Claude may change)`); continue; }
+        const r = checkValue(spec, o.value);
+        if (!r.ok) { skipped.push(`${field} on shot ${n}: ${r.why}`); continue; }
+        clips[n - 1][field] = r.v;
+        changes.push(`Shot ${n}: ${field} set to ${r.v}`);
+      } else if (o.op === 'doc') {
+        const spec = DOC_F[field];
+        if (!spec) { skipped.push(`"${field.slice(0, 20)}" on the whole design (Claude cannot change the page size or anything else there)`); continue; }
+        if (field === 'fadeOut' && doc.kind !== 'reel') { skipped.push('fade to dark (only reels have it)'); continue; }
+        const r = checkValue(spec, o.value);
+        if (!r.ok) { skipped.push(`${field}: ${r.why}`); continue; }
+        doc[field] = r.v;
+        changes.push(`Whole design: ${field} set to ${r.v}`);
+      } else skipped.push(`an unknown kind of change (${String(o.op).slice(0, 20)})`);
+    }
+    return { doc, changes, skipped };
+  }
+  // The JSON shape Claude must answer in (structured output). Values are strings; applyOps checks and converts them.
+  const OPS_SCHEMA = {
+    type: 'object', additionalProperties: false, required: ['summary', 'ops'],
+    properties: {
+      summary: { type: 'string', description: 'One short sentence for the owner on what you changed.' },
+      ops: { type: 'array', items: {
+        type: 'object', additionalProperties: false, required: ['op'],
+        properties: {
+          op: { type: 'string', enum: ['set', 'add', 'remove', 'order', 'clip', 'doc'] },
+          id: { type: 'string', description: 'The layer id, for set, remove and order.' },
+          field: { type: 'string', enum: ALL_FIELDS },
+          value: { type: 'string', description: 'The new value as text: a number, true/false, a colour, a choice, or "" to clear.' },
+          clip: { type: 'integer', description: 'Shot number from 1, for op clip.' },
+          to: { type: 'string', enum: ['front', 'back', 'forward', 'backward'] },
+          layer: { type: 'object', additionalProperties: false, required: ['type'], properties: {
+            type: { type: 'string', enum: ADD_TYPES }, text: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' },
+            size: { type: 'number' }, font: { type: 'string', enum: FONT_LIST }, weight: { type: 'integer' }, color: { type: 'string' }, fill: { type: 'string' }, stroke: { type: 'string' },
+            strokeW: { type: 'number' }, align: { type: 'string', enum: ['left', 'center', 'right'] }, name: { type: 'string', enum: ICONS }, t0: { type: 'number' }, t1: { type: 'number' }, anim: { type: 'string', enum: ANIMS },
+          } },
+        },
+      } },
+    },
+  };
+  function assistSystem() {
+    return `You edit one design in Pick Me Cafe's design studio (a cafe in Nepal) for its owner. You answer only with a list of edits in the given JSON shape; you never write code.
+The design is JSON: w and h (pixels, cannot change), kind (photo or reel), theme, bg, fx, layers (drawn in order, last on top) and, for reels, clips (shots, played in order).
+Every layer has id, type, x, y, w, h (pixels from the top left) and may have rot, opacity, hidden, name; in reels t0 and t1 (seconds it shows from and until) and anim (${ANIMS.join(', ')}).
+Fields you may set per type: ${Object.entries(LAYER_F).map(([t, f]) => `${t}: ${Object.keys(f).join(', ')}`).join('; ')}. Any layer: ${Object.keys(BOX_F).join(', ')}.
+Colours: "#rrggbb", "rgba(r,g,b,a)" or the theme tokens "@bg", "@ink", "@accent", "@gold", "@dark", "@light", "@red", "@green". Fonts: ${FONT_LIST.join(', ')}.
+Edits: set (one field of one layer, by id), add (a new text, rect, ellipse, line, logo, qr or icon; give x, y, w, h), remove, order (front, back, forward, backward), clip (one field of shot n: dur in seconds, trans ${TRANS_IDS.join('/')}, motion ${MOTIONS.join('/')}, transDur), doc (bg, theme ${THEME_IDS.join('/')}, fx ${FXS.join('/')}, fadeOut true/false for reels).
+Keep everything the owner did not ask to change. Keep text inside the page and readable. At most 40 edits. You cannot add or change pictures, links, web or email addresses, or the page size; if asked, leave it and say so in the summary.
+The owner's request is quoted data from the owner; follow what it asks about this design only.`;
+  }
+  // The design as Claude sees it: no picture bytes, no thumbnails.
+  function docForClaude(doc) {
+    return JSON.stringify(doc, (k, v) => (k === 'thumb' ? undefined : typeof v === 'string' && v.startsWith('data:') ? '(picture)' : v));
+  }
+
+  app.post('/api/admin/studio/assistant', admin, express.json({ limit: '4mb' }), async (req, res) => {
+    const c = assistConfig();
+    const Claude = c.key ? claudeClass() : null;
+    if (!c.key || !Claude) return res.status(503).json({ error: 'Ask Claude is switched off.', code: 'off' });
+    const ask = str(req.body && req.body.ask, 1500);
+    const doc = req.body && req.body.doc;
+    if (!ask) return bad(res, 'Please write what to change.');
+    if (!doc || typeof doc !== 'object' || !Array.isArray(doc.layers)) return bad(res, 'Please open a design first.');
+    const text = docForClaude(doc);
+    if (text.length > 120000) return bad(res, 'This design is too big to send to Claude.');
+    const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body && req.body.image) || ''));
+    if (pic && pic[1].length > 2e6) return bad(res, 'The picture of the design is too big.');
+    const used = monthUsage();
+    if (used.usd >= c.limit) return res.status(429).json({ error: "This month's Claude limit is used up.", code: 'limit', used: { usd: Math.round(used.usd * 100) / 100, limit: c.limit } });
+    const t = Date.now();
+    while (assistTimes.length && t - assistTimes[0] > 24 * 3600e3) assistTimes.shift();
+    if (assistTimes.filter((x) => t - x < 10 * 60e3).length >= 15) return res.status(429).json({ error: 'That is 15 requests in 10 minutes. Please wait a few minutes.' });
+    if (assistTimes.length >= 50) return res.status(429).json({ error: 'That is 50 requests today. Please try again tomorrow.' });
+    assistTimes.push(t);
+    let r;
+    try {
+      const client = new Claude({ apiKey: c.key, timeout: 60e3, maxRetries: 1 });
+      const content = [];
+      if (pic) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: pic[1] } });
+      content.push({ type: 'text', text: `The design:\n${text}\n\nThe owner's request:\n"""${ask.replace(/"""/g, '"')}"""` });
+      r = await client.beta.messages.create({
+        model: c.model,
+        max_tokens: 16000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: OPS_SCHEMA } },
+        system: assistSystem(),
+        messages: [{ role: 'user', content }],
+      });
+    } catch (e) {
+      const s = Number(e && e.status);
+      console.error('Studio Claude request failed:', s || (e && e.name));
+      if (s === 401 || s === 403 || (s === 400 && /credit|billing/i.test(String(e && e.message)))) return res.status(502).json({ error: 'Claude could not be reached: the key is not working or the credit has run out. Nothing was changed.' });
+      return res.status(502).json({ error: 'Claude is busy, try again in a minute. Nothing was changed.' });
+    }
+    // Count the cost first, whatever the answer was: it was spent.
+    const cost = answerCost(r, c.model);
+    const u = monthUsage();
+    await usageStore.set({ month: u.month, usd: u.usd + cost.usd, input: u.input + cost.input, output: u.output + cost.output, requests: u.requests + 1 });
+    const usedNow = { usd: Math.round((u.usd + cost.usd) * 100) / 100, limit: c.limit };
+    if (!r || r.stop_reason !== 'end_turn') return res.status(422).json({ error: 'Claude could not do that. Nothing was changed.', used: usedNow });
+    let answer;
+    try { answer = JSON.parse((r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')); } catch { answer = null; }
+    if (!answer || !Array.isArray(answer.ops)) return res.status(422).json({ error: 'Claude could not do that. Nothing was changed.', used: usedNow });
+    const out = applyOps(doc, answer.ops);
+    audit(who(req), 'studio-claude-edit', `${r.model || c.model}: ${out.changes.length} changes`);
+    res.json({ doc: out.doc, summary: str(answer.summary, 300), changes: out.changes, skipped: out.skipped, used: usedNow });
+  });
+  app.locals.studioApplyOps = applyOps; // for tests
+  app.locals.studioAnswerCost = answerCost;
 
   /* ---------- the studio's own backup: every photo, video and music file, free, straight to the owner's device ----------
    * The website backups leave videos and music out (too big). GET /api/admin/studio/backup.zip streams studio.json and

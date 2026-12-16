@@ -722,6 +722,7 @@
     ['elements', 'Elements', '<circle cx="8" cy="8" r="4"/><path d="M13 13h7v7h-7zM4 20l4-6 4 6z"/>'],
     ['brand', 'Brand', '<path d="M12 3 4 7v6c0 4 3.5 7 8 8 4.5-1 8-4 8-8V7z"/>'],
     ['mine', 'My designs', '<path d="M4 5h6l2 2h8v12H4z"/>'],
+    ['claude', 'Ask Claude', '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'],
   ];
   const svgIcon = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = d; return s; };
   function shell() {
@@ -748,7 +749,7 @@
         h('div', { id: 'st-dl', class: 'st-menu-host' }),
       ),
       h('div', { class: 'st-body' },
-        h('nav', { class: 'st-rail', 'aria-label': 'Studio sections' }, TABS.map(([id, label, icon]) => h('button', { class: 'st-tab', 'data-tab': id, onclick: () => setTab(id) }, svgIcon(icon), h('span', {}, label))),
+        h('nav', { class: 'st-rail', 'aria-label': 'Studio sections' }, TABS.filter(([id]) => id !== 'claude' || (S.data.claude && S.data.claude.on)).map(([id, label, icon]) => h('button', { class: 'st-tab', 'data-tab': id, onclick: () => setTab(id) }, svgIcon(icon), h('span', {}, label))),
           h('button', { class: 'st-tab st-tab--set', 'aria-label': 'Settings and layers', onclick: () => { if (S.sheet === 'props') return sheet(''); if (S.sel) select(null); renderProps(); sheet('props'); } }, svgIcon('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'), h('span', {}, 'Settings'))),
         h('aside', { id: 'st-panel', class: 'st-panel' }),
         h('main', { class: 'st-main' },
@@ -1184,7 +1185,7 @@
   function renderPanel() {
     const p = $('#st-panel');
     if (!p || !S.data) return;
-    const fn = { templates: panelTemplates, photos: panelPhotos, text: panelText, elements: panelElements, brand: panelBrand, mine: panelMine }[S.tab];
+    const fn = { templates: panelTemplates, photos: panelPhotos, text: panelText, elements: panelElements, brand: panelBrand, mine: panelMine, claude: panelAssistant }[S.tab];
     const name = (TABS.find((t) => t[0] === S.tab) || [])[1] || '';
     p.replaceChildren(sheetHead(name, 'panel'), ...[].concat(fn()).flat(Infinity).filter((k) => k != null && k !== false));
     stepsSoon();
@@ -1200,6 +1201,66 @@
     paint();
     R.preload(doc, { resolve, kit: S.kit }).then(paint);
     return c;
+  }
+  /* ---------- Phase 8: Ask Claude (shown only when the owner has switched it on with a key on the server) ---------- */
+  const askS = { text: '', see: false, busy: false, last: null, used: null };
+  async function frameJpeg() {
+    const d = S.doc, k = Math.min(1, 768 / Math.max(d.w, d.h));
+    const c = document.createElement('canvas'); c.width = Math.round(d.w * k); c.height = Math.round(d.h * k);
+    await R.preload(d, { resolve, kit: S.kit });
+    R.renderDoc(c.getContext('2d'), d, { scale: k, preview: false, resolve, kit: S.kit, t: isReel() ? S.t : undefined, still: true });
+    return c.toDataURL('image/jpeg', 0.8);
+  }
+  async function askClaude() {
+    const ask = askS.text.trim();
+    if (!ask || askS.busy) return;
+    askS.busy = true; askS.last = null; renderPanel();
+    const before = JSON.stringify(S.doc);
+    try {
+      const image = askS.see ? await frameJpeg() : undefined;
+      const r = await api('POST', '/api/admin/studio/assistant', { ask, doc: JSON.parse(before), image });
+      askS.used = r.used || askS.used;
+      if (JSON.stringify(S.doc) !== before) { askS.last = { bad: 'The design changed while Claude was working, so nothing was applied. Please ask again.' }; return; }
+      if (!r.changes.length) { askS.last = { summary: r.summary, changes: [], skipped: r.skipped }; return; }
+      snap();
+      const doc = r.doc;
+      R.normalizeDoc(doc, uid, {});
+      S.doc = doc;
+      if (S.sel && !layer(S.sel)) S.sel = null;
+      S.sels = (S.sels || []).filter((id) => layer(id)); if (S.sels.length < 2) S.sels = [];
+      if (S.clip >= (S.doc.clips || []).length) S.clip = -1;
+      R.clearCache();
+      changed({ props: true, timeline: true, layers: true });
+      askS.last = { summary: r.summary, changes: r.changes, skipped: r.skipped, undo: S.undo.length };
+      askS.text = '';
+    } catch (x) {
+      if (x.data && x.data.used) askS.used = x.data.used;
+      askS.last = { bad: x.message };
+    } finally { askS.busy = false; renderPanel(); }
+  }
+  function panelAssistant() {
+    const used = askS.used || S.data.claude || {};
+    const box = h('textarea', { class: 'st-input st-area', rows: '4', maxlength: '1500', placeholder: 'For example: make the title bigger and gold, move the address under the logo, show the offer from second 3' });
+    box.value = askS.text;
+    const send = h('button', { class: 'st-btn st-btn--main st-wide', disabled: askS.busy || !askS.text.trim() ? true : null, onclick: askClaude }, askS.busy ? 'Claude is working…' : 'Send to Claude');
+    box.addEventListener('input', () => { askS.text = box.value; send.disabled = askS.busy || !box.value.trim(); });
+    const L = askS.last;
+    const canUndo = L && L.undo && L.undo === S.undo.length;
+    const money = (v) => '$' + Number(v || 0).toFixed(2);
+    return [
+      H2('Ask Claude'),
+      h('p', { class: 'st-note' }, "Say what to change in the open design. Claude changes this design only, and one Undo takes it all back. Each request uses your Anthropic credit, and the design's words and layout are sent to Anthropic (designs hold no customer details)."),
+      box,
+      h('label', { class: 'st-check' }, h('input', { type: 'checkbox', checked: askS.see ? true : null, onchange: (e) => { askS.see = e.target.checked; } }), h('span', {}, 'Let Claude see the picture')),
+      send,
+      L && L.bad ? h('p', { class: 'st-note st-bad', role: 'alert' }, L.bad) : null,
+      L && !L.bad ? h('div', { class: 'st-ask-out', role: 'status' },
+        L.summary ? h('p', {}, L.summary) : null,
+        L.changes.length ? h('ul', { class: 'st-ask-list' }, L.changes.map((c) => h('li', {}, c))) : h('p', { class: 'st-note' }, 'Nothing was changed.'),
+        L.skipped && L.skipped.length ? [h('p', { class: 'st-note' }, 'Skipped:'), h('ul', { class: 'st-ask-list st-ask-skip' }, L.skipped.map((c) => h('li', {}, c)))] : null,
+        canUndo ? h('button', { class: 'st-btn', onclick: () => { undoRedo(true); askS.last = null; renderPanel(); } }, 'Undo these changes') : null) : null,
+      h('p', { class: 'st-note st-ask-used' }, `Used this month: ${money(used.usd)} of ${money(used.limit)}`),
+    ];
   }
   function panelTemplates() {
     const photos = pool();
