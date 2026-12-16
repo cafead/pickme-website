@@ -511,7 +511,7 @@
     }
     return moved;
   }
-  function normalizeDoc(doc, mkId) {
+  function normalizeDoc(doc, mkId, out) {
     if (!doc || typeof doc !== 'object') return doc;
     doc.layers = Array.isArray(doc.layers) ? doc.layers : [];
     for (const l of doc.layers) normalizeLayer(l, mkId);
@@ -520,7 +520,8 @@
       for (const c of doc.clips) if (c && !c.id) c.id = mkId ? mkId('c') : 'c' + Math.random().toString(36).slice(2, 10);
       if (doc.audio && doc.audio.volume != null) { if (doc.audio.vol == null) doc.audio.vol = Number(doc.audio.volume); delete doc.audio.volume; }
       const len = reelLength(doc);
-      fitTimes(doc, len);
+      const moved = fitTimes(doc, len);
+      if (out) out.moved = moved;
     }
     return doc;
   }

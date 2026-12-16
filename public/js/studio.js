@@ -129,7 +129,9 @@
   function today() { const d = new Date(); return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}`; }
   function setDoc(doc, meta) {
     stop();
-    R.normalizeDoc(doc, uid);
+    clearTimeout(fitTimer); fitTimer = 0;
+    const fixed = {};
+    R.normalizeDoc(doc, uid, fixed);
     S.doc = doc;
     S.lastLen = doc.kind === 'reel' ? R.reelLength(doc) : 0;
     S.swap = -1;
@@ -141,6 +143,7 @@
     fit();
     refresh();
     history.replaceState(null, '', S.meta.id && S.meta.store === 'designs' ? `#${S.meta.id}` : location.pathname);
+    if (fixed.moved) flash(fixed.moved === 1 ? '1 item started after the end of the reel, so it now shows in the last second.' : `${fixed.moved} items started after the end of the reel, so they now show in the last second.`);
   }
   function newFromTemplate(tpl, kind) {
     if (!leaveOk()) return;
@@ -165,6 +168,7 @@
 
   /* ---------- changes and undo ---------- */
   function snap(key) {
+    if (fitTimer) flushFit();
     const now = Date.now();
     if (key && key === S.lastKey && now - S.lastAt < 1200) { S.lastAt = now; return; }
     S.undo.push(JSON.stringify(S.doc));
@@ -172,15 +176,27 @@
     S.redo = [];
     S.lastKey = key || ''; S.lastAt = now;
   }
+  // After the reel gets longer or shorter, item times are fixed against the length before the change. A slider drag
+  // is one change: the fix waits until the length has stopped changing for a moment (saving does it at once).
+  let fitTimer = 0;
+  function flushFit() {
+    clearTimeout(fitTimer); fitTimer = 0;
+    if (!S.doc || !isReel()) return;
+    const len = R.reelLength(S.doc);
+    if (S.lastLen && Math.abs(len - S.lastLen) > 1e-6) {
+      const moved = R.fitTimes(S.doc, S.lastLen);
+      if (moved) flash(moved === 1 ? '1 item was past the new end of the reel, so it now starts 1 second before the end.' : `${moved} items were past the new end of the reel, so they now start 1 second before the end.`);
+      if (S.t > len) S.t = len;
+      if (S.sel) renderProps(); else renderLayers();
+      draw();
+    }
+    S.lastLen = len;
+  }
   function changed(o) {
     if (isReel()) {
       const len = R.reelLength(S.doc);
-      if (S.lastLen && Math.abs(len - S.lastLen) > 1e-6) {
-        const moved = R.fitTimes(S.doc, S.lastLen);
-        if (moved) flash(moved === 1 ? '1 item was past the new end of the reel, so it now starts 1 second before the end.' : `${moved} items were past the new end of the reel, so they now start 1 second before the end.`);
-        if (S.t > len) S.t = len;
-      }
-      S.lastLen = len;
+      if (S.t > len) S.t = len;
+      if (S.lastLen && Math.abs(len - S.lastLen) > 1e-6) { clearTimeout(fitTimer); fitTimer = setTimeout(flushFit, 400); }
     }
     S.dirty = true; lastEditAt = Date.now();
     $('#st-state').textContent = 'Not saved';
@@ -194,6 +210,7 @@
     if (!from.length) return;
     to.push(JSON.stringify(S.doc));
     S.doc = JSON.parse(from.pop());
+    clearTimeout(fitTimer); fitTimer = 0; S.swap = -1;
     S.lastLen = isReel() ? R.reelLength(S.doc) : 0;
     if (S.sel && !layer(S.sel)) S.sel = null;
     if (S.clip >= (S.doc.clips || []).length) S.clip = -1;
@@ -312,6 +329,7 @@
     const hd = e.target.closest('.st-hd');
     const p = docPoint(e);
     let l;
+    const sheetWas = S.sheet;
     if (hd) l = selLayer();
     else {
       l = layerAt(p.x, p.y);
@@ -319,6 +337,8 @@
       if (!l && isReel()) { S.clip = -1; renderProps(); renderTimeline(); }
     }
     if (!l || l.locked) return;
+    // On a phone the first tap opens the settings sheet and the picture gets smaller, so that tap only chooses.
+    if (S.sheet !== sheetWas) return;
     e.preventDefault();
     $('#st-stage').setPointerCapture(e.pointerId);
     S.drag = { type: hd ? hd.dataset.h : 'move', id: l.id, sx: p.x, sy: p.y, o: clone(l), hh: boxH(l), targets: snapTargets(l), moved: false };
@@ -542,7 +562,8 @@
         h('div', { id: 'st-dl', class: 'st-menu-host' }),
       ),
       h('div', { class: 'st-body' },
-        h('nav', { class: 'st-rail', 'aria-label': 'Studio sections' }, TABS.map(([id, label, icon]) => h('button', { class: 'st-tab', 'data-tab': id, onclick: () => setTab(id) }, svgIcon(icon), h('span', {}, label)))),
+        h('nav', { class: 'st-rail', 'aria-label': 'Studio sections' }, TABS.map(([id, label, icon]) => h('button', { class: 'st-tab', 'data-tab': id, onclick: () => setTab(id) }, svgIcon(icon), h('span', {}, label))),
+          h('button', { class: 'st-tab st-tab--set', 'aria-label': 'Settings and layers', onclick: () => { if (S.sheet === 'props') return sheet(''); if (S.sel) select(null); renderProps(); sheet('props'); } }, svgIcon('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'), h('span', {}, 'Settings'))),
         h('aside', { id: 'st-panel', class: 'st-panel' }),
         h('main', { class: 'st-main' },
           h('div', { id: 'st-stage-wrap', class: 'st-stage-wrap', ondragover: (e) => e.preventDefault(), ondrop: onDrop },
@@ -1185,9 +1206,10 @@
         if (!isFinite(v)) return;
         snap(`p:${id}:${k}`);
         if (k === 't0') { v = Math.max(0, Math.min(len - 0.1, v)); if (v <= 0.001) delete l.t0; else l.t0 = round(v, 2); }
+        else if (typing) { v = Math.max(Math.min(len, (l.t0 || 0) + 0.3), Math.min(len, v)); if (v >= len - 0.05) delete l.t1; else l.t1 = round(v, 2); }
         else { v = Math.max((l.t0 || 0) + 0.1, Math.min(len, v)); if (v >= len - 0.05) delete l.t1; else l.t1 = round(v, 2); }
         const a = l.t0 || 0;
-        if (l.t1 != null && l.t1 < a + 0.2) {
+        if (l.t1 != null && l.t1 < a + 0.2 && !(typing && k === 't1')) {
           if (k === 't0') { const n = a + 0.5; if (n >= len - 0.05) delete l.t1; else l.t1 = round(n, 2); }
           else { const n = l.t1 - 0.5; if (n <= 0.001) delete l.t0; else l.t0 = round(n, 2); }
         }
@@ -1337,7 +1359,7 @@
         h('button', { class: 'st-btn st-btn--s', disabled: i === 0 ? true : null, onclick: () => moveClip(i, -1) }, '‹ Earlier'),
         h('button', { class: 'st-btn st-btn--s', disabled: i === S.doc.clips.length - 1 ? true : null, onclick: () => moveClip(i, 1) }, 'Later ›')),
       h('div', { class: 'st-row' },
-        h('button', { class: 'st-btn st-btn--s', onclick: () => { snap(); S.doc.clips.splice(i + 1, 0, Object.assign(clone(c), { id: uid('c') })); S.clip = i + 1; changed({ props: true, timeline: true }); } }, 'Duplicate'),
+        h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; snap(); S.doc.clips.splice(i + 1, 0, Object.assign(clone(c), { id: uid('c') })); S.clip = i + 1; changed({ props: true, timeline: true }); } }, 'Duplicate'),
         h('button', { class: 'st-btn st-btn--s st-btn--bad', onclick: () => removeClip(i) }, 'Remove')),
     ]));
     out.push(cropBlock(c, id));
@@ -1352,6 +1374,7 @@
     const tm = R.clipTimes(S.doc)[i];
     const at = round(S.t - tm.s, 2);
     if (!(at > 0.3 && at < (Number(c.dur) || 2) - 0.3)) return flash('Move the play line inside this clip first (not right at its start or end).', true);
+    S.swap = -1;
     snap();
     const b = Object.assign(clone(c), { id: uid('c'), vstart: round((c.vstart || 0) + at, 2), dur: round((Number(c.dur) || 2) - at, 2), trans: 'cut', motion: 'none' });
     c.dur = at;
@@ -1360,8 +1383,8 @@
     changed({ props: true, timeline: true });
     flash('Split. The second shot is selected: its sliders change only that shot.');
   }
-  function moveClip(i, d) { snap(); const cs = S.doc.clips; const [c] = cs.splice(i, 1); cs.splice(i + d, 0, c); S.clip = i + d; changed({ props: true, timeline: true }); }
-  function removeClip(i) { snap(); S.doc.clips.splice(i, 1); S.clip = -1; changed({ props: true, timeline: true }); }
+  function moveClip(i, d) { S.swap = -1; snap(); const cs = S.doc.clips; const [c] = cs.splice(i, 1); cs.splice(i + d, 0, c); S.clip = i + d; changed({ props: true, timeline: true }); }
+  function removeClip(i) { S.swap = -1; snap(); S.doc.clips.splice(i, 1); S.clip = -1; changed({ props: true, timeline: true }); }
   function fitTen() {
     const cs = S.doc.clips;
     if (!cs.length) return;
@@ -1379,6 +1402,7 @@
       if (l.t0 != null) { const v = r20(l.t0 * len / total); if (v <= 0) delete l.t0; else l.t0 = v; }
       if (l.t1 != null) { const v = r20(l.t1 * len / total); if (v >= len - 0.05) delete l.t1; else l.t1 = Math.max((l.t0 || 0) + 0.3, v); }
     }
+    clearTimeout(fitTimer); fitTimer = 0;
     S.lastLen = len;
     if (S.t > len) S.t = len;
     changed({ props: true, timeline: true, layers: true });
@@ -1487,7 +1511,7 @@
     const strip = h('div', { class: 'st-strip' },
       d.clips.map((c, i) => {
         const bg = c.type === 'image' && resolve(c.src) ? { backgroundImage: `url("${resolve(c.src)}")` } : {};
-        return h('button', { class: 'st-clip' + (i === S.clip ? ' is-on' : ''), style: Object.assign({ flex: `${Number(c.dur) || 2} 1 0` }, bg), title: `Clip ${i + 1}`, onclick: () => { S.clip = i; S.sel = null; seek(R.clipTimes(d)[i].s + 0.05); renderProps(); renderTimeline(); sheet('props'); } },
+        return h('button', { class: 'st-clip' + (i === S.clip ? ' is-on' : ''), style: Object.assign({ flex: `${Number(c.dur) || 2} 1 0` }, bg), title: `Clip ${i + 1}`, onclick: () => { if (S.swap !== i) S.swap = -1; S.clip = i; S.sel = null; seek(R.clipTimes(d)[i].s + 0.05); renderProps(); renderTimeline(); sheet('props'); } },
           h('span', {}, c.type === 'video' ? '▶ ' : '', `${round(c.dur, 1)} s`));
       }),
       h('div', { id: 'st-head', class: 'st-head' }));
@@ -1497,7 +1521,7 @@
         h('span', { id: 'st-time', class: 'st-time' }),
         h('input', { id: 'st-scrub', class: 'st-scrub', type: 'range', min: 0, max: len, step: 0.01, value: S.t, 'aria-label': 'Time', oninput: (e) => { stop(); seek(Number(e.target.value)); } }),
         h('button', { class: 'st-btn st-btn--s', onclick: fitTen }, 'Fit to 10 s'),
-        h('button', { class: 'st-btn st-btn--s', onclick: () => { S.clip = -1; S.sel = null; setTab('photos'); renderProps(); renderTimeline(); } }, '+ Add photos or videos')),
+        h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; S.clip = -1; S.sel = null; setTab('photos'); renderProps(); renderTimeline(); } }, '+ Add photos or videos')),
       d.clips.length ? strip : h('p', { class: 'st-hint st-tl-empty' }, 'No clips yet. Open Photos and click photos or videos to add them.'),
       h('div', { class: 'st-tl-music' },
         d.audio && d.audio.src
@@ -1519,6 +1543,7 @@
   }
   async function save(store, asCopy) {
     if (S.editing) endEdit();
+    flushFit();
     const name = (S.meta.name || '').trim() || 'Untitled';
     let cat = S.meta.cat || '';
     if (store === 'templates') {
