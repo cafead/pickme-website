@@ -124,6 +124,8 @@
     { title: 'Top of page (hero)', scroll: 'hero', fields: [
       f('hero.script', 'Handwritten line'), f('hero.title', 'Big title'), f('hero.line', 'Line under the title'), f('hero.tagline', 'Tagline'),
       f('hero.image', 'Photo', 'image'),
+      f('hero.glass', 'Liquid glass lens over the photo', 'toggle'),
+      f('hero.glassText', 'Words on the glass (empty = the cafe\'s name)'), f('hero.glassXmas', 'Words on the glass while the Christmas look is on'),
       f('hero.layout', 'Photo position', 'select', { options: () => [['right', 'Photo on the right'], ['left', 'Photo on the left'], ['full', 'Photo behind the text']] }),
       f('hero.button', 'First button (goes to the menu)'), f('hero.button2', 'Second button (table booking)'), f('hero.button3', 'Third button (cake order)'),
       f('hero.marquee', 'Moving strip (separate words with •)'),
