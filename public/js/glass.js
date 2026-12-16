@@ -89,7 +89,7 @@ void main() {
   col -= rim * max(-lit, 0.0) * 0.18;
   // A faint moving sheen across the glass.
   float s = (p.x - c.x) / b.x + (p.y - c.y) / b.y * 0.6;
-  col += 0.05 * smoothstep(0.35, 0.0, abs(s - 1.4 * sin(uTime * 0.25)));
+  col += 0.05 * smoothstep(0.35, 0.0, abs(s - 1.4 * sin(uTime * 0.07)));
 
   float a = 1.0 - smoothstep(-1.0, 0.5, d);
   o = vec4(clamp(col, 0.0, 1.0) * a, a);
@@ -232,10 +232,10 @@ void main() {
       const t = (now - st.t0) / 1000;
       const mx = lw / 2 + 12, my = lh / 2 + 12;
       const lowest = mr.height * (wide ? 0.70 : 0.60);
-      let gx = 0.5 + 0.30 * Math.sin(t * 0.21), gy = 0.42 + 0.22 * Math.sin(t * 0.33 + 1.1);
+      let gx = 0.5 + 0.10 * Math.sin(t * 0.06), gy = 0.42 + 0.06 * Math.sin(t * 0.085 + 1.1);
       if (st.reduce) { gx = 0.5; gy = 0.40; }
       if (st.mouse && st.tx != null) { gx = st.tx; gy = st.ty; }
-      const k = st.reduce ? 1 : st.mouse ? 0.10 : 0.035;
+      const k = st.reduce ? 1 : st.mouse ? 0.04 : 0.02;
       st.x += (gx - st.x) * k; st.y += (gy - st.y) * k;
       const cx = Math.max(mx, Math.min(mr.width - mx, st.x * mr.width));
       const cy = Math.max(my, Math.min(Math.max(my, lowest - lh / 2), st.y * mr.height));
