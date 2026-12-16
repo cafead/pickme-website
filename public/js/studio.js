@@ -200,7 +200,7 @@
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const ctx = c.getContext('2d');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      R.renderDoc(ctx, S.doc, { scale: S.zoom * dpr, preview: true, resolve, kit: S.kit, t: isReel() ? S.t : undefined, skip: S.editing });
+      R.renderDoc(ctx, S.doc, { scale: S.zoom * dpr, preview: true, resolve, kit: S.kit, t: isReel() ? S.t : undefined, skip: S.editing, still: isReel() && !S.playing });
       overlay();
     });
   }
@@ -414,11 +414,16 @@
   function addLayer(l, o) {
     snap();
     l = Object.assign(clone(l), { id: uid() });
-    if (o && o.center !== false) {
+    if (!o || o.center !== false) {
       l.x = Math.round((S.doc.w - l.w) / 2);
       if (!(o && o.keepY)) l.y = Math.round((S.doc.h - (l.h || 0)) / 2);
     }
-    if (isReel() && l.t0 == null) { l.t0 = 0; l.t1 = round(R.reelLength(S.doc), 1); l.anim = l.anim || 'fade'; }
+    if (isReel() && l.t0 == null) {
+      // A new item shows from the play line to the end, so it is on the picture straight away.
+      const len = round(R.reelLength(S.doc), 1);
+      const at = round(Math.max(0, Math.min(Number(S.t) || 0, len - 0.5)), 1);
+      l.t0 = at; l.t1 = len; l.anim = l.anim || 'fade';
+    }
     S.doc.layers.push(l);
     S.sel = l.id;
     changed({ props: true, layers: true });
@@ -1113,6 +1118,22 @@
     const S_ = (k, o) => setter(l, k, id, o);
     const type = { image: 'Photo', text: 'Text', rect: 'Shape', ellipse: 'Shape', line: 'Line', logo: 'Logo', qr: 'QR code', icon: 'Icon' }[l.type] || 'Layer';
     const out = [h('h3', { class: 'st-props-h' }, type, l.group ? h('small', {}, ` · ${l.group}`) : null)];
+    if (isReel()) {
+      // When it shows comes first in a reel, so it is easy to find.
+      const len = round(R.reelLength(S.doc), 1);
+      const at = () => round(Math.max(0, Math.min(Number(S.t) || 0, len)), 1);
+      const setT = (k, v, typing) => { snap(`p:${id}:${k}`); l[k] = v; if (l.t1 != null && l.t0 != null && l.t1 < l.t0 + 0.2) { if (k === 't0') l.t1 = Math.min(len, round(v + 0.5, 1)); else l.t0 = Math.max(0, round(v - 0.5, 1)); } changed(typing ? undefined : { props: true }); };
+      const from = l.t0 == null ? 0 : l.t0, to = l.t1 == null ? len : l.t1;
+      out.push(sec('When it shows', [
+        h('p', { class: 'st-hint' }, `On the picture from ${from} s to ${to} s of ${len} s.`),
+        h('div', { class: 'st-row' }, num('From (s)', from, (v) => setT('t0', v, true), { step: 0.1, dec: 1, min: 0, max: len }), num('Until (s)', to, (v) => setT('t1', v, true), { step: 0.1, dec: 1, min: 0, max: len })),
+        h('button', { class: 'st-btn st-wide', onclick: () => setT('t0', at()) }, 'Start at the play line'),
+        h('button', { class: 'st-btn st-wide', onclick: () => setT('t1', at()) }, 'End at the play line'),
+        h('button', { class: 'st-link', onclick: () => { snap(); l.t0 = 0; l.t1 = len; changed({ props: true }); } }, 'Show it the whole time'),
+        select_('Comes in by', l.anim || 'fade', [['fade', 'Fading in'], ['rise', 'Rising up'], ['drop', 'Dropping down'], ['slide', 'Sliding in'], ['pop', 'Popping'], ['zoom', 'Zooming'], ['type', 'Typing'], ['none', 'Just appearing']], S_('anim')),
+        h('p', { class: 'st-hint' }, 'Move the play line under the video, then use the buttons. Press play to see it come in.'),
+      ]));
+    }
     if (l.type === 'text') {
       out.push(sec('Text', [
         h('textarea', { class: 'st-input st-area', rows: 3, value: l.text || '', oninput: (e) => S_('text')(e.target.value) }),
@@ -1198,14 +1219,6 @@
         colorCtl('Colour', l.color || '@accent', S_('color')),
         colorCtl('Circle behind', l.bg, S_('bg'), { none: true }),
         l.bg ? select_('Behind shape', l.bgShape || 'circle', [['circle', 'Circle'], ['square', 'Rounded square']], S_('bgShape')) : null,
-      ]));
-    }
-    if (isReel()) {
-      const len = round(R.reelLength(S.doc), 1);
-      out.push(sec('When it shows (seconds)', [
-        h('div', { class: 'st-row' }, num('From', l.t0 == null ? 0 : l.t0, S_('t0'), { step: 0.1, dec: 1, min: 0, max: len }), num('To', l.t1 == null ? len : l.t1, S_('t1'), { step: 0.1, dec: 1, min: 0, max: len })),
-        select_('Comes in by', l.anim || 'fade', [['fade', 'Fading in'], ['rise', 'Rising up'], ['drop', 'Dropping down'], ['slide', 'Sliding in'], ['pop', 'Popping'], ['zoom', 'Zooming'], ['type', 'Typing'], ['none', 'Just appearing']], S_('anim')),
-        h('button', { class: 'st-link', onclick: () => { S.t = Number(l.t0 || 0) + 0.6; renderTimeline(); draw(); } }, 'Show it on the picture'),
       ]));
     }
     out.push(sec('Position', [
