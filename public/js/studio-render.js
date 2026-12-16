@@ -468,6 +468,57 @@
     if (an === 'zoom') return { a: k, dx: 0, dy: 0, s: 1.25 - 0.25 * e(pin), chars: 1 };
     return { a: k, dx: 0, dy: 0, s: 1, chars: 1 };
   }
+  // Phase 3: an item can belong to a shot (layer.clip = the clip's id); its t0/t1 are then seconds from that shot's
+  // start (no t0 = the shot's start, no t1 = the shot's end). It leaves before the change into the next shot begins.
+  // Returns the item's times on the reel's clock as { t0, t1, anim } (no t0 = from the reel's start, no t1 = to its
+  // end), the layer itself when it is not tied, or null when its shot is gone.
+  function absTimes(doc, l, times, len) {
+    if (!l || !l.clip || !doc || doc.kind !== 'reel') return l;
+    times = times || clipTimes(doc);
+    const k = times.findIndex((x) => x.c && x.c.id === l.clip);
+    if (k < 0) return null;
+    if (len == null) len = reelLength(doc);
+    const sh = times[k], nx = times[k + 1];
+    const endAt = nx && nx.pre > 0 && sh.e - nx.pre > sh.s + 0.2 ? sh.e - nx.pre : sh.e;
+    const a = sh.s + (l.t0 == null ? 0 : Math.max(0, Number(l.t0) || 0));
+    const b = l.t1 == null ? endAt : Math.min(endAt, sh.s + Number(l.t1));
+    const o = { anim: l.anim };
+    if (!(b > a)) { o.t0 = a; o.t1 = a; return o; }
+    if (a > 0.001) o.t0 = a;
+    if (b < len - 0.01) o.t1 = b;
+    else if (o.t0 == null) o.t1 = b; // a shot item on a one-shot reel still has a window, not "the whole time"
+    return o;
+  }
+  // Which shot holds time t (index into clipTimes), and the shot a timed whole-reel item belongs to (its middle).
+  function shotAt(doc, t, times) {
+    times = times || clipTimes(doc);
+    if (!times.length) return -1;
+    const i = times.findIndex((x) => t >= x.s && t < x.e);
+    return i < 0 ? (t < 0 ? 0 : times.length - 1) : i;
+  }
+  // Untied items that start inside a shot travel with that shot when shots are removed, reordered, lengthened or
+  // added before it: before = clipTimes() from before the change. Whole-time items stay. Returns how many moved.
+  function followClips(doc, before) {
+    if (!doc || doc.kind !== 'reel' || !before || !before.length) return 0;
+    const after = clipTimes(doc);
+    const start = new Map(after.map((x) => [x.c.id, x.s]));
+    const oldLen = before[before.length - 1].e;
+    let moved = 0;
+    for (const l of doc.layers || []) {
+      if (!l || l.clip || l.t0 == null) continue;
+      const a = Number(l.t0), b = l.t1 == null ? oldLen : Number(l.t1);
+      const mid = (a + Math.min(b, oldLen)) / 2;
+      const k = before.findIndex((x) => mid >= x.s && mid < x.e);
+      if (k < 0 || !before[k].c.id || !start.has(before[k].c.id)) continue;
+      const d = start.get(before[k].c.id) - before[k].s;
+      if (Math.abs(d) < 1e-6) continue;
+      l.t0 = Math.round((a + d) * 1000) / 1000;
+      if (!(l.t0 > 0)) delete l.t0;
+      if (l.t1 != null) l.t1 = Math.round((Number(l.t1) + d) * 1000) / 1000;
+      moved++;
+    }
+    return moved;
+  }
   // Old or hand-made designs: give missing ids and map field names used by older versions and by "template from a
   // picture" (bgColor, shape, sw, tone, from/to, volume) to the names the drawing code reads. Run when a design opens.
   // Older names (from the first "template from a picture" designs) changed to the names the drawing code reads.
@@ -499,7 +550,22 @@
     if (!doc || doc.kind !== 'reel') return 0;
     const len = reelLength(doc);
     let moved = 0;
+    const times = clipTimes(doc);
     for (const l of doc.layers || []) {
+      if (l.clip) {
+        const sh = times.find((x) => x.c.id === l.clip);
+        if (!sh) continue;
+        const d = sh.e - sh.s;
+        if (l.t0 != null && !(Number(l.t0) > 0)) delete l.t0;
+        if (l.t1 != null && Number(l.t1) >= d - 0.05) delete l.t1;
+        if (l.t0 != null && Number(l.t0) >= d - 0.05) {
+          l.t0 = Math.max(0, Math.round((d - Math.min(1, d / 2)) * 10) / 10);
+          if (!(l.t0 > 0)) delete l.t0;
+          delete l.t1;
+          moved++;
+        }
+        continue;
+      }
       if (l.t0 != null && !(Number(l.t0) > 0)) delete l.t0;
       if (l.t1 != null && (Number(l.t1) >= oldLen - 0.05 || Number(l.t1) >= len - 0.05)) delete l.t1;
       if (l.t0 != null && Number(l.t0) >= len - 0.05) {
@@ -515,9 +581,16 @@
     if (!doc || typeof doc !== 'object') return doc;
     doc.layers = Array.isArray(doc.layers) ? doc.layers : [];
     for (const l of doc.layers) normalizeLayer(l, mkId);
+    // Phase 4: an old header or footer becomes one block (one gid per group).
+    for (const g of ['header', 'footer']) {
+      const ls = doc.layers.filter((l) => l && l.group === g && !l.gid && !l.clip);
+      if (ls.length > 1) { const gid = 'g-' + g + '-' + Math.random().toString(36).slice(2, 7); for (const l of ls) l.gid = gid; }
+    }
     if (doc.kind === 'reel') {
       doc.clips = Array.isArray(doc.clips) ? doc.clips : [];
       for (const c of doc.clips) if (c && !c.id) c.id = mkId ? mkId('c') : 'c' + Math.random().toString(36).slice(2, 10);
+      const ids = new Set(doc.clips.map((c) => c && c.id));
+      for (const l of doc.layers) if (l && l.clip && !ids.has(l.clip)) { delete l.clip; delete l.t0; delete l.t1; }
       if (doc.audio && doc.audio.volume != null) { if (doc.audio.vol == null) doc.audio.vol = Number(doc.audio.volume); delete doc.audio.volume; }
       const len = reelLength(doc);
       const moved = fitTimes(doc, len);
@@ -527,7 +600,9 @@
   }
   function drawLayer(ctx, l, doc, o) {
     if (l.hidden) return;
-    let st = animState(l, o.t, o.len);
+    const tl = l.clip ? absTimes(doc, l, o.times, o.len) : l;
+    if (!tl) return;
+    let st = animState(tl, o.t, o.len);
     if (!st) return;
     // Paused in the editor (and the cover picture): show the layer whole while it is on, without its animation.
     if (o.still) st = { a: 1, dx: 0, dy: 0, s: 1, chars: 1 };
@@ -681,7 +756,7 @@
       const k = Math.min(1, (o.preview ? 1600 : 8000) / Math.max(w * o.scale, h * o.scale));
       ctx.drawImage(processed(bgi, w * o.scale * k, h * o.scale * k, doc.bgAdj, doc.bgCrop, 'cover', false, bgSrc), 0, 0, w, h);
     }
-    if (doc.kind === 'reel') o.len = reelLength(doc);
+    if (doc.kind === 'reel') { o.len = reelLength(doc); o.times = clipTimes(doc); }
     if (doc.kind === 'reel' && doc.clips && doc.clips.length) drawClips(ctx, doc, o.t || 0, o);
     for (const l of doc.layers || []) {
       if (!l || (o.skip && l.id === o.skip)) continue;
@@ -698,6 +773,8 @@
 
   /* ---------- reels ---------- */
   const TRANS = 0.5; // seconds a transition takes (inside the end of the clip before it)
+  // How long the change into a clip takes: clip.transDur (0.2 to 1.5 s), 0.5 s when absent (Phase 2).
+  function transDur(c) { const v = Number(c && c.transDur); return Number.isFinite(v) && v > 0 ? Math.max(0.2, Math.min(1.5, v)) : TRANS; }
   function reelLength(doc) { return Math.max(0.5, (doc.clips || []).reduce((s, c) => s + Math.max(0.3, Number(c.dur) || 2), 0)); }
   // Each clip: start s, end e, and pre = how long it already shows before s (during the transition into it).
   // The change into a clip takes TRANS seconds, or half the shorter of the two clips when one is very short.
@@ -705,7 +782,7 @@
     let t = 0;
     const cs = doc.clips || [];
     const d = (c) => Math.max(0.3, Number(c.dur) || 2);
-    return cs.map((c, k) => { const s = t; t += d(c); return { c, s, e: t, pre: k > 0 && (c.trans || 'fade') !== 'cut' ? Math.min(TRANS, d(c) / 2, d(cs[k - 1]) / 2) : 0 }; });
+    return cs.map((c, k) => { const s = t; t += d(c); return { c, s, e: t, pre: k > 0 && (c.trans || 'fade') !== 'cut' ? Math.min(transDur(c), d(c) / 2, d(cs[k - 1]) / 2) : 0 }; });
   }
   function motionAt(c, p) {
     const e = p < 0 ? 0 : p > 1 ? 1 : p;
@@ -833,7 +910,7 @@
   window.StudioRender = {
     THEMES, FONTS, FONT_TOKENS, ICON_NAMES, ADJ_KEYS, TRANS,
     theme, color, fontName, fillText, loadFont, loadImage, logoImage, qrImage, preload, loaded, getVideo, videoReady, seekVideo,
-    processed, hasAdj, cssFilter, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, animState, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
+    processed, hasAdj, cssFilter, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, transDur, animState, absTimes, shotAt, followClips, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
     clearCache: () => procCache.clear(),
   };
 })();

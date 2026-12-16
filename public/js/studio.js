@@ -56,15 +56,68 @@
     sel: null, clip: -1, zoom: 0.5, tab: 'templates', cat: 'All',
     undo: [], redo: [], lastKey: '', lastAt: 0, dirty: false,
     t: 0, playing: false, editing: null, clipboard: null, drag: null,
-    swap: -1, lastLen: 0, sheet: '',
+    swap: -1, lastLen: 0, sheet: '', pop: 0, sels: [], multi: false,
   };
   const resolve = (src) => (!src || src[0] === '@' ? '' : src);
   const layer = (id) => (S.doc.layers || []).find((l) => l.id === id) || null;
   const selLayer = () => (S.sel ? layer(S.sel) : null);
+  // Phase 4: several items chosen at once (a block, gid, or a hand-picked set). S.sels holds their ids.
+  const selSet = () => (S.sels || []).map(layer).filter(Boolean);
+  const members = (gid) => (S.doc.layers || []).filter((l) => l.gid && l.gid === gid);
+  // The box around a set of items (rotations included), in design pixels.
+  function setBox(ls) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const l of ls) for (const [x, y] of R.corners(l, boxH(l))) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  // Grows or shrinks one item of a set by f about the point (ax, ay), from its saved state o; turns stay as they are.
+  function scaleFrom(l, o, f, ax, ay) {
+    const oh = boxH(o);
+    const cx = ax + (o.x + o.w / 2 - ax) * f, cy = ay + (o.y + oh / 2 - ay) * f;
+    l.w = Math.max(4, Math.round(o.w * f));
+    if (o.type !== 'line') l.h = Math.max(1, Math.round(o.h * f));
+    l.x = Math.round(cx - l.w / 2);
+    l.y = Math.round(cy - (o.type === 'line' ? o.h : oh * f) / 2);
+    for (const k of ['size', 'strokeW', 'pad', 'radius', 'shadowBlur', 'blur']) if (o[k] != null && typeof o[k] === 'number') l[k] = round(o[k] * f, 1);
+  }
+  function selectSet(ids) {
+    if (S.editing) endEdit();
+    S.sels = ids.slice(); S.sel = null; S.clip = -1;
+    sheet('props');
+    renderProps(); renderTimeline(); draw();
+  }
   const isReel = () => S.doc && S.doc.kind === 'reel';
   const measureCtx = document.createElement('canvas').getContext('2d');
   const boxH = (l) => (l.type === 'text' ? Math.max(l.h, R.layoutText(measureCtx, l, S.kit).height) : l.h);
-  const visibleAt = (l, t) => !isReel() || t == null || (l.t1 == null || l.t0 == null || Number(l.t1) > Number(l.t0)) && ((l.t0 == null || t >= l.t0) && (l.t1 == null || t <= l.t1));
+  const visibleAt = (l, t) => {
+    if (!isReel() || t == null) return true;
+    const a = l.clip ? R.absTimes(S.doc, l) : l;
+    if (!a) return false;
+    return (a.t1 == null || a.t0 == null || Number(a.t1) > Number(a.t0)) && ((a.t0 == null || t >= a.t0) && (a.t1 == null || t <= a.t1));
+  };
+  // An item's start and end on the reel's clock (numbers), for tied and whole-reel items alike.
+  const absWin = (l) => { const len = R.reelLength(S.doc); const a = l.clip ? R.absTimes(S.doc, l) : l; return a ? { a: a.t0 == null ? 0 : Number(a.t0), b: a.t1 == null ? len : Number(a.t1) } : null; };
+  // Tie an item to a shot keeping where it is on the reel's clock (the shot under its middle, or under the play line
+  // for an item that shows the whole time), and the way back.
+  function tie(l, k) {
+    if (!isReel() || !S.doc.clips.length) return;
+    const tm = R.clipTimes(S.doc), len = R.reelLength(S.doc);
+    const w = absWin(l) || { a: 0, b: len };
+    if (k == null) k = l.t0 == null && l.t1 == null ? R.shotAt(S.doc, S.t, tm) : R.shotAt(S.doc, (w.a + w.b) / 2, tm);
+    const sh = tm[k];
+    const t0 = Math.max(0, w.a - sh.s), t1 = w.b - sh.s, d = sh.e - sh.s;
+    l.clip = sh.c.id;
+    if (t0 > 0.001 && t0 < d - 0.1) l.t0 = round(t0, 2); else delete l.t0;
+    if (t1 < d - 0.05 && t1 > (l.t0 || 0) + 0.1) l.t1 = round(t1, 2); else delete l.t1;
+  }
+  function untie(l) {
+    const w = absWin(l), len = R.reelLength(S.doc);
+    delete l.clip;
+    if (!w) { delete l.t0; delete l.t1; return; }
+    if (w.a > 0.001) l.t0 = round(w.a, 2); else delete l.t0;
+    if (w.b < len - 0.05) l.t1 = round(w.b, 2); else delete l.t1;
+  }
+  const plainTimes = (tm) => tm.map((x) => ({ c: { id: x.c.id }, s: x.s, e: x.e }));
   const reelLen = () => R.reelLength(S.doc);
 
   /* ---------- start ---------- */
@@ -128,15 +181,17 @@
   }
   function today() { const d = new Date(); return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}`; }
   function setDoc(doc, meta) {
+    closePop();
     stop();
     clearTimeout(fitTimer); fitTimer = 0;
     const fixed = {};
     R.normalizeDoc(doc, uid, fixed);
     S.doc = doc;
     S.lastLen = doc.kind === 'reel' ? R.reelLength(doc) : 0;
+    S.lastTimes = doc.kind === 'reel' ? plainTimes(R.clipTimes(doc)) : null;
     S.swap = -1;
     S.meta = Object.assign({ id: '', name: 'Untitled', store: 'designs', from: '', cat: '' }, meta);
-    S.sel = null; S.clip = -1; S.t = 0; S.undo = []; S.redo = []; S.dirty = false;
+    S.sel = null; S.sels = []; S.multi = false; S.clip = -1; S.t = 0; S.undo = []; S.redo = []; S.dirty = false;
     $('#st-name').value = S.meta.name;
     R.clearCache();
     renderAll();
@@ -194,6 +249,10 @@
   }
   function changed(o) {
     if (isReel()) {
+      const tm = R.clipTimes(S.doc);
+      const lt = S.lastTimes;
+      if (lt && (lt.length !== tm.length || tm.some((x, k) => x.c.id !== lt[k].c.id || Math.abs(x.s - lt[k].s) > 1e-6))) R.followClips(S.doc, lt);
+      S.lastTimes = plainTimes(tm);
       const len = R.reelLength(S.doc);
       if (S.t > len) S.t = len;
       if (S.lastLen && Math.abs(len - S.lastLen) > 1e-6) { clearTimeout(fitTimer); fitTimer = setTimeout(flushFit, 400); }
@@ -206,13 +265,17 @@
     if (o && o.layers) renderLayers();
   }
   function undoRedo(back) {
+    closePop();
     const from = back ? S.undo : S.redo, to = back ? S.redo : S.undo;
     if (!from.length) return;
     to.push(JSON.stringify(S.doc));
     S.doc = JSON.parse(from.pop());
     clearTimeout(fitTimer); fitTimer = 0; S.swap = -1;
     S.lastLen = isReel() ? R.reelLength(S.doc) : 0;
+    S.lastTimes = isReel() ? plainTimes(R.clipTimes(S.doc)) : null;
     if (S.sel && !layer(S.sel)) S.sel = null;
+    S.sels = (S.sels || []).filter((id) => layer(id));
+    if (S.sels.length < 2) S.sels = [];
     if (S.clip >= (S.doc.clips || []).length) S.clip = -1;
     S.lastKey = '';
     S.dirty = true; lastEditAt = Date.now();
@@ -271,6 +334,15 @@
     const l = selLayer();
     const z = S.zoom;
     if (S.drag && S.drag.guides) for (const g of S.drag.guides) ov.append(h('div', { class: `st-guide st-guide--${g.v ? 'v' : 'h'}`, style: g.v ? { left: `${g.at * z}px` } : { top: `${g.at * z}px` } }));
+    const set = selSet();
+    if (set.length) {
+      const b = setBox(set);
+      const fr = h('div', { class: 'st-sel st-sel--set', style: { left: `${b.x * z}px`, top: `${b.y * z}px`, width: `${b.w * z}px`, height: `${b.h * z}px` } });
+      for (const m of set) { const mh = boxH(m); ov.append(h('div', { class: 'st-sel-m', style: { left: `${m.x * z}px`, top: `${m.y * z}px`, width: `${m.w * z}px`, height: `${mh * z}px`, transform: `rotate(${m.rot || 0}deg)` } })); }
+      if (!(S.drag && S.drag.type === 'bmove') && !set.some((m) => m.locked)) for (const k of ['nw', 'ne', 'se', 'sw']) fr.append(h('div', { class: `st-hd st-hd--${k}`, 'data-h': 'b' + k }));
+      ov.append(fr);
+      return;
+    }
     if (!l || l.hidden || S.editing === l.id) return;
     const hh = boxH(l);
     const box = h('div', { class: 'st-sel' + (l.locked ? ' is-locked' : ''), style: { left: `${l.x * z}px`, top: `${l.y * z}px`, width: `${l.w * z}px`, height: `${hh * z}px`, transform: `rotate(${l.rot || 0}deg)` } });
@@ -309,10 +381,13 @@
   function select(id) {
     if (S.editing) endEdit();
     S.sel = id;
+    S.sels = [];
+    if (!id) S.multi = false;
     if (id) S.clip = -1;
     const l = id ? layer(id) : null;
     if (l && isReel() && !visibleAt(l, S.t)) {
-      const t0 = l.t0 == null ? 0 : Number(l.t0), t1 = l.t1 == null ? reelLen() : Number(l.t1);
+      const w = absWin(l) || { a: 0, b: reelLen() };
+      const t0 = w.a, t1 = w.b;
       stop();
       S.t = round(Math.min(reelLen(), t0 + Math.min(0.5, Math.max(0, (t1 - t0) / 2))), 2);
       R.seekReel(S.doc, S.t, resolve).then(draw);
@@ -330,6 +405,29 @@
     const p = docPoint(e);
     let l;
     const sheetWas = S.sheet;
+    // A set or block: Shift-click (or "Choose more" on a phone) adds or takes away; a click on a block member chooses
+    // the whole block; dragging inside the frame moves it; a corner handle grows or shrinks every member together.
+    const set = selSet();
+    if (hd && hd.dataset.h[0] === 'b' && set.length) return startSetDrag(e, p, set, hd.dataset.h.slice(1));
+    if (!hd) {
+      const at = layerAt(p.x, p.y);
+      if (at && (e.shiftKey || S.multi)) {
+        const add = at.gid ? members(at.gid).map((m) => m.id) : [at.id];
+        let ids = S.sels.length ? S.sels.slice() : (S.sel ? [S.sel] : []);
+        if (add.every((id) => ids.includes(id))) ids = ids.filter((id) => !add.includes(id)); else ids = ids.concat(add.filter((id) => !ids.includes(id)));
+        if (ids.length === 1) select(ids[0]); else if (ids.length) selectSet(ids); else select(null);
+        return;
+      }
+      if (set.length) {
+        const b = setBox(set);
+        const inBox = p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+        if ((at && S.sels.includes(at.id)) || (!at && inBox)) { if (S.sheet !== sheetWas) return; return startSetDrag(e, p, set, 'move'); }
+      }
+      if (at && at.gid && S.sel !== at.id) {
+        const ms = members(at.gid);
+        if (ms.length > 1) { selectSet(ms.map((m) => m.id)); if (S.sheet !== sheetWas) return; return startSetDrag(e, p, selSet(), 'move'); }
+      }
+    }
     if (hd) l = selLayer();
     else {
       l = layerAt(p.x, p.y);
@@ -343,10 +441,51 @@
     $('#st-stage').setPointerCapture(e.pointerId);
     S.drag = { type: hd ? hd.dataset.h : 'move', id: l.id, sx: p.x, sy: p.y, o: clone(l), hh: boxH(l), targets: snapTargets(l), moved: false };
   }
-  function snapTargets(me) {
+  function startSetDrag(e, p, set, how) {
+    if (set.some((m) => m.locked)) return;
+    e.preventDefault();
+    $('#st-stage').setPointerCapture(e.pointerId);
+    const b = setBox(set);
+    const ids = set.map((m) => m.id);
+    const o = {};
+    for (const m of set) o[m.id] = clone(m);
+    const ax = how.includes('w') ? b.x + b.w : b.x, ay = how.includes('n') ? b.y + b.h : b.y; // the corner that stays
+    const cx0 = how.includes('w') ? b.x : b.x + b.w, cy0 = how.includes('n') ? b.y : b.y + b.h; // the corner pulled
+    const me = { id: '__set' };
+    const tg = snapTargets(me, ids);
+    S.drag = { type: how === 'move' ? 'bmove' : 'bscale', ids, o, box: b, sx: p.x, sy: p.y, ax, ay, cx0, cy0, targets: tg, moved: false };
+  }
+  function setDragMove(d, p, e) {
+    const dx = p.x - d.sx, dy = p.y - d.sy;
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) * S.zoom < 3) return;
+      d.moved = true;
+      snap('drag:set:' + Date.now());
+    }
+    d.guides = [];
+    if (d.type === 'bmove') {
+      let mx = dx, my = dy;
+      if (!e.altKey) {
+        const th = 7 / S.zoom, b = d.box;
+        const best = (vals, cands) => { let r = null; for (const v of vals) for (const c of cands) { const diff = c - v; if (Math.abs(diff) < th && (!r || Math.abs(diff) < Math.abs(r.diff))) r = { diff, at: c }; } return r; };
+        const bx = best([b.x + dx, b.x + b.w / 2 + dx, b.x + b.w + dx], d.targets.xs);
+        const by = best([b.y + dy, b.y + b.h / 2 + dy, b.y + b.h + dy], d.targets.ys);
+        if (bx) { mx += bx.diff; d.guides.push({ v: true, at: bx.at }); }
+        if (by) { my += by.diff; d.guides.push({ v: false, at: by.at }); }
+      }
+      for (const id of d.ids) { const l = layer(id), o = d.o[id]; if (l) { l.x = Math.round(o.x + mx); l.y = Math.round(o.y + my); } }
+    } else {
+      const den = Math.abs(d.cx0 - d.ax) + Math.abs(d.cy0 - d.ay);
+      const f = Math.max(0.05, Math.min(20, (Math.abs(p.x - d.ax) + Math.abs(p.y - d.ay)) / Math.max(1, den)));
+      for (const id of d.ids) { const l = layer(id); if (l) scaleFrom(l, d.o[id], f, d.ax, d.ay); }
+    }
+    S.dirty = true; lastEditAt = Date.now();
+    draw();
+  }
+  function snapTargets(me, skip) {
     const xs = [0, S.doc.w / 2, S.doc.w], ys = [0, S.doc.h / 2, S.doc.h];
     for (const l of S.doc.layers || []) {
-      if (l.id === me.id || l.hidden || l.rot) continue;
+      if (l.id === me.id || (skip && skip.includes(l.id)) || l.hidden || l.rot) continue;
       const hh = boxH(l);
       xs.push(l.x, l.x + l.w / 2, l.x + l.w);
       ys.push(l.y, l.y + hh / 2, l.y + hh);
@@ -356,6 +495,7 @@
   function onMove(e) {
     const d = S.drag;
     if (!d) return;
+    if (d.ids) return setDragMove(d, docPoint(e), e);
     const l = layer(d.id);
     if (!l) return;
     const p = docPoint(e);
@@ -415,6 +555,7 @@
   function onDbl(e) {
     const p = docPoint(e);
     const l = layerAt(p.x, p.y);
+    if (l && l.gid && S.sels.includes(l.id)) { select(l.id); flash('Only this part is chosen now. Click outside to choose the whole block again.'); return; }
     if (l && l.type === 'text' && !l.locked) startEdit(l);
     else if (l && l.type === 'image') { select(l.id); setTab('photos'); flash('Click a photo on the left to put it in this frame.'); }
   }
@@ -462,11 +603,19 @@
       l.x = Math.round((S.doc.w - l.w) / 2);
       if (!(o && o.keepY)) l.y = Math.round((S.doc.h - (l.h || 0)) / 2);
     }
-    if (isReel() && l.t0 == null && l.t1 == null) {
-      // A new item shows from the play line to the end of the reel (no end time, so it follows the reel's length).
+    if (isReel() && l.t0 == null && l.t1 == null && !l.clip) {
+      // A new item shows from the play line. With the play line on a shot it belongs to that shot (travels and ends
+      // with it); at the very start with no clip chosen it is for the whole reel (Phase 3, decision 3).
       const len = R.reelLength(S.doc);
       const at = round(Math.max(0, Math.min(Number(S.t) || 0, len - 0.5)), 1);
-      if (at > 0) l.t0 = at;
+      const cs = S.doc.clips || [];
+      if (cs.length && !(o && o.whole) && (at > 0 || S.clip >= 0)) {
+        const tm = R.clipTimes(S.doc);
+        const k = S.clip >= 0 && S.clip < cs.length && !(at > 0) ? S.clip : R.shotAt(S.doc, at, tm);
+        l.clip = tm[k].c.id;
+        const rel = round(Math.max(0, at - tm[k].s), 2);
+        if (rel > 0.001 && rel < tm[k].e - tm[k].s - 0.3) l.t0 = rel;
+      } else if (at > 0) l.t0 = at;
       l.anim = l.anim || 'fade';
     }
     S.doc.layers.push(l);
@@ -518,15 +667,41 @@
     changed({ timeline: true, props: true });
     flash('Music added to the reel.');
   }
-  function applyHeaderFooter(kind, item) {
+  // Header or footer: for the whole reel (default), for the shot under the play line only, or one editable copy on
+  // every shot (Phase 3). Each inserted set is one block that moves and resizes together (Phase 4, gid).
+  function applyHeaderFooter(kind, item, scope) {
+    scope = isReel() && S.doc.clips.length ? (scope || S.hfScope || 'reel') : 'reel';
     snap();
-    S.doc.layers = S.doc.layers.filter((l) => l.group !== kind);
-    const made = kind === 'header' ? item.make(S.doc.w, S.kit) : item.make(S.doc.w, S.doc.h, S.kit);
-    const ls = made.map((l) => Object.assign(clone(l), { id: uid(), group: kind }));
-    if (isReel()) ls.forEach((l) => { delete l.t0; delete l.t1; l.anim = l.anim || 'fade'; }); // the whole reel, however long it gets
-    if (kind === 'header') S.doc.layers.push(...ls); else S.doc.layers.push(...ls);
+    const tm = isReel() ? R.clipTimes(S.doc) : [];
+    const make = () => (kind === 'header' ? item.make(S.doc.w, S.kit) : item.make(S.doc.w, S.doc.h, S.kit));
+    const set = (clipId) => {
+      const gid = uid('g');
+      return make().map((l) => {
+        const c = Object.assign(clone(l), { id: uid(), group: kind, gid });
+        if (isReel()) { delete c.t0; delete c.t1; c.anim = c.anim || 'fade'; } // the whole reel (or shot), however long it gets
+        if (clipId) c.clip = clipId;
+        return c;
+      });
+    };
+    let ls;
+    if (scope === 'shot') {
+      const k = S.clip >= 0 && S.clip < tm.length ? S.clip : R.shotAt(S.doc, S.t, tm);
+      const id = tm[k].c.id;
+      // Replaces the whole-reel one and this shot's own; other shots keep theirs.
+      S.doc.layers = S.doc.layers.filter((l) => !(l.group === kind && (!l.clip || l.clip === id)));
+      ls = set(id);
+      flash(`The ${kind} is on clip ${k + 1} only.`);
+    } else if (scope === 'every') {
+      S.doc.layers = S.doc.layers.filter((l) => l.group !== kind);
+      ls = [].concat(...tm.map((x) => set(x.c.id)));
+      flash(`One ${kind} on each of the ${tm.length} clips. Click one to change only that shot's.`);
+    } else {
+      S.doc.layers = S.doc.layers.filter((l) => l.group !== kind);
+      ls = set(null);
+    }
+    S.doc.layers.push(...ls);
     S.sel = null;
-    changed({ props: true, layers: true });
+    changed({ props: true, layers: true, timeline: true });
   }
 
   /* ---------- shell ---------- */
@@ -618,7 +793,17 @@
     if (mod && e.key.toLowerCase() === 'c' && l) { S.clipboard = clone(l); return; }
     if (mod && e.key.toLowerCase() === 'v' && S.clipboard) { e.preventDefault(); const c = clone(S.clipboard); c.x += 30; c.y += 30; delete c.t0; delete c.t1; addLayer(c, { center: false }); return; }
     if (e.key === ' ' && isReel()) { e.preventDefault(); togglePlay(); return; }
-    if (e.key === 'Escape') { select(null); return; }
+    if (e.key === 'Escape') { S.multi = false; select(null); return; }
+    const set = selSet();
+    if (set.length) {
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSet(set); return; }
+      if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSet(set); return; }
+      if (mod && e.key.toLowerCase() === 'g') { e.preventDefault(); if (e.shiftKey) ungroupSet(set); else groupSet(set); return; }
+      const st = e.shiftKey ? 10 : 1;
+      const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+      if (mv && !set.some((m) => m.locked)) { e.preventDefault(); snap('nudge:set'); for (const m of set) { m.x += mv[0]; m.y += mv[1]; } changed({ props: true }); }
+      return;
+    }
     if (!l) {
       if ((e.key === 'Delete' || e.key === 'Backspace') && isReel() && S.clip >= 0) { e.preventDefault(); removeClip(S.clip); }
       return;
@@ -629,7 +814,89 @@
     const mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (mv && !l.locked) { e.preventDefault(); snap('nudge:' + l.id); l.x += mv[0]; l.y += mv[1]; changed({ props: true }); }
   }
-  function duplicate(l) { const c = clone(l); c.x += 30; c.y += 30; addLayer(c, { center: false }); }
+  function duplicate(l) { const c = clone(l); c.x += 30; c.y += 30; delete c.gid; addLayer(c, { center: false }); }
+  function removeSet(set) { snap(); const ids = set.map((m) => m.id); S.doc.layers = S.doc.layers.filter((x) => !ids.includes(x.id)); S.sels = []; S.sel = null; changed({ props: true, layers: true, timeline: true }); }
+  function duplicateSet(set) {
+    snap();
+    const map = {};
+    const copies = set.map((m) => { const c = Object.assign(clone(m), { id: uid() }); c.x += 30; c.y += 30; if (c.gid) c.gid = map[c.gid] || (map[c.gid] = uid('g')); return c; });
+    S.doc.layers.push(...copies);
+    S.sels = copies.map((c) => c.id); S.sel = null;
+    changed({ props: true, layers: true, timeline: true });
+  }
+  function groupSet(set) {
+    if (set.length < 2) return;
+    snap();
+    const gid = uid('g');
+    for (const m of set) m.gid = gid;
+    changed({ props: true, layers: true });
+    flash('Made into one block: drag it to move everything, pull a corner to change its size. Double-click a part to change only that part.');
+  }
+  function ungroupSet(set) {
+    snap();
+    for (const m of set) delete m.gid;
+    changed({ props: true, layers: true });
+    flash('The block is now separate items. They stay chosen until you click elsewhere.');
+  }
+  // Settings for several items at once: size, block or not, line up, when they show, remove.
+  function setProps(set) {
+    const grouped = set[0].gid && set.every((m) => m.gid === set[0].gid);
+    const out = [h('h3', { class: 'st-props-h' }, grouped ? 'Block' : 'Several items', h('small', {}, ` · ${set.length} parts`))];
+    if (S.multi || phone()) out.push(h('button', { class: 'st-btn st-btn--s st-wide st-more' + (S.multi ? ' is-on' : ''), onclick: () => { S.multi = !S.multi; renderProps(); } }, S.multi ? 'Done choosing' : 'Choose more items'));
+    // Size %: grows or shrinks every part together around the block's middle; the slider goes back to 100 % after.
+    let base = null, b0 = null;
+    const outv = h('output', {}, '100%');
+    const sz = h('input', { type: 'range', min: 20, max: 300, step: 1, value: 100,
+      oninput: (e) => {
+        const f = Number(e.target.value) / 100;
+        if (!base) { snap('size:set'); base = {}; for (const m of set) base[m.id] = clone(m); b0 = setBox(set); }
+        outv.textContent = `${Math.round(f * 100)}%`;
+        for (const m of set) scaleFrom(m, base[m.id], f, b0.x + b0.w / 2, b0.y + b0.h / 2);
+        S.dirty = true; draw();
+      },
+      onchange: () => { base = null; changed({ props: true }); } });
+    out.push(sec('Size', [h('label', { class: 'st-slider' }, h('span', {}, 'Size of all parts'), outv, sz),
+      h('p', { class: 'st-hint' }, 'Or pull a corner of the frame on the picture. Text size, lines and corners grow with it.')]));
+    const al = (how) => () => {
+      snap();
+      const b = setBox(set);
+      for (const m of set) {
+        const mb = setBox([m]);
+        if (how === 'left') m.x += Math.round(b.x - mb.x);
+        if (how === 'center') m.x += Math.round(b.x + b.w / 2 - (mb.x + mb.w / 2));
+        if (how === 'right') m.x += Math.round(b.x + b.w - (mb.x + mb.w));
+      }
+      changed({ props: true });
+    };
+    const page = (how) => () => {
+      snap();
+      const b = setBox(set);
+      const dx = how === 'center' ? Math.round((S.doc.w - b.w) / 2 - b.x) : 0;
+      for (const m of set) m.x += dx;
+      changed({ props: true });
+    };
+    out.push(sec('Place', [
+      h('div', { class: 'st-row' }, h('button', { class: 'st-btn st-btn--s', onclick: al('left') }, 'Line up left'), h('button', { class: 'st-btn st-btn--s', onclick: al('center') }, 'Line up middles'), h('button', { class: 'st-btn st-btn--s', onclick: al('right') }, 'Line up right')),
+      h('button', { class: 'st-btn st-btn--s st-wide', onclick: page('center') }, 'Put the block in the middle of the page'),
+    ]));
+    if (isReel()) {
+      const at = () => round(Math.max(0, Math.min(Number(S.t) || 0, reelLen())), 1);
+      const allT = (fn) => () => { snap(); for (const m of set) fn(m); changed({ props: true, layers: true, timeline: true }); };
+      out.push(sec('When it shows', [
+        h('p', { class: 'st-hint' }, 'These change every part of the block at once.'),
+        h('button', { class: 'st-btn st-wide', onclick: allT((m) => { untie(m); if (at() > 0.001) m.t0 = at(); else delete m.t0; if (m.t1 != null && m.t1 <= (m.t0 || 0) + 0.2) delete m.t1; }) }, 'Start at the play line'),
+        h('button', { class: 'st-btn st-wide', onclick: allT((m) => { untie(m); const v = at(); if (v >= reelLen() - 0.05) delete m.t1; else m.t1 = Math.max((m.t0 || 0) + 0.3, v); }) }, 'End at the play line'),
+        S.doc.clips.length ? h('button', { class: 'st-btn st-wide', onclick: allT((m) => { delete m.t0; delete m.t1; delete m.clip; tie(m, R.shotAt(S.doc, S.t)); delete m.t0; delete m.t1; }) }, 'Only on the shot under the play line') : null,
+        h('button', { class: 'st-link', onclick: allT((m) => { delete m.t0; delete m.t1; delete m.clip; }) }, 'Show it the whole time'),
+      ]));
+    }
+    out.push(h('div', { class: 'st-row' },
+      grouped ? h('button', { class: 'st-btn st-btn--s', onclick: () => ungroupSet(set) }, 'Ungroup') : h('button', { class: 'st-btn st-btn--s', onclick: () => groupSet(set) }, 'Group as a block'),
+      h('button', { class: 'st-btn st-btn--s', onclick: () => duplicateSet(set) }, 'Duplicate'),
+      h('button', { class: 'st-btn st-btn--s st-btn--bad', onclick: () => removeSet(set) }, 'Remove')));
+    out.push(h('p', { class: 'st-hint' }, phone() ? 'Double-tap a part to change only that part.' : 'Double-click a part to change only that part. Shift-click adds or takes away an item.'));
+    return out;
+  }
   function removeLayer(l) { snap(); S.doc.layers = S.doc.layers.filter((x) => x.id !== l.id); S.sel = null; changed({ props: true, layers: true }); }
   function arrange(l, how) {
     snap();
@@ -896,6 +1163,9 @@
     return [
       H2('Colour theme'), h('div', { class: 'st-themes' }, th),
       H2('Effect over the picture'), h('div', { class: 'st-chips' }, fx.map(([v, n]) => h('button', { class: 'st-chip' + ((S.doc.fx || 'none') === v ? ' is-on' : ''), onclick: () => { snap(); S.doc.fx = v; changed(); renderPanel(); } }, n))),
+      isReel() && S.doc.clips.length ? [H2('Put headers and footers on'), h('div', { class: 'st-seg st-seg--big' }, [['reel', 'The whole reel'], ['shot', 'This shot only'], ['every', 'Every shot, each its own']].map(([v, n]) =>
+        h('button', { class: 'st-chip' + ((S.hfScope || 'reel') === v ? ' is-on' : ''), onclick: () => { S.hfScope = v; renderPanel(); } }, n))),
+      h('p', { class: 'st-hint' }, (S.hfScope || 'reel') === 'shot' ? 'Goes on the clip under the play line (or the clip you chose).' : (S.hfScope || 'reel') === 'every' ? 'One copy on each clip, so each shot can say something different.' : 'Stays for the whole reel, however you change the clips.')] : null,
       H2('Headers'), h('p', { class: 'st-hint' }, 'Click one to put it on the design (it replaces the header already there).'), h('div', { class: 'st-list' }, hdr),
       H2('Footers'), h('p', { class: 'st-hint' }, 'QR code, Instagram, TikTok and website, all clickable in a PDF.'), h('div', { class: 'st-list' }, ftr),
       H2('Your details'),
@@ -1092,11 +1362,13 @@
     const p = $('#st-props');
     if (!p || !S.doc) return;
     const l = selLayer();
+    const set = selSet();
     let body;
-    if (l) body = layerProps(l);
+    if (set.length > 1) body = setProps(set);
+    else if (l) body = layerProps(l);
     else if (isReel() && S.clip >= 0 && S.doc.clips[S.clip]) body = clipProps(S.doc.clips[S.clip], S.clip);
     else body = pageProps();
-    p.replaceChildren(sheetHead(l ? 'Settings' : (isReel() && S.clip >= 0 ? `Clip ${S.clip + 1}` : 'Page'), 'props'), ...[].concat(body).filter(Boolean), h('div', { id: 'st-layers', class: 'st-layers' }));
+    p.replaceChildren(sheetHead(set.length > 1 ? 'Block' : l ? 'Settings' : (isReel() && S.clip >= 0 ? `Clip ${S.clip + 1}` : 'Page'), 'props'), ...[].concat(body).filter(Boolean), h('div', { id: 'st-layers', class: 'st-layers' }));
     renderLayers();
   }
   // A copy of a design in another size. Full-page photos and shapes fill the new page, full-width bands stay full
@@ -1193,14 +1465,23 @@
     const S_ = (k, o) => setter(l, k, id, o);
     const type = { image: 'Photo', text: 'Text', rect: 'Shape', ellipse: 'Shape', line: 'Line', logo: 'Logo', qr: 'QR code', icon: 'Icon' }[l.type] || 'Layer';
     const out = [h('h3', { class: 'st-props-h' }, type, l.group ? h('small', {}, ` · ${l.group}`) : null)];
+    if (l.gid && members(l.gid).length > 1) out.push(h('div', { class: 'st-row' }, h('span', { class: 'st-hint' }, 'Part of a block.'), h('button', { class: 'st-link', onclick: () => selectSet(members(l.gid).map((m) => m.id)) }, 'Choose the whole block')));
+    out.push(h('button', { class: 'st-btn st-btn--s st-wide st-more' + (S.multi ? ' is-on' : ''), onclick: () => { S.multi = !S.multi; renderProps(); flash(S.multi ? 'Tap more items on the picture to add them. Tap Done choosing when ready.' : 'Choosing more is off.'); } }, S.multi ? 'Done choosing' : 'Choose more items'));
     if (isReel()) {
-      // When it shows comes first in a reel, so it is easy to find.
-      const len = round(reelLen(), 2);
-      const at = () => round(Math.max(0, Math.min(Number(S.t) || 0, len)), 1);
-      const say = () => `On the picture from ${round(l.t0 || 0, 1)} s ${l.t1 == null ? 'to the end' : `to ${round(l.t1, 1)} s`}. The reel is ${round(len, 1)} s long.`;
+      // When it shows comes first in a reel, so it is easy to find. An item can belong to one shot (Phase 3): its
+      // times are then seconds into that shot.
+      const tm = R.clipTimes(S.doc);
+      const ki = l.clip ? tm.findIndex((x) => x.c.id === l.clip) : -1;
+      const tied = ki >= 0;
+      const base = tied ? tm[ki].s : 0;
+      const len = round(tied ? tm[ki].e - tm[ki].s : reelLen(), 2);
+      const at = () => round(Math.max(0, Math.min((Number(S.t) || 0) - base, len)), 1);
+      const say = () => (tied
+        ? `On clip ${ki + 1} only, from ${round(l.t0 || 0, 1)} s ${l.t1 == null ? 'to the end of the shot' : `to ${round(l.t1, 1)} s`} into it. The shot is ${round(len, 1)} s long.`
+        : `On the picture from ${round(l.t0 || 0, 1)} s ${l.t1 == null ? 'to the end' : `to ${round(l.t1, 1)} s`}. The reel is ${round(len, 1)} s long.`);
       const hint = h('p', { class: 'st-hint' }, say());
-      // From 0 means from the start and Until the reel's length means to the end; both are stored as "no time", so
-      // they keep working when clips get longer or shorter.
+      // From 0 means from the start and Until the reel's (or shot's) length means to the end; both are stored as
+      // "no time", so they keep working when clips get longer or shorter.
       const setT = (k, v, typing) => {
         v = Number(v);
         if (!isFinite(v)) return;
@@ -1214,15 +1495,20 @@
           else { const n = l.t1 - 0.5; if (n <= 0.001) delete l.t0; else l.t0 = round(n, 2); }
         }
         hint.textContent = say();
-        changed(typing ? { layers: true } : { props: true });
+        changed(typing ? { layers: true, timeline: true } : { props: true, timeline: true });
       };
       const done = () => renderProps();
+      const unit = tied ? ' into the shot' : '';
+      const scope = S.doc.clips.length ? h('div', { class: 'st-field' }, h('span', {}, 'Shows on'), h('div', { class: 'st-seg' },
+        h('button', { class: 'st-chip' + (tied ? '' : ' is-on'), onclick: () => { if (tied) { snap(); untie(l); changed({ props: true, layers: true, timeline: true }); } } }, 'Whole reel'),
+        h('button', { class: 'st-chip' + (tied ? ' is-on' : ''), onclick: () => { if (!tied) { snap(); tie(l); changed({ props: true, layers: true, timeline: true }); } } }, tied ? `Clip ${ki + 1} only` : 'This shot only'))) : null;
       out.push(sec('When it shows', [
+        scope,
         hint,
-        h('div', { class: 'st-row' }, num('From (s)', l.t0 || 0, (v) => setT('t0', v, true), { step: 0.1, dec: 1, min: 0, max: len, done }), num('Until (s)', l.t1 == null ? len : l.t1, (v) => setT('t1', v, true), { step: 0.1, dec: 1, min: 0, max: len, done })),
+        h('div', { class: 'st-row' }, num(`From (s${unit})`, l.t0 || 0, (v) => setT('t0', v, true), { step: 0.1, dec: 1, min: 0, max: len, done }), num(`Until (s${unit})`, l.t1 == null ? len : l.t1, (v) => setT('t1', v, true), { step: 0.1, dec: 1, min: 0, max: len, done })),
         h('button', { class: 'st-btn st-wide', onclick: () => setT('t0', at()) }, 'Start at the play line'),
         h('button', { class: 'st-btn st-wide', onclick: () => setT('t1', at()) }, 'End at the play line'),
-        h('button', { class: 'st-link', onclick: () => { snap(); delete l.t0; delete l.t1; changed({ props: true, layers: true }); } }, 'Show it the whole time'),
+        h('button', { class: 'st-link', onclick: () => { snap(); delete l.t0; delete l.t1; changed({ props: true, layers: true, timeline: true }); } }, tied ? 'Show it for the whole shot' : 'Show it the whole time'),
         select_('Comes in by', l.anim || 'fade', [['fade', 'Fading in'], ['rise', 'Rising up'], ['drop', 'Dropping down'], ['slide', 'Sliding in'], ['pop', 'Popping'], ['zoom', 'Zooming'], ['type', 'Typing'], ['none', 'Just appearing']], S_('anim')),
         h('p', { class: 'st-hint' }, 'Move the play line under the video, then use the buttons. Press play to see it come in.'),
       ]));
@@ -1345,7 +1631,9 @@
       h('button', { class: 'st-btn st-wide', onclick: () => { S.swap = i; S.clip = i; setTab('photos'); } }, 'Swap this clip\'s photo or video'),
       slider('Length', c.dur || 2, 0.5, vlen ? Math.max(0.5, round(vlen - (c.vstart || 0), 1)) : 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
       select_('Camera move', c.motion || 'in', [['in', 'Slow zoom in'], ['out', 'Slow zoom out'], ['left', 'Pan left'], ['right', 'Pan right'], ['up', 'Pan up'], ['down', 'Pan down'], ['none', 'Still']], setter(c, 'motion', id)),
-      i > 0 ? select_('Change into this clip', c.trans || 'fade', [['fade', 'Soft fade'], ['slide', 'Slide across'], ['slideup', 'Slide up'], ['zoom', 'Zoom through'], ['wipe', 'Gold wipe'], ['flash', 'Bright flash'], ['cut', 'Straight cut']], setter(c, 'trans', id)) : null,
+      i > 0 ? select_('Change into this clip', c.trans || 'fade', TRANS_LIST, (v) => { snap(); c.trans = v; changed({ props: true, timeline: true }); }) : null,
+      i > 0 && (c.trans || 'fade') !== 'cut' ? slider('How long the change takes', Math.min(transMax(i), R.transDur(c)), 0.2, transMax(i), 0.1, (v) => { snap(`p:${id}:transDur`); c.transDur = round(v, 1); changed(); }, ' s') : null,
+      i > 0 ? h('button', { class: 'st-btn st-btn--s st-wide', onclick: (e) => transPicker(i, document.querySelector(`.st-trans[data-i="${i}"]`) || e.currentTarget) }, 'See the changes and choose') : null,
       c.type === 'video' ? num('Start the video at (seconds)', c.vstart || 0, (v) => {
         snap(`p:${id}:vstart`);
         c.vstart = round(Math.max(0, vlen ? Math.min(vlen - 0.5, v) : v), 2);
@@ -1359,7 +1647,7 @@
         h('button', { class: 'st-btn st-btn--s', disabled: i === 0 ? true : null, onclick: () => moveClip(i, -1) }, '‹ Earlier'),
         h('button', { class: 'st-btn st-btn--s', disabled: i === S.doc.clips.length - 1 ? true : null, onclick: () => moveClip(i, 1) }, 'Later ›')),
       h('div', { class: 'st-row' },
-        h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; snap(); S.doc.clips.splice(i + 1, 0, Object.assign(clone(c), { id: uid('c') })); S.clip = i + 1; changed({ props: true, timeline: true }); } }, 'Duplicate'),
+        h('button', { class: 'st-btn st-btn--s', onclick: () => duplicateClip(i) }, 'Duplicate'),
         h('button', { class: 'st-btn st-btn--s st-btn--bad', onclick: () => removeClip(i) }, 'Remove')),
     ]));
     out.push(cropBlock(c, id));
@@ -1370,6 +1658,7 @@
   }
   // Cuts a video clip in two at the play line: both halves play on from the same video, with a straight cut between.
   function splitClip(i) {
+    closePop();
     const c = S.doc.clips[i];
     const tm = R.clipTimes(S.doc)[i];
     const at = round(S.t - tm.s, 2);
@@ -1379,13 +1668,42 @@
     const b = Object.assign(clone(c), { id: uid('c'), vstart: round((c.vstart || 0) + at, 2), dur: round((Number(c.dur) || 2) - at, 2), trans: 'cut', motion: 'none' });
     c.dur = at;
     S.doc.clips.splice(i + 1, 0, b);
+    // Items of this shot go to the half they start in.
+    for (const l of S.doc.layers) {
+      if (l.clip !== c.id || !((l.t0 || 0) >= at - 0.001)) continue;
+      l.clip = b.id;
+      const t0 = (l.t0 || 0) - at;
+      if (t0 > 0.001) l.t0 = round(t0, 2); else delete l.t0;
+      if (l.t1 != null) { const t1 = l.t1 - at; if (t1 >= b.dur - 0.05) delete l.t1; else l.t1 = round(t1, 2); }
+    }
     S.clip = i + 1;
     changed({ props: true, timeline: true });
     flash('Split. The second shot is selected: its sliders change only that shot.');
   }
-  function moveClip(i, d) { S.swap = -1; snap(); const cs = S.doc.clips; const [c] = cs.splice(i, 1); cs.splice(i + d, 0, c); S.clip = i + d; changed({ props: true, timeline: true }); }
-  function removeClip(i) { S.swap = -1; snap(); S.doc.clips.splice(i, 1); S.clip = -1; changed({ props: true, timeline: true }); }
+  function moveClip(i, d) { closePop(); S.swap = -1; snap(); const cs = S.doc.clips; const [c] = cs.splice(i, 1); cs.splice(i + d, 0, c); S.clip = i + d; changed({ props: true, timeline: true }); }
+  function removeClip(i) {
+    closePop(); S.swap = -1; snap();
+    const [c] = S.doc.clips.splice(i, 1);
+    const n = S.doc.layers.length;
+    S.doc.layers = S.doc.layers.filter((l) => !(c && l.clip === c.id));
+    if (S.sel && !layer(S.sel)) S.sel = null;
+    S.clip = -1;
+    changed({ props: true, timeline: true, layers: n !== S.doc.layers.length });
+    if (n !== S.doc.layers.length) flash(`Removed the clip and the ${n - S.doc.layers.length === 1 ? 'item' : `${n - S.doc.layers.length} items`} on it. Undo brings them back.`);
+  }
+  // A copy of a clip, with copies of the items that belong to it.
+  function duplicateClip(i) {
+    closePop(); S.swap = -1; snap();
+    const c = S.doc.clips[i];
+    const nc = Object.assign(clone(c), { id: uid('c') });
+    S.doc.clips.splice(i + 1, 0, nc);
+    const copies = S.doc.layers.filter((l) => l.clip === c.id).map((l) => Object.assign(clone(l), { id: uid(), clip: nc.id }));
+    S.doc.layers.push(...copies);
+    S.clip = i + 1;
+    changed({ props: true, timeline: true, layers: copies.length > 0 });
+  }
   function fitTen() {
+    closePop();
     const cs = S.doc.clips;
     if (!cs.length) return;
     snap();
@@ -1398,17 +1716,32 @@
       acc += c.dur;
     });
     const len = R.reelLength(S.doc);
+    const durs = new Map(cs.map((c) => [c.id, Number(c.dur)]));
     for (const l of S.doc.layers) {
+      if (l.clip && durs.has(l.clip)) {
+        const d = durs.get(l.clip);
+        if (l.t0 != null) { const v = r20(l.t0 * len / total); if (v <= 0 || v >= d - 0.1) delete l.t0; else l.t0 = v; }
+        if (l.t1 != null) { const v = r20(l.t1 * len / total); if (v >= d - 0.05) delete l.t1; else l.t1 = Math.max((l.t0 || 0) + 0.3, v); }
+        continue;
+      }
       if (l.t0 != null) { const v = r20(l.t0 * len / total); if (v <= 0) delete l.t0; else l.t0 = v; }
       if (l.t1 != null) { const v = r20(l.t1 * len / total); if (v >= len - 0.05) delete l.t1; else l.t1 = Math.max((l.t0 || 0) + 0.3, v); }
     }
     clearTimeout(fitTimer); fitTimer = 0;
     S.lastLen = len;
+    S.lastTimes = plainTimes(R.clipTimes(S.doc));
     if (S.t > len) S.t = len;
     changed({ props: true, timeline: true, layers: true });
   }
 
   /* ---------- layers list ---------- */
+  function layerWhen(l) {
+    if (l.clip) {
+      const k = S.doc.clips.findIndex((c) => c.id === l.clip);
+      return `Clip ${k + 1} · ${round(l.t0 || 0, 1)} s to ${l.t1 == null ? 'end of shot' : `${round(l.t1, 1)} s`}`;
+    }
+    return `${round(l.t0 || 0, 1)} s to ${l.t1 == null ? 'end' : `${round(l.t1, 1)} s`}`;
+  }
   const layerName = (l) => {
     if (l.name) return l.name;
     if (l.type === 'text') return `“${String(R.fillText(l.text, S.kit)).slice(0, 26)}”`;
@@ -1418,14 +1751,30 @@
     const box = $('#st-layers');
     if (!box || !S.doc) return;
     const ls = (S.doc.layers || []).slice().reverse();
+    // Blocks (gid) show as one folded row with their parts inside.
+    const seen = new Set();
+    const rows = [];
+    for (const l of ls) {
+      if (l.gid && members(l.gid).length > 1) {
+        if (seen.has(l.gid)) continue;
+        seen.add(l.gid);
+        const ms = members(l.gid).slice().reverse();
+        const on = S.sels.length && ms.every((m) => S.sels.includes(m.id));
+        rows.push(h('details', { class: 'st-layer-block' + (on ? ' is-on' : ''), open: ms.some((m) => m.id === S.sel) ? true : null },
+          h('summary', {}, h('button', { class: 'st-layer-name', onclick: (e) => { e.preventDefault(); selectSet(ms.map((m) => m.id)); } }, `Block: ${ms[0].group || layerName(ms[ms.length - 1])}`, h('small', {}, `${ms.length} parts`), isReel() ? h('small', { class: 'st-layer-t' }, layerWhen(ms[0])) : null)),
+          ms.map(row)));
+      } else rows.push(row(l));
+    }
     box.replaceChildren(
       h('h3', { class: 'st-props-h' }, `Layers (${ls.length})`),
-      h('div', { class: 'st-layer-list' }, ls.map((l) => h('div', { class: 'st-layer' + (l.id === S.sel ? ' is-on' : '') + (l.hidden ? ' is-hidden' : '') },
-        h('button', { class: 'st-layer-name', onclick: () => select(l.id) }, layerName(l), l.group ? h('small', {}, l.group) : null, isReel() ? h('small', { class: 'st-layer-t' }, `${round(l.t0 || 0, 1)} s to ${l.t1 == null ? 'end' : `${round(l.t1, 1)} s`}`) : null),
+      h('div', { class: 'st-layer-list' }, rows));
+    function row(l) {
+      return h('div', { class: 'st-layer' + (l.id === S.sel ? ' is-on' : '') + (l.hidden ? ' is-hidden' : '') },
+        h('button', { class: 'st-layer-name', onclick: () => select(l.id) }, layerName(l), l.group ? h('small', {}, l.group) : null, isReel() ? h('small', { class: 'st-layer-t' }, layerWhen(l)) : null),
         h('button', { class: 'st-mini', title: l.hidden ? 'Show' : 'Hide', 'aria-label': l.hidden ? 'Show' : 'Hide', onclick: () => { snap(); l.hidden = !l.hidden || undefined; changed({ layers: true }); } }, l.hidden ? '◌' : '◉'),
         h('button', { class: 'st-mini', title: 'Move up', 'aria-label': 'Move up', onclick: () => arrange(l, 'up') }, '▲'),
-        h('button', { class: 'st-mini', title: 'Move down', 'aria-label': 'Move down', onclick: () => arrange(l, 'down') }, '▼')))),
-    );
+        h('button', { class: 'st-mini', title: 'Move down', 'aria-label': 'Move down', onclick: () => arrange(l, 'down') }, '▼'));
+    }
   }
 
   /* ---------- reel timeline and playback ---------- */
@@ -1500,6 +1849,108 @@
       }
       ph.style.left = x == null ? `${(S.t / len) * 100}%` : `${x}px`;
     }
+    placeChips();
+  }
+  // The round buttons for the change between two shots sit on the gap between the clips; item bars sit under the
+  // clips at their times.
+  function placeChips() {
+    const els = document.querySelectorAll('#st-timeline .st-clip');
+    document.querySelectorAll('#st-timeline .st-trans').forEach((b) => {
+      const el = els[Number(b.dataset.i)];
+      if (el) b.style.left = `${el.offsetLeft - 1.5}px`;
+    });
+    if (!els.length) return;
+    document.querySelectorAll('#st-lane .st-bar').forEach((b) => {
+      const l = layer(b.dataset.layer);
+      const w = l && absWin(l);
+      if (!w) { b.style.display = 'none'; return; }
+      const x0 = xAt(w.a), x1 = xAt(w.b);
+      b.style.display = '';
+      b.style.left = `${x0}px`;
+      b.style.width = `${Math.max(14, x1 - x0)}px`;
+    });
+  }
+  // Reel time to a position under the clip strip and back (the clips have gaps and a smallest width, so the scale is
+  // not quite even).
+  function xAt(t) {
+    const els = document.querySelectorAll('#st-timeline .st-clip');
+    const tm = R.clipTimes(S.doc);
+    if (!els.length || els.length !== tm.length) return 0;
+    if (t >= tm[tm.length - 1].e) { const el = els[els.length - 1]; return el.offsetLeft + el.offsetWidth; }
+    const i = R.shotAt(S.doc, t, tm), el = els[i], c = tm[i];
+    return el.offsetLeft + Math.max(0, Math.min(1, (t - c.s) / Math.max(0.001, c.e - c.s))) * el.offsetWidth;
+  }
+  function tAt(clientX) {
+    const els = [...document.querySelectorAll('#st-timeline .st-clip')];
+    const tm = R.clipTimes(S.doc);
+    if (!els.length || els.length !== tm.length) return 0;
+    for (let i = 0; i < els.length; i++) {
+      const r = els[i].getBoundingClientRect();
+      if (clientX < r.left) return tm[i].s;
+      if (clientX <= r.right) return tm[i].s + (clientX - r.left) / Math.max(1, r.width) * (tm[i].e - tm[i].s);
+    }
+    return tm[tm.length - 1].e;
+  }
+  // A bar for every item under the clips (Phase 3): drag it to move when it shows, drag an end to trim, tap to choose.
+  // Items that belong to one shot are drawn inside that shot and stay inside it.
+  function itemsLane() {
+    const d = S.doc;
+    const rows = [];
+    const bars = d.layers.map((l) => {
+      const w = absWin(l);
+      if (!w) return null;
+      let r = rows.findIndex((end) => end <= w.a + 0.01);
+      if (r < 0) { rows.push(w.b); r = rows.length - 1; } else rows[r] = w.b;
+      return h('div', { class: 'st-bar' + (l.id === S.sel ? ' is-on' : '') + (l.clip ? ' is-shot' : '') + (l.hidden ? ' is-hid' : ''), 'data-layer': l.id, style: { top: `calc(${r} * var(--bar-h))` }, title: `${layerName(l)}: ${layerWhen(l)}. Drag to move, drag an end to trim.`, onpointerdown: (e) => barDown(e, l) },
+        h('span', { class: 'st-bar-e', 'data-edge': 'l' }), h('span', { class: 'st-bar-n' }, layerName(l)), h('span', { class: 'st-bar-e', 'data-edge': 'r' }));
+    });
+    const loose = d.layers.some((l) => !l.clip && (l.t0 != null || l.t1 != null) && !l.group);
+    return [
+      h('div', { class: 'st-lane-hd' }, h('span', {}, 'Items'),
+        loose ? h('button', { class: 'st-link', title: 'Each item with its own times goes to the shot under its middle, so it travels with that shot', onclick: tieAll }, 'Tie items to their shots') : null),
+      h('div', { id: 'st-lane', class: 'st-lane', style: { height: `calc(${Math.min(4, Math.max(1, rows.length))} * var(--bar-h) + 2px)`, '--rows': rows.length } },
+        h('div', { class: 'st-lane-in', style: { height: `calc(${Math.max(1, rows.length)} * var(--bar-h))` } }, bars)),
+    ];
+  }
+  function tieAll() {
+    snap();
+    let n = 0;
+    for (const l of S.doc.layers) if (!l.clip && (l.t0 != null || l.t1 != null) && !l.group) { tie(l); n++; }
+    changed({ props: true, layers: true, timeline: true });
+    flash(n === 1 ? '1 item now travels with its shot.' : `${n} items now travel with their shots.`);
+  }
+  function barDown(e, l) {
+    if (e.button) return;
+    e.preventDefault();
+    const bar = e.currentTarget;
+    const edge = (e.target.dataset && e.target.dataset.edge) || '';
+    const x0 = e.clientX, from = tAt(x0);
+    const tm = R.clipTimes(S.doc), len = R.reelLength(S.doc);
+    const ki = l.clip ? tm.findIndex((x) => x.c.id === l.clip) : -1;
+    const span = ki >= 0 ? tm[ki].e - tm[ki].s : len;
+    const o0 = l.t0 == null ? 0 : Number(l.t0), o1 = l.t1 == null ? span : Number(l.t1), open = l.t1 == null;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    let started = false;
+    try { bar.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
+    const mv = (ev) => {
+      if (!started) { if (Math.abs(ev.clientX - x0) < 5) return; started = true; snap(); stop(); }
+      const dt = tAt(ev.clientX) - from;
+      let a = o0, b = o1;
+      if (edge === 'l') a = clamp(o0 + dt, 0, o1 - 0.3);
+      else if (edge === 'r') b = clamp(o1 + dt, o0 + 0.3, span);
+      else if (open) a = clamp(o0 + dt, 0, span - 0.3);
+      else { const wd = o1 - o0; a = clamp(o0 + dt, 0, Math.max(0, span - wd)); b = a + wd; }
+      if (a > 0.001) l.t0 = round(a, 2); else delete l.t0;
+      if (edge === 'r' || (!open && edge !== 'l') || (!open && edge === 'l')) { if (b >= span - 0.05) delete l.t1; else l.t1 = round(b, 2); }
+      placeChips(); draw();
+    };
+    const up = () => {
+      bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
+      if (!started) { select(l.id); return; }
+      S.dirty = true;
+      changed({ props: S.sel === l.id, layers: true, timeline: true });
+    };
+    bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
   }
   function renderTimeline() {
     const tl = $('#st-timeline');
@@ -1514,6 +1965,7 @@
         return h('button', { class: 'st-clip' + (i === S.clip ? ' is-on' : ''), style: Object.assign({ flex: `${Number(c.dur) || 2} 1 0` }, bg), title: `Clip ${i + 1}`, onclick: () => { if (S.swap !== i) S.swap = -1; S.clip = i; S.sel = null; seek(R.clipTimes(d)[i].s + 0.05); renderProps(); renderTimeline(); sheet('props'); } },
           h('span', {}, c.type === 'video' ? '▶ ' : '', `${round(c.dur, 1)} s`));
       }),
+      d.clips.map((c, i) => i > 0 ? h('button', { class: 'st-trans' + (S.pop === i ? ' is-on' : ''), 'data-i': i, title: `Change into clip ${i + 1}: ${transName(c.trans)}. Click to choose.`, 'aria-label': `Change between clip ${i} and clip ${i + 1}: ${transName(c.trans)}`, onclick: (e) => { e.stopPropagation(); transPicker(i, e.currentTarget); } }, TRANS_ICON[c.trans || 'fade'] || '◇') : null),
       h('div', { id: 'st-head', class: 'st-head' }));
     tl.replaceChildren(
       h('div', { class: 'st-tl-bar' },
@@ -1523,6 +1975,7 @@
         h('button', { class: 'st-btn st-btn--s', onclick: fitTen }, 'Fit to 10 s'),
         h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; S.clip = -1; S.sel = null; setTab('photos'); renderProps(); renderTimeline(); } }, '+ Add photos or videos')),
       d.clips.length ? strip : h('p', { class: 'st-hint st-tl-empty' }, 'No clips yet. Open Photos and click photos or videos to add them.'),
+      d.clips.length && d.layers.length ? h('div', { class: 'st-lane-wrap' }, itemsLane()) : null,
       h('div', { class: 'st-tl-music' },
         d.audio && d.audio.src
           ? [h('span', {}, `♪ ${d.audio.name || 'Music'}`),
@@ -1532,6 +1985,100 @@
           : h('span', { class: 'st-hint' }, 'Music: upload an MP3 or M4A in Photos, then click it. Use music you have the right to use.')),
     );
     timeUi();
+  }
+
+  /* ---------- the change between two shots (Phase 2) ---------- */
+  const TRANS_LIST = [['fade', 'Soft fade'], ['slide', 'Slide across'], ['slideup', 'Slide up'], ['zoom', 'Zoom through'], ['wipe', 'Gold wipe'], ['flash', 'Bright flash'], ['cut', 'Straight cut']];
+  const TRANS_ICON = { fade: '◐', slide: '⇢', slideup: '⇡', zoom: '⊕', wipe: '▌', flash: '✦', cut: '│' };
+  const transName = (v) => (TRANS_LIST.find((x) => x[0] === (v || 'fade')) || TRANS_LIST[0])[1];
+  // The longest change allowed into clip i: half of the shorter of the two clips, at most 1.5 s.
+  const transMax = (i) => { const cs = S.doc.clips, d = (c) => Math.max(0.3, Number(c.dur) || 2); return round(Math.max(0.2, Math.min(1.5, d(cs[i]) / 2, d(cs[i - 1]) / 2)), 1); };
+  let popAnim = 0;
+  function closePop() {
+    cancelAnimationFrame(popAnim); popAnim = 0;
+    const p = $('#st-pop');
+    if (p) p.remove();
+    document.removeEventListener('pointerdown', popOutside, true);
+    if (S.pop) { S.pop = 0; document.querySelectorAll('.st-trans.is-on').forEach((b) => b.classList.remove('is-on')); }
+  }
+  function popOutside(e) { const p = $('#st-pop'); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('.st-trans'))) closePop(); }
+  // Seven small pictures of the change, made with this reel's own two shots. The one under the pointer (or the one in
+  // use) plays 1.5 s around the join; the others show the middle of the change, so a phone draws one picture at a time.
+  function transPicker(i, anchor) {
+    if (S.pop === i) { closePop(); return; }
+    closePop();
+    const d = S.doc;
+    if (!d.clips[i] || i < 1) return;
+    stop();
+    S.pop = i;
+    if (anchor) anchor.classList.add('is-on');
+    const c = d.clips[i];
+    const tw = phone() ? Math.floor((Math.min(window.innerWidth, 600) - 52) / 2) : 120;
+    const k = tw / d.w;
+    let hot = Math.max(0, TRANS_LIST.findIndex((x) => x[0] === (c.trans || 'fade')));
+    const tiles = TRANS_LIST.map(([v, n], idx) => {
+      const cv = h('canvas', { class: 'st-thumb-c' });
+      cv.width = Math.round(d.w * k * 1.5); cv.height = Math.round(d.h * k * 1.5);
+      cv.style.aspectRatio = `${d.w} / ${d.h}`;
+      const btn = h('button', { class: 'st-tt' + ((c.trans || 'fade') === v ? ' is-on' : ''), title: n, onclick: () => pick(v), onpointerenter: () => { if (!phone()) setHot(idx); }, onfocus: () => setHot(idx) }, cv, h('span', {}, n));
+      return { v, cv, btn };
+    });
+    const docFor = (v) => Object.assign({}, S.doc, { clips: S.doc.clips.map((x, j) => (j === i ? Object.assign({}, x, { trans: v }) : x)) });
+    const paint = (tile, t) => R.renderDoc(tile.cv.getContext('2d'), docFor(tile.v), { scale: k * 1.5, preview: false, resolve, kit: S.kit, t, still: true });
+    const join = () => { const tm = R.clipTimes(docFor(tiles[hot].v))[i]; return { s: tm.s, pre: tm.pre }; };
+    const stills = () => tiles.forEach((tile, idx) => { if (idx === hot) return; const tm = R.clipTimes(docFor(tile.v))[i]; paint(tile, tile.v === 'cut' ? tm.s : tm.s - tm.pre / 2); });
+    function setHot(idx) { if (idx === hot) return; hot = idx; stills(); }
+    const t0 = performance.now();
+    const loop = (now) => {
+      if (!$('#st-pop')) return;
+      const j = join(), span = 1.5, lead = Math.max(0.5, j.pre) + 0.25;
+      const t = Math.max(0, j.s - lead + (((now - t0) / 1000) % span));
+      paint(tiles[hot], t);
+      popAnim = requestAnimationFrame(loop);
+    };
+    const durRow = h('div', { class: 'st-pop-dur' });
+    const fillDur = () => {
+      const cur = S.doc.clips[i];
+      const mx = transMax(i);
+      durRow.replaceChildren(
+        (cur.trans || 'fade') === 'cut' ? h('p', { class: 'st-hint' }, 'A straight cut has no length.')
+          : slider('How long the change takes', Math.min(mx, R.transDur(cur)), 0.2, mx, 0.1, (v) => { snap(`p:${cur.id}:transDur`); cur.transDur = round(v, 1); changed({ props: S.clip === i }); }, ' s'),
+        mx < 1.5 && (cur.trans || 'fade') !== 'cut' ? h('p', { class: 'st-hint' }, `At most ${mx} s here: half of the shorter of the two shots.`) : null);
+    };
+    function pick(v) {
+      const cur = S.doc.clips[i];
+      if ((cur.trans || 'fade') !== v) { snap(); cur.trans = v; changed({ timeline: true, props: S.clip === i }); }
+      tiles.forEach((tile, idx) => { tile.btn.classList.toggle('is-on', tile.v === v); if (tile.v === v) hot = idx; });
+      stills(); fillDur();
+      document.querySelectorAll('.st-trans').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.i) === i));
+    }
+    const all = () => {
+      const cur = S.doc.clips[i];
+      snap();
+      S.doc.clips.forEach((x, j) => {
+        if (j === 0) return;
+        x.trans = cur.trans || 'fade';
+        if (cur.transDur != null) x.transDur = cur.transDur; else delete x.transDur;
+      });
+      changed({ timeline: true, props: S.clip > 0 });
+      flash(`Every change between shots is now: ${transName(cur.trans)}.`);
+    };
+    const pop = h('div', { id: 'st-pop', class: 'st-pop', role: 'dialog', 'aria-label': `Change into clip ${i + 1}` },
+      h('div', { class: 'st-pop-hd' }, h('strong', {}, `Change into clip ${i + 1}`), h('button', { class: 'st-btn st-btn--s', onclick: closePop }, 'Done')),
+      h('div', { class: 'st-tt-grid' }, tiles.map((t) => t.btn)),
+      durRow,
+      h('button', { class: 'st-btn st-btn--s st-wide', onclick: all }, 'Use for every change'));
+    fillDur();
+    document.body.appendChild(pop);
+    if (!phone() && anchor) {
+      const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth;
+      pop.style.left = `${Math.max(8, Math.min(window.innerWidth - pw - 8, r.left + r.width / 2 - pw / 2))}px`;
+      pop.style.bottom = `${Math.max(8, window.innerHeight - r.top + 10)}px`;
+    }
+    stills();
+    R.preload(S.doc, { resolve, kit: S.kit }).then(stills);
+    popAnim = requestAnimationFrame(loop);
+    setTimeout(() => document.addEventListener('pointerdown', popOutside, true), 0);
   }
 
   /* ---------- saving ---------- */

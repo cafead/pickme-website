@@ -186,6 +186,37 @@ button { cursor: pointer; }
 .st-clip span { position: absolute; left: 4px; bottom: 3px; background: rgba(43,29,20,.75); color: #fff; font-size: 11px; border-radius: 6px; padding: 0 5px; }
 .st-clip.is-on { border-color: #3d7be0; }
 .st-head { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #e0457b; pointer-events: none; }
+/* blocks: several items moved and resized together (Phase 4) */
+.st-sel--set { border-style: dashed; }
+.st-sel-m { position: absolute; border: 1px solid rgba(61,123,224,.55); pointer-events: none; transform-origin: center; }
+.st-layer-block > summary { list-style: none; cursor: pointer; }
+.st-layer-block > summary::-webkit-details-marker { display: none; }
+.st-layer-block > summary .st-layer-name { width: 100%; text-align: left; }
+.st-layer-block.is-on > summary { background: #e6eefb; border-radius: 8px; }
+.st-layer-block .st-layer { margin-left: 14px; }
+.st-more.is-on { background: #3d7be0; color: #fff; border-color: #3d7be0; }
+/* the change between two shots (Phase 2) */
+.st-trans { position: absolute; top: 50%; z-index: 2; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 2px solid #fff; background: var(--brown); color: #fff; font-size: 12px; line-height: 1; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.3); cursor: pointer; }
+.st-trans:hover, .st-trans.is-on { background: #3d7be0; }
+.st-pop { position: fixed; z-index: 45; background: #fff; border-radius: 14px; padding: 12px; width: 548px; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow: auto; box-shadow: 0 14px 40px rgba(0,0,0,.25); display: grid; gap: 10px; }
+.st-pop-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st-tt-grid { display: grid; grid-template-columns: repeat(4, 120px); gap: 8px; justify-content: center; }
+.st-tt { display: grid; gap: 4px; padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; font-size: 12px; color: inherit; cursor: pointer; }
+.st-tt canvas { width: 100%; height: auto; border-radius: 8px; background: #efe6d3; display: block; }
+.st-tt.is-on { border-color: #3d7be0; }
+/* items lane under the clips (Phase 3) */
+.st-lane-wrap { --bar-h: 24px; display: grid; gap: 2px; }
+.st-lane-hd { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted, #6f5b48); }
+.st-lane { position: relative; overflow-y: auto; overflow-x: hidden; }
+.st-lane-in { position: relative; }
+.st-bar { position: absolute; height: calc(var(--bar-h) - 3px); display: flex; align-items: center; background: #e9dcc3; border: 1px solid #c9b28a; border-radius: 6px; font-size: 11px; color: #3b2a1a; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; overflow: hidden; box-sizing: border-box; }
+.st-bar.is-shot { background: #dfe8f7; border-color: #9db4dc; }
+.st-bar.is-on { border: 2px solid #3d7be0; }
+.st-bar.is-hid { opacity: .45; }
+.st-bar-n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; pointer-events: none; }
+.st-bar-e { flex: 0 0 8px; align-self: stretch; cursor: ew-resize; background: rgba(60,40,10,.12); }
+.st-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-seg--big .st-chip { flex: 1 1 30%; min-height: 40px; }
 .st-tl-empty { margin: 0; padding: 18px; text-align: center; border: 1px dashed var(--line-2); border-radius: 10px; }
 .st-tl-music { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; }
 .st-tl-music .st-slider { min-width: 160px; }
@@ -227,6 +258,12 @@ button { cursor: pointer; }
   .st-tl-bar { gap: 6px; }
   .st-time { min-width: 0; font-size: 12px; }
   .st-strip { height: 48px; }
+  .st-trans { width: 30px; height: 30px; margin: -15px 0 0 -15px; font-size: 14px; }
+  .st-pop { left: 0 !important; right: 0; bottom: 0 !important; width: auto; max-width: none; max-height: 70vh; max-height: 70dvh; border-radius: 16px 16px 0 0; padding: 12px 14px 22px; animation: st-up .18s ease-out; }
+  .st-tt-grid { grid-template-columns: repeat(2, 1fr); }
+  .st-lane-wrap { --bar-h: 31px; }
+  .st-bar-e { flex-basis: 14px; }
+  #st-app.has-sheet .st-lane-wrap { display: none; }
   .st-tl-music { gap: 8px; }
   .st-panel, .st-props { order: 2; display: none; flex: 0 0 auto; height: 38vh; height: 38dvh; max-height: none; border: 0; border-top: 1px solid var(--line);
     padding: 0 12px 24px; box-shadow: 0 -6px 18px rgba(60,40,10,.10); }
