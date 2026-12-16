@@ -123,6 +123,8 @@ module.exports = {
     image: photo('1554118811-1e0d58224f24', 1800),
     layout: 'right',
     glass: false,
+    glassText: '',
+    glassXmas: 'Merry Christmas',
     marquee: 'Fresh espresso • Baked cheesecake • Handmade mocktails • Ice cream • Celebration cakes',
   },
   highlights: {

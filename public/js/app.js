@@ -1611,9 +1611,12 @@
     const ok = hero && 'WebGL2RenderingContext' in window && !(navigator.connection && navigator.connection.saveData) && !(mem && mem < 2)
       && (/[?&]glass=1/.test(q) || (!/[?&]glass=0/.test(q) && c.hero && c.hero.glass === true));
     if (!ok) { if (window.PMGlass) window.PMGlass.unmount(); return; }
-    const name = (c.brand && c.brand.name) || 'Pick Me Cafe';
-    if (window.PMGlass) { window.PMGlass.mount(hero, name); return; }
-    window.PMGlassWaiting = [hero, name];
+    // On the glass: the cafe's name, or while the Christmas look is on a Christmas line in red (owner, 16 Dec 2026).
+    const h = c.hero || {};
+    const xmas = Boolean(xmasLook(c));
+    const name = xmas ? (h.glassXmas || 'Merry Christmas') : (h.glassText || (c.brand && c.brand.name) || 'Pick Me Cafe');
+    if (window.PMGlass) { window.PMGlass.mount(hero, name, xmas); return; }
+    window.PMGlassWaiting = [hero, name, xmas];
     if (!document.getElementById('glass-js')) {
       const sc = document.createElement('script'); sc.id = 'glass-js'; sc.src = `/js/glass.js?v=${window.PM_V || ''}`; sc.defer = true; document.head.appendChild(sc);
     }

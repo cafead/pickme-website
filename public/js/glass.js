@@ -10,7 +10,7 @@
  * The loop stops while the photo is off the screen or the tab is hidden, runs at 30 frames a second on phones and
  * draws only the lens's own square of the canvas each frame.
  *
- * window.PMGlass.mount(heroSection, name) / .unmount()
+ * window.PMGlass.mount(heroSection, text, xmas) / .unmount(); xmas = red Christmas lettering.
  */
 (function () {
   'use strict';
@@ -103,11 +103,11 @@ void main() {
     return s;
   }
 
-  function mount(hero, name) {
+  function mount(hero, name, xmas) {
     const media = hero && hero.querySelector('.hero-media');
     const img = media && media.querySelector('img');
     if (!img) return unmount();
-    if (cur && cur.hero === hero && cur.src === img.currentSrc) { cur.label.textContent = name; return; }
+    if (cur && cur.hero === hero && cur.src === img.currentSrc) { cur.label.textContent = name; cur.label.classList.toggle('is-xmas', Boolean(xmas)); return; }
     unmount();
 
     const canvas = document.createElement('canvas');
@@ -128,6 +128,7 @@ void main() {
     label.className = 'glass-label';
     label.setAttribute('aria-hidden', 'true');
     label.textContent = name;
+    label.classList.toggle('is-xmas', Boolean(xmas));
 
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const phone = matchMedia('(pointer: coarse)').matches;
@@ -281,5 +282,5 @@ void main() {
   }
 
   window.PMGlass = { mount, unmount };
-  if (window.PMGlassWaiting) { const w = window.PMGlassWaiting; window.PMGlassWaiting = null; mount(w[0], w[1]); }
+  if (window.PMGlassWaiting) { const w = window.PMGlassWaiting; window.PMGlassWaiting = null; mount(w[0], w[1], w[2]); }
 }());
