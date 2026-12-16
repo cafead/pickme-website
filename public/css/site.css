@@ -1701,3 +1701,12 @@ button.fp-bank { font: inherit; cursor: pointer; }
 /* 13 Dec 2026: one way of ordering left (admin) = no choice, just this line */
 .co-way { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border: 1px solid var(--line, #e7dcc8); border-radius: 12px; background: #fffdf8; font-weight: 600; }
 .co-way svg { width: 18px; height: 18px; flex: none; color: var(--gold, #b8913e); }
+
+/* Liquid glass lens over the top photo (16 Dec 2026, /js/glass.js). The canvas sits inside the photo (so the photo's
+   fade and position apply); the name is real text placed right after the photo, so it stays under the hero's words
+   and buttons (also with the Christmas look, which lifts every hero child to z-index 3). */
+.glass-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 1.4s var(--ease); }
+.hero > .glass-label { position: absolute !important; left: 0; top: 0; width: auto; margin: 0; z-index: -1; pointer-events: none; white-space: nowrap; font: 500 1em var(--f-display); letter-spacing: .05em;
+  color: #FFFDF8; text-shadow: 0 1px 2px rgba(40, 26, 12, .35), 0 2px 16px rgba(40, 26, 12, .45); opacity: 0; transition: opacity 1.4s var(--ease) .2s; will-change: transform; }
+.glass-canvas.is-on, .glass-label.is-on { opacity: 1; }
+.hero--full .glass-label { opacity: 0 !important; }

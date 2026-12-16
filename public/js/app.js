@@ -1599,6 +1599,24 @@
     schoolScroll();
     navHeight();
     applyXmas(c);
+    heroGlass(c);
+  }
+  // Liquid glass lens over the top photo (16 Dec 2026, /js/glass.js): Edit website > Home > "Liquid glass lens",
+  // or ?glass=1 / ?glass=0 to try it either way. Only on the home page, with WebGL2, not with Data saver or on phones
+  // with under 2 GB of memory; reduced motion gets one still lens.
+  function heroGlass(c) {
+    const q = location.search;
+    const hero = PAGE === 'home' ? $('#hero') : null;
+    const mem = navigator.deviceMemory;
+    const ok = hero && 'WebGL2RenderingContext' in window && !(navigator.connection && navigator.connection.saveData) && !(mem && mem < 2)
+      && (/[?&]glass=1/.test(q) || (!/[?&]glass=0/.test(q) && c.hero && c.hero.glass === true));
+    if (!ok) { if (window.PMGlass) window.PMGlass.unmount(); return; }
+    const name = (c.brand && c.brand.name) || 'Pick Me Cafe';
+    if (window.PMGlass) { window.PMGlass.mount(hero, name); return; }
+    window.PMGlassWaiting = [hero, name];
+    if (!document.getElementById('glass-js')) {
+      const sc = document.createElement('script'); sc.id = 'glass-js'; sc.src = `/js/glass.js?v=${window.PM_V || ''}`; sc.defer = true; document.head.appendChild(sc);
+    }
   }
   // The top bar is taller when the closed notice or the table bar shows; the menu tabs stick just under it.
   function navHeight() {

@@ -513,3 +513,8 @@ The website of Pick Me Cafe, Sigreni, Hetauda-12, Makawanpur, Nepal (open 7 AM t
   - `still: true` (items drawn whole) is for the paused editor, the cover picture, thumbnails and template previews only, never for MP4 frames.
   - Clicking photos in a reel always adds new clips; "Swap this clip's photo or video" (`S.swap`) replaces one.
   - Phones (960 px or narrower): the left panel and the settings are bottom sheets (`sheet('panel' | 'props' | '')`, `.is-sheet`), the section buttons are a row at the bottom, and the picture stays big. Tests: `.task-notes/.../plan/tests` (timing-render, timing-editor, timing-export, faults-check) with `STRICT=1` at 360, 412 and 1400 px.
+
+## Liquid glass lens on the top photo (16 Dec 2026, branch `claude/project-thread-3d18ve`; NOT live until the owner says push)
+- `public/js/glass.js` (`PMGlass.mount(hero, name)` / `unmount()`), loaded by `heroGlass(c)` in app.js after each render, only on the home page, with WebGL2, without Data saver and with 2 GB of memory or more. On when `hero.glass` is true (Edit website > Home > "Liquid glass lens over the photo", default off) or with `?glass=1`; `?glass=0` turns it off.
+- One fragment shader draws a rounded glass pill over the photo (convex bend at the rim, light colour split, light frost, top-left rim light, soft shadow), scissored to the lens; the cafe's name is a real text element (`.glass-label`, placed right after `.hero-media` so it stays under the hero's words, also with the Christmas look). The photo is read again with crossOrigin (a photo on another site without CORS = no lens).
+- Drifts slowly; on a computer it follows the mouse over the photo; 30 fps on phones; stops off screen or in a hidden tab; reduced motion = one still lens.
