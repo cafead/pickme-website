@@ -417,3 +417,6 @@ button { cursor: pointer; }
 .st-ask-skip { color: #8a5a2b; }
 .st-note.st-bad { background: #fdecea; border-color: #f2b8b0; color: #8c1d12; }
 .st-note.st-ask-used { background: none; border: 0; padding: 0; color: #6b5a4a; }
+
+.st-compare { margin-bottom: 8px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.st-compare.is-on { background: var(--st-accent, #2a6); color: #fff; }

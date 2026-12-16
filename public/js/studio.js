@@ -224,7 +224,9 @@
   }
 
   /* ---------- changes and undo ---------- */
+  let endCompare = null; // puts the adjustments back if a save or Undo happens while comparing
   function snap(key) {
+    if (endCompare) endCompare();
     if (fitTimer) flushFit();
     const now = Date.now();
     if (key && key === S.lastKey && now - S.lastAt < 1200) { S.lastAt = now; return; }
@@ -267,6 +269,7 @@
     if (o && o.layers) renderLayers();
   }
   function undoRedo(back) {
+    if (endCompare) endCompare();
     closePop();
     const from = back ? S.undo : S.redo, to = back ? S.redo : S.undo;
     if (!from.length) return;
@@ -1849,7 +1852,16 @@
     const a = target.adj;
     const sl = (k, label, min, max) => slider(label, a[k] || 0, min == null ? -100 : min, max == null ? 100 : max, 1, setter(a, k, id));
     const looks = h('div', { class: 'st-chips st-chips--looks' }, TP.LOOKS.map((lk) => h('button', { class: 'st-chip', onclick: () => { snap(); target.adj = clone(lk.adj); changed({ props: true }); } }, lk.name)));
+    // Hold to compare: shows the photo without any adjustments while pressed. Nothing is saved or added to Undo.
+    let held = null;
+    const show = () => { if (held) return; held = target.adj; target.adj = {}; endCompare = hide; cmp.classList.add('is-on'); draw(); };
+    const hide = () => { if (!held) return; target.adj = held; held = null; endCompare = null; cmp.classList.remove('is-on'); draw(); };
+    const cmp = h('button', { class: 'st-btn st-wide st-compare', type: 'button', 'aria-label': 'Hold to see the photo before your changes',
+      onpointerdown: (e) => { e.preventDefault(); show(); }, onpointerup: hide, onpointerleave: hide, onpointercancel: hide, onblur: hide,
+      onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); show(); } }, onkeyup: hide,
+      oncontextmenu: (e) => e.preventDefault() }, 'Hold to compare with the original');
     return [
+      cmp,
       sec('Looks', [looks]),
       sec('Light', [sl('exposure', 'Exposure'), sl('brightness', 'Brightness'), sl('contrast', 'Contrast'), sl('highlights', 'Highlights'), sl('shadows', 'Shadows'), sl('whites', 'Whites'), sl('blacks', 'Blacks')]),
       sec('Colour', [sl('warmth', 'Warmth'), sl('tint', 'Tint'), sl('vibrance', 'Vibrance'), sl('saturation', 'Saturation')]),
@@ -2722,6 +2734,7 @@
   // What was sent is remembered, so a change made while the save is on its way still counts as not saved.
   let saving = null, thumbAt = 0;
   async function saveDesign(asCopy, quiet) {
+    if (endCompare) endCompare();
     if (saving) { await saving.catch(() => {}); if (quiet && !S.dirty) return; }
     const meta = S.meta, doc = S.doc;
     const name = (meta.name || '').trim() || 'Untitled';
