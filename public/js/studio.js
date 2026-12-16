@@ -56,6 +56,7 @@
     sel: null, clip: -1, zoom: 0.5, tab: 'templates', cat: 'All',
     undo: [], redo: [], lastKey: '', lastAt: 0, dirty: false,
     t: 0, playing: false, editing: null, clipboard: null, drag: null,
+    swap: -1, lastLen: 0, sheet: '',
   };
   const resolve = (src) => (!src || src[0] === '@' ? '' : src);
   const layer = (id) => (S.doc.layers || []).find((l) => l.id === id) || null;
@@ -63,7 +64,8 @@
   const isReel = () => S.doc && S.doc.kind === 'reel';
   const measureCtx = document.createElement('canvas').getContext('2d');
   const boxH = (l) => (l.type === 'text' ? Math.max(l.h, R.layoutText(measureCtx, l, S.kit).height) : l.h);
-  const visibleAt = (l, t) => !isReel() || t == null || ((l.t0 == null || t >= l.t0) && (l.t1 == null || t <= l.t1));
+  const visibleAt = (l, t) => !isReel() || t == null || (l.t1 == null || l.t0 == null || Number(l.t1) > Number(l.t0)) && ((l.t0 == null || t >= l.t0) && (l.t1 == null || t <= l.t1));
+  const reelLen = () => R.reelLength(S.doc);
 
   /* ---------- start ---------- */
   function login(msg) {
@@ -127,7 +129,10 @@
   function today() { const d = new Date(); return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}`; }
   function setDoc(doc, meta) {
     stop();
+    R.normalizeDoc(doc, uid);
     S.doc = doc;
+    S.lastLen = doc.kind === 'reel' ? R.reelLength(doc) : 0;
+    S.swap = -1;
     S.meta = Object.assign({ id: '', name: 'Untitled', store: 'designs', from: '', cat: '' }, meta);
     S.sel = null; S.clip = -1; S.t = 0; S.undo = []; S.redo = []; S.dirty = false;
     $('#st-name').value = S.meta.name;
@@ -168,6 +173,15 @@
     S.lastKey = key || ''; S.lastAt = now;
   }
   function changed(o) {
+    if (isReel()) {
+      const len = R.reelLength(S.doc);
+      if (S.lastLen && Math.abs(len - S.lastLen) > 1e-6) {
+        const moved = R.fitTimes(S.doc, S.lastLen);
+        if (moved) flash(moved === 1 ? '1 item was past the new end of the reel, so it now starts 1 second before the end.' : `${moved} items were past the new end of the reel, so they now start 1 second before the end.`);
+        if (S.t > len) S.t = len;
+      }
+      S.lastLen = len;
+    }
     S.dirty = true; lastEditAt = Date.now();
     $('#st-state').textContent = 'Not saved';
     refresh();
@@ -180,6 +194,7 @@
     if (!from.length) return;
     to.push(JSON.stringify(S.doc));
     S.doc = JSON.parse(from.pop());
+    S.lastLen = isReel() ? R.reelLength(S.doc) : 0;
     if (S.sel && !layer(S.sel)) S.sel = null;
     if (S.clip >= (S.doc.clips || []).length) S.clip = -1;
     S.lastKey = '';
@@ -214,7 +229,8 @@
     const wrap = $('#st-stage-wrap');
     if (!wrap || !S.doc) return;
     if (!keep) {
-      const aw = Math.max(200, wrap.clientWidth - 48), ah = Math.max(200, wrap.clientHeight - 48);
+      const m = wrap.clientWidth < 700 ? 12 : 48;
+      const aw = Math.max(120, wrap.clientWidth - m), ah = Math.max(120, wrap.clientHeight - m);
       S.zoom = Math.max(0.05, Math.min(aw / S.doc.w, ah / S.doc.h, 2));
     }
     const c = $('#st-canvas');
@@ -277,6 +293,14 @@
     if (S.editing) endEdit();
     S.sel = id;
     if (id) S.clip = -1;
+    const l = id ? layer(id) : null;
+    if (l && isReel() && !visibleAt(l, S.t)) {
+      const t0 = l.t0 == null ? 0 : Number(l.t0), t1 = l.t1 == null ? reelLen() : Number(l.t1);
+      stop();
+      S.t = round(Math.min(reelLen(), t0 + Math.min(0.5, Math.max(0, (t1 - t0) / 2))), 2);
+      R.seekReel(S.doc, S.t, resolve).then(draw);
+    }
+    if (id) sheet('props'); else if (S.sheet === 'props') sheet('');
     renderProps();
     renderLayers();
     renderTimeline();
@@ -418,14 +442,16 @@
       l.x = Math.round((S.doc.w - l.w) / 2);
       if (!(o && o.keepY)) l.y = Math.round((S.doc.h - (l.h || 0)) / 2);
     }
-    if (isReel() && l.t0 == null) {
-      // A new item shows from the play line to the end, so it is on the picture straight away.
-      const len = round(R.reelLength(S.doc), 1);
+    if (isReel() && l.t0 == null && l.t1 == null) {
+      // A new item shows from the play line to the end of the reel (no end time, so it follows the reel's length).
+      const len = R.reelLength(S.doc);
       const at = round(Math.max(0, Math.min(Number(S.t) || 0, len - 0.5)), 1);
-      l.t0 = at; l.t1 = len; l.anim = l.anim || 'fade';
+      if (at > 0) l.t0 = at;
+      l.anim = l.anim || 'fade';
     }
     S.doc.layers.push(l);
     S.sel = l.id;
+    sheet('props');
     changed({ props: true, layers: true });
     return l;
   }
@@ -442,16 +468,22 @@
     const l = selLayer();
     if (isReel()) {
       if (m.kind === 'audio') return setMusic(m);
-      if (S.clip >= 0 && S.doc.clips[S.clip]) {
+      if (S.swap >= 0 && S.doc.clips[S.swap]) {
+        const i = S.swap;
         snap();
-        Object.assign(S.doc.clips[S.clip], { src: m.url, type: m.kind === 'video' ? 'video' : 'image', vstart: 0 });
-        if (m.kind === 'video' && m.dur) S.doc.clips[S.clip].dur = Math.min(round(m.dur, 1), Math.max(1, S.doc.clips[S.clip].dur));
+        Object.assign(S.doc.clips[i], { src: m.url, type: m.kind === 'video' ? 'video' : 'image', vstart: 0 });
+        if (m.kind === 'video' && m.dur) S.doc.clips[i].dur = Math.min(round(m.dur, 1), Math.max(1, S.doc.clips[i].dur));
+        S.swap = -1; S.clip = i; S.sel = null;
+        flash(`Clip ${i + 1} now uses that ${m.kind === 'video' ? 'video' : 'photo'}.`);
+        if (S.tab === 'photos') renderPanel();
         return changed({ props: true, timeline: true });
       }
       if (l && l.type === 'image' && m.kind === 'image') { snap(); l.src = m.url; return changed({ props: true }); }
       snap();
       S.doc.clips.push({ id: uid('c'), src: m.url, type: m.kind === 'video' ? 'video' : 'image', dur: m.kind === 'video' && m.dur ? Math.min(4, round(m.dur, 1)) : 2.5, motion: 'in', trans: 'fade', adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 }, vstart: 0 });
-      S.clip = S.doc.clips.length - 1; S.sel = null;
+      // The new clip is not "chosen", so the next click adds another clip instead of replacing this one.
+      S.clip = -1; S.sel = null;
+      flash(`Added as clip ${S.doc.clips.length}. Click more photos to add more.`);
       return changed({ props: true, timeline: true, layers: true });
     }
     if (m.kind === 'video') return flash('Videos go in reels. Start a reel from Templates.', true);
@@ -471,7 +503,7 @@
     S.doc.layers = S.doc.layers.filter((l) => l.group !== kind);
     const made = kind === 'header' ? item.make(S.doc.w, S.kit) : item.make(S.doc.w, S.doc.h, S.kit);
     const ls = made.map((l) => Object.assign(clone(l), { id: uid(), group: kind }));
-    if (isReel()) ls.forEach((l) => { l.t0 = 0; l.t1 = round(R.reelLength(S.doc), 1); l.anim = 'fade'; });
+    if (isReel()) ls.forEach((l) => { delete l.t0; delete l.t1; l.anim = l.anim || 'fade'; }); // the whole reel, however long it gets
     if (kind === 'header') S.doc.layers.push(...ls); else S.doc.layers.push(...ls);
     S.sel = null;
     changed({ props: true, layers: true });
@@ -524,15 +556,33 @@
     document.addEventListener('keydown', onKey);
     document.addEventListener('click', (e) => { if (!e.target.closest('.st-menu')) document.querySelectorAll('.st-menu[open]').forEach((m) => m.removeAttribute('open')); });
     window.addEventListener('resize', () => fit());
-    setTab('templates');
+    window.addEventListener('resize', () => { if (!phone() && S.sheet) sheet(''); });
+    setTab('templates', true);
   }
   function closeMenus() { document.querySelectorAll('.st-menu[open]').forEach((m) => m.removeAttribute('open')); }
   function renderAll() { renderDownloads(); renderPanel(); renderProps(); renderTimeline(); }
-  function setTab(id) {
+  function setTab(id, quiet) {
+    const again = S.tab === id && S.sheet === 'panel';
+    if (id !== 'photos') S.swap = -1;
     S.tab = id;
     document.querySelectorAll('.st-tab').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === id));
     renderPanel();
+    if (!quiet && phone()) sheet(again ? '' : 'panel');
   }
+  // On a phone the left panel and the settings open as sheets from the bottom, one at a time, under the picture.
+  const phone = () => window.matchMedia('(max-width: 960px)').matches;
+  function sheet(name) {
+    if (!phone()) name = '';
+    if ((name || '') === S.sheet) return;
+    S.sheet = name || '';
+    const p = $('#st-panel'), q = $('#st-props');
+    if (p) p.classList.toggle('is-sheet', S.sheet === 'panel');
+    if (q) q.classList.toggle('is-sheet', S.sheet === 'props');
+    const app = $('#st-app');
+    if (app) { app.classList.toggle('has-sheet', Boolean(S.sheet)); app.classList.toggle('sheet-panel', S.sheet === 'panel'); }
+    requestAnimationFrame(() => fit());
+  }
+  const sheetHead = (title, name) => h('div', { class: 'st-sheet-hd' }, h('strong', {}, title), h('button', { class: 'st-btn st-btn--s', onclick: () => sheet('') }, 'Done'));
 
   /* ---------- keyboard ---------- */
   function onKey(e) {
@@ -545,7 +595,7 @@
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undoRedo(false); return; }
     if (mod && e.key.toLowerCase() === 'd' && l) { e.preventDefault(); duplicate(l); return; }
     if (mod && e.key.toLowerCase() === 'c' && l) { S.clipboard = clone(l); return; }
-    if (mod && e.key.toLowerCase() === 'v' && S.clipboard) { e.preventDefault(); const c = clone(S.clipboard); c.x += 30; c.y += 30; addLayer(c, { center: false }); return; }
+    if (mod && e.key.toLowerCase() === 'v' && S.clipboard) { e.preventDefault(); const c = clone(S.clipboard); c.x += 30; c.y += 30; delete c.t0; delete c.t1; addLayer(c, { center: false }); return; }
     if (e.key === ' ' && isReel()) { e.preventDefault(); togglePlay(); return; }
     if (e.key === 'Escape') { select(null); return; }
     if (!l) {
@@ -588,7 +638,8 @@
     const p = $('#st-panel');
     if (!p || !S.data) return;
     const fn = { templates: panelTemplates, photos: panelPhotos, text: panelText, elements: panelElements, brand: panelBrand, mine: panelMine }[S.tab];
-    p.replaceChildren(...[].concat(fn()).flat(Infinity).filter((k) => k != null && k !== false));
+    const name = (TABS.find((t) => t[0] === S.tab) || [])[1] || '';
+    p.replaceChildren(sheetHead(name, 'panel'), ...[].concat(fn()).flat(Infinity).filter((k) => k != null && k !== false));
   }
   const H2 = (t, extra) => h('div', { class: 'st-h2' }, h('h2', {}, t), extra || null);
   // A small rendered preview of a design (templates, headers, footers).
@@ -597,7 +648,7 @@
     const k = width / doc.w;
     c.width = Math.round(doc.w * k * 2); c.height = Math.round(doc.h * k * 2);
     c.style.aspectRatio = `${doc.w} / ${doc.h}`;
-    const paint = () => R.renderDoc(c.getContext('2d'), doc, { scale: k * 2, preview: false, resolve, kit: S.kit, t });
+    const paint = () => R.renderDoc(c.getContext('2d'), doc, { scale: k * 2, preview: false, resolve, kit: S.kit, t, still: true });
     paint();
     R.preload(doc, { resolve, kit: S.kit }).then(paint);
     return c;
@@ -679,11 +730,13 @@
     const file = h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg', hidden: true, onchange: (e) => uploadFiles([...e.target.files]) });
     const l = selLayer();
     const hint = isReel()
-      ? (S.clip >= 0 ? 'Click a photo or video to swap it into the chosen clip.' : 'Click photos or videos to add them to the reel. Click music to use it.')
+      ? 'Each photo or video you click is added as a new clip at the end of the reel. Click music to use it.'
       : (l && l.type === 'image' ? 'Click a photo to put it in the chosen frame.' : 'Click a photo to add it, or drag it onto a frame.');
     return [
       h('div', { class: 'st-upload' }, file, h('button', { class: 'st-btn st-btn--main st-wide', onclick: () => file.click() }, 'Upload photos, videos or music'), h('p', { class: 'st-hint' }, 'Full quality is kept. iPhone photos (HEIC) are changed to JPG for you. Videos: MP4 or MOV.')),
-      h('p', { class: 'st-hint st-hint--tip' }, hint),
+      isReel() && S.swap >= 0 && S.doc.clips[S.swap]
+        ? h('div', { class: 'st-swapbar' }, h('span', {}, `Click a photo or video to put it in clip ${S.swap + 1}.`), h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; renderPanel(); } }, 'Cancel'))
+        : h('p', { class: 'st-hint st-hint--tip' }, hint),
       H2(`Your photos (${imgs.length})`),
       imgs.length ? h('div', { class: 'st-tiles' }, imgs.map(mediaTile)) : h('p', { class: 'st-hint' }, 'No photos yet.'),
       vids.length ? [H2(`Videos (${vids.length})`), h('div', { class: 'st-tiles' }, vids.map(mediaTile))] : null,
@@ -912,7 +965,7 @@
   }
   function num(label, value, onSet, o) {
     o = o || {};
-    return h('label', { class: 'st-field st-field--num' }, h('span', {}, label), h('input', { class: 'st-input', type: 'number', value: round(value, o.dec == null ? 0 : o.dec), step: o.step || 1, min: o.min, max: o.max, oninput: (e) => { const v = Number(e.target.value); if (!isNaN(v) && e.target.value !== '') onSet(v); } }));
+    return h('label', { class: 'st-field st-field--num' }, h('span', {}, label), h('input', { class: 'st-input', type: 'number', value: round(value, o.dec == null ? 0 : o.dec), step: o.step || 1, min: o.min, max: o.max, oninput: (e) => { const v = Number(e.target.value); if (!isNaN(v) && e.target.value !== '') onSet(v); }, onchange: o.done ? () => o.done() : null }));
   }
   function slider(label, value, min, max, step, onSet, unit) {
     const out = h('output', {}, `${round(value, step < 1 ? 1 : 0)}${unit || ''}`);
@@ -1022,7 +1075,7 @@
     if (l) body = layerProps(l);
     else if (isReel() && S.clip >= 0 && S.doc.clips[S.clip]) body = clipProps(S.doc.clips[S.clip], S.clip);
     else body = pageProps();
-    p.replaceChildren(...[].concat(body).filter(Boolean), h('div', { id: 'st-layers', class: 'st-layers' }));
+    p.replaceChildren(sheetHead(l ? 'Settings' : (isReel() && S.clip >= 0 ? `Clip ${S.clip + 1}` : 'Page'), 'props'), ...[].concat(body).filter(Boolean), h('div', { id: 'st-layers', class: 'st-layers' }));
     renderLayers();
   }
   // A copy of a design in another size. Full-page photos and shapes fill the new page, full-width bands stay full
@@ -1047,7 +1100,8 @@
       else ny = Math.round(cy * ky - nh / 2);
       if (l.size) l.size = round(l.size * k, 1);
       if (l.pad) l.pad = round(l.pad * k, 1);
-      if (l.sw) l.sw = round(l.sw * k, 1);
+      if (l.strokeW) l.strokeW = round(l.strokeW * k, 1);
+      if (l.dash) l.dash = round(l.dash * k, 1);
       if (l.radius && l.type !== 'image') l.radius = round(l.radius * k, 1);
       l.x = nx; l.y = ny; l.w = nw; l.h = nh;
     }
@@ -1120,16 +1174,33 @@
     const out = [h('h3', { class: 'st-props-h' }, type, l.group ? h('small', {}, ` · ${l.group}`) : null)];
     if (isReel()) {
       // When it shows comes first in a reel, so it is easy to find.
-      const len = round(R.reelLength(S.doc), 1);
+      const len = round(reelLen(), 2);
       const at = () => round(Math.max(0, Math.min(Number(S.t) || 0, len)), 1);
-      const setT = (k, v, typing) => { snap(`p:${id}:${k}`); l[k] = v; if (l.t1 != null && l.t0 != null && l.t1 < l.t0 + 0.2) { if (k === 't0') l.t1 = Math.min(len, round(v + 0.5, 1)); else l.t0 = Math.max(0, round(v - 0.5, 1)); } changed(typing ? undefined : { props: true }); };
-      const from = l.t0 == null ? 0 : l.t0, to = l.t1 == null ? len : l.t1;
+      const say = () => `On the picture from ${round(l.t0 || 0, 1)} s ${l.t1 == null ? 'to the end' : `to ${round(l.t1, 1)} s`}. The reel is ${round(len, 1)} s long.`;
+      const hint = h('p', { class: 'st-hint' }, say());
+      // From 0 means from the start and Until the reel's length means to the end; both are stored as "no time", so
+      // they keep working when clips get longer or shorter.
+      const setT = (k, v, typing) => {
+        v = Number(v);
+        if (!isFinite(v)) return;
+        snap(`p:${id}:${k}`);
+        if (k === 't0') { v = Math.max(0, Math.min(len - 0.1, v)); if (v <= 0.001) delete l.t0; else l.t0 = round(v, 2); }
+        else { v = Math.max((l.t0 || 0) + 0.1, Math.min(len, v)); if (v >= len - 0.05) delete l.t1; else l.t1 = round(v, 2); }
+        const a = l.t0 || 0;
+        if (l.t1 != null && l.t1 < a + 0.2) {
+          if (k === 't0') { const n = a + 0.5; if (n >= len - 0.05) delete l.t1; else l.t1 = round(n, 2); }
+          else { const n = l.t1 - 0.5; if (n <= 0.001) delete l.t0; else l.t0 = round(n, 2); }
+        }
+        hint.textContent = say();
+        changed(typing ? { layers: true } : { props: true });
+      };
+      const done = () => renderProps();
       out.push(sec('When it shows', [
-        h('p', { class: 'st-hint' }, `On the picture from ${from} s to ${to} s of ${len} s.`),
-        h('div', { class: 'st-row' }, num('From (s)', from, (v) => setT('t0', v, true), { step: 0.1, dec: 1, min: 0, max: len }), num('Until (s)', to, (v) => setT('t1', v, true), { step: 0.1, dec: 1, min: 0, max: len })),
+        hint,
+        h('div', { class: 'st-row' }, num('From (s)', l.t0 || 0, (v) => setT('t0', v, true), { step: 0.1, dec: 1, min: 0, max: len, done }), num('Until (s)', l.t1 == null ? len : l.t1, (v) => setT('t1', v, true), { step: 0.1, dec: 1, min: 0, max: len, done })),
         h('button', { class: 'st-btn st-wide', onclick: () => setT('t0', at()) }, 'Start at the play line'),
         h('button', { class: 'st-btn st-wide', onclick: () => setT('t1', at()) }, 'End at the play line'),
-        h('button', { class: 'st-link', onclick: () => { snap(); l.t0 = 0; l.t1 = len; changed({ props: true }); } }, 'Show it the whole time'),
+        h('button', { class: 'st-link', onclick: () => { snap(); delete l.t0; delete l.t1; changed({ props: true, layers: true }); } }, 'Show it the whole time'),
         select_('Comes in by', l.anim || 'fade', [['fade', 'Fading in'], ['rise', 'Rising up'], ['drop', 'Dropping down'], ['slide', 'Sliding in'], ['pop', 'Popping'], ['zoom', 'Zooming'], ['type', 'Typing'], ['none', 'Just appearing']], S_('anim')),
         h('p', { class: 'st-hint' }, 'Move the play line under the video, then use the buttons. Press play to see it come in.'),
       ]));
@@ -1248,12 +1319,17 @@
     const vlen = med && med.dur ? Number(med.dur) : 0;
     const out = [h('h3', { class: 'st-props-h' }, `Clip ${i + 1}`, h('small', {}, c.type === 'video' ? ' · video' : ' · photo'))];
     out.push(sec('Clip', [
-      h('p', { class: 'st-hint' }, 'To swap it, click a photo or video in Photos on the left.'),
-      h('button', { class: 'st-btn st-wide', onclick: () => setTab('photos') }, 'Choose a photo or video'),
-      slider('Length', c.dur || 2, 0.5, Math.max(10, Math.min(120, Math.ceil(vlen - (c.vstart || 0)) || 10)), 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
+      h('p', { class: 'st-hint' }, 'Press the button, then click a photo or video in Photos to put it in this clip.'),
+      h('button', { class: 'st-btn st-wide', onclick: () => { S.swap = i; S.clip = i; setTab('photos'); } }, 'Swap this clip\'s photo or video'),
+      slider('Length', c.dur || 2, 0.5, vlen ? Math.max(0.5, round(vlen - (c.vstart || 0), 1)) : 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
       select_('Camera move', c.motion || 'in', [['in', 'Slow zoom in'], ['out', 'Slow zoom out'], ['left', 'Pan left'], ['right', 'Pan right'], ['up', 'Pan up'], ['down', 'Pan down'], ['none', 'Still']], setter(c, 'motion', id)),
       i > 0 ? select_('Change into this clip', c.trans || 'fade', [['fade', 'Soft fade'], ['slide', 'Slide across'], ['slideup', 'Slide up'], ['zoom', 'Zoom through'], ['wipe', 'Gold wipe'], ['flash', 'Bright flash'], ['cut', 'Straight cut']], setter(c, 'trans', id)) : null,
-      c.type === 'video' ? num('Start the video at (seconds)', c.vstart || 0, setter(c, 'vstart', id), { step: 0.1, dec: 1, min: 0 }) : null,
+      c.type === 'video' ? num('Start the video at (seconds)', c.vstart || 0, (v) => {
+        snap(`p:${id}:vstart`);
+        c.vstart = round(Math.max(0, vlen ? Math.min(vlen - 0.5, v) : v), 2);
+        if (vlen && (Number(c.dur) || 2) > vlen - c.vstart) c.dur = round(Math.max(0.5, vlen - c.vstart), 2);
+        changed({ timeline: true });
+      }, { step: 0.1, dec: 1, min: 0, max: vlen ? round(vlen - 0.5, 1) : undefined, done: () => renderProps() }) : null,
       c.type === 'video' && vlen ? h('button', { class: 'st-btn st-btn--s st-wide', onclick: () => { snap(); c.dur = round(Math.max(0.5, vlen - (c.vstart || 0)), 2); c.motion = 'none'; changed({ props: true, timeline: true }); } }, `Use the whole video (${round(vlen - (c.vstart || 0), 1)} s)`) : null,
       c.type === 'video' ? h('button', { class: 'st-btn st-btn--s st-wide', title: 'Cuts this clip in two where the play line is, so each shot can get its own colour and sliders', onclick: () => splitClip(i) }, 'Split into two shots at the play line') : null,
       c.type === 'video' ? h('p', { class: 'st-hint' }, 'To fix the colour of one shot in a finished video: use the whole video, play to where a shot starts, press Split, then change that shot\'s sliders.') : null,
@@ -1290,14 +1366,22 @@
     const cs = S.doc.clips;
     if (!cs.length) return;
     snap();
-    const total = cs.reduce((s, c) => s + (Number(c.dur) || 2), 0);
+    const total = R.reelLength(S.doc);
+    const r20 = (v) => Math.round(v * 20) / 20;
     let acc = 0;
-    cs.forEach((c, k) => { c.dur = k === cs.length - 1 ? round(10 - acc, 2) : round((Number(c.dur) || 2) * 10 / total, 2); acc += c.dur; });
+    cs.forEach((c, k) => {
+      const d = Math.max(0.3, Number(c.dur) || 2);
+      c.dur = k === cs.length - 1 ? Math.max(0.3, round(10 - acc, 2)) : Math.max(0.3, round(d * 10 / total, 2));
+      acc += c.dur;
+    });
+    const len = R.reelLength(S.doc);
     for (const l of S.doc.layers) {
-      if (l.t0 != null) l.t0 = round(l.t0 * 10 / total, 1);
-      if (l.t1 != null) l.t1 = Math.min(10, round(l.t1 * 10 / total, 1));
+      if (l.t0 != null) { const v = r20(l.t0 * len / total); if (v <= 0) delete l.t0; else l.t0 = v; }
+      if (l.t1 != null) { const v = r20(l.t1 * len / total); if (v >= len - 0.05) delete l.t1; else l.t1 = Math.max((l.t0 || 0) + 0.3, v); }
     }
-    changed({ props: true, timeline: true });
+    S.lastLen = len;
+    if (S.t > len) S.t = len;
+    changed({ props: true, timeline: true, layers: true });
   }
 
   /* ---------- layers list ---------- */
@@ -1313,7 +1397,7 @@
     box.replaceChildren(
       h('h3', { class: 'st-props-h' }, `Layers (${ls.length})`),
       h('div', { class: 'st-layer-list' }, ls.map((l) => h('div', { class: 'st-layer' + (l.id === S.sel ? ' is-on' : '') + (l.hidden ? ' is-hidden' : '') },
-        h('button', { class: 'st-layer-name', onclick: () => select(l.id) }, layerName(l), l.group ? h('small', {}, l.group) : null),
+        h('button', { class: 'st-layer-name', onclick: () => select(l.id) }, layerName(l), l.group ? h('small', {}, l.group) : null, isReel() ? h('small', { class: 'st-layer-t' }, `${round(l.t0 || 0, 1)} s to ${l.t1 == null ? 'end' : `${round(l.t1, 1)} s`}`) : null),
         h('button', { class: 'st-mini', title: l.hidden ? 'Show' : 'Hide', 'aria-label': l.hidden ? 'Show' : 'Hide', onclick: () => { snap(); l.hidden = !l.hidden || undefined; changed({ layers: true }); } }, l.hidden ? '◌' : '◉'),
         h('button', { class: 'st-mini', title: 'Move up', 'aria-label': 'Move up', onclick: () => arrange(l, 'up') }, '▲'),
         h('button', { class: 'st-mini', title: 'Move down', 'aria-label': 'Move down', onclick: () => arrange(l, 'down') }, '▼')))),
@@ -1328,19 +1412,21 @@
   function play() {
     if (!isReel() || !S.doc.clips.length) return;
     const len = R.reelLength(S.doc);
-    if (S.t >= len - 0.05) S.t = 0;
+    const last = Math.max(0, len - 1 / 30);
+    if (S.t >= last - 0.02) S.t = 0;
     S.playing = true;
     playT0 = performance.now(); playFrom = S.t;
     if (S.doc.audio && S.doc.audio.src) {
       if (audioEl.src.indexOf(S.doc.audio.src) < 0) audioEl.src = S.doc.audio.src;
-      audioEl.volume = Math.max(0, Math.min(1, S.doc.audio.vol == null ? 1 : S.doc.audio.vol));
+      musicGain(len);
       audioEl.currentTime = (Number(S.doc.audio.start) || 0) + S.t;
       audioEl.play().catch(() => {});
     }
     const tick = () => {
       if (!S.playing) return;
       S.t = playFrom + (performance.now() - playT0) / 1000;
-      if (S.t >= len) { S.t = len; stop(); return; }
+      if (S.t >= last) { S.t = last; stop(); return; }
+      musicGain(len);
       R.syncVideos(S.doc, S.t, true, resolve);
       draw();
       timeUi();
@@ -1348,6 +1434,22 @@
     };
     renderTimeline();
     requestAnimationFrame(tick);
+  }
+  // Music plays through Web Audio when it can, so 150% is louder than 100% and the last 1.2 s fade out, as in the MP4.
+  let actx = null, gainNode = null;
+  function musicGain(len) {
+    const a = S.doc.audio;
+    const vol = Math.max(0, a && a.vol != null ? Number(a.vol) : 1);
+    const fade = S.t > len - 1.2 ? Math.max(0, (len - S.t) / 1.2) : 1;
+    try {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) { actx = new AC(); gainNode = actx.createGain(); actx.createMediaElementSource(audioEl).connect(gainNode); gainNode.connect(actx.destination); }
+      }
+      if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
+    } catch { actx = null; gainNode = null; }
+    if (gainNode) { audioEl.volume = 1; gainNode.gain.value = vol * fade; }
+    else audioEl.volume = Math.max(0, Math.min(1, vol * fade));
   }
   function stop() {
     if (!S.playing) return;
@@ -1362,7 +1464,18 @@
     const t = $('#st-time'), sc = $('#st-scrub'), ph = $('#st-head');
     if (t) t.textContent = `${S.t.toFixed(1)} / ${len.toFixed(1)} s`;
     if (sc) sc.value = S.t;
-    if (ph) ph.style.left = `${(S.t / len) * 100}%`;
+    if (ph) {
+      const els = document.querySelectorAll('#st-timeline .st-clip');
+      const tm = R.clipTimes(S.doc);
+      let x = null;
+      if (els.length && els.length === tm.length) {
+        let i = tm.findIndex((c) => S.t >= c.s && S.t < c.e);
+        if (i < 0) i = S.t <= 0 ? 0 : tm.length - 1;
+        const el = els[i], c = tm[i];
+        x = el.offsetLeft + Math.max(0, Math.min(1, (S.t - c.s) / Math.max(0.001, c.e - c.s))) * el.offsetWidth;
+      }
+      ph.style.left = x == null ? `${(S.t / len) * 100}%` : `${x}px`;
+    }
   }
   function renderTimeline() {
     const tl = $('#st-timeline');
@@ -1374,7 +1487,7 @@
     const strip = h('div', { class: 'st-strip' },
       d.clips.map((c, i) => {
         const bg = c.type === 'image' && resolve(c.src) ? { backgroundImage: `url("${resolve(c.src)}")` } : {};
-        return h('button', { class: 'st-clip' + (i === S.clip ? ' is-on' : ''), style: Object.assign({ flex: `${Number(c.dur) || 2} 1 0` }, bg), title: `Clip ${i + 1}`, onclick: () => { S.clip = i; S.sel = null; seek(R.clipTimes(d)[i].s + 0.05); renderProps(); renderTimeline(); } },
+        return h('button', { class: 'st-clip' + (i === S.clip ? ' is-on' : ''), style: Object.assign({ flex: `${Number(c.dur) || 2} 1 0` }, bg), title: `Clip ${i + 1}`, onclick: () => { S.clip = i; S.sel = null; seek(R.clipTimes(d)[i].s + 0.05); renderProps(); renderTimeline(); sheet('props'); } },
           h('span', {}, c.type === 'video' ? '▶ ' : '', `${round(c.dur, 1)} s`));
       }),
       h('div', { id: 'st-head', class: 'st-head' }));
@@ -1389,8 +1502,8 @@
       h('div', { class: 'st-tl-music' },
         d.audio && d.audio.src
           ? [h('span', {}, `♪ ${d.audio.name || 'Music'}`),
-            slider('Volume', Math.round((d.audio.vol == null ? 1 : d.audio.vol) * 100), 0, 150, 1, (v) => { S.doc.audio.vol = v / 100; audioEl.volume = Math.min(1, v / 100); S.dirty = true; lastEditAt = Date.now(); }, '%'),
-            num('Start the song at (s)', d.audio.start || 0, (v) => { S.doc.audio.start = v; S.dirty = true; lastEditAt = Date.now(); }, { step: 0.5, dec: 1, min: 0 }),
+            slider('Volume', Math.round((d.audio.vol == null ? 1 : d.audio.vol) * 100), 0, 150, 1, (v) => { snap('music:vol'); S.doc.audio.vol = v / 100; if (S.playing) musicGain(R.reelLength(S.doc)); changed(); }, '%'),
+            num('Start the song at (s)', d.audio.start || 0, (v) => { snap('music:start'); S.doc.audio.start = Math.max(0, v); changed(); }, { step: 0.5, dec: 1, min: 0 }),
             h('button', { class: 'st-link st-link--bad', onclick: () => { snap(); S.doc.audio = null; stop(); changed({ timeline: true }); } }, 'Remove music')]
           : h('span', { class: 'st-hint' }, 'Music: upload an MP3 or M4A in Photos, then click it. Use music you have the right to use.')),
     );
@@ -1401,7 +1514,7 @@
   async function thumbBlob(doc) {
     doc = doc || S.doc;
     const k = Math.min(1, 520 / Math.max(doc.w, doc.h));
-    const c = await X.render(doc, { mult: k, resolve, kit: S.kit, t: doc.kind === 'reel' ? Math.min(1.6, R.reelLength(doc) / 2) : 0 });
+    const c = await X.render(doc, { mult: k, resolve, kit: S.kit, t: doc.kind === 'reel' ? Math.min(1.6, R.reelLength(doc) / 2) : 0, still: true });
     return X.blobOf(c, 'image/jpeg', 0.85);
   }
   async function save(store, asCopy) {
@@ -1482,7 +1595,7 @@
     const item = (label, fn, note) => h('button', { onclick: (e) => { closeMenus(e); fn(); } }, label, note ? h('small', {}, note) : null);
     const reel = isReel();
     const dl = reel
-      ? [item('MP4 video, 1080p', () => exportReel(1920, false), 'Instagram and TikTok size'), item('MP4 video, 4K', () => exportReel(3840, false), 'Sharper, takes longer'), item('Cover picture (PNG)', () => exportPic('png', 1, false)), item('Design file (.json)', () => X.download(X.designFile(S.doc, S.meta.name), `${fileBase()}.json`))]
+      ? [item('MP4 video, 1080p', () => exportReel(1920, false), 'Instagram and TikTok size'), item('MP4 video, 4K', () => exportReel(3840, false), 'Sharper, takes longer'), item('Cover picture (PNG)', () => exportPic('png', 1, false), 'What shows at the play line'), item('Design file (.json)', () => X.download(X.designFile(S.doc, S.meta.name), `${fileBase()}.json`))]
       : [item('PNG picture', () => exportPic('png', 1, false), 'Best quality'), item('PNG picture, double size', () => exportPic('png', 2, false), 'For big screens and print'), item('JPG picture', () => exportPic('jpg', 1, false), 'Smaller file'), item('PDF with clickable links', () => exportPdf(false)), item('Design file (.json)', () => X.download(X.designFile(S.doc, S.meta.name), `${fileBase()}.json`))];
     const dr = reel
       ? [item('MP4 1080p and the design file', () => exportReel(1920, true)), item('MP4 4K and the design file', () => exportReel(3840, true))]
@@ -1537,7 +1650,7 @@
     const pg = progress(drive ? 'Saving to Google Drive' : 'Making the picture');
     try {
       pg.set(0.3, 'Drawing at full size…');
-      const blob = await X.picture(S.doc, { format, mult, resolve, kit: S.kit, t: isReel() ? Math.min(1.6, R.reelLength(S.doc) / 2) : 0 });
+      const blob = await X.picture(S.doc, { format, mult, resolve, kit: S.kit, t: isReel() ? S.t : 0, still: true });
       const name = `${fileBase()}${mult > 1 ? ' @2x' : ''}.${format}`;
       if (drive) await toDrive([{ name, blob, sub: 'Photos' }, designJson()], pg);
       else if (toShare) shareReady(pg, blob, name);

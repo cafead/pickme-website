@@ -307,20 +307,24 @@ module.exports = function studio(x) {
         if (!text) continue;
         layers.push(Object.assign(box, { type: 'text', text, font: FONT_LIST.includes(l.font) ? l.font : '@body', size: Math.round(num(l.size, 12, 600, 64)), weight: [300, 400, 500, 600, 700, 800].includes(Number(l.weight)) ? Number(l.weight) : 400,
           italic: !!l.italic, upper: !!l.upper, color: col(l.color, '@ink'), align: ['left', 'center', 'right'].includes(l.align) ? l.align : 'center', lh: num(l.lh, 0.8, 2, 1.15), ls: num(l.ls, -5, 40, 0),
-          bgColor: l.bgColor ? col(l.bgColor, undefined) : undefined, pad: l.bgColor ? Math.round(num(l.pad, 0, 80, 16)) : undefined }));
+          bg: (l.bg || l.bgColor) ? col(l.bg || l.bgColor, undefined) : undefined, pad: (l.bg || l.bgColor) ? Math.round(num(l.pad, 0, 80, 16)) : undefined }));
       } else if (l.type === 'image') {
         const slot = Math.round(num(String(l.src || '').replace('@', ''), 1, 6, 1));
-        layers.push(Object.assign(box, { type: 'image', src: `@${slot}`, shape: ['rect', 'round', 'circle', 'arch'].includes(l.shape) ? l.shape : 'rect', radius: Math.round(num(l.radius, 0, 400, 0)) }));
+        // The studio draws "mask" (rect, circle, arch, pill); "round" is a rectangle with soft corners.
+        const shape = String(l.mask || l.shape || 'rect');
+        const mask = ['rect', 'circle', 'arch', 'pill'].includes(shape) ? shape : 'rect';
+        const radius = shape === 'round' && !l.radius ? Math.round(Math.min(box.w, box.h) * 0.08) : Math.round(num(l.radius, 0, 400, 0));
+        layers.push(Object.assign(box, { type: 'image', src: `@${slot}`, mask, radius: mask === 'rect' ? radius : undefined }));
       } else if (l.type === 'rect' || l.type === 'ellipse') {
-        layers.push(Object.assign(box, { type: l.type, fill: col(l.fill, '@accent'), stroke: l.stroke ? col(l.stroke, undefined) : undefined, sw: l.stroke ? Math.round(num(l.sw, 1, 40, 3)) : undefined, radius: l.type === 'rect' ? Math.round(num(l.radius, 0, 400, 0)) : undefined }));
+        layers.push(Object.assign(box, { type: l.type, fill: col(l.fill, '@accent'), stroke: l.stroke ? col(l.stroke, undefined) : undefined, strokeW: l.stroke ? Math.round(num(l.strokeW != null ? l.strokeW : l.sw, 1, 40, 3)) : undefined, radius: l.type === 'rect' ? Math.round(num(l.radius, 0, 400, 0)) : undefined }));
       } else if (l.type === 'line') {
-        layers.push(Object.assign(box, { type: 'line', stroke: col(l.stroke, '@gold'), sw: Math.round(num(l.sw, 1, 30, 3)) }));
+        layers.push(Object.assign(box, { type: 'line', stroke: col(l.stroke, '@gold'), strokeW: Math.round(num(l.strokeW != null ? l.strokeW : l.sw, 1, 30, 3)) }));
       } else if (l.type === 'logo') {
-        layers.push(Object.assign(box, { type: 'logo', tone: l.tone === 'light' ? 'light' : 'dark' }));
+        layers.push(Object.assign(box, { type: 'logo', color: l.tone === 'light' ? '#FFFFFF' : '@ink' }));
       } else if (l.type === 'icon' && ICONS.includes(l.name)) {
         layers.push(Object.assign(box, { type: 'icon', name: l.name, color: col(l.color, '@gold') }));
       } else if (l.type === 'qr') {
-        layers.push(Object.assign(box, { type: 'qr', text: '{website}' }));
+        layers.push(Object.assign(box, { type: 'qr', text: socialLinks().website }));
       }
     }
     for (const l of layers) for (const k of Object.keys(l)) if (l[k] === undefined) delete l[k];

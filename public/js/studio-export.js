@@ -21,7 +21,7 @@
     const ctx = c.getContext('2d', { alpha: false });
     ctx.imageSmoothingQuality = 'high';
     if (doc.kind === 'reel') await R().seekReel(doc, o.t || 0, o.resolve);
-    R().renderDoc(ctx, doc, { scale: mult, resolve: o.resolve, kit: o.kit, t: doc.kind === 'reel' ? (o.t || 0) : undefined });
+    R().renderDoc(ctx, doc, { scale: mult, resolve: o.resolve, kit: o.kit, t: doc.kind === 'reel' ? (o.t || 0) : undefined, still: Boolean(o.still) });
     return c;
   }
   const blobOf = (canvas, type, q) => new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The picture could not be made.'))), type, q));

@@ -441,13 +441,18 @@
   }
 
   /* ---------- one layer ---------- */
-  function animState(l, t) {
+  function animState(l, t, len) {
     // Reels: a layer shows from t0 to t1 (seconds) and comes in / goes out with its animation.
+    // No t0 = from the start, no t1 = to the end. Nothing animates at the very start or end of the reel (16 Dec,
+    // phase 1), and a short window gets a shorter animation so the item is whole for at least its middle third.
     if (t == null || (l.t0 == null && l.t1 == null)) return { a: 1, dx: 0, dy: 0, s: 1, chars: 1 };
-    const t0 = Number(l.t0) || 0, t1 = l.t1 == null ? 1e9 : Number(l.t1);
-    if (t < t0 || t > t1) return null;
-    const D = 0.45;
-    const pin = Math.min(1, (t - t0) / D), pout = Math.min(1, (t1 - t) / D);
+    const t0 = l.t0 == null ? 0 : Number(l.t0) || 0, t1 = l.t1 == null ? Infinity : Number(l.t1);
+    if (!(t1 > t0) || t < t0 || t > t1) return null;
+    const startEdge = l.t0 == null || t0 <= 0;
+    const endEdge = l.t1 == null || (len != null && t1 >= len - 0.01);
+    const win = Math.min(t1, len != null ? len : Infinity) - t0;
+    const D = Number.isFinite(win) ? Math.max(0.02, Math.min(0.45, win / 3)) : 0.45;
+    const pin = startEdge ? 1 : Math.min(1, (t - t0) / D), pout = endEdge ? 1 : Math.min(1, (t1 - t) / D);
     const e = (p) => 1 - Math.pow(1 - p, 3);
     const k = Math.min(e(pin), e(pout));
     const an = l.anim || 'fade';
@@ -456,15 +461,74 @@
     if (an === 'drop') return { a: k, dx: 0, dy: -(1 - k) * 60, s: 1, chars: 1 };
     if (an === 'slide') return { a: k, dx: (1 - e(pin)) * -120 + (1 - e(pout)) * 120, dy: 0, s: 1, chars: 1 };
     if (an === 'pop') { const b = pin < 1 ? 0.6 + 0.4 * e(pin) + Math.sin(pin * Math.PI) * 0.12 : 1; return { a: Math.min(1, pin * 2, e(pout)), dx: 0, dy: 0, s: b * (0.85 + 0.15 * e(pout)), chars: 1 }; }
-    if (an === 'type') return { a: e(pout), dx: 0, dy: 0, s: 1, chars: Math.min(1, (t - t0) / Math.max(0.5, Math.min(1.6, (t1 - t0) * 0.5))) };
+    if (an === 'type') {
+      const typeDur = Number.isFinite(win) ? Math.min(1.6, Math.max(0.15, Math.min(win * 0.6, Math.max(0.5, win * 0.5)))) : 1.6;
+      return { a: e(pout), dx: 0, dy: 0, s: 1, chars: startEdge ? 1 : Math.min(1, (t - t0) / typeDur) };
+    }
     if (an === 'zoom') return { a: k, dx: 0, dy: 0, s: 1.25 - 0.25 * e(pin), chars: 1 };
     return { a: k, dx: 0, dy: 0, s: 1, chars: 1 };
   }
+  // Old or hand-made designs: give missing ids and map field names used by older versions and by "template from a
+  // picture" (bgColor, shape, sw, tone, from/to, volume) to the names the drawing code reads. Run when a design opens.
+  // Older names (from the first "template from a picture" designs) changed to the names the drawing code reads.
+  function oldNames(l) {
+    if (l.bgColor != null) { if (l.bg == null) l.bg = l.bgColor; delete l.bgColor; }
+    if (l.sw != null) { if (l.strokeW == null) l.strokeW = l.sw; delete l.sw; }
+    if (l.type === 'image' && l.shape != null) {
+      if (l.mask == null) l.mask = { round: 'rect', rect: 'rect', circle: 'circle', arch: 'arch', pill: 'pill' }[l.shape] || 'rect';
+      if (l.shape === 'round' && !l.radius) l.radius = Math.round(Math.min(l.w || 0, l.h || 0) * 0.08);
+      delete l.shape;
+    }
+    if (l.type === 'logo' && l.tone != null) { if (l.color == null) l.color = l.tone === 'light' ? '#FFFFFF' : '@ink'; delete l.tone; }
+    return l;
+  }
+  function normalizeLayer(l, mkId) {
+    if (!l || typeof l !== 'object') return l;
+    if (!l.id) l.id = mkId ? mkId('l') : 'l' + Math.random().toString(36).slice(2, 10);
+    oldNames(l);
+    if (l.from != null) { if (l.t0 == null) l.t0 = Number(l.from); delete l.from; }
+    if (l.to != null) { if (l.t1 == null) l.t1 = Number(l.to); delete l.to; }
+    if (l.t0 != null) { l.t0 = Number(l.t0); if (!Number.isFinite(l.t0) || l.t0 <= 0) delete l.t0; }
+    if (l.t1 != null) { l.t1 = Number(l.t1); if (!Number.isFinite(l.t1)) delete l.t1; }
+    return l;
+  }
+  // Keeps item times right after the reel's length changes (a clip added, removed, made longer or shorter):
+  // an item that ran to the old end runs to the new end, and an item that would start after the new end is moved
+  // inside it. Returns how many items were moved. oldLen = the length before the change.
+  function fitTimes(doc, oldLen) {
+    if (!doc || doc.kind !== 'reel') return 0;
+    const len = reelLength(doc);
+    let moved = 0;
+    for (const l of doc.layers || []) {
+      if (l.t0 != null && !(Number(l.t0) > 0)) delete l.t0;
+      if (l.t1 != null && (Number(l.t1) >= oldLen - 0.05 || Number(l.t1) >= len - 0.05)) delete l.t1;
+      if (l.t0 != null && Number(l.t0) >= len - 0.05) {
+        l.t0 = Math.max(0, Math.round((len - 1) * 10) / 10);
+        if (!(l.t0 > 0)) delete l.t0;
+        delete l.t1;
+        moved++;
+      }
+    }
+    return moved;
+  }
+  function normalizeDoc(doc, mkId) {
+    if (!doc || typeof doc !== 'object') return doc;
+    doc.layers = Array.isArray(doc.layers) ? doc.layers : [];
+    for (const l of doc.layers) normalizeLayer(l, mkId);
+    if (doc.kind === 'reel') {
+      doc.clips = Array.isArray(doc.clips) ? doc.clips : [];
+      for (const c of doc.clips) if (c && !c.id) c.id = mkId ? mkId('c') : 'c' + Math.random().toString(36).slice(2, 10);
+      if (doc.audio && doc.audio.volume != null) { if (doc.audio.vol == null) doc.audio.vol = Number(doc.audio.volume); delete doc.audio.volume; }
+      const len = reelLength(doc);
+      fitTimes(doc, len);
+    }
+    return doc;
+  }
   function drawLayer(ctx, l, doc, o) {
     if (l.hidden) return;
-    let st = animState(l, o.t);
+    let st = animState(l, o.t, o.len);
     if (!st) return;
-    // Paused in the editor: show the layer whole while it is on, without its coming-in animation.
+    // Paused in the editor (and the cover picture): show the layer whole while it is on, without its animation.
     if (o.still) st = { a: 1, dx: 0, dy: 0, s: 1, chars: 1 };
     const res = o.resolve || ((s) => s);
     ctx.save();
@@ -616,8 +680,13 @@
       const k = Math.min(1, (o.preview ? 1600 : 8000) / Math.max(w * o.scale, h * o.scale));
       ctx.drawImage(processed(bgi, w * o.scale * k, h * o.scale * k, doc.bgAdj, doc.bgCrop, 'cover', false, bgSrc), 0, 0, w, h);
     }
+    if (doc.kind === 'reel') o.len = reelLength(doc);
     if (doc.kind === 'reel' && doc.clips && doc.clips.length) drawClips(ctx, doc, o.t || 0, o);
-    for (const l of doc.layers || []) if (!(o.skip && l.id === o.skip)) drawLayer(ctx, l, doc, o);
+    for (const l of doc.layers || []) {
+      if (!l || (o.skip && l.id === o.skip)) continue;
+      if (l.bgColor != null || l.sw != null || l.shape != null || l.tone != null) oldNames(l);
+      drawLayer(ctx, l, doc, o);
+    }
     drawFx(ctx, doc, doc.kind === 'reel' ? (o.t || 0) : 0.5, w, h);
     if (doc.kind === 'reel' && doc.fadeOut && o.t != null) {
       const left = reelLength(doc) - o.t;
@@ -630,7 +699,13 @@
   const TRANS = 0.5; // seconds a transition takes (inside the end of the clip before it)
   function reelLength(doc) { return Math.max(0.5, (doc.clips || []).reduce((s, c) => s + Math.max(0.3, Number(c.dur) || 2), 0)); }
   // Each clip: start s, end e, and pre = how long it already shows before s (during the transition into it).
-  function clipTimes(doc) { let t = 0; return (doc.clips || []).map((c, k) => { const s = t; t += Math.max(0.3, Number(c.dur) || 2); return { c, s, e: t, pre: k > 0 && (c.trans || 'fade') !== 'cut' ? TRANS : 0 }; }); }
+  // The change into a clip takes TRANS seconds, or half the shorter of the two clips when one is very short.
+  function clipTimes(doc) {
+    let t = 0;
+    const cs = doc.clips || [];
+    const d = (c) => Math.max(0.3, Number(c.dur) || 2);
+    return cs.map((c, k) => { const s = t; t += d(c); return { c, s, e: t, pre: k > 0 && (c.trans || 'fade') !== 'cut' ? Math.min(TRANS, d(c) / 2, d(cs[k - 1]) / 2) : 0 }; });
+  }
   function motionAt(c, p) {
     const e = p < 0 ? 0 : p > 1 ? 1 : p;
     const s = (a, b) => a + (b - a) * (e * e * (3 - 2 * e) * 0.35 + e * 0.65);
@@ -687,14 +762,14 @@
   function drawClips(ctx, doc, t, o) {
     const list = clipTimes(doc);
     const w = doc.w, h = doc.h;
-    const i = Math.max(0, list.findIndex((x) => t >= x.s && t < x.e));
-    const cur = list[i] || list[list.length - 1];
-    const idx = list[i] ? i : list.length - 1;
-    const next = list[idx + 1];
+    let i = list.findIndex((x) => t >= x.s && t < x.e);
+    if (i < 0) i = t < 0 ? 0 : list.length - 1; // at or past the very end: the last clip, with nothing after it
+    const cur = list[i];
+    const next = list[i + 1];
     const into = t - (cur.s - cur.pre);
-    // The transition into the next clip starts TRANS seconds before this one ends.
+    // The change into the next clip starts next.pre seconds before this one ends.
     const tr = next ? (next.c.trans || 'fade') : 'cut';
-    const p = next && tr !== 'cut' ? (t - (cur.e - TRANS)) / TRANS : -1;
+    const p = next && tr !== 'cut' && next.pre > 0 ? (t - (cur.e - next.pre)) / next.pre : -1;
     if (p <= 0) { drawClip(ctx, doc, cur, into, o); return; }
     const e = p * p * (3 - 2 * p);
     const nextLocal = t - (next.s - next.pre);
@@ -757,7 +832,7 @@
   window.StudioRender = {
     THEMES, FONTS, FONT_TOKENS, ICON_NAMES, ADJ_KEYS, TRANS,
     theme, color, fontName, fillText, loadFont, loadImage, logoImage, qrImage, preload, loaded, getVideo, videoReady, seekVideo,
-    processed, hasAdj, cssFilter, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, seekReel, syncVideos, corners, textHeight, layoutText,
+    processed, hasAdj, cssFilter, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, animState, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
     clearCache: () => procCache.clear(),
   };
 })();
