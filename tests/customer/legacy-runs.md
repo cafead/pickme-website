@@ -1,0 +1,1 @@
+- 16 Dec 2026: main 5d4b9a5 (Santa's wheel discount, 2.3.0 code) tried as the store app 2.1.0 (n3) before its over-the-air update
