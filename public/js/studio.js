@@ -1387,29 +1387,23 @@
   }
   // A promo picture found online becomes a new design: same kind of layout, the cafe's own photos, colours and words.
   let picSize = 'post45';
+  // Phase 7: before the picture is read, the owner ticks what to take from it. Layout is always taken.
+  let picOpts = { colors: true, text: 'new', logo: 'mine', photos: 'slots', note: '' };
   function fromPictureBlock() {
     const on = S.data.picture && S.data.picture.on;
-    const msg = h('p', { class: 'st-hint' }, 'Choose a promo picture you like (a screenshot is fine). Only its layout is used: its photos, logo and words are not copied.');
+    const msg = h('p', { class: 'st-hint' }, 'Choose a promo picture you like (a screenshot is fine). Next you choose what to take from it: its layout always, and if you like its colours, words, logo or photos.');
     const inp = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, onchange: async (e) => {
       let f = e.target.files[0];
       e.target.value = '';
       if (!f) return;
       if (!leaveOk()) return;
-      btn.disabled = true; msg.textContent = 'Reading the picture… this takes about 10 to 30 seconds.';
       try {
-        if (isHeic(f)) f = await heicToJpeg(f);
-        const im = await R.loadImage(URL.createObjectURL(f));
+        if (await isHeic(f)) f = await heicToJpeg(f);
+        const url = URL.createObjectURL(f);
+        const im = await R.loadImage(url);
         if (!im) throw new Error('That picture could not be opened.');
-        const k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight));
-        const c = document.createElement('canvas');
-        c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
-        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-        const size = TP.SIZES.find((z) => z.id === picSize) || TP.SIZES[0];
-        const r = await api('POST', '/api/admin/studio/from-picture', { image: c.toDataURL('image/jpeg', 0.88), w: size.w, h: size.h });
-        setDoc(fillSlots(r.doc, pool()), { name: `From a picture · ${today()}` });
-        msg.textContent = 'Done. It is open on the page: change the photos and words, and it saves by itself.';
+        pictureOptions(im, url, msg);
       } catch (x) { msg.textContent = x.message; }
-      btn.disabled = !on;
     } });
     const btn = h('button', { class: 'st-btn st-btn--main st-wide', disabled: on ? null : true, onclick: () => inp.click() }, 'Choose a picture');
     const sizes = TP.SIZES.filter((z) => ['post45', 'square', 'story'].includes(z.id));
@@ -1419,6 +1413,86 @@
       h('div', { class: 'st-chips' }, sizes.map((z) => h('button', { class: 'st-chip' + (picSize === z.id ? ' is-on' : ''), onclick: () => { picSize = z.id; renderPanel(); } }, z.name))),
       h('div', { class: 'st-upload' }, inp, btn), msg,
     ];
+  }
+  function pictureOptions(im, url, msg) {
+    const m = $('#st-modal');
+    const o = Object.assign({}, picOpts);
+    const radios = (key, opts) => h('div', { class: 'st-seg st-seg--col' }, opts.map(([v, n]) => h('label', { class: 'st-radio' },
+      h('input', { type: 'radio', name: `pic-${key}`, value: v, checked: o[key] === v, onchange: () => { o[key] = v; } }), h('span', {}, n))));
+    const note = h('textarea', { class: 'st-input st-area', maxlength: '300', rows: '2', placeholder: 'For example: keep the price list, drop the phone number' });
+    note.value = o.note || '';
+    const left = h('p', { class: 'st-hint' }, '300 characters at most.');
+    note.addEventListener('input', () => { left.textContent = `${300 - note.value.length} characters left.`; });
+    const status = h('p', { class: 'st-hint', role: 'status' });
+    const go = h('button', { class: 'st-btn st-btn--main' }, 'Make the template');
+    const close = () => { m.hidden = true; m.replaceChildren(); URL.revokeObjectURL(url); };
+    go.addEventListener('click', async () => {
+      o.note = note.value.trim().slice(0, 300);
+      picOpts = Object.assign({}, o);
+      go.disabled = true;
+      status.textContent = 'Reading the picture… this takes about 10 to 30 seconds.';
+      try {
+        const doc = await pictureTemplate(im, o, (t) => { status.textContent = t; });
+        close();
+        setDoc(fillSlots(doc, pool()), { name: `From a picture · ${today()}` });
+        msg.textContent = 'Done. It is open on the page: change the photos and words, and it saves by itself.';
+      } catch (x) { status.textContent = x.message; go.disabled = false; }
+    });
+    m.hidden = false;
+    m.replaceChildren(h('div', { class: 'st-dialog st-dialog--pic', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'What to take from the picture' },
+      h('img', { class: 'st-pic-prev', src: url, alt: 'The picture you chose' }),
+      h('div', { class: 'st-pic-opts' },
+        h('h3', {}, 'What to take from it'),
+        check('Layout (always)', true, () => {}),
+        check('Colours', o.colors, (v) => { o.colors = v; }),
+        h('div', { class: 'st-field' }, h('span', {}, 'Words'), radios('text', [['new', 'New words for Pick Me'], ['as', 'Its words, as written'], ['off', 'Leave them for me to write']])),
+        h('div', { class: 'st-field' }, h('span', {}, 'Logo'), radios('logo', [['mine', 'My logo in its place'], ['cut', 'Cut its logo out of the picture'], ['none', 'No logo']])),
+        h('div', { class: 'st-field' }, h('span', {}, 'Photos'), radios('photos', [['slots', 'Empty places for my photos'], ['cut', 'Cut its photos out of the picture']])),
+        h('label', { class: 'st-field' }, h('span', {}, 'Anything else?'), note), left,
+        h('p', { class: 'st-note' }, 'Cut out only logos and photos that are yours to use, such as your own old posts.'),
+        status,
+        h('div', { class: 'st-row st-row--end' }, h('button', { class: 'st-btn', onclick: close }, 'Cancel'), go))));
+    const lay = m.querySelector('.st-pic-opts input[type=checkbox]');
+    if (lay) lay.disabled = true;
+    go.focus();
+  }
+  // Sends the picture with the ticks, then cuts out the logo and photos it was asked to (from the full-size picture,
+  // in this browser) and uploads them like any photo. A piece that cannot be cut stays an empty photo place.
+  async function pictureTemplate(im, o, say) {
+    const k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const size = TP.SIZES.find((z) => z.id === picSize) || TP.SIZES[0];
+    const r = await api('POST', '/api/admin/studio/from-picture', { image: c.toDataURL('image/jpeg', 0.88), w: size.w, h: size.h, copy: { colors: o.colors, text: o.text, logo: o.logo, photos: o.photos }, note: o.note || '' });
+    const doc = r.doc;
+    const cuts = doc.layers.filter((l) => l.cut);
+    let n = 0;
+    for (const l of cuts) {
+      n++;
+      say(`Cutting out ${l.part === 'logo' ? 'the logo' : `photo ${n}`} from your picture…`);
+      try { l.src = await cutPiece(im, l.cut, l.part === 'logo' ? 'logo' : `photo ${n}`); } catch (x) { l.src = l.part === 'logo' ? '' : '@1'; }
+      delete l.cut;
+    }
+    doc.layers = doc.layers.filter((l) => !(l.part === 'logo' && !l.src));
+    for (const l of doc.layers) if (l.part === 'logo') delete l.part;
+    return doc;
+  }
+  async function cutPiece(im, b, label) {
+    const W = im.naturalWidth, H = im.naturalHeight;
+    const sx = Math.round(b.x * W), sy = Math.round(b.y * H);
+    const sw = Math.max(1, Math.min(W - sx, Math.round(b.w * W))), sh = Math.max(1, Math.min(H - sy, Math.round(b.h * H)));
+    const k = Math.min(1, 2400 / Math.max(sw, sh));
+    const c = document.createElement('canvas');
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    c.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    const png = label === 'logo';
+    const blob = await new Promise((res) => c.toBlob(res, png ? 'image/png' : 'image/jpeg', 0.92));
+    if (!blob) throw new Error('cut failed');
+    const q = new URLSearchParams({ name: `Cut from a picture, ${label}`.slice(0, 100), w: c.width, h: c.height, dur: 0 });
+    const m = await api('POST', `/api/admin/studio/media?${q}`, blob, png ? 'image/png' : 'image/jpeg');
+    S.data.media.unshift(m);
+    return m.url;
   }
   const ACCEPT_ALL = 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg';
   function uploadBox(label, accept, note) {

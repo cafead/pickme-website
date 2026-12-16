@@ -391,7 +391,21 @@ button { cursor: pointer; }
 }
 @media (max-width: 400px) {
   .st-top { gap: 2px; padding: 0 6px; }
-  .st-top .st-btn { padding: 0 8px; font-size: 12.5px; }
-  .st-top .st-icon { width: 28px; }
+  .st-top .st-btn { padding: 0 6px; font-size: 12px; }
+  .st-top .st-icon { width: 30px; }
   .st-name { min-width: 28px; }
+}
+
+/* Phase 7: what to take from a picture. Computer: the picture left, the ticks right. Phone: a full-height sheet. */
+.st-dialog--pic { width: min(780px, 100%); max-height: calc(100dvh - 40px); overflow: auto; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: start; gap: 18px; }
+.st-pic-prev { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: #f3ead9; position: sticky; top: 0; }
+.st-pic-opts { display: grid; gap: 10px; min-width: 0; }
+.st-seg--col { flex-direction: column; flex-wrap: nowrap; gap: 4px; border: 0; overflow: visible; }
+.st-radio { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px; cursor: pointer; }
+.st-radio:has(input:checked) { border-color: var(--brown); background: #fbf3e4; }
+.st-row--end { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 960px) {
+  .st-modal:has(.st-dialog--pic) { padding: 0; place-items: stretch; }
+  .st-dialog--pic { grid-template-columns: 1fr; width: 100%; max-height: none; height: 100dvh; border-radius: 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .st-pic-prev { position: static; max-height: 32vh; }
 }
