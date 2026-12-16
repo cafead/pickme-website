@@ -2,7 +2,7 @@
  * Design studio, ready-made designs (15 Dec 2026): sizes, photo looks, photo templates, headers, footers and
  * 10-second reel templates. All original Pick Me Cafe designs (ivory and gold, Marcellus / Allura / Jost).
  * "@1", "@2"... are photo slots: the studio fills them with the newest photos and the owner swaps them.
- * window.StudioTemplates = { SIZES, LOOKS, PHOTO, REELS, HEADERS, FOOTERS, TEXTS, defaultKit }
+ * window.StudioTemplates = { SIZES, LOOKS, PHOTO, REELS, HEADERS, FOOTERS, TEXTS, defaultKit, INTROS, OUTROS, FRAMES }
  */
 (function () {
   'use strict';
@@ -61,7 +61,7 @@
       theme: 'ivory',
       handles: {
         website: 'pickmecafe.com.np', phone: '9768578666',
-        instagram: handle(links.instagram, '@pickme.cafe2026'), tiktok: handle(links.tiktok, '@pickme7461'), facebook: 'Pick Me Cafe',
+        instagram: handle(links.instagram, '@pickme.cafe2026'), tiktok: handle(links.tiktok, '@pickme7461'), facebook: 'Pick Me Cafe', name: 'Pick Me Cafe',
         address: 'Sigreni, Hetauda-12', hours: '7 AM to 8 PM every day',
       },
       links: {
@@ -342,5 +342,119 @@
       ] },
   ];
 
-  window.StudioTemplates = { SIZES, LOOKS, PHOTO, REELS, HEADERS, FOOTERS, TEXTS, defaultKit, T, I, R, E, L, Ic, Lg, Q };
+  /* ---------- Phase 5: intros, outros and frames for reels ----------
+   * An intro or outro is one shot (a clip) plus the items that belong to it. Times on the items are seconds into the shot.
+   * Words use the brand kit ({name}, {address}, {phone}, {website}, {hours}, {instagram}, {tiktok}) so they follow the Brand tab.
+   * The studio ties the items to the shot when it puts the part in the reel (clip.role 'intro' or 'outro'). */
+  const pc = (fill, dur, o) => Object.assign({ type: 'color', fill, dur: dur || 2.5, motion: 'none', trans: 'fade', adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 } }, o || {});
+  const pi = (dur, motion) => ({ type: 'image', src: '@1', dur: dur || 2.5, motion: motion || 'in', trans: 'fade', adj: { exposure: 4, vibrance: 10 }, crop: { zoom: 1, x: 0.5, y: 0.5 } });
+  const INTROS = [
+    { id: 'i-cream', name: 'Logo on cream', make: () => ({ clip: pc('@bg', 2.5), layers: [
+      Lg(390, 640, 300, 312, { color: '@gold', t0: 0.1, anim: 'pop' }),
+      T('{name}', 60, 1000, 960, 110, { font: '@display', size: 92, color: '@ink', t0: 0.5, anim: 'rise' }),
+      T('COFFEE · CAKES · ICE CREAM', 60, 1130, 960, 50, { size: 32, weight: 500, ls: 30, color: '@muted', t0: 0.9, anim: 'fade' }),
+    ] }) },
+    { id: 'i-dark', name: 'Logo on dark', make: () => ({ clip: pc('@dark', 2.5), layers: [
+      Lg(400, 650, 280, 291, { color: '@gold', t0: 0.1, anim: 'zoom' }),
+      L(390, 1000, 300, { stroke: '@gold', strokeW: 2, ends: 'diamond', t0: 0.6, anim: 'fade' }),
+      T('{name}', 60, 1040, 960, 110, { font: '@display', size: 88, color: '@light', t0: 0.7, anim: 'rise' }),
+    ] }) },
+    { id: 'i-photo', name: 'Photo with name', make: () => ({ clip: pi(3, 'in'), layers: [
+      R(0, 1100, 1080, 820, { fill: 'rgba(20,10,0,0)', grad: { c2: 'rgba(20,10,0,0.8)', angle: 180 } }),
+      T('{name}', 60, 1400, 960, 180, { font: '@script', size: 160, color: '#FFFFFF', shadow: 50, t0: 0.3, anim: 'rise' }),
+      T('{address}', 60, 1600, 960, 60, { size: 40, ls: 6, color: '#FFFFFF', shadow: 50, t0: 0.8, anim: 'fade' }),
+    ] }) },
+    { id: 'i-today', name: 'Today at Pick Me', make: () => ({ clip: pi(2.5, 'out'), layers: [
+      T('Today at', 60, 720, 960, 160, { font: '@script', size: 140, color: '#FFFFFF', shadow: 55, t0: 0.2, anim: 'rise' }),
+      T('{name}', 60, 880, 960, 120, { font: '@display', size: 100, color: '#FFFFFF', shadow: 55, t0: 0.6, anim: 'rise' }),
+    ] }) },
+    { id: 'i-offer', name: 'Offer of the day', make: () => ({ clip: pc('@accent', 3, { grad: { c2: '@gold', angle: 160 } }), layers: [
+      T('OFFER OF THE DAY', 60, 640, 960, 60, { size: 40, weight: 600, ls: 30, color: '#FFFFFF', t0: 0.1, anim: 'fade' }),
+      T('20% off', 60, 740, 960, 230, { font: '@display', size: 210, color: '#FFFFFF', shadow: 30, t0: 0.4, anim: 'pop' }),
+      T('on every cake, today only', 60, 1000, 960, 70, { size: 48, color: '#FFFFFF', t0: 0.9, anim: 'rise' }),
+      T('{name}', 60, 1700, 960, 60, { size: 36, ls: 10, color: '#FFF7E8', t0: 1.2, anim: 'fade' }),
+    ] }) },
+    { id: 'i-new', name: 'New on the menu', make: () => ({ clip: pc('@surface', 2.5), layers: [
+      T('NEW', 400, 640, 280, 100, { size: 52, weight: 700, ls: 30, color: '#FFFFFF', bg: '@red', radius: 50, valign: 'middle', t0: 0.1, anim: 'pop' }),
+      T('on the menu', 60, 780, 960, 150, { font: '@script', size: 130, color: '@accent', t0: 0.4, anim: 'rise' }),
+      T('Your new item', 60, 960, 960, 110, { font: '@display', size: 86, color: '@ink', t0: 0.8, anim: 'rise' }),
+    ] }) },
+    { id: 'i-festival', name: 'Festival greeting', make: () => ({ clip: pc('@red', 3, { grad: { c2: '#5E1218', angle: 180 } }), layers: [
+      Ic('snowflake', 140, 520, 110, { color: '#FFFFFF', opacity: 0.8, t0: 0.1, anim: 'fade' }),
+      Ic('snowflake', 830, 1300, 110, { color: '#FFFFFF', opacity: 0.8, t0: 0.1, anim: 'fade' }),
+      T('Merry Christmas', 40, 760, 1000, 200, { font: '@script', size: 170, color: '#FFF4DE', shadow: 30, t0: 0.3, anim: 'rise' }),
+      T('from all of us at {name}', 60, 1000, 960, 70, { size: 46, color: '#F3D98B', t0: 0.9, anim: 'fade' }),
+    ] }) },
+    { id: 'i-title', name: 'Plain title', make: () => ({ clip: pc('@dark', 2), layers: [
+      T('Your title here', 60, 860, 960, 200, { font: '@display', size: 96, color: '@light', t0: 0.2, anim: 'rise' }),
+    ] }) },
+  ];
+  const OUTROS = [
+    { id: 'o-contact', name: 'Address and phone', make: () => ({ clip: pc('@dark', 3), layers: [
+      Lg(430, 560, 220, 229, { color: '@gold', t0: 0.1, anim: 'pop' }),
+      T('{name}', 60, 840, 960, 100, { font: '@display', size: 80, color: '@light', t0: 0.4, anim: 'rise' }),
+      Ic('pin', 220, 1010, 56, { color: '@gold', t0: 0.8, anim: 'fade' }),
+      T('{address}', 290, 1010, 620, 56, { size: 42, align: 'left', valign: 'middle', color: '@light', t0: 0.8, anim: 'fade' }),
+      Ic('phone', 220, 1100, 56, { color: '@gold', t0: 1.1, anim: 'fade' }),
+      T('{phone}', 290, 1100, 620, 56, { size: 42, align: 'left', valign: 'middle', color: '@light', t0: 1.1, anim: 'fade' }),
+    ] }) },
+    { id: 'o-order', name: 'Order online with QR', make: (k) => ({ clip: pc('@bg', 3), layers: [
+      T('Order on', 60, 520, 960, 140, { font: '@script', size: 120, color: '@accent', t0: 0.1, anim: 'rise' }),
+      T('{website}', 60, 670, 960, 90, { font: '@display', size: 70, color: '@ink', t0: 0.4, anim: 'rise', link: k.links.website }),
+      Q(qrLink(k), 365, 860, 350, { t0: 0.8, anim: 'pop', link: qrLink(k) }),
+      T('Scan to order', 60, 1240, 960, 60, { size: 40, weight: 500, color: '@muted', t0: 1, anim: 'fade' }),
+    ] }) },
+    { id: 'o-hours', name: 'Opening hours', make: () => ({ clip: pc('@surface', 2.5), layers: [
+      Ic('coffee', 470, 600, 140, { color: '@accent', t0: 0.1, anim: 'pop' }),
+      T('OPEN EVERY DAY', 60, 820, 960, 60, { size: 44, weight: 600, ls: 30, color: '@muted', t0: 0.4, anim: 'fade' }),
+      T('{hours}', 60, 910, 960, 120, { font: '@display', size: 76, color: '@ink', t0: 0.7, anim: 'rise' }),
+      T('{address}', 60, 1060, 960, 60, { size: 40, color: '@muted', t0: 1, anim: 'fade' }),
+    ] }) },
+    { id: 'o-follow', name: 'Follow us', make: (k) => ({ clip: pc('@ink', 2.5), layers: [
+      T('Follow us', 60, 640, 960, 160, { font: '@script', size: 140, color: '@gold', t0: 0.1, anim: 'rise' }),
+      Ic('instagram', 230, 900, 70, { color: '@light', t0: 0.5, anim: 'fade', link: k.links.instagram }),
+      T('{instagram}', 320, 900, 600, 70, { size: 46, align: 'left', valign: 'middle', color: '@light', t0: 0.5, anim: 'fade', link: k.links.instagram }),
+      Ic('tiktok', 230, 1010, 70, { color: '@light', t0: 0.8, anim: 'fade', link: k.links.tiktok }),
+      T('{tiktok}', 320, 1010, 600, 70, { size: 46, align: 'left', valign: 'middle', color: '@light', t0: 0.8, anim: 'fade', link: k.links.tiktok }),
+    ] }) },
+    { id: 'o-thanks', name: 'Thank you', make: () => ({ clip: pc('@bg', 2.5), layers: [
+      T('Thank you', 60, 760, 960, 190, { font: '@script', size: 170, color: '@accent', t0: 0.1, anim: 'rise' }),
+      T('See you soon at {name}', 60, 980, 960, 70, { size: 46, color: '@ink', t0: 0.6, anim: 'fade' }),
+    ] }) },
+    { id: 'o-logo', name: 'Logo only', make: () => ({ clip: pc('@dark', 2), layers: [
+      Lg(365, 770, 350, 364, { color: '@gold', t0: 0.1, anim: 'zoom' }),
+    ] }) },
+  ];
+  /* A frame sits around every shot of the reel: the shots are drawn inside doc.win (a rounded window), the frame's
+   * items are whole-reel items marked part: 'frame'. "Christmas film" copies the Editor page's slim frame of 16 Dec
+   * (pickme-social/christmas-video/engine/v2.py): top band 212 px, bottom band 188 px, 20 px sides, so the window is
+   * 1040 x 1520 on a 1080 x 1920 reel (79% of the height); the garland is half its old height (100 px, two mirrored
+   * half-size copies); "Merry Christmas" sits between the garland and the window; the bottom band has the order line
+   * and the two store badges only (no location, gift, tree or social line). Sizes scale with the reel's width. */
+  const FRAMES = [
+    { id: 'f-xmas', name: 'Christmas film', make: (k, W, H) => {
+      const u = W / 1080;
+      const top = Math.round(212 * u), bot = Math.round(188 * u), mx = Math.round(20 * u);
+      const red = '#BC0F1C', pad = Math.round(14 * u);
+      const win = { x: mx, y: top, w: W - 2 * mx, h: H - top - bot, r: Math.round(30 * u) };
+      const by = H - bot + Math.round(122 * u);
+      const bw = Math.round(250 * u), bh = Math.round(74 * u), gap = Math.round(22 * u);
+      const badge = (x, small, big, gid) => [
+        R(x, by - bh / 2, bw, bh, { fill: '#111111', radius: Math.round(14 * u), name: big, link: k.links.app, gid }),
+        T(small, x + 10 * u, by - bh / 2 + 9 * u, bw - 20 * u, 22 * u, { size: Math.round(17 * u), color: '#FFFFFF', name: big, gid }),
+        T(big, x + 10 * u, by - bh / 2 + 30 * u, bw - 20 * u, 36 * u, { size: Math.round(30 * u), weight: 600, color: '#FFFFFF', name: big, gid }),
+      ];
+      return { win, bg: '#FBF6EE', bgGrad: { c2: '#F6E9DE', angle: 180 }, layers: [
+        R(0, 0, W, top, { fill: 'rgba(188,15,28,0.10)', grad: { c2: 'rgba(188,15,28,0)', angle: 180 }, name: 'Red glow' }),
+        R(0, H - bot, W, bot, { fill: 'rgba(31,77,50,0)', grad: { c2: 'rgba(31,77,50,0.08)', angle: 180 }, name: 'Green glow' }),
+        R(win.x - pad, win.y - pad, win.w + 2 * pad, win.h + 2 * pad, { fill: '', stroke: '@gold', strokeW: pad, radius: win.r + pad, name: 'Gold border' }),
+        R(win.x - 3 * u, win.y - 3 * u, win.w + 6 * u, win.h + 6 * u, { fill: '', stroke: red, strokeW: Math.max(2, Math.round(4 * u)), radius: win.r + 3 * u, name: 'Red line' }),
+        I('/img/studio/garland-slim.png', -Math.round(22 * u), -Math.round(23 * u), Math.round(1124 * u), Math.round(100 * u), { fit: 'cover', name: 'Garland' }),
+        T('Merry Christmas', 0, Math.round(71 * u), W, Math.round(140 * u), { font: 'Allura', size: Math.round(110 * u), color: red, valign: 'middle', name: 'Merry Christmas' }),
+        T('ORDER ONLINE  ·  {website}', 0, H - bot + Math.round(26 * u), W, Math.round(44 * u), { font: 'Jost', weight: 600, size: Math.round(36 * u), ls: 6, color: red, valign: 'middle', link: k.links.website, name: 'Order line' }),
+      ].concat(badge(W / 2 - bw - gap / 2, 'Download on the', 'App Store', 'g-frame-ios'), badge(W / 2 + gap / 2, 'GET IT ON', 'Google Play', 'g-frame-play')) };
+    } },
+  ];
+
+  window.StudioTemplates = { SIZES, LOOKS, PHOTO, REELS, HEADERS, FOOTERS, TEXTS, defaultKit, INTROS, OUTROS, FRAMES, T, I, R, E, L, Ic, Lg, Q };
 })();

@@ -146,7 +146,7 @@
   function mergeKit(saved) {
     const base = TP.defaultKit(S.data.links);
     const k = Object.assign({}, base, saved || {});
-    k.handles = Object.assign({}, base.handles, (saved && saved.handles) || {});
+    k.handles = Object.assign({}, base.handles, { name: (S.data.brand && S.data.brand.name) || base.handles.name }, (saved && saved.handles) || {});
     k.links = Object.assign({}, base.links, (saved && saved.links) || {});
     return k;
   }
@@ -374,6 +374,8 @@
     for (let i = ls.length - 1; i >= 0; i--) {
       const l = ls[i];
       if (l.hidden || !visibleAt(l, S.t)) continue;
+      // A frame's border lines sit round the shots; a click on the shot inside them is not a click on the border.
+      if (l.part === 'frame' && l.type === 'rect' && !l.fill) continue;
       if (inside(l, px, py)) return l;
     }
     return null;
@@ -649,10 +651,11 @@
       }
       if (l && l.type === 'image' && m.kind === 'image') { snap(); l.src = m.url; return changed({ props: true }); }
       snap();
-      S.doc.clips.push({ id: uid('c'), src: m.url, type: m.kind === 'video' ? 'video' : 'image', dur: m.kind === 'video' && m.dur ? Math.min(4, round(m.dur, 1)) : 2.5, motion: 'in', trans: 'fade', adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 }, vstart: 0 });
+      const at = endAt();
+      S.doc.clips.splice(at, 0, { id: uid('c'), src: m.url, type: m.kind === 'video' ? 'video' : 'image', dur: m.kind === 'video' && m.dur ? Math.min(4, round(m.dur, 1)) : 2.5, motion: 'in', trans: 'fade', adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 }, vstart: 0 });
       // The new clip is not "chosen", so the next click adds another clip instead of replacing this one.
       S.clip = -1; S.sel = null;
-      flash(`Added as clip ${S.doc.clips.length}. Click more photos to add more.`);
+      flash(`Added as clip ${at + 1}${at < S.doc.clips.length - 1 ? ', before the outro' : ''}. Click more photos to add more.`);
       return changed({ props: true, timeline: true, layers: true });
     }
     if (m.kind === 'video') return flash('Videos go in reels. Start a reel from Templates.', true);
@@ -950,6 +953,7 @@
     };
     const mine = S.data.templates;
     return [
+      isReel() ? partShelves() : null,
       H2('Start blank'),
       h('div', { class: 'st-chips' },
         TP.SIZES.map((s) => h('button', { class: 'st-chip', title: `${s.w} × ${s.h}`, onclick: () => newBlank(s) }, s.name)),
@@ -965,6 +969,152 @@
       h('div', { class: 'st-grid' }, TP.PHOTO.filter((t) => S.cat === 'All' || t.cat === S.cat).map((t) => card(t, 'photo'))),
       !photos.length ? h('p', { class: 'st-hint' }, 'Upload photos in Photos and the templates fill with them.') : null,
     ];
+  }
+
+  /* ---------- Phase 5: intros, outros and frames ---------- */
+  // Where a new clip goes: at the end, or just before the outro so the outro stays last.
+  function endAt() { const cs = S.doc.clips; return cs.length && cs[cs.length - 1].role === 'outro' ? cs.length - 1 : cs.length; }
+  // A one-shot reel of a part, for its preview and its picture on the shelf.
+  function partDoc(p) {
+    const c = Object.assign(clone(p.clip), { id: 'pv' });
+    return { v: 1, kind: 'reel', w: 1080, h: 1920, theme: S.doc.theme, bg: '@dark', fx: 'none', clips: [c], layers: clone(p.layers || []).map((l) => Object.assign(l, { clip: 'pv' })) };
+  }
+  // A small phone-shaped card that plays on hover (computer) or on the first tap (phone; the second tap uses it).
+  function partCard(name, doc, use, extra, thumb) {
+    if (!doc) {
+      const btn = h('button', { class: 'st-part', title: name, onclick: use }, thumb ? h('img', { src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'st-noimg' }, 'Mine'), h('span', {}, name), h('b', { class: 'st-part-mine' }, 'Mine'));
+      return extra ? h('div', { class: 'st-part-wrap' }, btn, extra) : btn;
+    }
+    const c = preview(doc, 84, Math.min(1.4, R.reelLength(doc) * 0.6));
+    const k = 84 * 2 / doc.w;
+    let raf = 0, t0 = 0;
+    const loop = (now) => {
+      if (!t0) t0 = now;
+      const t = ((now - t0) / 1000) % Math.max(0.5, R.reelLength(doc));
+      R.renderDoc(c.getContext('2d'), doc, { scale: k, resolve, kit: S.kit, t });
+      raf = requestAnimationFrame(loop);
+    };
+    const playOn = () => { if (!raf) { t0 = 0; raf = requestAnimationFrame(loop); } };
+    const playOff = () => { cancelAnimationFrame(raf); raf = 0; R.renderDoc(c.getContext('2d'), doc, { scale: k, resolve, kit: S.kit, t: Math.min(1.4, R.reelLength(doc) * 0.6), still: true }); };
+    const btn = h('button', { class: 'st-part', title: name, onpointerenter: () => { if (!phone()) playOn(); }, onpointerleave: () => { if (!phone()) playOff(); },
+      onclick: () => {
+        if (phone() && !btn.classList.contains('is-armed')) {
+          document.querySelectorAll('.st-part.is-armed').forEach((b) => b.classList.remove('is-armed'));
+          btn.classList.add('is-armed'); playOn();
+          return;
+        }
+        playOff(); use();
+      } }, c, h('span', {}, name), h('b', { class: 'st-part-use' }, 'Use this'));
+    return extra ? h('div', { class: 'st-part-wrap' }, btn, extra) : btn;
+  }
+  function partShelves() {
+    const d = S.doc;
+    const has = (role) => d.clips.find((c) => c.role === role);
+    const mine = (role) => (S.data.parts || []).filter((p) => p.cat === role);
+    const shelf = (role, list) => h('div', { class: 'st-shelf' },
+      list.map((p) => partCard(p.name, partDoc(p.make(S.kit)), () => insertPart(role, p.make(S.kit), p.name))),
+      mine(role).map((p) => partCard(p.name, null, () => insertMine(role, p),
+        h('button', { class: 'st-x', title: `Delete ${p.name}`, 'aria-label': `Delete ${p.name}`, onclick: () => delSaved('parts', p) }, '×'), p.thumb)));
+    const frame = d.layers.some((l) => l.part === 'frame') || R.winOf(d);
+    return [
+      H2('Intros', has('intro') ? h('button', { class: 'st-link', onclick: () => removeRole('intro') }, 'Remove intro') : null),
+      h('p', { class: 'st-hint' }, has('intro') ? 'Choose another to swap it. Change its words and colours on the page.' : 'Choose one to put it at the start of the reel. Words come from the Brand tab.'),
+      shelf('intro', TP.INTROS),
+      H2('Outros', has('outro') ? h('button', { class: 'st-link', onclick: () => removeRole('outro') }, 'Remove outro') : null),
+      shelf('outro', TP.OUTROS),
+      H2('Frames', frame ? h('button', { class: 'st-link', onclick: removeFrame }, 'Remove frame') : null),
+      h('p', { class: 'st-hint' }, 'A frame goes round every shot: the shots play inside its window.'),
+      h('div', { class: 'st-shelf' }, TP.FRAMES.map((f) => {
+        const fr = f.make(S.kit, 1080, 1920);
+        const doc = { v: 1, kind: 'reel', w: 1080, h: 1920, theme: d.theme, bg: fr.bg, bgGrad: fr.bgGrad, win: fr.win, fx: 'none', clips: d.clips.length ? [clone(d.clips[0])] : [], layers: fr.layers };
+        return partCard(f.name, doc, () => insertFrame(f));
+      })),
+    ];
+  }
+  // Puts an intro or outro in the reel (or swaps the one that is there): one shot with role, and its items tied to it.
+  function insertPart(role, p, name) {
+    closePop(); S.swap = -1; snap();
+    const d = S.doc;
+    const c = Object.assign(clone(p.clip), { id: uid('c'), role });
+    if (!c.adj) c.adj = {};
+    if (!c.crop) c.crop = { zoom: 1, x: 0.5, y: 0.5 };
+    if (c.type === 'image' && /^@\d+$/.test(c.src || '')) c.src = pool()[0] || '';
+    const old = d.clips.findIndex((x) => x.role === role);
+    let at;
+    if (old >= 0) {
+      const oc = d.clips[old];
+      d.layers = d.layers.filter((l) => l.clip !== oc.id);
+      d.clips.splice(old, 1);
+      at = old;
+    } else at = role === 'intro' ? 0 : d.clips.length;
+    d.clips.splice(at, 0, c);
+    const gid = uid('g');
+    const items = clone(p.layers || []).map((l) => {
+      R.normalizeLayer(l, uid);
+      return Object.assign(l, { id: uid(), clip: c.id, gid: (p.layers || []).length > 1 ? gid : undefined });
+    });
+    for (const l of items) if (!l.gid) delete l.gid;
+    d.layers.push(...items);
+    S.clip = at; S.sel = null; S.sels = [];
+    const len = R.reelLength(d), ts = R.clipTimes(d);
+    S.t = Math.min(len, ts[at].s + 0.05);
+    changed({ props: true, timeline: true, layers: true });
+    if (S.tab === 'templates') renderPanel();
+    flash(`${old >= 0 ? 'Swapped the' : 'Added the'} ${role}${name ? ` “${name}”` : ''}. Click its words on the page to change them.`);
+  }
+  async function insertMine(role, p) {
+    try {
+      const v = await api('GET', `/api/admin/studio/parts/${p.id}`);
+      const doc = v.doc || {};
+      const c = (doc.clips || [])[0];
+      if (!c) throw new Error('That saved part is empty.');
+      insertPart(role, { clip: c, layers: (doc.layers || []).filter((l) => l.clip === c.id) }, p.name);
+    } catch (x) { flash(x.message, true); }
+  }
+  function removeRole(role) {
+    const i = S.doc.clips.findIndex((c) => c.role === role);
+    if (i >= 0) removeClip(i);
+    renderPanel();
+  }
+  // Saves a shot and its items as one of the owner's own intros or outros (Templates, Mine on the shelf).
+  async function savePart(role, i) {
+    const c = S.doc.clips[i];
+    if (!c) return;
+    const n = window.prompt(`Name for this ${role} (it shows on the ${role === 'intro' ? 'Intros' : 'Outros'} shelf in Templates):`, `My ${role}`);
+    if (n === null) return;
+    const doc = { v: 1, kind: 'reel', w: S.doc.w, h: S.doc.h, theme: S.doc.theme, bg: S.doc.bg, clips: [Object.assign(clone(c), { role })], layers: clone(S.doc.layers.filter((l) => l.clip === c.id)) };
+    try {
+      const v = await api('POST', '/api/admin/studio/parts', { name: n.trim() || `My ${role}`, kind: 'reel', cat: role, doc });
+      await api('POST', `/api/admin/studio/parts/${v.id}/thumb`, await thumbBlob(doc), 'image/jpeg').then((r) => { v.thumb = r.thumb; }).catch(() => {});
+      S.data.parts = [v].concat((S.data.parts || []).filter((x) => x.id !== v.id));
+      flash(`Saved to your ${role === 'intro' ? 'intros' : 'outros'} in Templates.`);
+      if (S.tab === 'templates') renderPanel();
+    } catch (x) { flash(x.message, true); }
+  }
+  // A frame: the shots play inside its window; its items are whole-reel items marked part: 'frame'.
+  function insertFrame(f) {
+    closePop(); snap();
+    const d = S.doc;
+    const fr = f.make(S.kit, d.w, d.h);
+    d.layers = d.layers.filter((l) => l.part !== 'frame');
+    const items = fr.layers.map((l) => { R.normalizeLayer(l, uid); return Object.assign(l, { id: uid(), part: 'frame' }); });
+    // Under everything else, so the owner's own words stay on top.
+    d.layers.unshift(...items);
+    d.win = fr.win; d.frameOld = d.frameOld || { bg: d.bg, bgGrad: d.bgGrad };
+    d.bg = fr.bg; if (fr.bgGrad) d.bgGrad = fr.bgGrad; else delete d.bgGrad;
+    changed({ props: true, layers: true });
+    if (S.tab === 'templates') renderPanel();
+    flash(`Added the “${f.name}” frame. The shots now play inside it.`);
+  }
+  function removeFrame() {
+    snap();
+    const d = S.doc;
+    d.layers = d.layers.filter((l) => l.part !== 'frame');
+    delete d.win;
+    if (d.frameOld) { d.bg = d.frameOld.bg; if (d.frameOld.bgGrad) d.bgGrad = d.frameOld.bgGrad; else delete d.bgGrad; delete d.frameOld; }
+    if (S.sel && !layer(S.sel)) S.sel = null;
+    changed({ props: true, layers: true });
+    renderPanel();
   }
   function mediaTile(m) {
     const kids = [];
@@ -1625,12 +1775,17 @@
     const id = c.id || `clip${i}`;
     const med = c.type === 'video' ? S.data.media.find((m) => m.url === c.src) : null;
     const vlen = med && med.dur ? Number(med.dur) : 0;
-    const out = [h('h3', { class: 'st-props-h' }, `Clip ${i + 1}`, h('small', {}, c.type === 'video' ? ' · video' : ' · photo'))];
+    const kindName = c.type === 'video' ? 'video' : c.type === 'color' ? 'colour' : 'photo';
+    const out = [h('h3', { class: 'st-props-h' }, c.role ? `${c.role === 'intro' ? 'Intro' : 'Outro'} (clip ${i + 1})` : `Clip ${i + 1}`, h('small', {}, ` · ${kindName}`))];
+    if (c.type === 'color') out.push(sec('Colour', [colorCtl('Shot colour', c.fill || '@bg', (v) => { snap(`p:${id}:fill`); c.fill = v || '@bg'; changed(); }), colorCtl('Blend to', c.grad && c.grad.c2, (v) => { snap(`p:${id}:grad`); if (!v) delete c.grad; else c.grad = Object.assign({ angle: 160 }, c.grad, { c2: v }); changed(); })]));
+    if (c.role) out.push(h('div', { class: 'st-row' },
+      h('button', { class: 'st-btn st-btn--s', onclick: () => savePart(c.role, i) }, `Save as my ${c.role}`),
+      h('button', { class: 'st-btn st-btn--s', onclick: () => { S.clip = i; setTab('templates'); } }, `Choose another ${c.role}`)));
     out.push(sec('Clip', [
       h('p', { class: 'st-hint' }, 'Press the button, then click a photo or video in Photos to put it in this clip.'),
-      h('button', { class: 'st-btn st-wide', onclick: () => { S.swap = i; S.clip = i; setTab('photos'); } }, 'Swap this clip\'s photo or video'),
+      h('button', { class: 'st-btn st-wide', onclick: () => { S.swap = i; S.clip = i; setTab('photos'); } }, c.type === 'color' ? 'Use a photo or video for this shot' : 'Swap this clip\'s photo or video'),
       slider('Length', c.dur || 2, 0.5, vlen ? Math.max(0.5, round(vlen - (c.vstart || 0), 1)) : 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
-      select_('Camera move', c.motion || 'in', [['in', 'Slow zoom in'], ['out', 'Slow zoom out'], ['left', 'Pan left'], ['right', 'Pan right'], ['up', 'Pan up'], ['down', 'Pan down'], ['none', 'Still']], setter(c, 'motion', id)),
+      c.type === 'color' ? null : select_('Camera move', c.motion || 'in', [['in', 'Slow zoom in'], ['out', 'Slow zoom out'], ['left', 'Pan left'], ['right', 'Pan right'], ['up', 'Pan up'], ['down', 'Pan down'], ['none', 'Still']], setter(c, 'motion', id)),
       i > 0 ? select_('Change into this clip', c.trans || 'fade', TRANS_LIST, (v) => { snap(); c.trans = v; changed({ props: true, timeline: true }); }) : null,
       i > 0 && (c.trans || 'fade') !== 'cut' ? slider('How long the change takes', Math.min(transMax(i), R.transDur(c)), 0.2, transMax(i), 0.1, (v) => { snap(`p:${id}:transDur`); c.transDur = round(v, 1); changed(); }, ' s') : null,
       i > 0 ? h('button', { class: 'st-btn st-btn--s st-wide', onclick: (e) => transPicker(i, document.querySelector(`.st-trans[data-i="${i}"]`) || e.currentTarget) }, 'See the changes and choose') : null,
@@ -1650,6 +1805,7 @@
         h('button', { class: 'st-btn st-btn--s', onclick: () => duplicateClip(i) }, 'Duplicate'),
         h('button', { class: 'st-btn st-btn--s st-btn--bad', onclick: () => removeClip(i) }, 'Remove')),
     ]));
+    if (c.type === 'color') return out;
     out.push(cropBlock(c, id));
     if (c.type === 'video') out.push(h('p', { class: 'st-hint' }, 'On videos, Exposure, Contrast, Saturation, Warmth, Blur and Fade apply.'));
     out.push(...adjustBlock(c, id));
@@ -1696,10 +1852,12 @@
     closePop(); S.swap = -1; snap();
     const c = S.doc.clips[i];
     const nc = Object.assign(clone(c), { id: uid('c') });
-    S.doc.clips.splice(i + 1, 0, nc);
+    delete nc.role;
+    const at = c.role === 'outro' ? i : i + 1;
+    S.doc.clips.splice(at, 0, nc);
     const copies = S.doc.layers.filter((l) => l.clip === c.id).map((l) => Object.assign(clone(l), { id: uid(), clip: nc.id }));
     S.doc.layers.push(...copies);
-    S.clip = i + 1;
+    S.clip = at;
     changed({ props: true, timeline: true, layers: copies.length > 0 });
   }
   function fitTen() {
@@ -1754,7 +1912,16 @@
     // Blocks (gid) show as one folded row with their parts inside.
     const seen = new Set();
     const rows = [];
+    const frame = ls.filter((l) => l.part === 'frame');
     for (const l of ls) {
+      if (l.part === 'frame') {
+        if (seen.has('frame')) continue;
+        seen.add('frame');
+        rows.push(h('details', { class: 'st-layer-block', open: frame.some((m) => m.id === S.sel) ? true : null },
+          h('summary', {}, h('span', { class: 'st-layer-name' }, 'Frame', h('small', {}, `${frame.length} parts`), h('button', { class: 'st-link', onclick: (e) => { e.preventDefault(); removeFrame(); } }, 'Remove'))),
+          frame.map(row)));
+        continue;
+      }
       if (l.gid && members(l.gid).length > 1) {
         if (seen.has(l.gid)) continue;
         seen.add(l.gid);
@@ -1897,7 +2064,7 @@
     const d = S.doc;
     const rows = [];
     const bars = d.layers.map((l) => {
-      const w = absWin(l);
+      const w = l.part === 'frame' ? null : absWin(l);
       if (!w) return null;
       let r = rows.findIndex((end) => end <= w.a + 0.01);
       if (r < 0) { rows.push(w.b); r = rows.length - 1; } else rows[r] = w.b;
@@ -1961,9 +2128,9 @@
     const seek = (t) => { S.t = Math.max(0, Math.min(len, t)); R.seekReel(d, S.t, resolve).then(draw); draw(); timeUi(); };
     const strip = h('div', { class: 'st-strip' },
       d.clips.map((c, i) => {
-        const bg = c.type === 'image' && resolve(c.src) ? { backgroundImage: `url("${resolve(c.src)}")` } : {};
+        const bg = c.type === 'image' && resolve(c.src) ? { backgroundImage: `url("${resolve(c.src)}")` } : c.type === 'color' ? { background: R.color(c.fill || '@bg', d) } : {};
         return h('button', { class: 'st-clip' + (i === S.clip ? ' is-on' : ''), style: Object.assign({ flex: `${Number(c.dur) || 2} 1 0` }, bg), title: `Clip ${i + 1}`, onclick: () => { if (S.swap !== i) S.swap = -1; S.clip = i; S.sel = null; seek(R.clipTimes(d)[i].s + 0.05); renderProps(); renderTimeline(); sheet('props'); } },
-          h('span', {}, c.type === 'video' ? '▶ ' : '', `${round(c.dur, 1)} s`));
+          h('span', {}, c.role ? `${c.role === 'intro' ? 'Intro' : 'Outro'} · ` : '', c.type === 'video' ? '▶ ' : '', `${round(c.dur, 1)} s`));
       }),
       d.clips.map((c, i) => i > 0 ? h('button', { class: 'st-trans' + (S.pop === i ? ' is-on' : ''), 'data-i': i, title: `Change into clip ${i + 1}: ${transName(c.trans)}. Click to choose.`, 'aria-label': `Change between clip ${i} and clip ${i + 1}: ${transName(c.trans)}`, onclick: (e) => { e.stopPropagation(); transPicker(i, e.currentTarget); } }, TRANS_ICON[c.trans || 'fade'] || '◇') : null),
       h('div', { id: 'st-head', class: 'st-head' }));
@@ -1975,7 +2142,7 @@
         h('button', { class: 'st-btn st-btn--s', onclick: fitTen }, 'Fit to 10 s'),
         h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; S.clip = -1; S.sel = null; setTab('photos'); renderProps(); renderTimeline(); } }, '+ Add photos or videos')),
       d.clips.length ? strip : h('p', { class: 'st-hint st-tl-empty' }, 'No clips yet. Open Photos and click photos or videos to add them.'),
-      d.clips.length && d.layers.length ? h('div', { class: 'st-lane-wrap' }, itemsLane()) : null,
+      d.clips.length && d.layers.some((l) => l.part !== 'frame') ? h('div', { class: 'st-lane-wrap' }, itemsLane()) : '',
       h('div', { class: 'st-tl-music' },
         d.audio && d.audio.src
           ? [h('span', {}, `♪ ${d.audio.name || 'Music'}`),

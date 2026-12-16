@@ -5,7 +5,7 @@
  * - Page /admin/studio (owner logins only; the page asks for the password when needed). Front end:
  *   public/studio.html, public/js/studio*.js, public/css/studio.css. Everything is drawn in the browser on a canvas;
  *   the server only keeps designs, templates, the brand kit and the studio's own photos and videos.
- * - Files: studio.json { designs[], templates[], kit, media[] } and the folder DATA_DIR/studio/ (uploaded photos,
+ * - Files: studio.json { designs[], templates[], parts[] (own intros and outros), kit, media[] } and the folder DATA_DIR/studio/ (uploaded photos,
  *   videos, music and design thumbnails). studio.json and the photos go into full backups; videos and music do not
  *   (too large for a backup: they are kept on Google Drive from the page's "Save to Drive").
  * - AI edits (POST /api/admin/studio/ai) go to Google's Gemini image model with GEMINI_API_KEY (Railway variable,
@@ -108,7 +108,12 @@ module.exports = function studio(x) {
     if (old && FILE.test(old)) fs.promises.unlink(path.join(DIR, old)).catch(() => {});
     return file;
   }
-  const listOf = (kind) => (kind === 'templates' ? 'templates' : 'designs');
+  const listOf = (kind) => (kind === 'templates' || kind === 'parts' ? kind : 'designs');
+  // Phase 5: 'parts' (the owner's own intros and outros, cat 'intro' | 'outro') sit beside designs and templates in
+  // studio.json, so backups and restores carry them. Stores from before Phase 5 have no list yet.
+  const listIn = (d, kind) => { const k = listOf(kind); if (!Array.isArray(d[k])) d[k] = []; return d[k]; };
+  const PREFIX = { designs: 'd', templates: 't', parts: 'p' };
+  const SAID = { designs: 'design', templates: 'template', parts: 'part' };
 
   /* ---------- everything the page needs to start ---------- */
   app.get('/api/admin/studio', admin, (req, res) => {
@@ -117,6 +122,7 @@ module.exports = function studio(x) {
     res.json({
       designs: d.designs.map((v) => pubDesign(v)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
       templates: d.templates.map((v) => pubDesign(v)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
+      parts: (d.parts || []).map((v) => pubDesign(v)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
       kit: d.kit || {},
       media: d.media.map(pubMedia).sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt))),
       site: websitePhotos(),
@@ -129,9 +135,9 @@ module.exports = function studio(x) {
   });
 
   /* ---------- designs and templates (same shape; templates are the owner's own starting points) ---------- */
-  for (const kind of ['designs', 'templates']) {
+  for (const kind of ['designs', 'templates', 'parts']) {
     app.get(`/api/admin/studio/${kind}/:id`, admin, (req, res) => {
-      const v = store.get()[listOf(kind)].find((d) => d.id === req.params.id);
+      const v = (store.get()[listOf(kind)] || []).find((d) => d.id === req.params.id);
       if (!v) return res.status(404).json({ error: 'That design is not here any more.' });
       res.json(pubDesign(v, true));
     });
@@ -141,24 +147,25 @@ module.exports = function studio(x) {
       const doc = cleanDoc(b.doc);
       if (!doc) return bad(res, 'That design could not be saved (too large or not a design).');
       const d = store.get();
-      const list = d[listOf(kind)];
+      const list = listIn(d, kind);
       let v = b.id && ID.test(String(b.id)) ? list.find((e) => e.id === b.id) : null;
       if (!v) {
         if (list.length >= 2000) return bad(res, 'There are 2,000 saved already. Please delete some first.');
-        v = { id: newId(kind === 'templates' ? 't' : 'd'), createdAt: now() };
+        v = { id: newId(PREFIX[kind]), createdAt: now() };
         list.push(v);
       }
       Object.assign(v, {
-        name: str(b.name, 120) || 'Untitled', kind: b.kind === 'reel' || doc.kind === 'reel' ? 'reel' : 'photo', cat: str(b.cat, 40),
+        name: str(b.name, 120) || 'Untitled', kind: b.kind === 'reel' || doc.kind === 'reel' ? 'reel' : 'photo',
+        cat: kind === 'parts' ? (b.cat === 'outro' ? 'outro' : 'intro') : str(b.cat, 40),
         from: str(b.from, 60), w: doc.w, h: doc.h, doc, updatedAt: now(), by: who(req),
       });
       await store.set(d);
-      audit(who(req), kind === 'templates' ? 'studio-template-saved' : 'studio-design-saved', v.id);
+      audit(who(req), `studio-${SAID[kind]}-saved`, v.id);
       res.json(pubDesign(v));
     });
     app.post(`/api/admin/studio/${kind}/:id/thumb`, admin, rawThumb, async (req, res) => {
       const d = store.get();
-      const v = d[listOf(kind)].find((e) => e.id === req.params.id);
+      const v = listIn(d, kind).find((e) => e.id === req.params.id);
       if (!v) return res.status(404).json({ error: 'That design is not here any more.' });
       v.thumb = await saveThumb(req.body, v.thumb);
       await store.set(d);
@@ -166,13 +173,13 @@ module.exports = function studio(x) {
     });
     app.delete(`/api/admin/studio/${kind}/:id`, admin, async (req, res) => {
       const d = store.get();
-      const list = d[listOf(kind)];
+      const list = listIn(d, kind);
       const i = list.findIndex((e) => e.id === req.params.id);
       if (i < 0) return res.json({ ok: true });
       const [v] = list.splice(i, 1);
       if (v.thumb && FILE.test(v.thumb)) fs.promises.unlink(path.join(DIR, v.thumb)).catch(() => {});
       await store.set(d);
-      audit(who(req), kind === 'templates' ? 'studio-template-deleted' : 'studio-design-deleted', v.id);
+      audit(who(req), `studio-${SAID[kind]}-deleted`, v.id);
       res.json({ ok: true });
     });
   }
@@ -397,7 +404,7 @@ Colours: theme tokens "@bg", "@ink", "@accent", "@gold", "@dark", "@light", "@re
     const d = store.get();
     const entries = [{ name: 'studio.json', buf: Buffer.from(JSON.stringify(d, null, 1)) }];
     let total = entries[0].buf.length;
-    const files = new Set(d.media.map((m) => m.file).concat(d.designs.map((v) => v.thumb), d.templates.map((v) => v.thumb)));
+    const files = new Set(d.media.map((m) => m.file).concat(d.designs.map((v) => v.thumb), d.templates.map((v) => v.thumb), (d.parts || []).map((v) => v.thumb)));
     for (const f of files) {
       if (!f || !FILE.test(f)) continue;
       const fp = path.join(DIR, f);
@@ -480,14 +487,15 @@ Colours: theme tokens "@bg", "@ink", "@accent", "@gold", "@dark", "@light", "@re
     if (!old || typeof old !== 'object') return {};
     const d = store.get();
     let n = 0;
-    for (const k of ['designs', 'templates', 'media']) {
+    for (const k of ['designs', 'templates', 'parts', 'media']) {
       if (!Array.isArray(old[k])) continue;
+      if (!Array.isArray(d[k])) d[k] = [];
       const have = new Set(d[k].map((v) => v.id));
       for (const v of old[k]) if (v && v.id && ID.test(v.id) && !have.has(v.id)) { d[k].push(v); n += 1; }
     }
     if (!d.kit || !Object.keys(d.kit).length) d.kit = old.kit || {};
     // Photos and thumbnails that came in the backup (folder studio/).
-    const names = new Set(d.media.map((m) => m.file).concat(d.designs.map((v) => v.thumb), d.templates.map((v) => v.thumb)));
+    const names = new Set(d.media.map((m) => m.file).concat(d.designs.map((v) => v.thumb), d.templates.map((v) => v.thumb), (d.parts || []).map((v) => v.thumb)));
     for (const name of names) {
       if (!name || !FILE.test(name) || fs.existsSync(path.join(DIR, name)) || typeof readFile !== 'function') continue;
       const buf = readFile(`studio/${name}`);

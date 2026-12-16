@@ -315,3 +315,17 @@ button { cursor: pointer; }
 .st-checks { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 4px 0 10px; }
 .st-wide + .st-wide { margin-top: 8px; }
 .st-label { margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--ink, #2b1d14); }
+
+/* Phase 5: intros, outros and frames shelves (sideways rows of small phone-shaped previews) */
+.st-shelf { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x proximity; }
+.st-part-wrap { position: relative; flex: 0 0 auto; }
+.st-part-wrap:hover .st-x, .st-part-wrap:focus-within .st-x { opacity: 1; }
+.st-part { position: relative; flex: 0 0 auto; width: 92px; padding: 4px; border: 1px solid var(--line, #e6dccd); border-radius: 10px; background: #fff; text-align: center; scroll-snap-align: start; cursor: pointer; }
+.st-part:hover, .st-part.is-armed { border-color: var(--brown, #8C6A2E); box-shadow: 0 2px 8px rgba(43,29,20,.12); }
+.st-part canvas, .st-part img, .st-part .st-noimg { display: block; width: 84px; aspect-ratio: 9 / 16; height: auto; border-radius: 6px; object-fit: cover; }
+.st-part .st-noimg { display: grid; place-items: center; background: #f3ece2; font-size: 12px; }
+.st-part span { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.25; }
+.st-part-use { display: none; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 6px 10px; border-radius: 20px; background: var(--brown, #8C6A2E); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.st-part.is-armed .st-part-use { display: block; }
+.st-part-mine { position: absolute; top: 8px; left: 8px; padding: 1px 6px; border-radius: 8px; background: rgba(43,29,20,.7); color: #fff; font-size: 10px; font-weight: 600; }
+@media (max-width: 960px) { .st-part { width: 104px; } .st-part canvas, .st-part img, .st-part .st-noimg { width: 96px; } .st-part-wrap .st-x { opacity: 1; } }

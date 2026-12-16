@@ -743,6 +743,14 @@
 
   /* ---------- a whole design ---------- */
   // o: { scale (canvas pixels per design pixel), preview, resolve, kit, t (reels), skip (layer id) }
+  // The frame's window (Phase 5), or null when the reel has no frame or the window is not usable.
+  function winOf(doc) {
+    const v = doc && doc.win;
+    if (!v || typeof v !== 'object') return null;
+    const x = Number(v.x), y = Number(v.y), ww = Number(v.w), hh = Number(v.h);
+    if (![x, y, ww, hh].every(Number.isFinite) || ww < 40 || hh < 40) return null;
+    return { x, y, w: ww, h: hh, r: Math.max(0, Number(v.r) || 0) };
+  }
   function renderDoc(ctx, doc, o) {
     o = Object.assign({ scale: 1 }, o || {});
     const w = doc.w, h = doc.h;
@@ -757,7 +765,18 @@
       ctx.drawImage(processed(bgi, w * o.scale * k, h * o.scale * k, doc.bgAdj, doc.bgCrop, 'cover', false, bgSrc), 0, 0, w, h);
     }
     if (doc.kind === 'reel') { o.len = reelLength(doc); o.times = clipTimes(doc); }
-    if (doc.kind === 'reel' && doc.clips && doc.clips.length) drawClips(ctx, doc, o.t || 0, o);
+    if (doc.kind === 'reel' && doc.clips && doc.clips.length) {
+      // Phase 5: with a frame (doc.win), every shot is drawn inside the frame's rounded window, filling it (cover).
+      const wn = winOf(doc);
+      if (wn) {
+        ctx.save();
+        roundRect(ctx, wn.x, wn.y, wn.w, wn.h, wn.r); ctx.clip();
+        const s = Math.max(wn.w / w, wn.h / h);
+        ctx.translate(wn.x + (wn.w - w * s) / 2, wn.y + (wn.h - h * s) / 2); ctx.scale(s, s);
+        drawClips(ctx, doc, o.t || 0, o);
+        ctx.restore();
+      } else drawClips(ctx, doc, o.t || 0, o);
+    }
     for (const l of doc.layers || []) {
       if (!l || (o.skip && l.id === o.skip)) continue;
       if (l.bgColor != null || l.sw != null || l.shape != null || l.tone != null) oldNames(l);
@@ -808,7 +827,11 @@
     ctx.translate(w / 2 + m.x * w, h / 2 + m.y * h);
     ctx.scale(m.z, m.z);
     ctx.translate(-w / 2, -h / 2);
-    if (c.type === 'video') {
+    if (c.type === 'color') {
+      // Phase 5: a plain or brand-colour shot (intros and outros), no photo needed.
+      ctx.fillStyle = fillStyle(ctx, doc, c.fill || '@bg', c.grad, w, h);
+      ctx.fillRect(0, 0, w, h);
+    } else if (c.type === 'video') {
       const v = src && videos.get(src);
       if (v && v.readyState >= 2) {
         const vw = v.videoWidth, vh = v.videoHeight;
@@ -910,7 +933,7 @@
   window.StudioRender = {
     THEMES, FONTS, FONT_TOKENS, ICON_NAMES, ADJ_KEYS, TRANS,
     theme, color, fontName, fillText, loadFont, loadImage, logoImage, qrImage, preload, loaded, getVideo, videoReady, seekVideo,
-    processed, hasAdj, cssFilter, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, transDur, animState, absTimes, shotAt, followClips, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
+    processed, hasAdj, cssFilter, winOf, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, transDur, animState, absTimes, shotAt, followClips, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
     clearCache: () => procCache.clear(),
   };
 })();
