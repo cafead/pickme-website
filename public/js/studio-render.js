@@ -46,7 +46,8 @@
     const p = new Promise((resolve) => {
       const im = new Image();
       im.decoding = 'async';
-      im.onload = () => resolve(im);
+      // Round 2: decode before first use, so the first draw does not stall the page.
+      im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
       im.onerror = () => resolve(null);
       im.src = src;
     });
@@ -184,6 +185,25 @@
   }
   const procCache = new Map();
   const frameCache = new Map();
+  // Round 2: a 2048 px copy of a big photo, used when it is drawn small (the preview, lists). It is used only where it
+  // still has at least as many pixels as the drawing needs, so exports keep the full original sharpness.
+  const smallCopies = new WeakMap();
+  function smallOf(img) {
+    if (!img || img.videoWidth || !(img instanceof HTMLImageElement)) return null;
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    if (Math.max(iw, ih) <= 2600) return null;
+    let c = smallCopies.get(img);
+    if (!c) {
+      const k = 2048 / Math.max(iw, ih);
+      c = document.createElement('canvas');
+      c.width = Math.round(iw * k); c.height = Math.round(ih * k);
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(img, 0, 0, c.width, c.height);
+      smallCopies.set(img, c);
+    }
+    return c;
+  }
   // Draws `src` (cropped to the box's shape) into a new canvas of w x h with every adjustment applied.
   // crop: { zoom (1 = cover), x, y (0..1 = which part shows) }, fit 'cover' | 'contain'.
   function processed(img, w, h, adj, crop, fit, flipX, key) {
@@ -203,11 +223,15 @@
     const gpu = hasAdj(adj) && window.StudioGL && window.StudioGL.ok(w, h);
     const ctx = cv.getContext('2d', { willReadFrequently: hasAdj(adj) && !gpu });
     ctx.imageSmoothingQuality = 'high';
-    const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height;
+    let iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height;
     if (iw && ih) {
       const z = Math.max(0.3, Number(crop && crop.zoom) || 1);
       let s = fit === 'contain' ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih);
       s *= z;
+      if (s < 0.5) {
+        const sm = smallOf(img);
+        if (sm && iw * s <= sm.width) { s *= iw / sm.width; img = sm; iw = sm.width; ih = sm.height; }
+      }
       const dw = iw * s, dh = ih * s;
       const cx = crop && crop.x != null ? Number(crop.x) : 0.5, cy = crop && crop.y != null ? Number(crop.y) : 0.5;
       const dx = (w - dw) * cx, dy = (h - dh) * cy;
@@ -445,10 +469,10 @@
     // Reels: a layer shows from t0 to t1 (seconds) and comes in / goes out with its animation.
     // No t0 = from the start, no t1 = to the end. Nothing animates at the very start or end of the reel (16 Dec,
     // phase 1), and a short window gets a shorter animation so the item is whole for at least its middle third.
-    if (t == null || (l.t0 == null && l.t1 == null)) return { a: 1, dx: 0, dy: 0, s: 1, chars: 1 };
+    if (t == null || (l.t0 == null && l.t1 == null && !l.whole)) return { a: 1, dx: 0, dy: 0, s: 1, chars: 1 };
     const t0 = l.t0 == null ? 0 : Number(l.t0) || 0, t1 = l.t1 == null ? Infinity : Number(l.t1);
     if (!(t1 > t0) || t < t0 || t > t1) return null;
-    const startEdge = l.t0 == null || t0 <= 0;
+    const startEdge = (l.t0 == null || t0 <= 0) && !l.whole;
     const endEdge = l.t1 == null || (len != null && t1 >= len - 0.01);
     const win = Math.min(t1, len != null ? len : Infinity) - t0;
     const D = Number.isFinite(win) ? Math.max(0.02, Math.min(0.45, win / 3)) : 0.45;
@@ -492,6 +516,41 @@
     if (a > 0.001) o.t0 = a;
     if (b < len - 0.01) o.t1 = b;
     else if (o.t0 == null) o.t1 = b; // a shot item on a one-shot reel still has a window, not "the whole time"
+    return o;
+  }
+  // Round 2: when an item really shows, on the reel's clock. Shot items: as absTimes. Whole-reel words, photos and
+  // shapes (not headers, footers or frame parts) start after an intro and end before an outro begins, and come in
+  // and go with their own animation (whole: true). An outro with cover: true covers the whole screen, so headers,
+  // footers and frame parts end when it starts too. doc.wholeEnds === false keeps the older whole-time behaviour.
+  function partTimes(times) {
+    const intro = times.length && times[0].c.role === 'intro' ? times[0] : null;
+    const last = times[times.length - 1];
+    const outro = times.length > 1 && last && last.c.role === 'outro' ? last : null;
+    return { intro, outro };
+  }
+  function liveTimes(doc, l, times, len) {
+    if (!l || !doc || doc.kind !== 'reel') return l;
+    if (l.clip) return absTimes(doc, l, times, len);
+    times = times || clipTimes(doc);
+    if (len == null) len = reelLength(doc);
+    const { intro, outro } = partTimes(times);
+    if (!intro && !outro) return doc.wholeEnds === false || l.part === 'frame' || l.group === 'header' || l.group === 'footer' ? l : Object.assign({}, l, { whole: l.t0 == null });
+    const deco = l.part === 'frame' || l.group === 'header' || l.group === 'footer';
+    let a = l.t0 == null ? 0 : Number(l.t0) || 0;
+    let b = l.t1 == null ? len : Number(l.t1);
+    if (deco) {
+      if (!(outro && outro.c.cover)) return l;
+      b = Math.min(b, outro.s);
+    } else {
+      if (doc.wholeEnds === false) return l;
+      if (intro) a = Math.max(a, intro.e);
+      if (outro) b = Math.min(b, outro.s);
+    }
+    const o = { anim: l.anim, whole: !deco };
+    if (!(b > a)) { o.t0 = a; o.t1 = a; return o; }
+    if (a > 0.001) o.t0 = a;
+    o.t1 = b >= len - 0.01 ? (o.t0 == null ? undefined : b) : b;
+    if (o.t1 === undefined) delete o.t1;
     return o;
   }
   // Which shot holds time t (index into clipTimes), and the shot a timed whole-reel item belongs to (its middle).
@@ -736,7 +795,7 @@
   }
   function drawLayer(ctx, l, doc, o) {
     if (l.hidden) return;
-    const tl = l.clip ? absTimes(doc, l, o.times, o.len) : l;
+    const tl = doc.kind === 'reel' ? liveTimes(doc, l, o.times, o.len) : l;
     if (!tl) return;
     let st = animState(tl, o.t, o.len);
     if (!st) return;
@@ -899,7 +958,11 @@
     const bgi = bgSrc && loaded.get(bgSrc);
     if (bgi) {
       const k = Math.min(1, (o.preview ? 1600 : 8000) / Math.max(w * o.scale, h * o.scale));
+      // Round 2: doc.bgOpacity (0..1) lets the background colour show through the photo.
+      const op = doc.bgOpacity == null ? 1 : Math.max(0, Math.min(1, Number(doc.bgOpacity)));
+      ctx.globalAlpha = Number.isFinite(op) ? op : 1;
       ctx.drawImage(processed(bgi, w * o.scale * k, h * o.scale * k, doc.bgAdj, doc.bgCrop, 'cover', false, bgSrc), 0, 0, w, h);
+      ctx.globalAlpha = 1;
     }
     if (doc.kind === 'reel') { o.len = reelLength(doc); o.times = clipTimes(doc); }
     if (doc.kind === 'reel' && doc.clips && doc.clips.length) {
@@ -912,6 +975,15 @@
         ctx.translate(wn.x + (wn.w - w * s) / 2, wn.y + (wn.h - h * s) / 2); ctx.scale(s, s);
         drawClips(ctx, doc, o.t || 0, o);
         ctx.restore();
+        // Round 2: an outro set to cover the whole screen fills it, not just the frame's window.
+        const { outro } = partTimes(o.times);
+        const tt = o.t || 0;
+        if (outro && outro.c.cover && tt >= outro.s - outro.pre) {
+          const p = outro.pre > 0 ? Math.max(0, Math.min(1, (tt - (outro.s - outro.pre)) / outro.pre)) : 1;
+          ctx.save(); ctx.globalAlpha = p * p * (3 - 2 * p);
+          drawClip(ctx, doc, outro, tt - (outro.s - outro.pre), o);
+          ctx.restore();
+        }
       } else drawClips(ctx, doc, o.t || 0, o);
     }
     for (const l of doc.layers || []) {
@@ -919,6 +991,8 @@
       if (l.bgColor != null || l.sw != null || l.shape != null || l.tone != null) oldNames(l);
       drawLayer(ctx, l, doc, o);
     }
+    // Round 2: o.extra holds items being tried out (not part of the design yet), drawn on top.
+    for (const l of o.extra || []) if (l) drawLayer(ctx, l, doc, o);
     drawFx(ctx, doc, doc.kind === 'reel' ? (o.t || 0) : 0.5, w, h);
     if (doc.kind === 'reel' && doc.fadeOut && o.t != null) {
       const left = reelLength(doc) - o.t;
@@ -1070,7 +1144,7 @@
   window.StudioRender = {
     THEMES, FONTS, FONT_TOKENS, ICON_NAMES, ADJ_KEYS, TRANS,
     theme, color, fontName, fillText, loadFont, loadImage, logoImage, qrImage, preload, loaded, getVideo, videoReady, seekVideo,
-    processed, hasAdj, drawGlass, cssFilter, winOf, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, transDur, animState, absTimes, shotAt, followClips, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
+    processed, hasAdj, drawGlass, cssFilter, winOf, renderDoc, drawLayer, drawIcon, reelLength, clipTimes, transDur, animState, absTimes, liveTimes, shotAt, followClips, normalizeLayer, normalizeDoc, fitTimes, seekReel, syncVideos, corners, textHeight, layoutText,
     clearCache: () => procCache.clear(),
   };
 })();

@@ -132,3 +132,18 @@ picture). `note` is a short wish (at most 300 characters) that is passed on as a
 It is on only when `ANTHROPIC_API_KEY` is set (the `@anthropic-ai/sdk` package is in package.json). Limits: a monthly
 dollar limit (`STUDIO_CLAUDE_MONTHLY_USD`, default 5; every attempt is counted at its own price in
 `studio-ai-usage.json`), 15 requests in 10 minutes and 50 a day.
+
+## Round 2 additions (16 Dec 2026)
+
+All optional; designs without them draw as before, except the whole-reel rule below.
+
+- `doc.bgOpacity` (0 to 1): how much the background photo shows. Missing means 1.
+- `doc.frameId`, `doc.frameAuto`: the frame block (`gid: 'g-frame'`). While `frameAuto` is true the frame refits round the header and footer whenever they change; dragging the frame sets it to false, and "Fit round header and footer again" sets it back.
+- Outro clip `cover: true`: when a frame is on, the outro is drawn over the whole screen (fading in over its change), and frame, header and footer parts end when it starts.
+- Whole-reel items (no `clip`, no `t0`, not frame/header/footer) come in with their own animation after the intro and end when the outro starts (`StudioRender.liveTimes`). `doc.wholeEnds: false` keeps the older behaviour (on from the very first frame to the very end).
+- Layers tied to a shot (`clip`) can be photos too: "Add a photo on top" puts an image layer on that shot.
+- `doc.audio.credit`: the credit line a CC BY track needs; shown in Check with Copy.
+- Media: `thumb` (a small JPEG made in the browser, `POST /api/admin/studio/media/:id/thumb`), `lic` for tracks from the free library: `{ src, title, by, lic: cc0|pdm|by, name, licUrl, page, credit }`.
+- Free music library (owner only): `GET /api/admin/studio/music/search?q=&mood=` (Openverse, no key; only CC0, public domain and CC BY tracks of 10 s or more from allowed hosts; cached a day in `studio-music-cache.json`; track addresses stay on the server), `GET /api/admin/studio/music/preview/:id`, `POST /api/admin/studio/music/keep/:id` (keeps the track once as studio media with its licence).
+- Ask Claude: requests send `ctx` (view, step, chosen shot, play-line time, chosen ids) so "this" and "here" mean where the owner is. New edits: `setMany` (one field on several layers), `set` with field `shot` (tie to shot n, or `""` for the whole reel), `add` with `shot`, `clip` fields `zoom`, `cropX`, `cropY`, `cover`, `doc` fields `bgOpacity`, `lookPreset`, `lookAnim`, and `audio` (`vol`, `start`).
+- Step by step now works for photo designs too: Size, Photos, Words, Header and footer, Check (full preview and the downloads).

@@ -433,3 +433,74 @@ button { cursor: pointer; }
   .st-viewsw .st-viewb.is-on { display: none; }
   .st-viewsw .st-viewb + .st-viewb { border-left: 0; }
 }
+
+/* ---------- Round 2 (16 Dec): play bar, item card, words drafts, shot rows, music library, Ask Claude ---------- */
+.st-stepbar { display: grid; gap: 4px; margin-top: 6px; }
+.st-sb-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.st-sb-row--btns { gap: 6px; flex-wrap: wrap; }
+.st-sb-row--btns .st-btn.is-on { border-color: var(--brown); background: #f6ecd9; }
+.st-stepbar .st-play { width: 34px; height: 34px; flex: 0 0 auto; }
+.st-stepbar .st-time { min-width: 76px; font-size: 12px; text-align: right; }
+.st-sb-track { position: relative; flex: 1; min-width: 80px; display: flex; align-items: center; }
+.st-sb-track .st-scrub { width: 100%; min-width: 0; position: relative; z-index: 1; background: transparent; }
+.st-sb-part { position: absolute; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; background: #ead7ad; pointer-events: none; }
+@media (max-width: 960px) {
+  .st-stepbar .st-play { width: 32px; height: 32px; }
+  .st-sb-row--btns .st-btn { flex: 1; }
+}
+/* The card for what is chosen on the picture (a shot, an item or several items) */
+.st-icard { border: 1px solid var(--line-2); background: #fff; border-radius: 14px; padding: 10px 12px; display: grid; gap: 10px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(60,40,10,.06); }
+.st-card-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st-card-hd strong { font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-card-more { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
+.st-card-times { display: grid; gap: 6px; }
+.st-chip--soft { opacity: .8; border-style: dashed; }
+.st-link--bad { color: var(--bad); }
+/* Shot rows in the Photos step */
+.st-shot.is-open { border-color: var(--brown); box-shadow: 0 2px 10px rgba(60,40,10,.10); }
+.st-shot-open, .st-shot-edit { width: 100%; }
+.st-shot-tools { display: grid; gap: 10px; padding: 8px 0 2px; }
+.st-shot-items { display: grid; gap: 4px; }
+.st-shot-items .st-row, .st-addlist .st-row, .st-addlist .st-additem { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 13px; }
+.st-shot-items .st-row > span, .st-addlist .st-row > span, .st-additem > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-additem.is-on { border-color: var(--brown); background: #fbf3e4; }
+.st-modebar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px; background: #fbf0d9; border: 1px solid var(--gold); font-size: 13px; }
+/* Background block */
+.st-bgblock { display: grid; gap: 8px; padding: 10px 0; }
+.st-bg-thumb { width: 64px; height: 64px; border-radius: 10px; background: #f3ece0 center / cover no-repeat; border: 1px solid var(--line); flex: 0 0 auto; }
+/* Words step */
+.st-trybar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 6px 0 10px; border-radius: 12px; background: var(--ink); color: #fff; box-shadow: 0 4px 14px rgba(40,25,10,.18); }
+.st-trybar > span { flex: 1; font-size: 13px; }
+.st-trybar .st-btn { background: #fff; }
+.st-trybar .st-btn--main { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+.st-row--own { display: flex; gap: 8px; align-items: center; }
+.st-row--own .st-input { flex: 1; min-width: 0; }
+.st-list--try { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-textcard.is-on { border-color: var(--brown); box-shadow: 0 0 0 2px #ead7ad inset; background: #fbf3e4; }
+.st-addlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 10px; }
+.st-addlist .st-additem { min-width: 0; }
+.st-additem > .st-link { flex: none; }
+/* Ask Claude inside the steps */
+.st-askbtn.is-on { border-color: var(--brown); background: #f6ecd9; }
+.st-askdrawer { border: 1px solid var(--gold); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; background: #fffaf0; display: grid; gap: 8px; }
+/* Music library */
+.st-musiclib, .st-musicwin { display: grid; gap: 8px; margin: 10px 0; }
+.st-tracks { display: grid; gap: 6px; }
+.st-track { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.st-track-play { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--ivory); flex: 0 0 auto; cursor: pointer; font-size: 13px; }
+.st-track-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.st-track-txt b, .st-track-txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-track-txt b { font-size: 13.5px; }
+.st-track-txt small { color: var(--muted); font-size: 12px; }
+.st-lic { justify-self: start; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #e9f3e6; color: #2f5d27; }
+.st-lic--by { background: #fbf0d9; color: #7a5413; }
+.st-hint--bad { color: var(--bad); }
+.st-hint--small { font-size: 11.5px; }
+/* Check step */
+.st-checkstrip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; margin-bottom: 8px; }
+.st-checkshot { flex: 0 0 auto; width: 64px; height: 100px; border-radius: 10px; border: 1px solid var(--line); background: #f3ece0 center / cover no-repeat; display: flex; flex-direction: column; justify-content: flex-end; padding: 4px; cursor: pointer; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); text-align: left; }
+.st-checkshot span { font-size: 11px; font-weight: 600; }
+.st-checkshot small { font-size: 10px; }
+.st-warns { margin: 8px 0; padding: 8px 12px 8px 28px; border-radius: 10px; background: #fdf5e6; border: 1px solid #ecd4a6; font-size: 13px; display: grid; gap: 4px; }
+.st-credit { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 12.5px; margin: 8px 0; }
+.st-credit span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

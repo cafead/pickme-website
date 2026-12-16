@@ -57,7 +57,8 @@
     undo: [], redo: [], lastKey: '', lastAt: 0, dirty: false,
     t: 0, playing: false, editing: null, clipboard: null, drag: null,
     swap: -1, lastLen: 0, sheet: '', pop: 0, sels: [], multi: false,
-    view: 'all', step: 0, join: 0, loop: null, addTo: null,
+    view: 'all', step: 0, join: 0, loop: null, loopOf: null, addTo: null,
+    more: false, pickBg: false, addOver: null, swapLayer: null, tries: [],
   };
   const resolve = (src) => (!src || src[0] === '@' ? '' : src);
   const layer = (id) => (S.doc.layers || []).find((l) => l.id === id) || null;
@@ -92,12 +93,12 @@
   const boxH = (l) => (l.type === 'text' ? Math.max(l.h, R.layoutText(measureCtx, l, S.kit).height) : l.h);
   const visibleAt = (l, t) => {
     if (!isReel() || t == null) return true;
-    const a = l.clip ? R.absTimes(S.doc, l) : l;
+    const a = R.liveTimes(S.doc, l);
     if (!a) return false;
     return (a.t1 == null || a.t0 == null || Number(a.t1) > Number(a.t0)) && ((a.t0 == null || t >= a.t0) && (a.t1 == null || t <= a.t1));
   };
   // An item's start and end on the reel's clock (numbers), for tied and whole-reel items alike.
-  const absWin = (l) => { const len = R.reelLength(S.doc); const a = l.clip ? R.absTimes(S.doc, l) : l; return a ? { a: a.t0 == null ? 0 : Number(a.t0), b: a.t1 == null ? len : Number(a.t1) } : null; };
+  const absWin = (l) => { const len = R.reelLength(S.doc); const a = R.liveTimes(S.doc, l); return a ? { a: a.t0 == null ? 0 : Number(a.t0), b: a.t1 == null ? len : Number(a.t1) } : null; };
   // Tie an item to a shot keeping where it is on the reel's clock (the shot under its middle, or under the play line
   // for an item that shows the whole time), and the way back.
   function tie(l, k) {
@@ -142,6 +143,7 @@
     const want = /^#(d[a-z0-9]{6,30})$/.exec(location.hash);
     if (want && S.data.designs.some((d) => d.id === want[1])) openSaved('designs', want[1]);
     else newFromTemplate(TP.PHOTO[0], 'photo');
+    thumbsLater();
     window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
   }
   function mergeKit(saved) {
@@ -150,6 +152,39 @@
     k.handles = Object.assign({}, base.handles, { name: (S.data.brand && S.data.brand.name) || base.handles.name }, (saved && saved.handles) || {});
     k.links = Object.assign({}, base.links, (saved && saved.links) || {});
     return k;
+  }
+  /* ---------- Round 2: small copies of photos (360 px), so lists and shot rows show at once ---------- */
+  // The library and the shot rows show these; drawing and exports always use the full photo.
+  function thumbFor(src) {
+    if (!src || !S.data) return src;
+    const m = S.data.media.find((x) => x.url === src);
+    return (m && m.thumb) || src;
+  }
+  async function makeThumb(m, from) {
+    if (!m || m.kind !== 'image' || m.thumb) return;
+    // A throwaway image (not the drawing cache), so a big library is not kept in memory after its thumbs are made.
+    const im = await new Promise((res) => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = () => res(null); i.src = from || m.url; });
+    if (!im || !im.naturalWidth) return;
+    const k = Math.min(1, 360 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(im, 0, 0, c.width, c.height);
+    im.src = '';
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
+    if (!blob) return;
+    try { const r = await api('POST', `/api/admin/studio/media/${m.id}/thumb`, blob, 'image/jpeg'); m.thumb = r.thumb || ''; } catch (x2) { /* the full photo still shows */ }
+  }
+  // Photos uploaded before small copies existed get one, a few at a time while the page is idle.
+  function thumbsLater() {
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 400));
+    const next = () => {
+      const m = S.data.media.find((x) => x.kind === 'image' && !x.thumb && !x.noThumb);
+      if (!m) return;
+      makeThumb(m).catch(() => {}).then(() => { if (!m.thumb) m.noThumb = true; idle(next, { timeout: 4000 }); });
+    };
+    idle(next, { timeout: 4000 });
   }
   // Photos to fill a new template's empty frames with: the studio's own uploads first, then the website's.
   function pool() {
@@ -184,6 +219,7 @@
   function setDoc(doc, meta) {
     closePop();
     stop();
+    musicStop();
     clearTimeout(fitTimer); fitTimer = 0;
     const fixed = {};
     R.normalizeDoc(doc, uid, fixed);
@@ -193,7 +229,7 @@
     S.swap = -1;
     S.meta = Object.assign({ id: '', name: 'Untitled', store: 'designs', from: '', cat: '' }, meta);
     S.sel = null; S.sels = []; S.multi = false; S.clip = -1; S.t = 0; S.undo = []; S.redo = []; S.dirty = false;
-    S.step = 0; S.join = 0; S.addTo = null; S.loop = null;
+    S.step = 0; S.join = 0; S.addTo = null; S.loop = null; S.loopOf = null; S.more = false; S.pickBg = false; S.addOver = null; S.swapLayer = null; S.tries = [];
     $('#st-name').value = S.meta.name;
     R.clearCache();
     renderAll();
@@ -300,7 +336,7 @@
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const ctx = c.getContext('2d');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      R.renderDoc(ctx, S.doc, { scale: S.zoom * dpr, preview: true, resolve, kit: S.kit, t: isReel() ? S.t : undefined, skip: S.editing, still: isReel() && !S.playing });
+      R.renderDoc(ctx, S.doc, { scale: S.zoom * dpr, preview: true, resolve, kit: S.kit, t: isReel() ? S.t : undefined, skip: S.editing, still: isReel() && !S.playing, extra: viewSteps() && stepId() === 'words' ? S.tries : null });
       overlay();
     });
   }
@@ -417,7 +453,12 @@
     const set = selSet();
     if (hd && hd.dataset.h[0] === 'b' && set.length) return startSetDrag(e, p, set, hd.dataset.h.slice(1));
     if (!hd) {
-      const at = layerAt(p.x, p.y);
+      let at = layerAt(p.x, p.y);
+      // Round 2: a press on a frame's border (outside its window) takes hold of the whole frame.
+      if (!at && S.doc.win && p.x >= 0 && p.y >= 0 && p.x <= S.doc.w && p.y <= S.doc.h) {
+        const v = S.doc.win;
+        if (p.x < v.x || p.x > v.x + v.w || p.y < v.y || p.y > v.y + v.h) at = (S.doc.layers || []).find((l) => l.part === 'frame' && !l.hidden) || null;
+      }
       if (at && (e.shiftKey || S.multi)) {
         const add = at.gid ? members(at.gid).map((m) => m.id) : [at.id];
         let ids = S.sels.length ? S.sels.slice() : (S.sel ? [S.sel] : []);
@@ -439,7 +480,18 @@
     else {
       l = layerAt(p.x, p.y);
       if ((l && l.id) !== S.sel) select(l ? l.id : null);
-      if (!l && isReel()) { S.clip = -1; renderProps(); renderTimeline(); }
+      if (!l && isReel()) {
+        const k = viewSteps() && S.doc.clips.length ? R.shotAt(S.doc, S.t, R.clipTimes(S.doc)) : -1;
+        const c = k >= 0 ? S.doc.clips[k] : null;
+        if (c && S.clip === k && c.type !== 'color' && !S.multi) {
+          e.preventDefault();
+          $('#st-stage').setPointerCapture(e.pointerId);
+          S.drag = { type: 'crop', k, sx: p.x, sy: p.y, o: Object.assign({ zoom: 1, x: 0.5, y: 0.5 }, c.crop), moved: false };
+          return;
+        }
+        S.clip = c ? k : -1; S.sel = null; S.sels = []; S.more = false;
+        renderProps(); renderTimeline(); draw(); stepsSoon();
+      }
     }
     if (!l || l.locked) return;
     // On a phone the first tap opens the settings sheet and the picture gets smaller, so that tap only chooses.
@@ -460,7 +512,8 @@
     const cx0 = how.includes('w') ? b.x : b.x + b.w, cy0 = how.includes('n') ? b.y : b.y + b.h; // the corner pulled
     const me = { id: '__set' };
     const tg = snapTargets(me, ids);
-    S.drag = { type: how === 'move' ? 'bmove' : 'bscale', ids, o, box: b, sx: p.x, sy: p.y, ax, ay, cx0, cy0, targets: tg, moved: false };
+    const win = set.some((m) => m.part === 'frame') && S.doc.win ? clone(S.doc.win) : null;
+    S.drag = { type: how === 'move' ? 'bmove' : 'bscale', ids, o, box: b, sx: p.x, sy: p.y, ax, ay, cx0, cy0, targets: tg, moved: false, win };
   }
   function setDragMove(d, p, e) {
     const dx = p.x - d.sx, dy = p.y - d.sy;
@@ -481,10 +534,17 @@
         if (by) { my += by.diff; d.guides.push({ v: false, at: by.at }); }
       }
       for (const id of d.ids) { const l = layer(id), o = d.o[id]; if (l) { l.x = Math.round(o.x + mx); l.y = Math.round(o.y + my); } }
+      if (d.win) { S.doc.win = Object.assign({}, d.win, { x: Math.round(d.win.x + mx), y: Math.round(d.win.y + my) }); S.doc.frameAuto = false; }
     } else {
       const den = Math.abs(d.cx0 - d.ax) + Math.abs(d.cy0 - d.ay);
       const f = Math.max(0.05, Math.min(20, (Math.abs(p.x - d.ax) + Math.abs(p.y - d.ay)) / Math.max(1, den)));
       for (const id of d.ids) { const l = layer(id); if (l) scaleFrom(l, d.o[id], f, d.ax, d.ay); }
+      if (d.win) {
+        const o = d.win, cx = d.ax + (o.x + o.w / 2 - d.ax) * f, cy = d.ay + (o.y + o.h / 2 - d.ay) * f;
+        const ww = Math.max(40, Math.round(o.w * f)), hh = Math.max(40, Math.round(o.h * f));
+        S.doc.win = Object.assign({}, o, { w: ww, h: hh, x: Math.round(cx - ww / 2), y: Math.round(cy - hh / 2), r: o.r ? Math.round(o.r * f) : o.r });
+        S.doc.frameAuto = false;
+      }
     }
     S.dirty = true; lastEditAt = Date.now();
     draw();
@@ -499,9 +559,31 @@
     }
     return { xs, ys };
   }
+  // Round 2: dragging a chosen shot on the picture moves which part of its photo shows (when zoomed in).
+  function cropDragMove(d, p) {
+    const c = S.doc.clips[d.k];
+    if (!c) return;
+    const dx = p.x - d.sx, dy = p.y - d.sy;
+    if (!d.moved) { if (Math.hypot(dx, dy) * S.zoom < 3) return; d.moved = true; snap('crop:' + d.k + ':' + Date.now()); }
+    const w = S.doc.w, hh = S.doc.h;
+    const v = S.doc.win, s = v && v.w > 40 && v.h > 40 ? Math.max(v.w / w, v.h / hh) : 1;
+    const src = resolve(c.src);
+    const im = c.type === 'video' ? null : R.loaded.get(src);
+    const iw = im ? im.naturalWidth || im.width : w, ih = im ? im.naturalHeight || im.height : hh;
+    const z = Math.max(0.3, Number(d.o.zoom) || 1);
+    const sc = Math.max(w / iw, hh / ih) * z;
+    const ew = iw * sc - w, eh = ih * sc - hh; // how far the photo reaches past the shot's sides
+    if (ew < 1 && eh < 1) { if (!d.told) { d.told = true; flash('Zoom in first (the Zoom slider), then drag to choose the part that shows.'); } return; }
+    c.crop = Object.assign({}, c.crop || {}, { zoom: d.o.zoom,
+      x: ew >= 1 ? round(Math.max(0, Math.min(1, d.o.x - dx / s / ew)), 3) : d.o.x,
+      y: eh >= 1 ? round(Math.max(0, Math.min(1, d.o.y - dy / s / eh)), 3) : d.o.y });
+    S.dirty = true; lastEditAt = Date.now();
+    draw();
+  }
   function onMove(e) {
     const d = S.drag;
     if (!d) return;
+    if (d.type === 'crop') return cropDragMove(d, docPoint(e));
     if (d.ids) return setDragMove(d, docPoint(e), e);
     const l = layer(d.id);
     if (!l) return;
@@ -557,7 +639,8 @@
     if (!S.drag) return;
     const moved = S.drag.moved;
     S.drag = null;
-    if (moved) changed({ props: true }); else overlay();
+    if (moved && S.doc.frameAuto && S.doc.layers.some((l) => l.group === 'header' || l.group === 'footer')) refitFrame();
+    if (moved) changed({ props: true, layers: true }); else overlay();
   }
   function onDbl(e) {
     const p = docPoint(e);
@@ -647,6 +730,19 @@
   // Clicking a photo or video in the library.
   function usePhoto(m) {
     const l = selLayer();
+    if (S.pickBg) {
+      if (m.kind !== 'image') return flash('Choose a photo for the background.', true);
+      snap(); S.pickBg = false;
+      S.doc.bgImage = m.url; S.doc.bgCrop = { zoom: 1, x: 0.5, y: 0.5 };
+      R.loadImage(m.url).then(draw);
+      flash('The background now uses that photo.');
+      if (viewSteps() && stepId() === 'photos') goStep(steps().findIndex((x) => x[0] === (isReel() ? 'look' : 'size')));
+      return changed({ props: true });
+    }
+    if (isReel() && S.addOver && m.kind === 'image') {
+      const cid = S.addOver; S.addOver = null;
+      if (S.doc.clips.some((c) => c.id === cid)) return addOverPhoto(m.url, cid);
+    }
     if (isReel()) {
       if (m.kind === 'audio') return setMusic(m);
       if (S.swap >= 0 && S.doc.clips[S.swap]) {
@@ -659,24 +755,41 @@
         if (S.tab === 'photos') renderPanel();
         return changed({ props: true, timeline: true });
       }
-      if (l && l.type === 'image' && m.kind === 'image') { snap(); l.src = m.url; return changed({ props: true }); }
+      if (l && l.type === 'image' && m.kind === 'image' && (!viewSteps() || S.swapLayer === l.id)) { snap(); l.src = m.url; S.swapLayer = null; flash('The photo in that frame is changed.'); return changed({ props: true }); }
       snap();
       const at = endAt();
       S.doc.clips.splice(at, 0, { id: uid('c'), src: m.url, type: m.kind === 'video' ? 'video' : 'image', dur: m.kind === 'video' && m.dur ? Math.min(4, round(m.dur, 1)) : 2.5, motion: 'in', trans: 'fade', adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 }, vstart: 0 });
       // The new clip is not "chosen", so the next click adds another clip instead of replacing this one.
       S.clip = -1; S.sel = null;
-      flash(`Added as clip ${at + 1}${at < S.doc.clips.length - 1 ? ', before the outro' : ''}. Click more photos to add more.`);
-      return changed({ props: true, timeline: true, layers: true });
+      flash(`Added as ${viewSteps() ? shotName(at) : `clip ${at + 1}`}${at < S.doc.clips.length - 1 ? ', before the outro' : ''}. ${phone() ? 'Tap' : 'Click'} more photos to add more.`);
+      changed({ props: true, timeline: true, layers: true });
+      if (!S.playing) { const tm = R.clipTimes(S.doc); if (tm[at]) seekTo(tm[at].s + 0.05); }
+      return;
     }
     if (m.kind === 'video') return flash('Videos go in reels. Start a reel from Templates.', true);
     if (m.kind === 'audio') return flash('Music goes in reels. Start a reel from Templates.', true);
-    if (l && l.type === 'image') { snap(); l.src = m.url; return changed({ props: true }); }
+    if (l && l.type === 'image' && (!viewSteps() || S.swapLayer === l.id)) { snap(); l.src = m.url; S.swapLayer = null; flash('The photo in that frame is changed.'); return changed({ props: true }); }
     addPhoto(m.url);
+  }
+  // Round 2: a photo on top of one shot (shows with that shot only), chosen at once so it can be moved and sized.
+  async function addOverPhoto(url, clipId) {
+    const im = await R.loadImage(url);
+    const ar = im ? im.naturalHeight / im.naturalWidth : 1;
+    let w = S.doc.w * 0.5, hh = w * ar;
+    if (hh > S.doc.h * 0.5) { hh = S.doc.h * 0.5; w = hh / ar; }
+    const l = addLayer(Object.assign(TP.I(url, 0, 0, Math.round(w), Math.round(hh)), { clip: clipId, anim: 'pop' }));
+    const k = S.doc.clips.findIndex((c) => c.id === clipId);
+    const tm = R.clipTimes(S.doc);
+    if (tm[k] && !S.playing) seekTo(tm[k].s + Math.min(0.8, (tm[k].e - tm[k].s) / 2));
+    flash(`Photo added on top of ${shotName(k)}. Drag it to move it; pull a corner to size it.`);
+    if (viewSteps()) stepsSoon();
+    return l;
   }
   function setMusic(m) {
     if (!isReel()) return flash('Music goes in reels.', true);
     snap();
     S.doc.audio = { src: m.url, name: m.name || 'Music', vol: 1, start: 0 };
+    if (m.lic && m.lic.credit) S.doc.audio.credit = String(m.lic.credit).slice(0, 300);
     changed({ timeline: true, props: true });
     flash('Music added to the reel.');
   }
@@ -714,6 +827,7 @@
     }
     S.doc.layers.push(...ls);
     S.sel = null;
+    if (refitFrame()) flash(`The ${kind} is on, and the frame now fits round it.`);
     changed({ props: true, layers: true, timeline: true });
   }
 
@@ -835,7 +949,7 @@
     if (mv && !l.locked) { e.preventDefault(); snap('nudge:' + l.id); l.x += mv[0]; l.y += mv[1]; changed({ props: true }); }
   }
   function duplicate(l) { const c = clone(l); c.x += 30; c.y += 30; delete c.gid; addLayer(c, { center: false }); }
-  function removeSet(set) { snap(); const ids = set.map((m) => m.id); S.doc.layers = S.doc.layers.filter((x) => !ids.includes(x.id)); S.sels = []; S.sel = null; changed({ props: true, layers: true, timeline: true }); }
+  function removeSet(set) { snap(); const ids = set.map((m) => m.id); S.doc.layers = S.doc.layers.filter((x) => !ids.includes(x.id)); S.sels = []; S.sel = null; if (set.some((m) => m.group === 'header' || m.group === 'footer')) refitFrame(); changed({ props: true, layers: true, timeline: true }); }
   function duplicateSet(set) {
     snap();
     const map = {};
@@ -917,7 +1031,7 @@
     out.push(h('p', { class: 'st-hint' }, phone() ? 'Double-tap a part to change only that part.' : 'Double-click a part to change only that part. Shift-click adds or takes away an item.'));
     return out;
   }
-  function removeLayer(l) { snap(); S.doc.layers = S.doc.layers.filter((x) => x.id !== l.id); S.sel = null; changed({ props: true, layers: true }); }
+  function removeLayer(l) { snap(); S.doc.layers = S.doc.layers.filter((x) => x.id !== l.id); S.sel = null; if (l.group === 'header' || l.group === 'footer') refitFrame(); changed({ props: true, layers: true }); }
   function arrange(l, how) {
     snap();
     const ls = S.doc.layers, i = ls.indexOf(l);
@@ -945,8 +1059,11 @@
   /* ---------- Phase 6: step-by-step maker for reels ---------- */
   // Two ways to make a reel: everything at once (the panels round the picture) or one step at a time. The steps call
   // the same panel pieces as the full view, so both always edit the same design. The choice is kept on this device.
-  const STEPS = [['intro', 'Intro'], ['look', 'Look'], ['photos', 'Photos'], ['joins', 'Changes'], ['words', 'Words'], ['music', 'Music'], ['outro', 'Outro'], ['check', 'Check']];
-  const STEP_TITLES = { intro: 'Choose how the reel starts', look: 'Header, footer and how words look', photos: 'Photos and clips', joins: 'The change between shots', words: 'Words on each shot', music: 'Music', outro: 'Choose how the reel ends', check: 'Check and download' };
+  const REEL_STEPS = [['intro', 'Intro'], ['look', 'Look'], ['photos', 'Photos'], ['joins', 'Changes'], ['words', 'Words'], ['music', 'Music'], ['outro', 'Outro'], ['check', 'Check']];
+  // Round 2: photos and posts get the same one-step-at-a-time way, ending with a full preview and the downloads.
+  const PHOTO_STEPS = [['size', 'Size'], ['photos', 'Photos'], ['words', 'Words'], ['frame', 'Header and footer'], ['check', 'Check']];
+  const steps = () => (S.doc && !isReel() ? PHOTO_STEPS : REEL_STEPS);
+  const STEP_TITLES = { intro: 'Choose how the reel starts', look: 'Header, footer and how words look', photos: 'Photos and clips', joins: 'The change between shots', words: 'Words on each shot', music: 'Music', outro: 'Choose how the reel ends', check: 'Check and download', size: 'Size and background', frame: 'Header and footer' };
   // doc.look: a text style and an entrance for every text not styled by hand (own: true).
   const TEXT_LOOKS = [
     ['classic', 'Classic', {}],
@@ -956,16 +1073,18 @@
     ['slab', 'Slab', { '@display': 'Roboto Slab', '@serif': 'Bitter', '@body': 'Bitter' }],
   ];
   const TEXT_ANIMS = [['none', 'None'], ['fade', 'Fade'], ['rise', 'Rise'], ['drop', 'Drop'], ['pop', 'Pop'], ['zoom', 'Zoom'], ['slide', 'Slide'], ['glide', 'Glide'], ['type', 'Typing']];
+  const stepTitle = (id) => (!isReel() && id === 'words' ? 'Words on the picture' : !isReel() && id === 'photos' ? 'Photos on the picture' : !isReel() && id === 'check' ? 'Check the picture and download' : STEP_TITLES[id] || '');
   const OWN_KEYS = new Set(['font', 'size', 'weight', 'color', 'italic', 'upper', 'ls', 'lh', 'anim', 'align', 'shadow', 'stroke']);
-  const viewSteps = () => Boolean(S.doc && isReel() && S.view === 'steps');
-  const stepId = () => STEPS[Math.max(0, Math.min(STEPS.length - 1, S.step || 0))][0];
+  const viewSteps = () => Boolean(S.doc && S.view === 'steps');
+  const stepId = () => steps()[Math.max(0, Math.min(steps().length - 1, S.step || 0))][0];
   function readView() {
     try { const v = localStorage.getItem('st-view'); if (v === 'steps' || v === 'all') return v; } catch (x) { /* private mode */ }
     return phone() ? 'steps' : 'all';
   }
   function setView(v) {
     if (S.view === v) return;
-    stop(); closePop();
+    stop(); closePop(); musicStop();
+    S.pickBg = false; S.addOver = null; S.swapLayer = null;
     S.view = v;
     try { localStorage.setItem('st-view', v); } catch (x) { /* private mode */ }
     if (v === 'steps') sheet('');
@@ -976,10 +1095,10 @@
   // The choice between the step-by-step reel maker and every tool at once. On a computer both show side by side;
   // on a narrow phone only the other choice shows, so it acts as one switch. The choice is remembered.
   function viewChoice(on, small) {
-    const b = (v, lg, sm, tip) => h('button', { type: 'button', class: 'st-viewb' + ((v === 'steps') === on ? ' is-on' : ''), 'aria-pressed': String((v === 'steps') === on), title: tip, onclick: () => (S.doc && isReel() ? setView(v) : pickView(v)) },
+    const b = (v, lg, sm, tip) => h('button', { type: 'button', class: 'st-viewb' + ((v === 'steps') === on ? ' is-on' : ''), 'aria-pressed': String((v === 'steps') === on), title: tip, onclick: () => (S.doc ? setView(v) : pickView(v)) },
       h('span', { class: 'st-lg' }, lg), h('span', { class: 'st-sm' }, sm));
-    return h('div', { class: 'st-viewseg' + (small ? ' st-viewseg--panel' : ''), role: 'group', 'aria-label': 'How to make reels' },
-      b('steps', 'Step by step', 'Steps', 'Make the reel one step at a time'),
+    return h('div', { class: 'st-viewseg' + (small ? ' st-viewseg--panel' : ''), role: 'group', 'aria-label': 'How to make designs' },
+      b('steps', 'Step by step', 'Steps', 'Make it one step at a time'),
       b('all', 'All tools', 'All', 'Show every tool at once'));
   }
   // Choosing before a reel is open (in Templates): only remembered for the next reel.
@@ -995,13 +1114,14 @@
     app.classList.toggle('is-steps', on);
     const sw = $('#st-viewsw');
     if (sw) {
-      sw.hidden = !(S.doc && isReel());
+      sw.hidden = !S.doc;
       sw.replaceChildren(viewChoice(on));
     }
     requestAnimationFrame(() => fit());
   }
   function seekTo(t) {
     if (!S.doc) return;
+    if (!isReel()) { draw(); return; }
     S.t = Math.max(0, Math.min(reelLen(), Number(t) || 0));
     R.seekReel(S.doc, S.t, resolve).then(draw);
     draw(); timeUi();
@@ -1017,27 +1137,60 @@
     if (id === 'intro') r = span(tm.filter((x) => x.c.role === 'intro')) || { a: 0, b: Math.min(len, 2.5) };
     else if (id === 'outro') r = span(tm.filter((x) => x.c.role === 'outro')) || { a: Math.max(0, len - 2.5), b: len };
     else if (id === 'look') r = span(plain.slice(0, 1)) || whole;
-    else if (id === 'photos') r = span(plain) || whole;
+    else if (id === 'photos') r = S.clip >= 0 && tm[S.clip] && !tm[S.clip].c.role ? { a: tm[S.clip].s, b: tm[S.clip].e } : span(plain) || whole;
     else if (id === 'joins' && S.join > 0 && tm[S.join]) r = { a: Math.max(0, tm[S.join].s - 1.2), b: Math.min(len, tm[S.join].s + 1.2) };
     else if (id === 'words') { const l = selLayer(); const w = l && absWin(l); if (w) r = { a: w.a, b: Math.min(len, w.b) }; }
     return { a: Math.max(0, Math.min(r.a, len)), b: Math.max(0, Math.min(r.b, len)) };
   }
+  // Round 2: "Play this part" loops the step's part and follows every change while it plays (the part is read again
+  // on each frame, so a longer shot or a moved text shows at once). "Play whole reel" plays from the start, no loop.
   function playStep() {
-    if (S.playing) { stop(); return; }
+    if (S.playing && S.loopOf) { stop(); return; }
+    if (S.playing) stop();
     const r = stepRange(stepId());
-    S.loop = r.b - r.a >= 0.3 ? r : null;
+    S.loopOf = r.b - r.a >= 0.3 ? stepId() : null;
+    if (S.loopOf && (S.t < r.a || S.t >= r.b - 0.05)) S.t = r.a;
     play();
   }
-  const stepPlayUi = () => { const b = $('#st-steps-play'); if (b) b.textContent = S.playing ? '❚❚ Pause' : '▶ Play this part'; };
-  function goStep(i) {
-    i = Math.max(0, Math.min(STEPS.length - 1, i));
-    stop(); closePop();
-    S.step = i; S.swap = -1;
-    if (STEPS[i][0] !== 'words' && S.sel) { S.sel = null; S.sels = []; renderProps(); }
-    renderSteps(true);
-    seekTo(stepRange(STEPS[i][0]).a + 0.05);
+  function playWhole() {
+    if (S.playing && !S.loopOf && !S.loop) { stop(); return; }
+    if (S.playing) stop();
+    S.t = 0;
+    play();
   }
-  function stepOk(id) { return id !== 'photos' || S.doc.clips.some((c) => !c.role); }
+  function stepPlayUi() {
+    const looping = S.playing && S.loopOf;
+    const a = $('#st-sb-part'), b = $('#st-sb-whole'), pp = $('#st-sb-pp');
+    if (a) { a.textContent = looping ? '❚❚ Pause' : '▶ Play this part'; a.classList.toggle('is-on', Boolean(looping)); }
+    if (b) { b.textContent = S.playing && !S.loopOf ? '❚❚ Pause' : '▶ Play whole reel'; b.classList.toggle('is-on', Boolean(S.playing && !S.loopOf)); }
+    if (pp) { pp.textContent = S.playing ? '❚❚' : '▶'; pp.setAttribute('aria-label', S.playing ? 'Pause' : 'Play'); }
+  }
+  // The bar under the step title: play or pause, a slider over the whole reel (the step's part is marked on it),
+  // the time, and the two play buttons. On a phone it stays in view above the step's tools.
+  function stepBar() {
+    if (!isReel() || !S.doc.clips.length) return null;
+    const len = reelLen(), r = stepRange(stepId());
+    const scrub = h('input', { id: 'st-step-scrub', class: 'st-scrub', type: 'range', min: 0, max: len, step: 0.01, value: S.t, 'aria-label': 'Time in the reel',
+      oninput: (e) => { if (S.playing) stop(); seekTo(Number(e.target.value)); } });
+    const mark = h('i', { class: 'st-sb-part', style: { left: `${(r.a / len) * 100}%`, width: `${Math.max(0.5, ((r.b - r.a) / len) * 100)}%` } });
+    return h('div', { class: 'st-stepbar' },
+      h('div', { class: 'st-sb-row' },
+        h('button', { id: 'st-sb-pp', class: 'st-play', 'aria-label': S.playing ? 'Pause' : 'Play', onclick: togglePlay }, S.playing ? '❚❚' : '▶'),
+        h('div', { class: 'st-sb-track' }, mark, scrub),
+        h('span', { id: 'st-step-time', class: 'st-time' }, `${S.t.toFixed(1)} / ${len.toFixed(1)} s`)),
+      h('div', { class: 'st-sb-row st-sb-row--btns' },
+        h('button', { id: 'st-sb-part', class: 'st-btn st-btn--s', onclick: playStep }, '▶ Play this part'),
+        h('button', { id: 'st-sb-whole', class: 'st-btn st-btn--s', onclick: playWhole }, '▶ Play whole reel')));
+  }
+  function goStep(i) {
+    i = Math.max(0, Math.min(steps().length - 1, i));
+    stop(); closePop(); musicStop();
+    if (steps()[i][0] !== 'photos') { S.pickBg = false; S.addOver = null; S.swapLayer = null; }
+    S.step = i; S.swap = -1; S.tries = []; S.more = false;
+    renderSteps(true);
+    seekTo(stepRange(steps()[i][0]).a + 0.05);
+  }
+  function stepOk(id) { return id !== 'photos' || !isReel() || S.doc.clips.some((c) => !c.role); }
   // A step re-draws after a change, but not while a finger or the mouse is on one of its sliders or a box is being
   // typed in: it waits for the release, so the drag or the typing is never cut off.
   let stepsQ = false, stepsHold = false, stepsWait = false;
@@ -1059,33 +1212,96 @@
     if (c.role) return c.role === 'intro' ? 'Intro' : 'Outro';
     return `Shot ${S.doc.clips.slice(0, i).filter((x) => !x.role).length + 1}`;
   }
+  function safeStep(fn) {
+    try { return fn(); } catch (e) { console.error(e); return h('p', { class: 'st-hint st-hint--bad' }, 'Something went wrong in this step. Try Back and Next, or switch to All tools.'); }
+  }
   function renderSteps(top) {
     const box = $('#st-steps');
     if (!box || !viewSteps()) return;
-    const k = Math.max(0, Math.min(STEPS.length - 1, S.step || 0));
+    const k = Math.max(0, Math.min(steps().length - 1, S.step || 0));
     S.step = k;
-    const id = STEPS[k][0];
+    const id = steps()[k][0];
     const old = box.querySelector('.st-steps-body');
     const keep = !top && old && old.dataset.step === id ? old.scrollTop : 0;
-    const body = h('div', { class: 'st-steps-body', 'data-step': id }, stepBody(id));
+    box.replaceChildren(); // first, so photo tiles can be reused in the new body
+    const body = h('div', { class: 'st-steps-body', 'data-step': id },
+      S.askOpen && askOn() ? h('div', { class: 'st-askdrawer st-steps-sub' }, h('div', { class: 'st-row st-card-hd' }, h('strong', {}, `Ask Claude about ${stepId() === 'check' ? 'the reel' : `this step${S.clip >= 0 ? ` and ${shotName(S.clip)}` : selLayer() ? ' and the chosen item' : ''}`}`), h('button', { class: 'st-link', onclick: () => { S.askOpen = false; renderSteps(); } }, 'Close')), panelAssistant().slice(1)) : null,
+      safeStep(() => (id === 'check' ? null : itemCard(id))), safeStep(() => stepBody(id)));
     const ok = stepOk(id);
     box.replaceChildren(
       h('div', { class: 'st-steps-hd' },
-        h('ol', { class: 'st-steps-names' }, STEPS.map(([, name], i) => h('li', {}, h('button', { class: 'st-stepname' + (i === k ? ' is-on' : '') + (i < k ? ' is-done' : ''), 'aria-current': i === k ? 'step' : null, onclick: () => goStep(i) }, h('b', {}, String(i + 1)), h('span', {}, name))))),
-        h('div', { class: 'st-steps-title' }, h('h2', {}, `${k + 1}. ${STEP_TITLES[id]}`),
-          S.doc.clips.length ? h('button', { id: 'st-steps-play', class: 'st-btn st-btn--s', onclick: playStep }, S.playing ? '❚❚ Pause' : '▶ Play this part') : null)),
+        h('ol', { class: 'st-steps-names' }, steps().map(([, name], i) => h('li', {}, h('button', { class: 'st-stepname' + (i === k ? ' is-on' : '') + (i < k ? ' is-done' : ''), 'aria-current': i === k ? 'step' : null, onclick: () => goStep(i) }, h('b', {}, String(i + 1)), h('span', {}, name))))),
+        h('div', { class: 'st-steps-title' }, h('h2', {}, `${k + 1}. ${stepTitle(id)}`),
+          askOn() ? h('button', { class: 'st-btn st-btn--s st-askbtn' + (S.askOpen ? ' is-on' : ''), 'aria-expanded': String(Boolean(S.askOpen)), onclick: () => { S.askOpen = !S.askOpen; renderSteps(); } }, '✦ Ask Claude') : null),
+        stepBar()),
       body,
       h('div', { class: 'st-steps-ft' },
         h('button', { class: 'st-btn', disabled: k === 0 ? true : null, onclick: () => goStep(k - 1) }, '‹ Back'),
-        h('span', { class: 'st-dots', role: 'img', 'aria-label': `Step ${k + 1} of ${STEPS.length}` }, STEPS.map((s, i) => h('i', { class: i === k ? 'is-on' : i < k ? 'is-done' : '' }))),
-        k < STEPS.length - 1
+        h('span', { class: 'st-dots', role: 'img', 'aria-label': `Step ${k + 1} of ${steps().length}` }, steps().map((s, i) => h('i', { class: i === k ? 'is-on' : i < k ? 'is-done' : '' }))),
+        k < steps().length - 1
           ? h('button', { class: 'st-btn st-btn--main st-next', disabled: ok ? null : true, title: ok ? null : 'Add at least one photo or clip first', onclick: () => goStep(k + 1) }, 'Next ›')
           : h('button', { class: 'st-btn st-btn--main', onclick: () => save('designs') }, 'Save')),
     );
     body.scrollTop = keep;
+    stepPlayUi();
   }
   function stepBody(id) {
     const d = S.doc;
+    if (id === 'size') {
+      const resize = (s) => {
+        if (s.w === d.w && s.h === d.h) return;
+        snap();
+        const nd = resizedDoc(d, s);
+        d.w = nd.w; d.h = nd.h; d.layers = nd.layers;
+        fit();
+        changed({ props: true, layers: true });
+        stepsSoon();
+      };
+      const b = brandBits();
+      return [
+        H2('Size'),
+        h('div', { class: 'st-chips' }, TP.SIZES.map((s) => h('button', { class: 'st-chip' + (s.w === d.w && s.h === d.h ? ' is-on' : ''), title: `${s.w} × ${s.h}`, onclick: () => resize(s) }, s.name))),
+        h('p', { class: 'st-hint' }, `${d.w} × ${d.h}. Changing the size moves everything to fit.`),
+        bgBlock(), b.themes, b.fx,
+      ];
+    }
+    if (id === 'frame') {
+      const b = brandBits();
+      return [b.headers, b.footers, h('p', { class: 'st-hint' }, 'Drag a header or footer on the picture to move it; pull a corner to size it.')];
+    }
+    if (id === 'photos' && !isReel()) {
+      const imgs = d.layers.filter((l) => l.type === 'image');
+      return [
+        S.swapLayer ? h('div', { class: 'st-modebar' }, h('span', {}, 'Choose a photo below to put in the chosen frame.'), h('button', { class: 'st-link', onclick: () => { S.swapLayer = null; stepsSoon(); } }, 'Cancel'))
+          : S.pickBg ? h('div', { class: 'st-modebar' }, h('span', {}, 'Choose a photo below for the background.'), h('button', { class: 'st-link', onclick: () => { S.pickBg = false; stepsSoon(); } }, 'Cancel')) : null,
+        h('p', { class: 'st-hint' }, `${phone() ? 'Tap' : 'Click'} a photo below to put it on the picture. To swap a photo already there, choose it on the picture, then Change the photo.`),
+        imgs.length ? [H2(`Photos on the picture (${imgs.length})`), h('div', { class: 'st-addlist' }, imgs.map((l) => h('div', { class: 'st-row' },
+          h('span', {}, layerName(l)),
+          h('button', { class: 'st-link', onclick: () => select(l.id) }, 'Change'),
+          h('button', { class: 'st-link st-link--bad', onclick: () => removeLayer(l) }, 'Remove'))))] : null,
+        panelPhotos(true),
+      ];
+    }
+    if (id === 'check' && !isReel()) {
+      const texts = d.layers.filter((l) => l.type === 'text').length, imgs = d.layers.filter((l) => l.type === 'image').length;
+      const hf = d.layers.some((l) => l.group === 'header' || l.group === 'footer');
+      const row = (ok, text, step) => h('button', { class: 'st-checkrow' + (ok ? ' is-ok' : ''), onclick: () => goStep(steps().findIndex((x) => x[0] === step)) }, h('b', {}, ok ? '✓' : '–'), h('span', {}, text));
+      return [
+        h('p', { class: 'st-hint' }, 'The picture is shown exactly as it will download.'),
+        h('div', { class: 'st-checklist' },
+          row(true, `Size ${d.w} × ${d.h}`, 'size'),
+          row(imgs > 0, imgs ? `${imgs} photo${imgs === 1 ? '' : 's'}` : 'No photos', 'photos'),
+          row(texts > 0, texts ? `${texts} text${texts === 1 ? '' : 's'}` : 'No words', 'words'),
+          row(hf, hf ? 'Header or footer' : 'No header or footer', 'frame')),
+        H2('Download'),
+        h('div', { class: 'st-row st-row--wrap' },
+          h('button', { class: 'st-btn st-btn--main', onclick: () => exportPic('png', 1, false) }, 'PNG picture'),
+          h('button', { class: 'st-btn', onclick: () => exportPic('png', 2, false) }, 'PNG, double size'),
+          h('button', { class: 'st-btn', onclick: () => exportPic('jpg', 1, false) }, 'JPG picture'),
+          h('button', { class: 'st-btn', onclick: () => exportPdf(false) }, 'PDF with clickable links'),
+          canShare('image/png') ? h('button', { class: 'st-btn', onclick: () => exportPic('png', 1, false, true) }, 'Share') : null),
+      ];
+    }
     if (id === 'intro') return [h('p', { class: 'st-hint' }, phone() ? 'Tap one to see it move, tap it again to use it. Its words come from your details.' : 'Point at one to see it move, click to use it. Its words come from your details.'), partShelves('intro')];
     if (id === 'outro') return [h('p', { class: 'st-hint' }, 'The last shot: how people find and order from the cafe.'), partShelves('outro')];
     if (id === 'look') {
@@ -1097,12 +1313,17 @@
         H2('How the words come in'),
         h('div', { class: 'st-chips' }, TEXT_ANIMS.map(([v, n]) => h('button', { class: 'st-chip' + (lk.anim === v ? ' is-on' : ''), onclick: () => setLook({ anim: v }) }, n))),
         h('p', { class: 'st-hint' }, 'These change every text you have not styled by hand. Text you style yourself keeps its own look.'),
+        bgBlock(),
         b.themes, b.scope, b.headers, b.footers, partShelves('frame'),
       ];
     }
     if (id === 'photos') {
       const rows = d.clips.map((c, i) => (c.role ? null : clipRow(c, i))).filter(Boolean);
+      const mode = S.pickBg ? 'Choose a photo below for the background.'
+        : S.addOver ? `Choose a photo below to put on top of ${shotName(d.clips.findIndex((c) => c.id === S.addOver))}.`
+          : S.swapLayer ? 'Choose a photo below to put in the chosen frame.' : '';
       return [
+        mode ? h('div', { class: 'st-modebar' }, h('span', {}, mode), h('button', { class: 'st-link', onclick: () => { S.pickBg = false; S.addOver = null; S.swapLayer = null; stepsSoon(); } }, 'Cancel')) : null,
         rows.length
           ? [H2(`Your shots (${rows.length})`, h('span', { class: 'st-hint' }, `${round(reelLen(), 1)} s in all`)), h('div', { class: 'st-shots' }, rows),
             h('button', { class: 'st-btn st-btn--s', onclick: fitTen }, 'Fit the reel to 10 seconds')]
@@ -1118,48 +1339,145 @@
           h('span', {}, `${shotName(i - 1)} → ${shotName(i)}`), h('b', {}, transName(c.trans))) : null))),
       ];
     }
-    if (id === 'words') {
-      const tm = R.clipTimes(d);
-      if (S.addTo !== 'whole' && !d.clips.some((c) => c.id === S.addTo)) { const p = d.clips.find((c) => !c.role) || d.clips[0]; S.addTo = p ? p.id : 'whole'; }
-      const texts = d.layers.filter((l) => l.type === 'text' && l.part !== 'frame');
-      const l = selLayer();
-      const where = (l2) => { const k = l2.clip ? d.clips.findIndex((c) => c.id === l2.clip) : -1; return k >= 0 ? shotName(k) : 'Whole reel'; };
-      const onto = (v, name, k) => h('button', { class: 'st-chip' + (S.addTo === v ? ' is-on' : ''), onclick: () => { S.addTo = v; if (k >= 0 && tm[k]) seekTo(tm[k].s + Math.min(0.5, (tm[k].e - tm[k].s) / 2)); renderSteps(); } }, name);
-      return [
-        texts.length ? [H2('Your words'), h('div', { class: 'st-chips st-chips--words' }, texts.map((t) => h('button', { class: 'st-chip' + (S.sel === t.id ? ' is-on' : ''), onclick: () => { select(t.id); renderSteps(); } },
-          `${String(R.fillText ? R.fillText(t.text || '', S.kit) : t.text || '').replace(/\s+/g, ' ').slice(0, 28) || 'Text'} · ${where(t)}`)))] : null,
-        l && l.type === 'text' ? h('div', { class: 'st-steps-sub' }, h('div', { class: 'st-row' }, h('strong', {}, 'Change this text'), h('button', { class: 'st-link', onclick: () => { select(null); renderSteps(); } }, 'Done')), layerProps(l)) : null,
-        H2('Add words'),
-        h('div', { class: 'st-field' }, h('span', {}, 'Put new words on'), h('div', { class: 'st-chips' }, onto('whole', 'Whole reel', -1), d.clips.map((c, k) => onto(c.id, shotName(k), k)))),
-        panelText(),
-      ];
-    }
+    if (id === 'words') return wordsStep();
     if (id === 'music') {
       const music = S.data.media.filter((m) => m.kind === 'audio');
       return [
         h('div', { class: 'st-tl-music st-tl-music--step' }, musicCtl()),
+        musicWindow(),
+        musicLibrary(),
         H2('Your music'),
-        music.length ? h('div', { class: 'st-tiles' }, music.map(mediaTile)) : h('p', { class: 'st-hint' }, 'No music uploaded yet.'),
+        music.length ? h('div', { class: 'st-tiles' }, music.map((m) => mediaTile(m, true))) : h('p', { class: 'st-hint' }, 'No music kept yet.'),
         uploadBox('Upload music', 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg,.mp3,.m4a', 'MP3 or M4A. Use music you have the right to use.'),
       ];
     }
-    // check
+    // check (reel): every shot as a small picture (tap one to see it), the whole reel with its own play bar above,
+    // the music credit, anything worth a second look, then Make video.
     const cs = d.clips, plain = cs.filter((c) => !c.role);
     const texts = d.layers.filter((l) => l.type === 'text' && l.part !== 'frame').length;
     const row = (ok, text, step) => h('button', { class: 'st-checkrow' + (ok ? ' is-ok' : ''), onclick: () => goStep(step) }, h('b', {}, ok ? '✓' : '–'), h('span', {}, text));
+    const tm = R.clipTimes(d), len = reelLen();
+    const warn = [];
+    if (!plain.length) warn.push('There are no photos or clips yet.');
+    if (len > 60) warn.push(`The reel is ${round(len, 1)} seconds. Most reels work best under 30.`);
+    if (d.audio && d.audio.src && d.audio.credit) warn.push('This music needs a credit: copy it into your post caption.');
+    const late = d.layers.filter((l) => l.t1 != null && l.t1 > len + 0.05).length;
+    if (late) warn.push(`${late} item${late === 1 ? '' : 's'} are set to show past the end of the reel.`);
+    const strip = h('div', { class: 'st-checkstrip' }, cs.map((c, i) => {
+      const src = c.type === 'image' && resolve(c.src) ? thumbFor(resolve(c.src)) : '';
+      return h('button', { class: 'st-checkshot', style: src ? { backgroundImage: `url("${src}")` } : c.type === 'color' ? { background: R.color(c.fill || '@bg', d) } : {}, title: shotName(i), onclick: () => { stop(); seekTo(tm[i].s + Math.min(1, (tm[i].e - tm[i].s) / 2)); } },
+        h('span', {}, shotName(i)), h('small', {}, `${round(c.dur, 1)} s`));
+    }));
     return [
+      h('p', { class: 'st-hint' }, 'Press Play whole reel above to watch everything together, or tap a shot to jump to it.'),
+      cs.length ? strip : null,
       h('div', { class: 'st-checklist' },
         row(cs.some((c) => c.role === 'intro'), cs.some((c) => c.role === 'intro') ? 'Intro' : 'No intro', 0),
-        row(plain.length > 0, `${plain.length} shot${plain.length === 1 ? '' : 's'}, ${round(reelLen(), 1)} seconds in all`, 2),
+        row(plain.length > 0, `${plain.length} shot${plain.length === 1 ? '' : 's'}, ${round(len, 1)} seconds in all`, 2),
         row(texts > 0, texts ? `${texts} text${texts === 1 ? '' : 's'}` : 'No words', 4),
         row(Boolean(d.audio && d.audio.src), d.audio && d.audio.src ? `Music: ${d.audio.name || 'Music'}` : 'No music', 5),
         row(cs.some((c) => c.role === 'outro'), cs.some((c) => c.role === 'outro') ? 'Outro' : 'No outro', 6)),
-      h('p', { class: 'st-hint' }, 'Press Play this part to watch the whole reel. Tap a line to go back to that step.'),
-      H2('Download'),
+      warn.length ? h('ul', { class: 'st-warns' }, warn.map((w) => h('li', {}, w))) : null,
+      d.audio && d.audio.credit ? h('div', { class: 'st-credit' }, h('span', {}, d.audio.credit),
+        h('button', { class: 'st-btn st-btn--s', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(d.audio.credit).then(() => flash('Credit copied.'), () => flash('Could not copy. Select the words and copy them.', true)); } }, 'Copy credit')) : null,
+      H2('Make video'),
       h('div', { class: 'st-row st-row--wrap' },
-        h('button', { class: 'st-btn', onclick: () => exportReel(1920, false) }, 'MP4 video, 1080p'),
+        h('button', { class: 'st-btn st-btn--main', onclick: () => exportReel(1920, false) }, 'MP4 video, 1080p'),
         h('button', { class: 'st-btn', onclick: () => exportReel(3840, false) }, 'MP4 video, 4K'),
         canShare('video/mp4') ? h('button', { class: 'st-btn', onclick: () => exportReel(1920, false, true) }, 'Share video') : null),
+    ];
+  }
+  /* ---------- Round 2: the Words step ---------- */
+  // One click only tries a text on the picture (several can be tried at once); "Add these" puts them on the reel in
+  // one step. Tries are not saved and cannot be undone: they are a preview. Everything already on the reel is listed
+  // with Change and Remove. Logo, QR codes and icons can be tried the same way.
+  const tryKey = (k) => (S.tries || []).find((t) => t.tryKey === k);
+  function tryPlace(l) {
+    const n = (S.tries || []).length;
+    const hh = l.type === 'text' ? R.layoutText(measureCtx, l, S.kit).height : (l.h || l.w);
+    l.x = Math.round((S.doc.w - l.w) / 2);
+    l.y = Math.round(Math.max(20, Math.min(S.doc.h - hh - 20, S.doc.h * 0.3 + n * (hh + 30))));
+  }
+  function tryItem(key, l0) {
+    if (tryKey(key)) { S.tries = S.tries.filter((t) => t.tryKey !== key); draw(); stepsSoon(); return; }
+    const l = Object.assign(clone(l0), { id: uid(), tryKey: key });
+    if (S.addTo && S.addTo !== 'whole' && (S.doc.clips || []).some((c) => c.id === S.addTo)) l.clip = S.addTo;
+    l.anim = l.anim || (S.doc.look && S.doc.look.anim) || 'fade';
+    if (l.type === 'text' && S.doc.look) applyLook(l);
+    tryPlace(l);
+    S.tries = (S.tries || []).concat(l);
+    // Show the moment the tries are on screen.
+    const k = l.clip ? (S.doc.clips || []).findIndex((c) => c.id === l.clip) : -1;
+    const tm = isReel() ? R.clipTimes(S.doc) : [];
+    if (!S.playing) seekTo(k >= 0 && tm[k] ? tm[k].s + Math.min(1, (tm[k].e - tm[k].s) / 2) : Math.min(reelLen() - 0.1, Math.max(S.t, 1)));
+    draw(); stepsSoon();
+  }
+  function clearTries() { if (!S.tries || !S.tries.length) return; S.tries = []; draw(); stepsSoon(); }
+  function addTries() {
+    const ts = S.tries || [];
+    if (!ts.length) return;
+    snap();
+    const ids = [];
+    for (const t of ts) { const l = clone(t); delete l.tryKey; l.id = uid(); S.doc.layers.push(l); ids.push(l.id); }
+    S.tries = [];
+    if (ids.length === 1) { S.sel = ids[0]; S.sels = []; } else { S.sel = null; S.sels = ids; }
+    S.clip = -1;
+    changed({ props: true, layers: true, timeline: true });
+    flash(`Added ${ids.length} item${ids.length === 1 ? '' : 's'}. Drag on the picture to move${ids.length > 1 ? ' them' : ' it'}.`);
+    stepsSoon();
+  }
+  function wordsStep() {
+    const d = S.doc, clips = d.clips || [];
+    const tm = isReel() ? R.clipTimes(d) : [];
+    if (S.addTo !== 'whole' && !clips.some((c) => c.id === S.addTo)) { const p = clips.find((c) => !c.role) || clips[0]; S.addTo = p ? p.id : 'whole'; }
+    const onto = (v, name, k) => h('button', { class: 'st-chip' + (S.addTo === v ? ' is-on' : ''), onclick: () => {
+      S.addTo = v;
+      for (const t of S.tries || []) { if (v === 'whole') delete t.clip; else t.clip = v; }
+      if (k >= 0 && tm[k] && !S.playing) seekTo(tm[k].s + Math.min(0.8, (tm[k].e - tm[k].s) / 2));
+      draw(); stepsSoon();
+    } }, name);
+    const ts = S.tries || [];
+    const mini = (t) => {
+      const l = Object.assign(clone(t.l), { x: 20, y: 20, w: 520 });
+      l.size = Math.min(l.size, 90);
+      const hh = R.layoutText(measureCtx, l, S.kit).height;
+      return preview({ w: 560, h: Math.max(80, hh + 40), theme: d.theme, bg: '@surface', layers: [Object.assign(l, { h: hh })] }, 200);
+    };
+    let own = '';
+    const ownBox = h('input', { class: 'st-input', placeholder: 'Type your own words', 'aria-label': 'Type your own words', oninput: (e) => { own = e.target.value; },
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); tryOwn(); } } });
+    const tryOwn = () => { const v = own.trim(); if (!v) return flash('Type some words first.', true); tryItem(`own:${Date.now()}`, Object.assign(clone(TP.TEXTS[0].l), { text: v })); };
+    const W = d.w;
+    const more = [
+      ['logo-gold', 'Logo, gold', TP.Lg(0, 0, Math.round(W * 0.16), Math.round(W * 0.166), { color: '@gold' })],
+      ['logo-white', 'Logo, white', TP.Lg(0, 0, Math.round(W * 0.16), Math.round(W * 0.166), { color: '#FFFFFF' })],
+      ['logo-full', 'Full logo', TP.Lg(0, 0, Math.round(W * 0.5), Math.round(W * 0.3), { variant: 'full', color: '@gold' })],
+      ['qr-web', 'QR: website', TP.Q(S.kit.links.website, 0, 0, Math.round(W * 0.24), { link: S.kit.links.website })],
+      ['qr-ig', 'QR: Instagram', TP.Q(S.kit.links.instagram || S.kit.links.website, 0, 0, Math.round(W * 0.24), { link: S.kit.links.instagram || S.kit.links.website })],
+      ['glass', 'Glass panel', TP.G(0, 0, Math.round(W * 0.72), Math.round(W * 0.23))],
+      ['fade', 'Dark fade', TP.R(0, 0, W, Math.round(d.h * 0.35), { fill: 'rgba(36,18,15,0)', grad: { c2: 'rgba(36,18,15,0.8)', angle: 180 } })],
+    ];
+    const items = d.layers.filter((l) => l.part !== 'frame' && l.group !== 'header' && l.group !== 'footer');
+    const label = (l) => (l.type === 'text' ? String(R.fillText ? R.fillText(l.text || '', S.kit) : l.text || '').replace(/\s+/g, ' ').slice(0, 30) || 'Text' : layerName(l));
+    return [
+      isReel() && clips.length ? h('div', { class: 'st-field' }, h('span', {}, 'Where do the words go?'), h('div', { class: 'st-chips' }, onto('whole', 'Whole reel', -1), clips.map((c, k) => onto(c.id, shotName(k), k)))) : null,
+      S.addTo === 'whole' ? h('p', { class: 'st-hint' }, 'Whole reel words come in with their own animation and go before the outro starts.') : null,
+      ts.length ? h('div', { class: 'st-trybar' },
+        h('span', {}, `Trying ${ts.length}`),
+        h('button', { class: 'st-btn st-btn--main st-btn--s', onclick: addTries }, `Add ${ts.length === 1 ? 'it' : `these (${ts.length})`}`),
+        h('button', { class: 'st-btn st-btn--s', onclick: clearTries }, 'Clear')) : null,
+      H2('Pick words to try', h('span', { class: 'st-hint' }, phone() ? 'Tap to try, tap again to drop' : 'Click to try, click again to drop')),
+      h('div', { class: 'st-row st-row--own' }, ownBox, h('button', { class: 'st-btn st-btn--s', onclick: tryOwn }, 'Try it')),
+      ts.filter((t) => String(t.tryKey).startsWith('own:')).map((t) => h('button', { class: 'st-chip is-on', onclick: () => tryItem(t.tryKey) }, `“${String(t.text).slice(0, 24)}” ×`)),
+      h('div', { class: 'st-list st-list--try' }, TP.TEXTS.map((t, i) => h('button', { class: 'st-textcard' + (tryKey(`tpl:${i}`) ? ' is-on' : ''), 'aria-pressed': String(Boolean(tryKey(`tpl:${i}`))), onclick: () => tryItem(`tpl:${i}`, t.l) }, mini(t), h('span', {}, t.name)))),
+      H2('More to try'),
+      h('div', { class: 'st-chips' }, more.map(([k, n, l]) => h('button', { class: 'st-chip' + (tryKey(k) ? ' is-on' : ''), onclick: () => tryItem(k, l) }, n))),
+      H2(`${isReel() ? 'On your reel' : 'On the picture'} (${items.length})`),
+      items.length ? h('div', { class: 'st-addlist' }, items.map((l) => h('div', { class: 'st-additem' + (S.sel === l.id || S.sels.includes(l.id) ? ' is-on' : '') },
+        h('span', {}, h('b', {}, label(l)), isReel() ? h('small', {}, ` · ${whereOf(l)}`) : null),
+        h('button', { class: 'st-link', onclick: () => { select(l.id); stepsSoon(); } }, 'Change'),
+        h('button', { class: 'st-link st-link--bad', onclick: () => removeLayer(l) }, 'Remove')))) : h('p', { class: 'st-hint' }, 'Nothing added yet.'),
+      h('p', { class: 'st-hint' }, '{website}, {instagram}, {tiktok}, {phone}, {address} and {hours} fill in from your details. All tools has every shape and icon.'),
     ];
   }
   // One shot in the Photos step: its picture, how long it lasts, and buttons to move, swap or remove it.
@@ -1171,8 +1489,8 @@
     const name = shotName(i);
     const can = (dd) => { const j = i + dd; return j >= 0 && j < cs.length && !cs[j].role; };
     const pic = c.type === 'color' ? h('span', { class: 'st-shot-c', style: { background: R.color(c.fill || '@bg', S.doc) } })
-      : c.type === 'video' ? h('span', { class: 'st-shot-c st-shot-v' }, '▶') : h('img', { class: 'st-shot-c', src: resolve(c.src) || '', alt: '', loading: 'lazy' });
-    return h('div', { class: 'st-shot' + (S.swap === i ? ' is-swap' : '') },
+      : c.type === 'video' ? h('span', { class: 'st-shot-c st-shot-v' }, '▶') : h('img', { class: 'st-shot-c', src: thumbFor(resolve(c.src)) || '', alt: '', decoding: 'async' });
+    return h('div', { class: 'st-shot' + (S.swap === i ? ' is-swap' : '') + (S.clip === i ? ' is-open' : '') },
       pic,
       h('div', { class: 'st-shot-hd' }, h('strong', {}, name),
         h('span', { class: 'st-shot-btns' },
@@ -1180,7 +1498,209 @@
           h('button', { class: 'st-icon', title: 'Later', 'aria-label': `Move ${name} later`, disabled: can(1) ? null : true, onclick: () => moveClip(i, 1) }, '↓'),
           h('button', { class: 'st-icon', title: 'Swap the photo', 'aria-label': `Swap the photo in ${name}`, onclick: () => { S.swap = i; S.clip = i; renderSteps(); } }, '⇄'),
           h('button', { class: 'st-icon', title: 'Remove', 'aria-label': `Remove ${name}`, onclick: () => removeClip(i) }, '×'))),
-      h('div', { class: 'st-shot-len' }, slider('Seconds', c.dur || 2, 0.5, vlen ? Math.max(0.5, round(vlen - (c.vstart || 0), 1)) : 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s')));
+      S.clip === i
+        ? h('div', { class: 'st-shot-open' }, shotTools(c, i), h('div', { class: 'st-row st-row--wrap' },
+          h('button', { class: 'st-btn st-btn--s', onclick: () => { S.more = !S.more; stepsSoon(); } }, S.more ? 'Fewer options' : 'More options'),
+          h('button', { class: 'st-link', onclick: () => { S.clip = -1; S.more = false; renderTimeline(); stepsSoon(); } }, 'Done')),
+          S.more ? h('div', { class: 'st-card-more' }, clipProps(c, i)) : null)
+        : h('div', { class: 'st-shot-len' }, slider('Seconds', c.dur || 2, 0.5, vlen ? Math.max(0.5, round(vlen - (c.vstart || 0), 1)) : 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
+          h('button', { class: 'st-btn st-btn--s st-shot-edit', onclick: () => { S.clip = i; S.sel = null; S.sels = []; S.more = false; const tm = R.clipTimes(S.doc); if (tm[i] && !S.playing) seekTo(tm[i].s + 0.05); renderTimeline(); stepsSoon(); } }, 'Change this shot')));
+  }
+  /* ---------- Round 2: one card for whatever is chosen, in every step ---------- */
+  // A text, photo, logo or other item; several items at once; or a shot. Simple controls first (words, size, colour,
+  // see-through, how it comes in, when it shows), and "More options" opens every setting the full view has.
+  const whereOf = (l) => { const k = l.clip ? S.doc.clips.findIndex((c) => c.id === l.clip) : -1; return k >= 0 ? shotName(k) : 'Whole reel'; };
+  // Puts each item on one shot (for the whole shot) or on the whole reel (the whole time, ending before an outro
+  // that covers the screen).
+  function placeOn(ls, clipId) {
+    snap();
+    for (const m of ls) { delete m.t0; delete m.t1; if (clipId) m.clip = clipId; else delete m.clip; }
+    changed({ props: true, layers: true, timeline: true });
+    const k = clipId ? S.doc.clips.findIndex((c) => c.id === clipId) : -1;
+    const tm = R.clipTimes(S.doc);
+    if (k >= 0 && tm[k] && !S.playing) seekTo(tm[k].s + Math.min(0.6, (tm[k].e - tm[k].s) / 2));
+  }
+  function onChips(ls) {
+    if (!isReel() || !S.doc.clips.length) return null;
+    const cur = ls.every((m) => (m.clip || '') === (ls[0].clip || '')) ? (ls[0].clip || '') : '?';
+    return h('div', { class: 'st-field' }, h('span', {}, 'Shows on'), h('div', { class: 'st-chips' },
+      h('button', { class: 'st-chip' + (cur === '' ? ' is-on' : ''), onclick: () => placeOn(ls, null) }, 'Whole reel'),
+      S.doc.clips.map((c, k) => h('button', { class: 'st-chip' + (cur === c.id ? ' is-on' : ''), onclick: () => placeOn(ls, c.id) }, shotName(k)))));
+  }
+  // From and Until on the item's own clock: seconds into its shot, or into the reel.
+  function timeSliders(l) {
+    if (!isReel()) return null;
+    const tm = R.clipTimes(S.doc);
+    const ki = l.clip ? tm.findIndex((x) => x.c.id === l.clip) : -1;
+    const len = round(ki >= 0 ? tm[ki].e - tm[ki].s : reelLen(), 2);
+    const base = ki >= 0 ? tm[ki].s : 0;
+    const peek = (v) => { if (!S.playing) seekTo(base + Math.min(len - 0.02, v + 0.05)); };
+    const setT = (k) => (v) => {
+      snap(`p:${l.id}:${k}`);
+      if (k === 't0') { v = Math.max(0, Math.min(len - 0.2, v)); if (v <= 0.001) delete l.t0; else l.t0 = round(v, 2); if (l.t1 != null && l.t1 < (l.t0 || 0) + 0.2) delete l.t1; peek(l.t0 || 0); }
+      else { v = Math.max((l.t0 || 0) + 0.2, Math.min(len, v)); if (v >= len - 0.05) delete l.t1; else l.t1 = round(v, 2); peek(Math.max(l.t0 || 0, (l.t1 == null ? len : l.t1) - 0.3)); }
+      changed({ layers: true, timeline: true });
+    };
+    return h('div', { class: 'st-card-times' },
+      slider(ki >= 0 ? 'Comes in (s into the shot)' : 'Comes in (s)', l.t0 || 0, 0, len, 0.1, setT('t0'), ' s'),
+      slider(ki >= 0 ? 'Goes at (s into the shot)' : 'Goes at (s)', l.t1 == null ? len : l.t1, 0, len, 0.1, setT('t1'), ' s'));
+  }
+  function animChips(ls) {
+    if (!isReel()) return null;
+    const cur = ls[0].anim || 'fade';
+    return h('div', { class: 'st-field' }, h('span', {}, 'How it comes in'), h('div', { class: 'st-chips' }, TEXT_ANIMS.map(([v, n]) => h('button', { class: 'st-chip' + (cur === v ? ' is-on' : ''),
+      onclick: () => { snap(); for (const m of ls) { m.anim = v; if (m.type === 'text') m.own = true; } changed({ props: true }); const w = absWin(ls[0]); if (w && !S.playing) seekTo(w.a); } }, n))));
+  }
+  function seeThrough(ls) {
+    const o = ls[0].opacity == null ? 1 : ls[0].opacity;
+    return slider('See-through', 100 - Math.round(o * 100), 0, 95, 1, (v) => { snap(`p:${ls.map((m) => m.id).join(',')}:op`); for (const m of ls) { const a = round(1 - v / 100, 2); if (a >= 1) delete m.opacity; else m.opacity = a; } changed(); }, '%');
+  }
+  // Size: text by its letter size, anything else by its width (keeping its shape), around its middle.
+  function sizeSlider(l) {
+    if (l.type === 'text') return slider('Size', l.size || 48, 8, 400, 1, (v) => { snap(`p:${l.id}:size`); l.size = v; l.own = true; changed(); });
+    const r = l.w ? (l.h || l.w) / l.w : 1;
+    return slider('Size', l.w, 20, Math.round(S.doc.w * 1.6), 1, (v) => {
+      snap(`p:${l.id}:wsize`);
+      const cx = l.x + l.w / 2, cy = l.y + (l.h || 0) / 2;
+      l.w = Math.round(v); if (l.type !== 'line') l.h = Math.max(4, Math.round(v * r));
+      l.x = Math.round(cx - l.w / 2); l.y = Math.round(cy - (l.h || 0) / 2);
+      changed();
+    });
+  }
+  function itemCard(where) {
+    const set = selSet(), l = set.length ? null : selLayer();
+    const c = !l && !set.length && isReel() && S.clip >= 0 ? S.doc.clips[S.clip] : null;
+    if (!set.length && !l && !c) return null;
+    if (c && where === 'photos') return null; // the shot's own row opens instead
+    const done = () => { S.more = false; S.multi = false; S.sels = []; S.sel = null; S.clip = -1; renderProps(); renderTimeline(); draw(); stepsSoon(); };
+    const moreBtn = (open) => h('button', { class: 'st-btn st-btn--s', onclick: () => { S.more = !S.more; stepsSoon(); } }, open ? 'Fewer options' : 'More options');
+    const chooseMore = h('button', { class: 'st-btn st-btn--s' + (S.multi ? ' is-on' : ''), onclick: () => { S.multi = !S.multi; stepsSoon(); flash(S.multi ? `${phone() ? 'Tap' : 'Click'} more items on the picture to add them.` : 'Choosing more is off.'); } }, S.multi ? 'Done choosing' : 'Choose more items');
+    let title, kids;
+    if (c) {
+      const i = S.clip;
+      title = `${shotName(i)}`;
+      kids = [shotTools(c, i), S.more ? h('div', { class: 'st-card-more' }, clipProps(c, i)) : null, h('div', { class: 'st-row st-row--wrap' }, moreBtn(S.more))];
+    } else if (set.length) {
+      title = `${set.length} items chosen`;
+      let base = null, b0 = null;
+      const outv = h('output', {}, '100%');
+      const sz = h('input', { type: 'range', min: 20, max: 300, step: 1, value: 100, oninput: (e) => {
+        const f = Number(e.target.value) / 100;
+        if (!base) { snap('size:set'); base = {}; for (const m of set) base[m.id] = clone(m); b0 = setBox(set); }
+        outv.textContent = `${Math.round(f * 100)}%`;
+        for (const m of set) scaleFrom(m, base[m.id], f, b0.x + b0.w / 2, b0.y + b0.h / 2);
+        S.dirty = true; draw();
+      }, onchange: () => { base = null; changed({ props: true }); } });
+      kids = [
+        h('p', { class: 'st-hint' }, set.map(layerName).join(', ')),
+        h('label', { class: 'st-slider' }, h('span', {}, 'Size of all'), outv, sz),
+        seeThrough(set), animChips(set), onChips(set),
+        h('p', { class: 'st-hint' }, 'Drag them on the picture to move them together, or pull a corner to change their size.'),
+        S.more ? h('div', { class: 'st-card-more' }, setProps(set)) : null,
+        h('div', { class: 'st-row st-row--wrap' }, chooseMore, moreBtn(S.more), h('button', { class: 'st-btn st-btn--s st-btn--bad', onclick: () => removeSet(set) }, 'Remove all')),
+      ];
+    } else {
+      title = `${layerName(l)}${isReel() ? ` · ${whereOf(l)}` : ''}`;
+      kids = [
+        l.type === 'text' ? h('textarea', { class: 'st-input st-area', rows: 2, value: l.text || '', 'aria-label': 'The words', oninput: (e) => { snap(`p:${l.id}:text`); l.text = e.target.value; changed(); } }) : null,
+        l.type === 'image' ? h('div', { class: 'st-row st-row--wrap' },
+          h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swapLayer = l.id; if (stepId() !== 'photos') goStep(steps().findIndex((x) => x[0] === 'photos')); else stepsSoon(); flash(`${phone() ? 'Tap' : 'Click'} a photo below to put it in this frame.`); } }, 'Change the photo')) : null,
+        l.locked ? h('p', { class: 'st-hint' }, 'This item is locked. Unlock it in More options to move it.') : null,
+        sizeSlider(l),
+        l.type === 'text' ? colorCtl('Colour', l.color || '@ink', (v) => { snap(`p:${l.id}:color`); l.color = v; l.own = true; changed(); }) : null,
+        l.type === 'image' ? slider('Zoom inside the frame', (l.crop && l.crop.zoom) || 1, 1, 4, 0.01, (v) => { snap(`p:${l.id}:czoom`); l.crop = Object.assign({ zoom: 1, x: 0.5, y: 0.5 }, l.crop, { zoom: v }); changed(); }) : null,
+        seeThrough([l]), animChips([l]), onChips([l]), timeSliders(l),
+        h('p', { class: 'st-hint' }, phone() ? 'Drag it on the picture to move it; pull a corner to change its size.' : 'Drag it on the picture to move it; pull a corner or side to change its size.'),
+        S.more ? h('div', { class: 'st-card-more' }, layerProps(l)) : null,
+        h('div', { class: 'st-row st-row--wrap' }, chooseMore, moreBtn(S.more),
+          h('button', { class: 'st-btn st-btn--s', onclick: () => duplicate(l) }, 'Copy'),
+          h('button', { class: 'st-btn st-btn--s st-btn--bad', onclick: () => removeLayer(l) }, 'Remove')),
+      ];
+    }
+    return h('div', { class: 'st-icard st-steps-sub' },
+      h('div', { class: 'st-row st-card-hd' }, h('strong', {}, title), h('button', { class: 'st-link', onclick: done }, 'Done')),
+      kids);
+  }
+  // A new text on one shot (or the whole reel), chosen at once so its words can be typed.
+  // Round 2: the background behind everything: a colour, or a photo with its zoom, place and see-through.
+  function bgBlock() {
+    const d = S.doc;
+    const bc = Object.assign({ zoom: 1, x: 0.5, y: 0.5 }, d.bgCrop);
+    const setBg = (k, key) => (v) => { snap(`bg:${key}`); d.bgCrop = Object.assign({}, bc, d.bgCrop, { [k]: v }); changed(); };
+    return h('div', { class: 'st-bgblock' },
+      H2('Background'),
+      colorCtl('Colour', d.bg || '@bg', (v) => { snap('bg:color'); d.bg = v; changed(); }),
+      d.bgImage
+        ? [h('div', { class: 'st-row st-row--wrap' },
+            h('img', { class: 'st-bg-thumb', src: thumbFor(resolve(d.bgImage)), alt: 'Background photo', decoding: 'async' }),
+            h('button', { class: 'st-btn st-btn--s', onclick: pickBgPhoto }, 'Change the photo'),
+            h('button', { class: 'st-btn st-btn--s st-btn--bad', onclick: () => { snap(); delete d.bgImage; delete d.bgCrop; delete d.bgAdj; delete d.bgOpacity; changed({ props: true }); stepsSoon(); } }, 'Remove the photo')),
+          slider('See-through', 100 - Math.round((d.bgOpacity == null ? 1 : d.bgOpacity) * 100), 0, 95, 1, (v) => { snap('bg:op'); const a = round(1 - v / 100, 2); if (a >= 1) delete d.bgOpacity; else d.bgOpacity = a; changed(); }, '%'),
+          slider('Zoom', bc.zoom, 1, 4, 0.01, setBg('zoom', 'z')),
+          slider('Left and right', Math.round(bc.x * 100), 0, 100, 1, (v) => setBg('x', 'x')(v / 100), '%'),
+          slider('Up and down', Math.round(bc.y * 100), 0, 100, 1, (v) => setBg('y', 'y')(v / 100), '%'),
+          h('p', { class: 'st-hint' }, isReel() ? 'The background shows round the frame and behind words. Shots cover it unless a frame leaves room.' : 'The background sits behind everything else.')]
+        : h('button', { class: 'st-btn st-btn--s', onclick: pickBgPhoto }, 'Use a photo'),
+      isReel() ? h('p', { class: 'st-hint' }, `The whole reel is ${round(reelLen(), 1)} seconds.`, ' ', h('button', { class: 'st-link', onclick: fitTen }, 'Fit it to 10 seconds')) : null);
+  }
+  function pickBgPhoto() {
+    S.pickBg = true; S.addOver = null; S.swap = -1;
+    if (viewSteps()) { if (stepId() !== 'photos') goStep(steps().findIndex((x) => x[0] === 'photos')); else stepsSoon(); }
+    else setTab('photos');
+    flash(`${phone() ? 'Tap' : 'Click'} a photo in your library to use it as the background.`);
+  }
+  function addTextOn(clipId, tpl) {
+    snap();
+    const l = Object.assign(clone((tpl || TP.TEXTS[0]).l), { id: uid() });
+    l.x = Math.round((S.doc.w - l.w) / 2); l.y = Math.round((S.doc.h - (l.h || 0)) / 2);
+    if (clipId) l.clip = clipId;
+    l.anim = l.anim || 'fade';
+    if (S.doc.look) applyLook(l);
+    S.doc.layers.push(l);
+    S.sel = l.id; S.sels = []; S.clip = -1;
+    changed({ props: true, layers: true, timeline: true });
+    const k = clipId ? S.doc.clips.findIndex((c) => c.id === clipId) : -1;
+    const tm = R.clipTimes(S.doc);
+    if (k >= 0 && tm[k] && !S.playing) seekTo(tm[k].s + Math.min(0.8, (tm[k].e - tm[k].s) / 2));
+    draw();
+    return l;
+  }
+  // A shot's own tools: still or moving (and which move), the change into it, crop, words and photos on top of it,
+  // and the items it already has.
+  const MOVES = [['none', 'Still'], ['in', 'Zoom in'], ['out', 'Zoom out'], ['left', 'Pan left'], ['right', 'Pan right'], ['up', 'Pan up'], ['down', 'Pan down']];
+  function shotTools(c, i) {
+    const id = c.id || `clip${i}`;
+    const med = c.type === 'video' ? S.data.media.find((m) => m.url === c.src) : null;
+    const vlen = med && med.dur ? Number(med.dur) : 0;
+    const items = S.doc.layers.filter((l) => l.clip === c.id && l.part !== 'frame');
+    const tm = R.clipTimes(S.doc);
+    const seeShot = () => { if (!S.playing && tm[i]) seekTo(tm[i].s + Math.min(0.6, (tm[i].e - tm[i].s) / 2)); };
+    return h('div', { class: 'st-shot-tools' },
+      slider('Seconds', c.dur || 2, 0.5, vlen ? Math.max(0.5, round(vlen - (c.vstart || 0), 1)) : 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
+      c.type === 'color' ? null : h('div', { class: 'st-field' }, h('span', {}, 'Still or moving'), h('div', { class: 'st-chips' },
+        MOVES.map(([v, n]) => h('button', { class: 'st-chip' + ((c.motion || 'in') === v ? ' is-on' : ''), onclick: () => { snap(); c.motion = v; changed(); stepsSoon(); if (!S.playing) { S.loopOf = null; seekTo(tm[i].s); playStepPart(i); } } }, n)))),
+      i > 0 ? h('div', { class: 'st-field' }, h('span', {}, 'Change into it'), h('div', { class: 'st-chips' },
+        TRANS_LIST.map(([v, n]) => h('button', { class: 'st-chip' + ((c.trans || 'fade') === v ? ' is-on' : ''), onclick: () => { snap(); c.trans = v; changed({ timeline: true }); stepsSoon(); if (!S.playing) { seekTo(Math.max(0, tm[i].s - 1)); playStepPart(i, true); } } }, n)),
+        h('button', { class: 'st-chip st-chip--soft', onclick: (e) => { S.join = i; transPicker(i, e.currentTarget); } }, 'See them move'))) : null,
+      c.type === 'color' ? null : [
+        slider('Zoom', (c.crop && c.crop.zoom) || 1, 1, 4, 0.01, (v) => { snap(`p:${id}:czoom`); c.crop = Object.assign({ zoom: 1, x: 0.5, y: 0.5 }, c.crop, { zoom: v }); changed(); seeShot(); }),
+        h('p', { class: 'st-hint' }, 'Zoom in, then drag the picture on the preview to choose the part that shows.'),
+        S.more ? null : cropBlock(c, id)],
+      h('div', { class: 'st-row st-row--wrap' },
+        h('button', { class: 'st-btn st-btn--s', onclick: () => addTextOn(c.id) }, '+ Add words here'),
+        h('button', { class: 'st-btn st-btn--s', onclick: () => { S.addOver = c.id; S.swap = -1; if (stepId() !== 'photos') goStep(steps().findIndex((x) => x[0] === 'photos')); else stepsSoon(); flash(`${phone() ? 'Tap' : 'Click'} a photo below to put it on top of ${shotName(i)}.`); } }, '+ Add a photo on top')),
+      items.length ? h('div', { class: 'st-shot-items' }, h('span', { class: 'st-label' }, `On this shot (${items.length})`),
+        items.map((l) => h('div', { class: 'st-additem' }, h('span', {}, layerName(l)),
+          h('button', { class: 'st-link', onclick: () => { select(l.id); stepsSoon(); } }, 'Change'),
+          h('button', { class: 'st-link st-link--bad', onclick: () => removeLayer(l) }, 'Remove')))) : null);
+  }
+  // Plays just one shot (or the change into it) once, so a new move or change can be seen at once.
+  function playStepPart(i, join) {
+    const tm = R.clipTimes(S.doc);
+    if (!tm[i]) return;
+    S.loop = join ? { a: Math.max(0, tm[i].s - 1.2), b: Math.min(reelLen(), tm[i].s + 1.2) } : { a: tm[i].s, b: tm[i].e };
+    S.t = S.loop.a;
+    play();
   }
   function lookFont(l, preset) {
     const base = l.lookBase || l.font;
@@ -1204,7 +1724,10 @@
     if (!p || !S.data) return;
     const fn = { templates: panelTemplates, photos: panelPhotos, text: panelText, elements: panelElements, brand: panelBrand, mine: panelMine, claude: panelAssistant }[S.tab];
     const name = (TABS.find((t) => t[0] === S.tab) || [])[1] || '';
+    const top = p.scrollTop;
+    p.replaceChildren(); // first, so photo tiles can be reused
     p.replaceChildren(sheetHead(name, 'panel'), ...[].concat(fn()).flat(Infinity).filter((k) => k != null && k !== false));
+    p.scrollTop = top;
     stepsSoon();
   }
   const H2 = (t, extra) => h('div', { class: 'st-h2' }, h('h2', {}, t), extra || null);
@@ -1235,14 +1758,17 @@
     const before = JSON.stringify(S.doc);
     try {
       const image = askS.see ? await frameJpeg() : undefined;
-      const r = await api('POST', '/api/admin/studio/assistant', { ask, doc: JSON.parse(before), image });
+      const r = await api('POST', '/api/admin/studio/assistant', { ask, doc: JSON.parse(before), image, ctx: askCtx() });
       askS.used = r.used || askS.used;
       if (JSON.stringify(S.doc) !== before) { askS.last = { bad: 'The design changed while Claude was working, so nothing was applied. Please ask again.' }; return; }
       if (!r.changes.length) { askS.last = { summary: r.summary, changes: [], skipped: r.skipped }; return; }
       snap();
       const doc = r.doc;
       R.normalizeDoc(doc, uid, {});
+      const lookWas = JSON.stringify(S.doc.look || {});
       S.doc = doc;
+      // A new look from Claude restyles every text not styled by hand, as the Look step does.
+      if (JSON.stringify(doc.look || {}) !== lookWas) for (const l of doc.layers) applyLook(l, doc.look);
       if (S.sel && !layer(S.sel)) S.sel = null;
       S.sels = (S.sels || []).filter((id) => layer(id)); if (S.sels.length < 2) S.sels = [];
       if (S.clip >= (S.doc.clips || []).length) S.clip = -1;
@@ -1255,6 +1781,16 @@
       askS.last = { bad: x.message };
     } finally { askS.busy = false; renderPanel(); }
   }
+  // Round 2: what the owner is looking at, so "this", "here" and "it" mean the right thing to Claude.
+  function askCtx() {
+    const l = selLayer();
+    let shot = S.clip >= 0 ? S.clip + 1 : 0;
+    if (!shot && l && l.clip) shot = S.doc.clips.findIndex((c) => c.id === l.clip) + 1;
+    if (!shot && isReel() && viewSteps() && S.doc.clips.length) shot = R.shotAt(S.doc, S.t, R.clipTimes(S.doc)) + 1;
+    return { view: viewSteps() ? 'steps' : 'all', step: viewSteps() ? stepId() : '', shot: shot || 0, t: isReel() ? round(S.t, 1) : 0,
+      sel: S.sels.length ? S.sels.slice(0, 50) : S.sel ? [S.sel] : [] };
+  }
+  const askOn = () => Boolean(S.data && S.data.claude && S.data.claude.on);
   function panelAssistant() {
     const used = askS.used || S.data.claude || {};
     const box = h('textarea', { class: 'st-input st-area', rows: '4', maxlength: '1500', placeholder: 'For example: make the title bigger and gold, move the address under the logo, show the offer from second 3' });
@@ -1359,9 +1895,13 @@
       has('intro') || !only ? h('p', { class: 'st-hint' }, has('intro') ? 'Choose another to swap it. Change its words and colours on the page.' : 'Choose one to put it at the start of the reel. Words come from the Brand tab.') : null,
       shelf('intro', TP.INTROS)] : null,
       want('outro') ? [H2('Outros', has('outro') ? h('button', { class: 'st-link', onclick: () => removeRole('outro') }, 'Remove outro') : null),
+      has('outro') ? (() => { const oc = d.clips.find((c) => c.role === 'outro'); return [
+        check('Cover the whole screen', Boolean(oc.cover), (v) => { snap(); if (v) oc.cover = true; else delete oc.cover; changed({ timeline: true }); if (!S.playing) seekTo(R.clipTimes(d).slice(-1)[0].s + 0.3); }),
+        h('p', { class: 'st-hint' }, oc.cover ? 'The outro fills the screen: the frame, header and footer go when it starts.' : 'Words for the whole reel always go before the outro starts. Tick this to hide the frame, header and footer too.')]; })() : null,
       shelf('outro', TP.OUTROS)] : null,
       want('frame') ? [H2('Frames', frame ? h('button', { class: 'st-link', onclick: removeFrame }, 'Remove frame') : null),
-      h('p', { class: 'st-hint' }, 'A frame goes round every shot: the shots play inside its window.'),
+      h('p', { class: 'st-hint' }, 'A frame goes round every shot: the shots play inside its window. It fits between the header and footer, and you can drag it or pull a corner to change it.'),
+      frame && d.frameId && !d.frameAuto ? h('button', { class: 'st-btn st-btn--s', onclick: () => { snap(); refitFrame(true); changed({ props: true, layers: true }); flash('The frame fits round the header and footer again.'); } }, 'Fit round header and footer again') : null,
       h('div', { class: 'st-shelf' }, TP.FRAMES.map((f) => {
         const fr = f.make(S.kit, 1080, 1920);
         const doc = { v: 1, kind: 'reel', w: 1080, h: 1920, theme: d.theme, bg: fr.bg, bgGrad: fr.bgGrad, win: fr.win, fx: 'none', clips: d.clips.length ? [clone(d.clips[0])] : [], layers: fr.layers };
@@ -1430,19 +1970,58 @@
     } catch (x) { flash(x.message, true); }
   }
   // A frame: the shots play inside its window; its items are whole-reel items marked part: 'frame'.
-  function insertFrame(f) {
-    closePop(); snap();
+  // Round 2: the space a frame can use: below every whole-reel header and above every whole-reel footer.
+  function freeBand() {
+    const d = S.doc;
+    let top = 0, bot = d.h;
+    for (const l of d.layers) {
+      if (l.hidden || l.clip || (l.group !== 'header' && l.group !== 'footer')) continue;
+      const hh = boxH(l);
+      if (l.group === 'header') top = Math.max(top, l.y + hh); else bot = Math.min(bot, l.y);
+    }
+    top = Math.max(0, Math.min(d.h * 0.4, top)); bot = Math.min(d.h, Math.max(d.h * 0.6, bot));
+    if (top > 0) top += 12;
+    if (bot < d.h) bot -= 12;
+    return { top, bot };
+  }
+  // Fits a frame's window and items into the free band, keeping their shape (smaller and centred).
+  function fitFrameTo(fr, band) {
+    const d = S.doc;
+    const f = (band.bot - band.top) / d.h;
+    if (f > 0.995) return;
+    const cx = d.w / 2;
+    const map = (o) => { o.x = Math.round(cx + (o.x - cx) * f); o.y = Math.round(band.top + o.y * f); o.w = Math.round(o.w * f); if (o.h != null) o.h = Math.round(o.h * f); };
+    map(fr.win); if (fr.win.r) fr.win.r = Math.round(fr.win.r * f);
+    for (const l of fr.layers) { map(l); for (const k of ['size', 'strokeW', 'radius', 'pad', 'shadowBlur', 'blur']) if (typeof l[k] === 'number') l[k] = round(l[k] * f, 1); }
+  }
+  function placeFrame(f, keepBg) {
     const d = S.doc;
     const fr = f.make(S.kit, d.w, d.h);
+    fitFrameTo(fr, freeBand());
     d.layers = d.layers.filter((l) => l.part !== 'frame');
-    const items = fr.layers.map((l) => { R.normalizeLayer(l, uid); return Object.assign(l, { id: uid(), part: 'frame' }); });
+    const items = fr.layers.map((l) => { R.normalizeLayer(l, uid); return Object.assign(l, { id: uid(), part: 'frame', gid: 'g-frame' }); });
     // Under everything else, so the owner's own words stay on top.
     d.layers.unshift(...items);
     d.win = fr.win; d.frameOld = d.frameOld || { bg: d.bg, bgGrad: d.bgGrad };
-    d.bg = fr.bg; if (fr.bgGrad) d.bgGrad = fr.bgGrad; else delete d.bgGrad;
+    d.frameId = f.name; d.frameAuto = true;
+    if (!keepBg) { d.bg = fr.bg; if (fr.bgGrad) d.bgGrad = fr.bgGrad; else delete d.bgGrad; }
+  }
+  function insertFrame(f) {
+    closePop(); snap();
+    placeFrame(f);
     changed({ props: true, layers: true });
     if (S.tab === 'templates') renderPanel();
-    flash(`Added the “${f.name}” frame. The shots now play inside it.`);
+    const b = freeBand();
+    flash(`Added the “${f.name}” frame. The shots now play inside it${b.top > 0 || b.bot < S.doc.h ? ', between the header and footer' : ''}. Drag it to move it.`);
+  }
+  // After a header or footer changes, a frame that was not moved by hand fits round them again.
+  function refitFrame(force) {
+    const d = S.doc;
+    if (!d.win || !d.frameId || (!d.frameAuto && !force)) return false;
+    const f = TP.FRAMES.find((x) => x.name === d.frameId);
+    if (!f) return false;
+    placeFrame(f, true);
+    return true;
   }
   function removeFrame() {
     snap();
@@ -1454,13 +2033,24 @@
     changed({ props: true, layers: true });
     renderPanel();
   }
-  function mediaTile(m) {
+  // Tiles are made once per photo and reused, so a re-drawn list does not load its pictures again.
+  const tileCache = new Map();
+  function mediaTile(m, inSteps) {
+    const ck = `${inSteps === true ? 's' : 'p'}|${m.id}|${m.thumb || ''}|${m.url}`;
+    const old = tileCache.get(ck);
+    if (old && !old.isConnected) return old;
+    const tile = mediaTileNew(m);
+    if (!old) tileCache.set(ck, tile);
+    if (tileCache.size > 1500) tileCache.delete(tileCache.keys().next().value);
+    return tile;
+  }
+  function mediaTileNew(m) {
     const kids = [];
-    if (m.kind === 'image') kids.push(h('img', { src: m.url, alt: m.name || '', loading: 'lazy' }));
+    if (m.kind === 'image') kids.push(h('img', { src: m.thumb || m.url, alt: m.name || '', loading: 'lazy', decoding: 'async' }));
     else if (m.kind === 'video') kids.push(h('video', { src: `${m.url}#t=0.5`, muted: true, preload: 'metadata', playsinline: true }), h('b', { class: 'st-badge' }, m.dur ? `${round(m.dur, 1)} s` : 'Video'));
     else kids.push(h('div', { class: 'st-audio' }, '♪', h('small', {}, m.name || 'Music')));
     const tile = h('div', { class: 'st-tile', draggable: 'true', ondragstart: (e) => e.dataTransfer.setData('text/x-studio', JSON.stringify({ url: m.url, kind: m.kind, name: m.name, dur: m.dur })) },
-      h('button', { class: 'st-tile-btn', title: m.name || 'Use this', onclick: () => usePhoto(m) }, kids),
+      h('button', { class: 'st-tile-btn', 'data-url': m.url, title: m.name || 'Use this', onpointerdown: (e) => { if (m.kind === 'image' && e.pointerType === 'mouse') R.loadImage(m.url); }, onclick: () => usePhoto(m) }, kids),
       m.site ? null : h('button', { class: 'st-x', title: 'Delete from the studio', 'aria-label': 'Delete', onclick: () => delMedia(m) }, '×'));
     return tile;
   }
@@ -1571,6 +2161,7 @@
     const q = new URLSearchParams({ name: `Cut from a picture, ${label}`.slice(0, 100), w: c.width, h: c.height, dur: 0 });
     const m = await api('POST', `/api/admin/studio/media?${q}`, blob, png ? 'image/png' : 'image/jpeg');
     S.data.media.unshift(m);
+    makeThumb(m).catch(() => {});
     return m.url;
   }
   const ACCEPT_ALL = 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg';
@@ -1592,10 +2183,10 @@
         ? h('div', { class: 'st-swapbar' }, h('span', {}, `${inSteps ? 'Tap' : 'Click'} a photo or video to put it in ${inSteps ? shotName(S.swap) : `clip ${S.swap + 1}`}.`), h('button', { class: 'st-btn st-btn--s', onclick: () => { S.swap = -1; renderPanel(); } }, 'Cancel'))
         : h('p', { class: 'st-hint st-hint--tip' }, hint),
       H2(`Your photos (${imgs.length})`),
-      imgs.length ? h('div', { class: 'st-tiles' }, imgs.map(mediaTile)) : h('p', { class: 'st-hint' }, 'No photos yet.'),
-      vids.length ? [H2(`Videos (${vids.length})`), h('div', { class: 'st-tiles' }, vids.map(mediaTile))] : null,
-      music.length && !inSteps ? [H2('Music'), h('div', { class: 'st-tiles' }, music.map(mediaTile))] : null,
-      S.data.site.length ? [H2(`Website photos (${S.data.site.length})`), h('div', { class: 'st-tiles' }, S.data.site.map(mediaTile))] : null,
+      imgs.length ? h('div', { class: 'st-tiles' }, imgs.map((m) => mediaTile(m, inSteps))) : h('p', { class: 'st-hint' }, 'No photos yet.'),
+      vids.length ? [H2(`Videos (${vids.length})`), h('div', { class: 'st-tiles' }, vids.map((m) => mediaTile(m, inSteps)))] : null,
+      music.length && !inSteps ? [H2('Music'), h('div', { class: 'st-tiles' }, music.map((m) => mediaTile(m, inSteps)))] : null,
+      S.data.site.length ? [H2(`Website photos (${S.data.site.length})`), h('div', { class: 'st-tiles' }, S.data.site.map((m) => mediaTile(m, inSteps)))] : null,
     ];
   }
   async function mediaInfo(f) {
@@ -1662,6 +2253,7 @@
         const q = new URLSearchParams({ name: f.name.replace(/\.[^.]+$/, '').slice(0, 100), w: info.w || 0, h: info.h || 0, dur: info.dur || 0 });
         const m = await api('POST', `/api/admin/studio/media?${q}`, f, f.type || 'application/octet-stream');
         S.data.media.unshift(m);
+        if (m.kind === 'image') { const u = URL.createObjectURL(f); await makeThumb(m, u).catch(() => {}); URL.revokeObjectURL(u); }
         ok++;
       } catch (x) { flash(`${f.name}: ${x.message}`, true); }
     }
@@ -2415,29 +3007,42 @@
   function togglePlay() { if (S.playing) stop(); else play(); }
   function play() {
     if (!isReel() || !S.doc.clips.length) return;
+    musicStop();
     const len = R.reelLength(S.doc);
     const last = Math.max(0, len - 1 / 30);
     if (S.t >= last - 0.02) S.t = 0;
-    if (S.loop && (S.t < S.loop.a || S.t >= S.loop.b - 0.05)) S.t = S.loop.a;
+    const loopNow = () => (S.loopOf ? (viewSteps() && stepId() === S.loopOf ? stepRange(S.loopOf) : null) : S.loop);
+    const lp0 = loopNow();
+    if (lp0 && (S.t < lp0.a || S.t >= lp0.b - 0.05)) S.t = lp0.a;
     S.playing = true;
     stepPlayUi();
     playT0 = performance.now(); playFrom = S.t;
-    if (S.doc.audio && S.doc.audio.src) {
-      if (audioEl.src.indexOf(S.doc.audio.src) < 0) audioEl.src = S.doc.audio.src;
-      musicGain(len);
-      audioEl.currentTime = (Number(S.doc.audio.start) || 0) + S.t;
+    let audioKey = '';
+    const audioSync = (force) => {
+      const a = S.doc.audio;
+      const key = a && a.src ? `${a.src}|${Number(a.start) || 0}` : '';
+      if (!force && key === audioKey) return;
+      audioKey = key;
+      if (!key) { audioEl.pause(); return; }
+      if (audioEl.src.indexOf(a.src) < 0) audioEl.src = a.src;
+      musicGain(R.reelLength(S.doc));
+      audioEl.currentTime = (Number(a.start) || 0) + S.t;
       audioEl.play().catch(() => {});
-    }
+    };
+    audioSync(true);
     const tick = () => {
       if (!S.playing) return;
       S.t = playFrom + (performance.now() - playT0) / 1000;
-      if (S.loop && S.t >= S.loop.b) {
-        // Step preview: play the step's part again from its start.
-        S.t = playFrom = S.loop.a; playT0 = performance.now();
-        if (S.doc.audio && S.doc.audio.src) audioEl.currentTime = (Number(S.doc.audio.start) || 0) + S.t;
+      const lp = loopNow();
+      const lastNow = Math.max(0, R.reelLength(S.doc) - 1 / 30);
+      if (lp && (S.t >= lp.b || S.t < lp.a - 0.3)) {
+        // Step preview: play the step's part again from its start (the part as it is now, after any change).
+        S.t = playFrom = lp.a; playT0 = performance.now();
+        audioSync(true);
       }
-      if (S.t >= last) { S.t = last; stop(); return; }
-      musicGain(len);
+      if (S.t >= lastNow) { S.t = lastNow; stop(); return; }
+      audioSync(false);
+      musicGain(R.reelLength(S.doc));
       R.syncVideos(S.doc, S.t, true, resolve);
       draw();
       timeUi();
@@ -2463,7 +3068,7 @@
     else audioEl.volume = Math.max(0, Math.min(1, vol * fade));
   }
   function stop() {
-    S.loop = null;
+    S.loop = null; S.loopOf = null;
     if (!S.playing) return;
     S.playing = false;
     stepPlayUi();
@@ -2477,6 +3082,9 @@
     const t = $('#st-time'), sc = $('#st-scrub'), ph = $('#st-head');
     if (t) t.textContent = `${S.t.toFixed(1)} / ${len.toFixed(1)} s`;
     if (sc) sc.value = S.t;
+    const st = $('#st-step-time'), ss = $('#st-step-scrub');
+    if (st) st.textContent = `${S.t.toFixed(1)} / ${len.toFixed(1)} s`;
+    if (ss) { if (Math.abs(Number(ss.max) - len) > 1e-6) ss.max = len; ss.value = S.t; }
     if (ph) {
       const els = document.querySelectorAll('#st-timeline .st-clip');
       const tm = R.clipTimes(S.doc);
@@ -2592,6 +3200,90 @@
     };
     bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
   }
+  /* ---------- Round 2: free music library ---------- */
+  // Search a free library (Openverse) for music a business may use: CC0, public domain or CC BY (credit needed, which
+  // the studio writes). One tap plays a short preview; "Use this" keeps the track in the studio and puts it on the reel.
+  const MOODS = [['upbeat', 'Upbeat'], ['lofi', 'Lo-fi chill'], ['acoustic', 'Acoustic cafe'], ['christmas', 'Christmas'], ['cinematic', 'Cinematic'], ['jazz', 'Jazz cafe'], ['piano', 'Calm piano'], ['pop', 'Pop dance']];
+  var M = { q: '', mood: '', results: null, busy: false, err: '', playing: '', audio: null, keeping: '', durs: {} };
+  function musicStop() { if (!M) return; if (M.audio) { M.audio.pause(); M.audio = null; } if (M.playing) { M.playing = ''; stepsSoon(); } }
+  function musicPlay(id, src, from, secs) {
+    const was = M.playing;
+    musicStop();
+    if (was === id) return;
+    if (S.playing) stop();
+    const a = new Audio(src);
+    a.preload = 'auto';
+    M.audio = a; M.playing = id;
+    a.addEventListener('loadedmetadata', () => { if (from) a.currentTime = Math.min(from, Math.max(0, a.duration - 1)); });
+    a.addEventListener('timeupdate', () => { if (secs && a.currentTime >= (from || 0) + secs) musicStop(); });
+    a.addEventListener('ended', musicStop);
+    a.addEventListener('error', () => { if (M.audio === a) { musicStop(); flash('That track could not be played. Please try another.', true); } });
+    a.play().catch(() => {});
+    stepsSoon();
+  }
+  async function musicSearch(q, mood) {
+    M.q = q || ''; M.mood = mood || ''; M.busy = true; M.err = ''; stepsSoon();
+    try {
+      const r = await api('GET', `/api/admin/studio/music/search?${new URLSearchParams({ q: M.q, mood: M.mood })}`);
+      M.results = r.results || [];
+    } catch (e) { M.err = e.message; M.results = null; }
+    M.busy = false; stepsSoon();
+  }
+  async function musicKeep(t) {
+    if (M.keeping) return;
+    M.keeping = t.id; stepsSoon();
+    try {
+      const m = await api('POST', `/api/admin/studio/music/keep/${encodeURIComponent(t.id)}`);
+      if (!S.data.media.some((x) => x.id === m.id)) S.data.media.unshift(m);
+      musicStop();
+      setMusic(m);
+    } catch (e) { flash(e.message, true); }
+    M.keeping = ''; stepsSoon();
+  }
+  function musicLibrary() {
+    const row = (t) => h('div', { class: 'st-track' },
+      h('button', { class: 'st-track-play', 'aria-label': M.playing === t.id ? 'Stop' : `Listen to ${t.title}`, onclick: () => musicPlay(t.id, `/api/admin/studio/music/preview/${encodeURIComponent(t.id)}`, Math.min(30, Math.max(0, t.dur / 3)), 12) }, M.playing === t.id ? '■' : '▶'),
+      h('div', { class: 'st-track-txt' }, h('b', {}, t.title), h('small', {}, `${t.by} · ${fmtDur(t.dur)}`), h('span', { class: 'st-lic st-lic--' + t.lic }, t.licName)),
+      h('button', { class: 'st-btn st-btn--s', disabled: Boolean(M.keeping), onclick: () => musicKeep(t) }, M.keeping === t.id ? 'Adding…' : 'Use this'));
+    const go = () => { const v = ($('#st-music-q') || {}).value || ''; if (v.trim()) musicSearch(v.trim(), ''); };
+    return h('div', { class: 'st-musiclib' },
+      H2('Free music library'),
+      h('div', { class: 'st-row st-row--own' },
+        h('input', { id: 'st-music-q', class: 'st-input', type: 'search', placeholder: 'Search, for example: happy guitar', value: M.mood ? '' : M.q, maxlength: 60, 'aria-label': 'Search music', onkeydown: (e) => { if (e.key === 'Enter') go(); } }),
+        h('button', { class: 'st-btn st-btn--s', onclick: go }, 'Search')),
+      h('p', { class: 'st-hint' }, 'Common reel music:'),
+      h('div', { class: 'st-chips' }, MOODS.map(([v, n]) => h('button', { class: 'st-chip' + (M.mood === v ? ' is-on' : ''), onclick: () => musicSearch('', v) }, n))),
+      M.busy ? h('p', { class: 'st-hint' }, 'Looking…')
+        : M.err ? h('p', { class: 'st-hint st-hint--bad' }, M.err)
+          : M.results ? (M.results.length ? h('div', { class: 'st-tracks' }, M.results.map(row)) : h('p', { class: 'st-hint' }, 'Nothing found. Try other words or a mood above.'))
+            : null,
+      h('p', { class: 'st-hint st-hint--small' }, 'Only music marked free for business use is shown (CC0, public domain or CC BY). Tracks marked CC BY need a credit, which the studio writes for you in Check. Current hit songs are not free to use, so they are not here.'));
+  }
+  const fmtDur = (s) => { s = Math.round(Number(s) || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  // Length of the reel's song, read once from the file.
+  function songDur(src) {
+    if (M.durs[src] != null) return M.durs[src];
+    M.durs[src] = 0;
+    const a = new Audio();
+    a.preload = 'metadata';
+    a.addEventListener('loadedmetadata', () => { M.durs[src] = a.duration || 0; if (viewSteps()) stepsSoon(); });
+    a.src = resolve(src) || src;
+    return 0;
+  }
+  // Which part of the song plays under the reel.
+  function musicWindow() {
+    const d = S.doc;
+    if (!d.audio || !d.audio.src) return null;
+    const len = Math.max(1, round(reelLen(), 1));
+    const dur = songDur(d.audio.src);
+    const max = Math.max(0, Math.floor((dur || 600) - len));
+    const st = Math.min(d.audio.start || 0, max || 600);
+    return h('div', { class: 'st-musicwin' },
+      H2(`Which ${len} seconds of the song?`),
+      slider('Start at', round(st, 1), 0, max || 600, 0.5, (v) => { snap('music:start'); S.doc.audio.start = v; changed(); }, ' s'),
+      h('button', { class: 'st-btn st-btn--s', onclick: () => musicPlay('win', resolve(d.audio.src) || d.audio.src, S.doc.audio.start || 0, len) }, M.playing === 'win' ? '■ Stop' : `▶ Listen to these ${len} seconds`),
+      d.audio.credit ? h('p', { class: 'st-hint st-hint--small' }, `Credit needed: ${d.audio.credit}`) : null);
+  }
   // Music settings, in the timeline and in the Music step.
   function musicCtl() {
     const d = S.doc;
@@ -2599,9 +3291,9 @@
       d.audio && d.audio.src
         ? [h('span', {}, `♪ ${d.audio.name || 'Music'}`),
           slider('Volume', Math.round((d.audio.vol == null ? 1 : d.audio.vol) * 100), 0, 150, 1, (v) => { snap('music:vol'); S.doc.audio.vol = v / 100; if (S.playing) musicGain(R.reelLength(S.doc)); changed(); }, '%'),
-          num('Start the song at (s)', d.audio.start || 0, (v) => { snap('music:start'); S.doc.audio.start = Math.max(0, v); changed(); }, { step: 0.5, dec: 1, min: 0 }),
+          viewSteps() ? null : num('Start the song at (s)', d.audio.start || 0, (v) => { snap('music:start'); S.doc.audio.start = Math.max(0, v); changed(); }, { step: 0.5, dec: 1, min: 0 }),
           h('button', { class: 'st-link st-link--bad', onclick: () => { snap(); S.doc.audio = null; stop(); changed({ timeline: true }); } }, 'Remove music')]
-        : h('span', { class: 'st-hint' }, viewSteps() ? 'No music yet. Upload an MP3 or M4A below, then tap it.' : 'Music: upload an MP3 or M4A in Photos, then click it. Use music you have the right to use.'));
+        : h('span', { class: 'st-hint' }, viewSteps() ? 'No music yet. Search the free library below, or upload an MP3 or M4A.' : 'Music: upload an MP3 or M4A in Photos, then click it. Use music you have the right to use.'));
   }
   function renderTimeline() {
     const tl = $('#st-timeline');
@@ -2612,7 +3304,7 @@
     const seek = (t) => { S.t = Math.max(0, Math.min(len, t)); R.seekReel(d, S.t, resolve).then(draw); draw(); timeUi(); };
     const strip = h('div', { class: 'st-strip' },
       d.clips.map((c, i) => {
-        const bg = c.type === 'image' && resolve(c.src) ? { backgroundImage: `url("${resolve(c.src)}")` } : c.type === 'color' ? { background: R.color(c.fill || '@bg', d) } : {};
+        const bg = c.type === 'image' && resolve(c.src) ? { backgroundImage: `url("${thumbFor(resolve(c.src))}")` } : c.type === 'color' ? { background: R.color(c.fill || '@bg', d) } : {};
         return h('button', { class: 'st-clip' + (i === S.clip ? ' is-on' : ''), style: Object.assign({ flex: `${Number(c.dur) || 2} 1 0` }, bg), title: `Clip ${i + 1}`, onclick: () => { if (S.swap !== i) S.swap = -1; S.clip = i; S.sel = null; seek(R.clipTimes(d)[i].s + 0.05); renderProps(); renderTimeline(); sheet('props'); } },
           h('span', {}, c.role ? `${c.role === 'intro' ? 'Intro' : 'Outro'} · ` : '', c.type === 'video' ? '▶ ' : '', `${round(c.dur, 1)} s`));
       }),
