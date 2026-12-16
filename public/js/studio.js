@@ -1101,7 +1101,7 @@
       b('steps', 'Step by step', 'Steps', 'Make it one step at a time'),
       b('all', 'All tools', 'All', 'Show every tool at once'));
   }
-  // Choosing before a reel is open (in Templates): only remembered for the next reel.
+  // Choosing before a design is open (in Templates): remembered for the next design, reel or photo.
   function pickView(v) {
     S.view = v;
     try { localStorage.setItem('st-view', v); } catch (x) { /* private mode */ }
@@ -1833,8 +1833,9 @@
         h('button', { class: 'st-card-open', onclick: () => openSaved('templates', t.id) }, t.thumb ? h('img', { src: t.thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'st-noimg' }, t.kind === 'reel' ? 'Reel' : 'Design'), h('span', {}, t.name)),
         h('button', { class: 'st-x', title: 'Delete this template', 'aria-label': `Delete ${t.name}`, onclick: () => delSaved('templates', t) }, '×'))))] : null,
       fromPictureBlock(),
+      h('div', { class: 'st-field' }, h('span', {}, 'Reels, posts and posters'), viewChoice(S.view === 'steps', true)),
+      h('p', { class: 'st-hint' }, 'Step by step works for photo posts, stories and posters too: Size, Photos, Words, Header and footer, then Check and download.'),
       H2('Reels (10 seconds)'),
-      h('div', { class: 'st-field' }, h('span', {}, 'Make reels'), viewChoice(S.view === 'steps', true)),
       h('div', { class: 'st-grid st-grid--tall' }, TP.REELS.map((t) => card(t, 'reel'))),
       H2('Posts, stories and print'),
       h('div', { class: 'st-chips' }, cats.map((c) => h('button', { class: 'st-chip' + (S.cat === c ? ' is-on' : ''), onclick: () => { S.cat = c; renderPanel(); } }, c))),
