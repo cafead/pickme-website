@@ -113,7 +113,7 @@
       f('theme.radius', 'Corner roundness (0 to 40)', 'number'),
       f('theme.sectionGap', 'Space between sections in px (0 to 200, normal is 56)', 'number'),
       f('theme.border', 'Photo border (for example a Christmas border while Christmas is on)', 'border'),
-      f('theme.blend', 'Blend photos into the background', 'toggle'), f('theme.animations', 'Animations on', 'toggle'),
+      f('theme.blend', 'Blend photos into the background', 'toggle'), f('theme.animations', 'Animations on', 'toggle'), f('theme.motion', 'Scroll motion (sections move as you scroll, smooth scrolling on computers)', 'toggle'),
     ] },
     { title: 'Section order and visibility', scroll: 'hero', note: 'Use the arrows to move a section up or down the page. Menu, Order a Cake, Gallery and Guest moments can each have their own page (yourwebsite/menu, /cake, /gallery), sit on the home page, or both: open one and choose "Where it shows".', fields: [
       f('sections', '', 'list', { fixed: true, title: (s) => `${s.label}${s.show === false ? ' (hidden)' : ''}`, fields: [

@@ -92,6 +92,7 @@ module.exports = {
     heroHeight: 760,
     blend: true,
     animations: true,
+    motion: true,
     sectionGap: 56,
     border: 'gold',
   },

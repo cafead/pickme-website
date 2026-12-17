@@ -652,6 +652,8 @@ body.lock #toast.is-on { transform: translate(-50%, 0); }
 .anim .hero-in:nth-child(5) { animation-delay: .48s; }
 .anim .hero-in:nth-child(6) { animation-delay: .6s; }
 .anim .hero-media { animation: reveal 1.6s var(--ease) both; }
+/* Scroll motion is loading (app.js motion(), 0.9 s at most): the name waits so /js/motion.js can bring it in letter by letter. */
+.mo-wait #hero h1 { animation: none !important; opacity: 0; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

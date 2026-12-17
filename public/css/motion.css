@@ -1,0 +1,22 @@
+/* Scroll motion (17 Dec 2026), with /js/motion.js. Everything here waits for html.mo, which motion.js sets only
+   once its scroll triggers are built, so the page looks exactly as before when motion is off.
+   Photos move with the separate scale and translate properties, which multiply with the owner's crop zoom
+   (transform: scale(var(--z))) instead of replacing it. */
+.mo-bar { position: fixed; z-index: 70; top: 0; left: 0; right: 0; height: 3px; pointer-events: none; }
+.mo-bar i { display: block; height: 100%; transform: scaleX(0); transform-origin: 0 50%; background: linear-gradient(90deg, var(--gold), var(--accent)); box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 60%, transparent); }
+.mo .hero-media img, .mo .arch-pic img, .mo .split-pic .pic img, .mo .story-pic img, .mo .ev-stage .slide-pic img {
+  scale: calc(var(--mo-s, 1) * var(--mo-z, 1)); translate: 0 var(--mo-y, 0);
+}
+.mo .hero-media img, .mo .story-pic img { will-change: scale, translate; }
+.mo .head h2::after { transform: scaleX(var(--mo-line, 1)); }
+.mo .split .head h2::after { transform-origin: 0 50%; }
+.mo .marquee { transform: skewX(var(--mo-lean, 0deg)); }
+.mo .mo-line { padding-bottom: .08em; margin-bottom: -.08em; }
+.mo .mo-word { will-change: opacity; }
+.mo-busy, .mo-busy img { transition: none !important; }
+
+/* Lenis smooth scrolling (computers only). */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: clip; }

@@ -1600,6 +1600,35 @@
     navHeight();
     applyXmas(c);
     heroGlass(c);
+    motion(c);
+  }
+  // Scroll motion (owner, 17 Dec 2026, /js/motion.js + /css/motion.css): sections move with the scroll. Edit website >
+  // Theme > "Scroll motion", or ?motion=1 / ?motion=0 to try it either way. Never with "Animations on" switched off,
+  // reduced motion or in the admin preview (no html.anim); motion.js also skips Data saver and phones under 2 GB.
+  function motion(c) {
+    const q = location.search;
+    const on = document.documentElement.classList.contains('anim')
+      && (/[?&]motion=1/.test(q) || (!/[?&]motion=0/.test(q) && (c.theme || {}).motion !== false));
+    if (!on) { if (window.PMMotion) window.PMMotion.unmount(); return; }
+    if (window.PMMotion) { window.PMMotion.mount(); return; }
+    window.PMMotionWaiting = true;
+    // First look at the top of the home page: the big name waits (at most 0.9 s) so motion.js can bring it in letter by letter.
+    if (PAGE === 'home' && window.scrollY < 40 && !motion.waited) {
+      motion.waited = true;
+      document.documentElement.classList.add('mo-wait');
+      setTimeout(() => document.documentElement.classList.remove('mo-wait'), 900);
+    }
+    if (!document.getElementById('motion-js')) {
+      const v = window.PM_V || '';
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `/css/motion.css?v=${v}`; document.head.appendChild(l);
+      // All in one go: they download side by side and still run in this order (async = false).
+      const smooth = matchMedia('(pointer: fine) and (min-width: 1024px)').matches;
+      ['/vendor/gsap/gsap.min.js', '/vendor/gsap/ScrollTrigger.min.js', '/vendor/gsap/SplitText.min.js', smooth && '/vendor/lenis/lenis.min.js', '/js/motion.js'].filter(Boolean).forEach((src) => {
+        const sc = document.createElement('script'); sc.src = `${src}?v=${v}`; sc.async = false;
+        if (src === '/js/motion.js') sc.id = 'motion-js';
+        document.head.appendChild(sc);
+      });
+    }
   }
   // Liquid glass lens over the top photo (16 Dec 2026, /js/glass.js): Edit website > Home > "Liquid glass lens",
   // or ?glass=1 / ?glass=0 to try it either way. Only on the home page, with WebGL2, not with Data saver or on phones
@@ -2847,7 +2876,7 @@
     const n = $('.nav');
     if (n) n.classList.toggle('is-stuck', y > 30);
     const media = $('.hero-media img');
-    if (media && y < 900 && document.documentElement.classList.contains('anim') && WIDE()) media.style.transform = `translate3d(0, ${y * 0.12}px, 0) scale(calc(1.06 * var(--z, 1)))`;
+    if (media && y < 900 && document.documentElement.classList.contains('anim') && !document.documentElement.classList.contains('mo') && WIDE()) media.style.transform = `translate3d(0, ${y * 0.12}px, 0) scale(calc(1.06 * var(--z, 1)))`;
   }, { passive: true });
 
   /* ---------- admin preview: drag edges to resize, drag photos to move them ---------- */
