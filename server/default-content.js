@@ -92,7 +92,7 @@ module.exports = {
     heroHeight: 760,
     blend: true,
     animations: true,
-    motion: true,
+    motion: false, // off for customers until the owner switches it on (17 Dec 2026: "Put it on, switched off"); ?motion=1 previews it
     sectionGap: 56,
     border: 'gold',
   },

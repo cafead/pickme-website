@@ -1607,8 +1607,11 @@
   // reduced motion or in the admin preview (no html.anim); motion.js also skips Data saver and phones under 2 GB.
   function motion(c) {
     const q = location.search;
+    // ?motion=1 / ?motion=0 is remembered for the visit, so the try-out link keeps working on the menu and other pages.
+    let pick = /[?&]motion=1/.test(q) ? '1' : /[?&]motion=0/.test(q) ? '0' : null;
+    try { if (pick) sessionStorage.setItem('pm_motion', pick); else pick = sessionStorage.getItem('pm_motion'); } catch (e) {}
     const on = document.documentElement.classList.contains('anim')
-      && (/[?&]motion=1/.test(q) || (!/[?&]motion=0/.test(q) && (c.theme || {}).motion !== false));
+      && (pick === '1' || (pick !== '0' && (c.theme || {}).motion !== false));
     if (!on) { if (window.PMMotion) window.PMMotion.unmount(); return; }
     if (window.PMMotion) { window.PMMotion.mount(); return; }
     window.PMMotionWaiting = true;

@@ -6,7 +6,7 @@
    (MIT) for smooth wheel scrolling on computers, all self-hosted in /vendor and loaded only when this runs.
    app.js calls PMMotion.mount() after every render (the page is rebuilt each time, so every trigger is rebuilt too)
    and PMMotion.unmount() when it should be off: reduced motion, the admin preview, "Animations on" or "Scroll motion"
-   switched off in Edit website > Theme, Data saver, phones with under 2 GB of memory, or ?motion=0.
+   switched off in Edit website > Theme (off by default; ?motion=1 shows it anyway), Data saver, phones with under 2 GB of memory, or ?motion=0.
    Only transform, opacity and clip-path move, so mid-range Android phones keep up. Nothing is pinned on phones. */
 (() => {
   const H = document.documentElement;
