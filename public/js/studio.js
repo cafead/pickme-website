@@ -798,7 +798,7 @@
   function reelWithVideo(m) {
     if (!leaveOk()) return;
     const doc = { v: 1, kind: 'reel', w: 1080, h: 1920, theme: S.kit.theme || 'ivory', bg: '@dark', fx: 'none', layers: [], audio: null,
-      clips: [{ id: uid('c'), src: m.url, type: 'video', dur: m.dur ? Math.min(10, round(m.dur, 1)) : 4, motion: 'none', trans: 'fade', adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 }, vstart: 0 }] };
+      clips: [{ id: uid('c'), src: m.url, type: 'video', dur: m.dur ? Math.max(0.5, round(m.dur, 2)) : 4, motion: 'none', trans: 'fade', adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 }, vstart: 0 }] };
     setDoc(doc, { name: `Reel · ${today()}` });
     flash('A new reel started with this video. Your post was saved in My designs.');
   }
@@ -1538,6 +1538,8 @@
           h('button', { class: 'st-link', onclick: () => { S.clip = -1; S.more = false; renderTimeline(); stepsSoon(); } }, 'Done')),
           S.more ? h('div', { class: 'st-card-more' }, clipProps(c, i)) : null)
         : h('div', { class: 'st-shot-len' }, slider('Seconds', c.dur || 2, 0.5, vlen ? Math.max(0.5, round(vlen - (c.vstart || 0), 1)) : 10, 0.1, setter(c, 'dur', id, { timeline: true }), ' s'),
+          c.type === 'video' && vlen && (Number(c.dur) || 2) < vlen - (c.vstart || 0) - 0.05
+            ? h('button', { class: 'st-btn st-btn--s', onclick: () => { snap(); c.dur = round(Math.max(0.5, vlen - (c.vstart || 0)), 2); c.motion = 'none'; changed({ props: true, timeline: true }); stepsSoon(); } }, `Use the whole video (${round(vlen - (c.vstart || 0), 1)} s)`) : null,
           h('button', { class: 'st-btn st-btn--s st-shot-edit', onclick: () => { S.clip = i; S.sel = null; S.sels = []; S.more = false; const tm = R.clipTimes(S.doc); if (tm[i] && !S.playing) seekTo(tm[i].s + 0.05); renderTimeline(); stepsSoon(); } }, 'Change this shot')));
   }
   /* ---------- Round 2: one card for whatever is chosen, in every step ---------- */
