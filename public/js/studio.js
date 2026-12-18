@@ -41,12 +41,33 @@
     return data;
   }
   let flashTimer = null;
-  function flash(msg, bad) {
+  function flash(msg, bad, stay) {
     const f = $('#st-flash');
     f.textContent = msg;
     f.className = 'st-flash is-on' + (bad ? ' is-bad' : '');
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => { f.className = 'st-flash'; }, bad ? 7000 : 3200);
+    if (!stay) flashTimer = setTimeout(() => { f.className = 'st-flash'; }, bad ? 7000 : 3200);
+  }
+  // 18 Dec 2026: big files (an 88 MB iPhone video takes a minute or more) go up with a progress number that stays on
+  // screen, so nobody thinks nothing is happening and tries again or reloads the page (which stopped the upload).
+  function upload(url, file, type, onPct) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', url);
+      x.withCredentials = true;
+      x.setRequestHeader('Content-Type', type);
+      x.upload.onprogress = (e) => { if (e.lengthComputable && onPct) onPct(e.loaded / e.total); };
+      x.onload = () => {
+        let data = {};
+        try { data = JSON.parse(x.responseText || '{}'); } catch { /* not JSON */ }
+        if (x.status === 401) { login('Please log in again.'); return reject(new Error('Please log in again.')); }
+        if (x.status < 200 || x.status >= 300) return reject(new Error(data.error || (x.status === 413 ? 'That file is too big to upload.' : `Something went wrong (${x.status}).`)));
+        resolve(data);
+      };
+      x.onerror = () => reject(new Error('The upload stopped (the internet connection dropped). Please try again.'));
+      x.ontimeout = x.onerror;
+      x.send(file);
+    });
   }
 
   /* ---------- state ---------- */
@@ -767,10 +788,19 @@
       if (!S.playing) { const tm = R.clipTimes(S.doc); if (tm[at]) seekTo(tm[at].s + 0.05); }
       return;
     }
-    if (m.kind === 'video') return flash('Videos go in reels. Start a reel from Templates.', true);
+    if (m.kind === 'video') return reelWithVideo(m);
     if (m.kind === 'audio') return flash('Music goes in reels. Start a reel from Templates.', true);
     if (l && l.type === 'image' && (!viewSteps() || S.swapLayer === l.id)) { snap(); l.src = m.url; S.swapLayer = null; flash('The photo in that frame is changed.'); return changed({ props: true }); }
     addPhoto(m.url);
+  }
+  // A video tapped while a photo design is open: videos only go in reels, so a new reel starts with it
+  // (the photo design is saved first, as when any other design is opened).
+  function reelWithVideo(m) {
+    if (!leaveOk()) return;
+    const doc = { v: 1, kind: 'reel', w: 1080, h: 1920, theme: S.kit.theme || 'ivory', bg: '@dark', fx: 'none', layers: [], audio: null,
+      clips: [{ id: uid('c'), src: m.url, type: 'video', dur: m.dur ? Math.min(10, round(m.dur, 1)) : 4, motion: 'none', trans: 'fade', adj: {}, crop: { zoom: 1, x: 0.5, y: 0.5 }, vstart: 0 }] };
+    setDoc(doc, { name: `Reel · ${today()}` });
+    flash('A new reel started with this video. Your post was saved in My designs.');
   }
   // Round 2: a photo on top of one shot (shows with that shot only), chosen at once so it can be moved and sized.
   async function addOverPhoto(url, clipId) {
@@ -2189,7 +2219,7 @@
         : h('p', { class: 'st-hint st-hint--tip' }, hint),
       H2(`Your photos (${imgs.length})`),
       imgs.length ? h('div', { class: 'st-tiles' }, imgs.map((m) => mediaTile(m, inSteps))) : h('p', { class: 'st-hint' }, 'No photos yet.'),
-      vids.length ? [H2(`Videos (${vids.length})`), h('div', { class: 'st-tiles' }, vids.map((m) => mediaTile(m, inSteps)))] : null,
+      vids.length ? [H2(`Videos (${vids.length})`), isReel() ? null : h('p', { class: 'st-hint' }, `Videos go in reels: ${phone() ? 'tap' : 'click'} one to start a reel with it.`), h('div', { class: 'st-tiles' }, vids.map((m) => mediaTile(m, inSteps)))] : null,
       music.length && !inSteps ? [H2('Music'), h('div', { class: 'st-tiles' }, music.map((m) => mediaTile(m, inSteps)))] : null,
       S.data.site.length ? [H2(`Website photos (${S.data.site.length})`), h('div', { class: 'st-tiles' }, S.data.site.map((m) => mediaTile(m, inSteps)))] : null,
     ];
@@ -2242,28 +2272,41 @@
     }
     return new File([blob], name, { type: 'image/jpeg' });
   }
+  let uploading = false;
+  window.addEventListener('beforeunload', (e) => { if (uploading) { e.preventDefault(); e.returnValue = ''; } });
   async function uploadFiles(files) {
     if (!files.length) return;
-    let ok = 0;
+    if (uploading) return flash('An upload is still going. Please wait for it to finish.', true);
+    uploading = true;
+    try { await uploadAll(files); } finally { uploading = false; }
+  }
+  async function uploadAll(files) {
+    let ok = 0, vids = 0;
     for (let i = 0; i < files.length; i++) {
       let f = files[i];
       if (await isHeic(f)) {
         flash(`Changing iPhone photo ${i + 1} of ${files.length} to JPG: ${f.name}`);
         try { f = await heicToJpeg(f); } catch (x) { flash(`${f.name}: ${x.message || 'could not read this iPhone photo.'}`, true); continue; }
       }
-      flash(`Uploading ${i + 1} of ${files.length}: ${f.name}`);
       if (f.size > 150e6) { flash(`${f.name} is larger than 150 MB.`, true); continue; }
+      const of = files.length > 1 ? ` (${i + 1} of ${files.length})` : '';
+      const mb = (n) => Math.round(n / 1e6);
+      flash(`Uploading ${f.name}${of}…`, false, true);
       try {
         const info = await mediaInfo(f);
         const q = new URLSearchParams({ name: f.name.replace(/\.[^.]+$/, '').slice(0, 100), w: info.w || 0, h: info.h || 0, dur: info.dur || 0 });
-        const m = await api('POST', `/api/admin/studio/media?${q}`, f, f.type || 'application/octet-stream');
+        const m = await upload(`/api/admin/studio/media?${q}`, f, f.type || 'application/octet-stream', (p) => {
+          flash(p < 1 ? `Uploading ${f.name}${of}: ${Math.floor(p * 100)}%${f.size > 5e6 ? ` (${mb(f.size * p)} of ${mb(f.size)} MB)` : ''}. Please keep this page open.` : `Saving ${f.name}${of}…`, false, true);
+        });
         S.data.media.unshift(m);
+        if (m.kind === 'video') vids++;
         if (m.kind === 'image') { const u = URL.createObjectURL(f); await makeThumb(m, u).catch(() => {}); URL.revokeObjectURL(u); }
         ok++;
       } catch (x) { flash(`${f.name}: ${x.message}`, true); }
     }
-    if (ok) flash(`${ok} file${ok === 1 ? '' : 's'} uploaded.`);
-    if (S.tab === 'photos') renderPanel();
+    if (ok) flash(vids && !isReel() ? `${ok === 1 ? 'Video' : `${ok} files`} uploaded. ${phone() ? 'Tap' : 'Click'} the video under Videos to start a reel with it.` : `${ok} file${ok === 1 ? '' : 's'} uploaded.`);
+    else $('#st-flash').className.includes('is-bad') || flash('Nothing was uploaded.', true);
+    if (S.tab === 'photos') renderPanel(); else stepsSoon();
   }
   async function delMedia(m) {
     if (!window.confirm(`Delete “${m.name || 'this file'}” from the studio? Designs that use it will show an empty frame.`)) return;
