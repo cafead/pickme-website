@@ -155,6 +155,8 @@
     const q = (new URLSearchParams(location.search).get('xmas') || '').toLowerCase();
     if (q === 'off') return '';
     if (XMAS_LOOKS[q]) return q;
+    // Keep the redesigned luxury homepage strictly in Pick Me Cafe's warm ivory & gold look unless ?xmas= is requested.
+    if (PAGE === 'home' && window.PMLuxury) return '';
     const x = (c && c.christmas) || {};
     if (!x.on) return '';
     const today = new Date(Date.now() + 345 * 60e3).toISOString().slice(0, 10);
@@ -1573,6 +1575,32 @@
     document.documentElement.classList.toggle('inline', S.inline);
     $$('[data-edit]').forEach((el) => { if (S.inline) el.setAttribute('contenteditable', 'plaintext-only'); else el.removeAttribute('contenteditable'); });
   }
+  function openBookingModal() {
+    const c = S.c;
+    const b = c.booking || {};
+    const seats = String(b.seating || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const slot = nextSlot(c, 1);
+    openLayer(`<div class="shade" data-act="close"></div>
+      <div class="modal modal--sheet" role="dialog" aria-label="Book a table">
+        <header><h2>${esc(b.title || 'Book a table')}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>
+        <p class="lede" style="margin-bottom:14px">${esc(b.text || '')}</p>
+        <form class="form" data-form="booking" novalidate>
+          <label class="f"><span>Phone</span><input name="phone" id="bk-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX" required></label>
+          <label class="f"><span>Your name (optional)</span><input name="name" id="bk-name" autocomplete="name" maxlength="80"></label>
+          <div class="f"><span>Date</span><div data-bsp="date" data-value="${slot.date}"></div></div>
+          <label class="f"><span>Time</span><select name="time" id="bk-time" required${minAttr(slot)}>${timeOptions(c, slot.time, slot)}</select></label>
+          <label class="f"><span>Number of people</span><input name="people" id="bk-people" type="number" min="1" max="${esc(b.maxPeople || 30)}" value="2" inputmode="numeric" required></label>
+          ${seats.length ? `<label class="f"><span>Where would you like to sit?</span><select name="seating" id="bk-seat">${seats.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>` : ''}
+          <label class="f f--wide"><span>Food or drinks to have ready (optional)</span><input name="food" id="bk-food" maxlength="600" placeholder="2 Iced Latte, 1 Blueberry Cheese Cake"></label>
+          <label class="f"><span>Name on the cake (optional)</span><input name="cakeName" id="bk-cake" maxlength="120" placeholder="Happy Anniversary"></label>
+          <label class="f"><span>Decoration you want (optional)</span><input name="decoration" id="bk-deco" maxlength="600" placeholder="Candles, balloons"></label>
+          <label class="f f--wide"><span>Other remarks (optional)</span><textarea name="remarks" id="bk-rem" rows="2" maxlength="600"></textarea></label>
+          <p class="form-msg f--wide" role="alert"></p>
+          <button class="btn f--wide" type="submit"><span>${esc(b.button || 'Request booking')}</span>${ICON.arrow}</button>
+        </form>
+      </div>`);
+    $$('[data-bsp]', layer()).forEach((el) => BS.mount(el, { name: el.dataset.bsp, value: el.dataset.value }));
+  }
   function render() {
     const c = S.c;
     applyTheme(c.theme);
@@ -1581,7 +1609,16 @@
     document.documentElement.classList.toggle('is-closed', Boolean(closure(c)));
     const y = window.scrollY;
     document.documentElement.dataset.page = PAGE;
-    $('#app').innerHTML = nav(c) + `<main class="page page--${PAGE}">` + pageSections(c).map((s) => R[s.id](c)).join('') + '</main>' + footer(c);
+    const useLux = PAGE === 'home' && Boolean(window.PMLuxury);
+    if (useLux) {
+      const H = { esc, ed, rs, ICON, safeUrl, hrefFor, visible, isOpen, closure, waLink, jobOn, appFootLinks, liveAlbums, setGroup: (k, v) => { S.groups[k] = v; } };
+      $('#app').innerHTML = nav(c) + '<main class="page page--home page--lux">' + window.PMLuxury.renderHome(c, H) + '</main>'
+        + window.PMLuxury.renderFooter(c, H) + dock(c)
+        + `<button type="button" class="order-pill" data-act="cart" hidden>${ICON.bag}<span></span></button>`;
+    } else {
+      if (window.PMLuxury) window.PMLuxury.unmount();
+      $('#app').innerHTML = nav(c) + `<main class="page page--${PAGE}">` + pageSections(c).map((s) => R[s.id](c)).join('') + '</main>' + footer(c);
+    }
     initSliders();
     $$('[data-bsp]', $('#app')).forEach((el) => BS.mount(el, { name: el.dataset.bsp, value: el.dataset.value }));
     saveCart();
@@ -1599,8 +1636,10 @@
     schoolScroll();
     navHeight();
     applyXmas(c);
-    heroGlass(c);
+    if (!useLux) heroGlass(c);
+    else if (window.PMGlass) window.PMGlass.unmount();
     motion(c);
+    if (useLux) window.PMLuxury.mount(c);
   }
   // Scroll motion (owner, 17 Dec 2026, /js/motion.js + /css/motion.css): sections move with the scroll. Edit website >
   // Theme > "Scroll motion", or ?motion=1 / ?motion=0 to try it either way. Never with "Animations on" switched off,
@@ -2816,6 +2855,10 @@
       inp.value = Math.max(0, Math.min(20, (Number(inp.value) || 0) + Number(el.dataset.d)));
       cakeTotal();
     },
+    'lux-hero-step'(el) { if (window.PMLuxury) window.PMLuxury.stepHero(el.dataset.d); },
+    'lux-shelf'(el) { if (window.PMLuxury) window.PMLuxury.pickShelf(el.dataset.i); },
+    'lux-add'(el) { if (el.dataset.whole === '1') ACT.cake(el); else ACT.add(el); },
+    'lux-book'() { openBookingModal(); },
     'sl-step'(el) {
       const track = $('.sl-track', el.closest('.slider'));
       const item = $('.sl-item', track);
@@ -2824,6 +2867,14 @@
   };
   document.addEventListener('click', (e) => {
     if (S.inline && e.target.closest('[data-edit]')) { e.preventDefault(); return; }
+    // On the redesigned luxury homepage, #booking opens the table booking modal seamlessly.
+    const bookLink = PAGE === 'home' && window.PMLuxury && e.target.closest('a[href="#booking"]');
+    if (bookLink && !S.layout && !e.defaultPrevented) {
+      e.preventDefault();
+      $('#nav-links').classList.remove('is-open');
+      openBookingModal();
+      return;
+    }
     // In the admin preview, links to the other pages stay inside the preview.
     const pageLink = PREVIEW && e.target.closest('a[href^="/"]');
     if (pageLink && !/^\/(uploads|api)\//.test(pageLink.getAttribute('href')) && !e.defaultPrevented) {
@@ -4555,6 +4606,8 @@
         const m = $('#menu'); if (m) m.scrollIntoView();
       } else if (q.get('pick') && $('#cake')) {
         ACT.cake({ dataset: { item: q.get('pick'), label: q.get('size') || '' } });
+      } else if (location.hash === '#booking' && PAGE === 'home' && window.PMLuxury) {
+        openBookingModal();
       } else if (location.hash && location.hash.length > 1) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
       else if (TABLE && !PREVIEW && $('#menu')) $('#menu').scrollIntoView();
       const evPath = location.pathname.match(/^\/event\/([^/]+)/);
