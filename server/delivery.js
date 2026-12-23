@@ -27,6 +27,7 @@ module.exports = function delivery(x) {
    * (the service-account JSON of the Firebase project); without it those phones only ring while the app is open.
    */
   const EXPO = /^Expo(nent)?PushToken\[[\w-]+\]$/;
+  const EXPO_URL = process.env.EXPO_PUSH_URL || 'https://exp.host/--/api/v2/push/send'; // another address only in the tests
   const FCM = /^[\w:-]{100,400}$/;
   let fcmAuth = null; // { token, exp, project }
   async function fcmToken() {
@@ -120,23 +121,43 @@ module.exports = function delivery(x) {
     const iosTone = new Map(list.filter((t) => t.tone && t.platform === 'ios' && t.app === 'team').map((t) => [t.token, t.tone]));
     const canReply = new Set(list.filter((t) => t.reply && t.app === 'team').map((t) => t.token));
     const messages = to.map((t) => ({ to: t, title, body, data: data || {}, ...(data && data.reply && canReply.has(t) ? { categoryId: 'chat-reply' } : {}), sound: data && data.channel === 'alarm' && iosTone.get(t) ? `${toneFile(iosTone.get(t))}.wav` : 'default', priority: 'high', channelId: expoChannel }));
-    try {
-      for (let i = 0; i < messages.length; i += 90) {
-        const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(messages.slice(i, i + 90)) });
+    // Version 25: the staff app and the customers' app are two projects at Expo, and Expo refuses a request that mixes
+    // them (PUSH_TOO_MANY_EXPERIENCE_IDS), so nobody's iPhone rang. Each app's phones now go in a request of their own;
+    // when Expo still says two projects are mixed, its own answer says which phone belongs to which.
+    const team = new Set(list.filter((t) => t.app === 'team').map((t) => t.token));
+    let accepted = 0;
+    const sendExpo = async (part, split) => {
+      try {
+        const r = await fetch(EXPO_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(part) });
         const out = await r.json().catch(() => ({}));
+        const mixed = (out.errors || []).find((e) => e && e.code === 'PUSH_TOO_MANY_EXPERIENCE_IDS');
+        if (mixed && !split) {
+          const groups = Object.values(mixed.details || {}).filter(Array.isArray).map((ids) => part.filter((m) => ids.includes(m.to))).filter((g) => g.length);
+          const known = new Set(groups.flat());
+          for (const g of groups.concat(part.filter((m) => !known.has(m)).map((m) => [m]))) await sendExpo(g, true);
+          return;
+        }
         // Tokens of phones that removed the app are dropped.
         const dead = new Set();
-        if (!r.ok) console.error(`Push (Expo) refused (${r.status}):`, JSON.stringify(out).slice(0, 300));
-        (out.data || []).forEach((d, n) => {
-          const t = messages[i + n].to;
-          if (d && d.status === 'ok') mark(t, true, '', data && data.kind);
-          else { mark(t, false, (d && (d.message || (d.details && d.details.error))) || `Expo answered ${r.status}`, data && data.kind); if (d && d.details && d.details.error !== 'DeviceNotRegistered') console.error('Push (Expo) refused:', JSON.stringify(d).slice(0, 200)); }
-          if (d && d.details && d.details.error === 'DeviceNotRegistered') dead.add(t);
+        if (!r.ok || !Array.isArray(out.data)) {
+          console.error(`Push (Expo) refused (${r.status}):`, JSON.stringify(out).slice(0, 300));
+          part.forEach((m) => mark(m.to, false, ((out.errors || [])[0] || {}).message || `Expo answered ${r.status}`, data && data.kind));
+          return;
+        }
+        out.data.forEach((d, n) => {
+          const t = part[n] && part[n].to;
+          if (!t) return;
+          if (d && d.status === 'ok') { accepted += 1; mark(t, true, '', data && data.kind); return; }
+          mark(t, false, (d && (d.message || (d.details && d.details.error))) || `Expo answered ${r.status}`, data && data.kind);
+          if (d && d.details && d.details.error === 'DeviceNotRegistered') dead.add(t); else console.error('Push (Expo) refused:', JSON.stringify(d).slice(0, 200));
         });
-        if (data && data.channel === 'alarm') console.log(`Ring ${data.kind || ''} ${data.id || ''}: ${messages.length} iPhone(s) through Expo, ${(out.data || []).filter((d) => d && d.status === 'ok').length} accepted`);
         if (dead.size) await tokens.set(tokens.get().filter((t) => !dead.has(t.token)));
-      }
-    } catch (e) { console.error('Push failed:', e.message); }
+      } catch (e) { console.error('Push failed:', e.message); part.forEach((m) => mark(m.to, false, e.message, data && data.kind)); }
+    };
+    for (const group of [messages.filter((m) => team.has(m.to)), messages.filter((m) => !team.has(m.to))]) {
+      for (let i = 0; i < group.length; i += 90) await sendExpo(group.slice(i, i + 90));
+    }
+    if (data && data.channel === 'alarm') console.log(`Ring ${data.kind || ''} ${data.id || ''}: ${messages.length} iPhone(s) through Expo, ${accepted} accepted`);
   }
   // A staff phone gets order alerts only while its "Working at the cafe" switch is on.
   const staffTokens = () => { const l = tokens.get().filter((t) => t.kind === 'staff' && !t.off); l.forStaff = true; return l; };

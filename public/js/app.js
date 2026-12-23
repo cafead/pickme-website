@@ -97,14 +97,26 @@
 
   /* Make big phone photos small before upload: no wider than `max`, and re-saved when the file is heavy.
      WebP is used when the browser can make it (about a third smaller than JPG). PNGs are kept as they are when keepPng is set (logos, QR codes). */
+  // A photo: big, no see-through parts, many colours. Logos, QR codes and drawings are not.
+  function isPhoto(im) {
+    if (Math.min(im.width, im.height) < 500) return false;
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+    const x = cv.getContext('2d'); x.drawImage(im, 0, 0, 64, 64);
+    const d = x.getImageData(0, 0, 64, 64).data; const seen = new Set();
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 250) return false; seen.add(`${d[i] >> 3},${d[i + 1] >> 3},${d[i + 2] >> 3}`); }
+    return seen.size > 250;
+  }
   function shrink(file, max, keepPng) {
     return new Promise((resolve) => {
-      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || (keepPng && file.type === 'image/png' && file.size < 1.5e6)) return resolve(file);
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return resolve(file);
+      const small = keepPng && file.type === 'image/png' && file.size < 1.5e6;
       const url = URL.createObjectURL(file);
       const im = new Image();
       im.onload = () => {
         URL.revokeObjectURL(url);
         const scale = Math.min(1, max / Math.max(im.width, im.height));
+        // Version 25: a PNG that is really a photo is made smaller too (five event pictures were 1.3 MB each).
+        if (small && !isPhoto(im)) return resolve(file);
         if (scale === 1 && file.size < 350e3) return resolve(file);
         const cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.round(im.width * scale));
@@ -236,15 +248,39 @@
   }
   function fillAttrs(url) {
     const k = S.c && S.c.crops && S.c.crops[url];
-    return needsFill(k) ? ` data-fill style="--fill:${esc(fillUrl(url))}"` : '';
+    return needsFill(k) ? ` data-fill style="--fill:${esc(fillUrl(smallPic(url, 160)))}"` : '';
   }
   function setFill(box, url, k) {
     if (!box) return;
-    if (needsFill(k)) { box.setAttribute('data-fill', ''); box.style.setProperty('--fill', fillUrl(url)); } else { box.removeAttribute('data-fill'); box.style.removeProperty('--fill'); }
+    if (needsFill(k)) { box.setAttribute('data-fill', ''); box.style.setProperty('--fill', fillUrl(smallPic(url, 160))); } else { box.removeAttribute('data-fill'); box.style.removeProperty('--fill'); }
   }
+  /* Version 25 (23 Dec 2026): lighter photos. The page asks for each photo in the width it shows it: the cafe's own
+   * uploads come from the server as small WebP copies (server/photos.js), stock photos from Unsplash in that width.
+   * data-src keeps the photo's own address (the photo tools in admin and the saved crops go by it). */
+  const PIC_W = [160, 320, 480, 640, 960, 1280, 1600];
+  function smallPic(url, w) {
+    const u = String(url || '');
+    if (/^\/uploads\/[a-f0-9]+\.(png|jpe?g|webp)$/.test(u)) return `${u}?w=${w}`;
+    if (/^https:\/\/images\.unsplash\.com\/[^?]+\?/.test(u) && /[?&]w=\d+/.test(u)) return u.replace(/([?&]w=)\d+/, `$1${w}`);
+    return u;
+  }
+  // How wide each kind of photo is shown: [phone, computer].
+  const PIC_SIZE = { 'hero-media': ['130vw', '70vw'], 'mi-pic': ['130px', '170px'], 'mc-pic': ['60vw', '340px'], 'arch-pic': ['80vw', '420px'], 'hero-card-pic': ['110px', '110px'], 'album-pic': ['120px', '140px'], 'up-pic': ['180px', '180px'], 'story-pic': ['120vw', '100vw'] };
+  function picSrc(url) {
+    if (smallPic(url, 480) === url) return `src="${esc(url)}"`;
+    return `src="${esc(smallPic(url, 640))}" srcset="${esc(PIC_W.map((w) => `${smallPic(url, w)} ${w}w`).join(', '))}"`;
+  }
+  function picSizes(cls, url) {
+    const kind = String(cls || '').split(' ').find((x) => PIC_SIZE[x]);
+    const [m, d] = PIC_SIZE[kind] || ['100vw', '50vw'];
+    const z = Math.max(1, clampN(((S.c.crops || {})[url] || {}).z, ZMIN, 4, 1)); // a zoomed-in photo needs more of it
+    const at = (v) => (z > 1 ? `calc(${v} * ${z})` : v);
+    return ` sizes="(min-width: 821px) ${at(d)}, ${at(m)}"`;
+  }
+  const srcOf = (im) => im.dataset.src || im.getAttribute('src');
   const pic = (url, alt, cls, eager) => {
     const u = safeUrl(url);
-    return `<div class="pic ${cls || ''}" data-alt="${esc(alt)}"${u ? fillAttrs(u) : ''}>${u ? `<img src="${esc(u)}" alt="${esc(alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"${cropAttrs(u)}>` : ''}</div>`;
+    return `<div class="pic ${cls || ''}" data-alt="${esc(alt)}"${u ? fillAttrs(u) : ''}>${u ? `<img ${picSrc(u)}${picSizes(cls, u)} data-src="${esc(u)}" alt="${esc(alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"${cropAttrs(u)}>` : ''}</div>`;
   };
   const head = (o, path, extra) => `<header class="head rv">${o.script || PREVIEW ? `<p class="script"${ed(path + '.script')}>${esc(o.script)}</p>` : ''}${o.title || PREVIEW ? `<h2${ed(path + '.title')}>${esc(o.title)}</h2>` : ''}${extra || ''}</header>`;
   const btn = (label, href, cls, path) => `<a class="btn ${cls || ''}" href="${esc(safeUrl(href) || '#')}"><span${path ? ed(path) : ''}>${esc(label)}</span>${ICON.arrow}</a>`;
@@ -302,6 +338,14 @@
     if (form) $$('select[data-min]', form).forEach((sel) => limitTimes(sel, e.detail));
   });
   // The earliest time we can take something, at least `leadHours` from now and inside opening hours.
+  const t12s = (t) => t12(t).replace(':00', '');
+  // "Wed 23 Dec, 7:00 AM"
+  const slotText = (date, time) => (date && time ? `${new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')}, ${t12(time)}` : '');
+  // Version 25: said on the menu before anything is chosen, while the cafe is closed for the night.
+  function closedLine(c) {
+    if (closure(c) || isOpen(c)) return '';
+    return `<p class="closed-line" role="note">${ICON.clock}<span>Closed now. Order for ${nepalTime() < c.brand.open ? 'today' : 'tomorrow'} from ${t12s(c.brand.open)}.</span></p>`;
+  }
   function nextSlot(c, leadHours) {
     const [oh, om] = c.brand.open.split(':').map(Number);
     const [ch, cm] = c.brand.close.split(':').map(Number);
@@ -310,6 +354,10 @@
     const mins = t.getUTCHours() * 60 + t.getUTCMinutes();
     if (mins < oh * 60 + om) t.setUTCHours(oh, om, 0, 0);
     else if (mins > ch * 60 + cm) { t.setUTCDate(t.getUTCDate() + 1); t.setUTCHours(oh, om, 0, 0); }
+    // A day the owner has marked as closed is not offered: the first day after it is.
+    const shut = closure(c);
+    const last = shut ? shut.until || BS.todayAD() : '';
+    if (last && t.toISOString().slice(0, 10) <= last) { t.setTime(Date.parse(`${last}T00:00:00Z`) + 864e5); t.setUTCHours(oh, om, 0, 0); }
     const iso = t.toISOString();
     return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
   }
@@ -420,7 +468,7 @@
     $$('.cart-count').forEach((el) => { el.textContent = n; el.hidden = !n; });
     $$('.dk-total').forEach((el) => { el.textContent = n ? rs(total) : ''; });
     $$('.dk-label').forEach((el) => { el.textContent = n ? 'Your order' : 'Order'; });
-    $$('.dk--order').forEach((el) => el.classList.toggle('is-full', Boolean(n)));
+    $$('.dk--order').forEach((el) => { el.classList.toggle('is-full', Boolean(n)); el.setAttribute('aria-label', n ? 'Your order' : 'Order: opens the menu'); });
     const pill = $('.order-pill');
     if (pill) { pill.hidden = !n; $('span', pill).textContent = `View order · ${n} item${n === 1 ? '' : 's'} · ${rs(total)}`; }
   }
@@ -450,6 +498,13 @@
   /* ---------- sections ---------- */
   const R = {};
 
+  // Version 25: what most visitors come for is on the first phone screen: order a cake (with its lowest price) and the menu.
+  const cakeFrom = (c) => { const all = wholeCakes(c).flatMap((w) => w.sizes.map((z) => z.price)); return all.length ? Math.min(...all) : 0; };
+  function readyLine(c) {
+    const h = Number((c.cake || {}).noticeHours) || 0;
+    const deliver = (c.ordering || {}).delivery !== false && !c.deliveryOff;
+    return `${h ? `Ready in ${h} hours. ` : ''}Pick up free${deliver ? `, or delivered in Hetauda from ${rs(Number((c.payment || {}).deliveryFee) || 0)}` : ''}.`;
+  }
   R.hero = (c) => {
     const h = c.hero;
     const open = isOpen(c);
@@ -462,17 +517,19 @@
         ${h.script || PREVIEW ? `<p class="script hero-in"${ed('hero.script')}>${esc(h.script)}</p>` : ''}
         <h1 class="hero-in"${ed('hero.title')}>${esc(h.title)}</h1>
         ${h.line || PREVIEW ? `<p class="hero-line hero-in"${ed('hero.line')}>${esc(h.line)}</p>` : ''}
-        ${h.tagline || PREVIEW ? `<p class="ital hero-in"${ed('hero.tagline')}>${esc(h.tagline)}</p>` : ''}
+        ${h.tagline || PREVIEW ? `<p class="ital hero-tag hero-in"${ed('hero.tagline')}>${esc(h.tagline)}</p>` : ''}
+        <div class="hero-go hero-in">
+          ${h.button3 && visible(c, 'cake') ? btn(h.button3, hrefFor(c, 'cake'), 'btn--cake', 'hero.button3').replace('</span>', `</span>${cakeFrom(c) ? `<small>from ${rs(cakeFrom(c))}</small>` : ''}`) : ''}
+          ${h.button && visible(c, 'menu') ? btn(h.button, hrefFor(c, 'menu'), 'btn--ghost', 'hero.button') : ''}
+          ${h.button2 && visible(c, 'booking') ? btn(h.button2, hrefFor(c, 'booking'), 'btn--ghost hero-book-pc', 'hero.button2') : ''}
+          ${h.button3 && visible(c, 'cake') ? `<p class="hero-ready">${readyLine(c)}</p>` : ''}
+        </div>
         <div class="pill hero-in">
           <span>${ICON.clock}<span><small class="${open ? 'dot dot--on' : 'dot'}">${open ? 'Open now' : (closure(c) ? 'Closed today' : 'Closed now')}</small><span${ed('brand.hoursText')}>${esc(c.brand.hoursText)}</span></span></span>
           <a href="${esc(safeUrl(c.visit.mapLink) || '#visit')}"${safeUrl(c.visit.mapLink) ? ' target="_blank" rel="noopener"' : ''}>${ICON.pin}<span><small>Find us</small>${esc(c.brand.address.split(',').slice(0, 2).join(','))}</span></a>
           <a href="${esc(waLink(c, 'Hello ' + c.brand.name))}" target="_blank" rel="noopener">${ICON.whatsapp}<span><small>Call or WhatsApp</small>${esc(c.brand.phone)}</span></a>
         </div>
-        <div class="row hero-in">
-          ${h.button && visible(c, 'menu') ? btn(h.button, hrefFor(c, 'menu'), '', 'hero.button') : ''}
-          ${h.button2 && visible(c, 'booking') ? btn(h.button2, hrefFor(c, 'booking'), 'btn--ghost', 'hero.button2') : ''}
-          ${h.button3 && visible(c, 'cake') ? btn(h.button3, hrefFor(c, 'cake'), 'btn--ghost', 'hero.button3') : ''}
-        </div>
+        ${h.button2 && visible(c, 'booking') ? `<div class="hero-book hero-in">${btn(h.button2, hrefFor(c, 'booking'), 'btn--ghost', 'hero.button2')}</div>` : ''}
       </div>
       ${k.show !== false && k.title && visible(c, 'cake') ? `<a class="hero-card" href="${esc(hrefFor(c, 'cake'))}">${pic(k.image, k.title, 'hero-card-pic')}<span><small${ed('hero.card.label')}>${esc(k.label)}</small><strong${ed('hero.card.title')}>${esc(k.title)}</strong><em${ed('hero.card.text')}>${esc(k.text)}</em></span></a>` : ''}
     </section>
@@ -1200,6 +1257,7 @@
   }
   R.menu = (c) => `<section id="menu" class="sec sec--tint"><div class="wrap">
       ${head(c.menu, 'menu', c.menu.note ? `<p class="lede"${ed('menu.note')}>${esc(c.menu.note)}</p>` : '')}
+      ${closedLine(c)}
       <div id="menu-body" class="rv">${menuBody(c)}</div>
     </div></section>`;
 
@@ -1264,9 +1322,9 @@
     const u = safeUrl(cakePhotoUrl(id));
     if (!box || !u) return;
     const old = $('img', box);
-    if (old && old.getAttribute('src') === u) return;
+    if (old && srcOf(old) === u) return;
     const tmp = document.createElement('div');
-    tmp.innerHTML = `<img src="${esc(u)}" alt="" decoding="async"${cropAttrs(u)}>`;
+    tmp.innerHTML = `<img ${picSrc(u)}${picSizes('', u)} data-src="${esc(u)}" alt="" decoding="async"${cropAttrs(u)}>`;
     const img = tmp.firstChild;
     img.classList.add('cake-next');
     box.classList.remove('pic--empty');
@@ -1519,7 +1577,7 @@
     return `<nav class="dock" aria-label="Quick actions">
       ${link('menu', 'book', 'Menu')}${link('cake', 'cake', 'Cake')}${link('booking', 'calendar', 'Book')}
       <button type="button" class="dk" data-act="chat">${ICON.chat}<span>Chat</span></button>
-      <button type="button" class="dk dk--order" data-act="cart" aria-label="Your order">${ICON.bag}<span class="cart-count" hidden>0</span><span class="dk-text"><span class="dk-label">Order</span><b class="dk-total"></b></span></button>
+      <button type="button" class="dk dk--order" data-act="cart" aria-label="Order">${ICON.bag}<span class="cart-count" hidden>0</span><span class="dk-text"><span class="dk-label">Order</span><b class="dk-total"></b></span></button>
     </nav>`;
   }
   // WhatsApp, a phone call and the social pages, in one sheet.
@@ -1701,7 +1759,7 @@
     const { list, i } = S.lb;
     const ph = list[i];
     return `<div class="shade shade--dark" data-act="close"></div><figure class="zoom zoom--lb" role="dialog" aria-label="Photo ${i + 1} of ${list.length}">
-      <img src="${esc(ph.src)}" alt="${esc(ph.cap || 'Photo')}" id="lb-img">
+      <img src="${esc(smallPic(ph.src, 1600))}" alt="${esc(ph.cap || 'Photo')}" id="lb-img">
       <figcaption>${ph.cap ? `<span>${esc(ph.cap)}</span>` : ''}${list.length > 1 ? `<small>${i + 1} / ${list.length}</small>` : ''}
         ${ph.full ? `<a class="btn btn--small" href="${esc(ph.full)}" download="${esc(ph.name || 'Pick-Me-photo')}">${ICON.download}<span>Download</span></a>` : ''}</figcaption>
       ${list.length > 1 ? `<button type="button" class="icon-btn lb-prev" data-act="lb-step" data-d="-1" aria-label="Previous photo">${ICON.left}</button>
@@ -1920,6 +1978,13 @@
         <button type="button" class="pchip" data-act="add" data-item="${esc(it.id)}" data-label="${esc(p.label || '')}" aria-label="Add ${esc(it.name)}, ${rs(p.price)}">${p.label ? `<span>${esc(p.label)}${p.note ? ` <em class="pnote">${esc(p.note)}</em>` : ''}</span>` : ''}<b>${rs(p.price)}</b><i aria-hidden="true">+</i></button></article>`;
     }).join('')}</div></section>`;
   }
+  // Delivery is the only way to order and it costs more than the food: say how to make it worth it.
+  function smallOrderHint(lines, total) {
+    const fee = Number((S.c.payment || {}).deliveryFee) || 0;
+    const ow = S.c.ordering || {};
+    if (TABLE || ow.delivery === false || S.c.deliveryOff || ow.pickup !== false || ow.dinein !== false || lines.some((l) => l.whole) || total >= fee) return '';
+    return `<p class="hint cart-tip">Add a cake slice. Delivery stays ${rs(fee)}.</p>`;
+  }
   function cartHtml() {
     const lines = cartLines();
     const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
@@ -1933,6 +1998,7 @@
           ${upsellHtml(lines)}</div>
           <footer><p class="sum"><span>Subtotal</span><b>${rs(total)}</b></p>
             <p class="hint">For delivery (inside Hetauda) a delivery charge of <b>${feeRule()}</b> is added.</p>
+            ${smallOrderHint(lines, total)}
             <button type="button" class="btn" data-act="checkout"><span>Continue to order</span>${ICON.arrow}</button>
             <button type="button" class="btn btn--ghost" data-act="close"><span>Keep browsing</span></button></footer>`
         : `<p class="empty">Your order is empty. Add something from the menu.</p>
@@ -2064,7 +2130,11 @@
     if (ways.length === 1) type = ways[0];
     const oneWay = ways.length === 1;
     const wayRadio = (t, label) => (ways.includes(t) ? `<input type="radio" name="type" id="co-${t}" value="${t}"${type === t ? ' checked' : ''}><label for="co-${t}"${t === 'delivery' ? ' id="co-delivery-l"' : ''}>${label}</label>` : '');
-    const later = hasWhole || (!TABLE && pre.when === 'later') || !isOpen(c);
+    // Version 25: while the cafe is closed there is no "Now"; the next time we can take is chosen and said at the top.
+    const shut = !hasWhole && !isOpen(c);
+    const later = hasWhole || (!TABLE && pre.when === 'later') || shut;
+    // A cake that comes from the cake form already has its words, occasion, day and time: they are shown, not asked again.
+    const known = hasWhole && Boolean(pre.fromCake);
     const notice = Math.max(Number(c.cake.noticeHours) || 0, ...lines.map((l) => l.notice || 0));
     const wantsPhoto = lines.some((l) => l.photo);
     const earliest = nextSlot(c, hasWhole ? notice : 0.5);
@@ -2077,6 +2147,7 @@
       <div class="modal" role="dialog" aria-label="Your order">
         <header><h2>Your order</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${ICON.x}</button></header>
         <form class="form" data-form="checkout" novalidate>
+          ${shut ? `<div class="co-shut f--wide">${ICON.clock}<div><p>We are closed ${closure(c) ? 'today' : 'now'}. Your order will come <b data-slot>${slotText(slot.date, slot.time)}</b>.</p><button type="button" class="link-btn" data-act="co-change">Change time</button></div></div>` : ''}
           <div class="f--wide" id="co-sum">${sumHtml(type)}</div>
           <fieldset class="f f--wide seg" id="co-type"${oneWay ? ' hidden' : ''}><legend>How would you like it?</legend>
             ${wayRadio('dinein', 'At the cafe')}${wayRadio('pickup', 'Pickup')}${wayRadio('delivery', `Delivery +${rs(feeNow())}`)}
@@ -2086,24 +2157,25 @@
           ${c.deliveryOff && ways.includes('delivery') ? '<p class="hint f--wide">Delivery is not available right now. Please call us or try again later.</p>' : c.deliveryOff && ow.delivery !== false ? '<p class="hint f--wide">Delivery is not available right now.</p>' : ''}
           <p class="deliv-note f--wide" id="co-deliv-note" hidden></p>
           <label class="f" id="co-table"${type === 'dinein' ? '' : ' hidden'}><span>${TABLE ? 'Table number <small>(from the QR on your table)</small>' : 'Table number (optional)'}</span>${TABLE ? `<input name="tableNo" id="co-tableno" maxlength="20" value="${esc(TABLE)}" inputmode="numeric" class="is-table">` : `<select name="tableNo" id="co-tableno"><option value="">Choose your table</option>${Array.from({ length: Number(c.tables) || 5 }, (_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join('')}</select>`}</label>
-          <p class="hint f--wide">Ordering from abroad? Enter the name and phone of the person collecting.</p>
           <label class="f"><span id="co-phone-label">${phoneNeeded ? 'Phone' : 'Phone (optional)'}</span><input name="phone" id="co-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="98XXXXXXXX"${phoneNeeded ? ' required' : ''}></label>
           <label class="f"><span>Your name (optional)</span><input name="name" id="co-name" autocomplete="name" maxlength="80"></label>
-          <label class="f f--wide" id="co-addr"${type === 'delivery' ? '' : ' hidden'}><span>Delivery address (optional, we will call if it is missing)</span><textarea name="address" id="co-address" rows="2" maxlength="300" placeholder="Tole, landmark, ward"></textarea></label>
+          <details class="co-else f--wide"><summary>Ordering for someone else?</summary><p class="hint">Write the name and phone of the person who gets the order. You can also order from abroad this way.</p></details>
+          <label class="f f--wide" id="co-addr"${type === 'delivery' ? '' : ' hidden'}><span>Delivery address${FEATURE('mapPin') ? ', or pin it on the map (one is needed)' : ''}</span><textarea name="address" id="co-address" rows="2" maxlength="300" placeholder="Tole, landmark, ward" aria-describedby="co-addr-err"></textarea><span class="field-err" id="co-addr-err" role="alert" hidden>Please write your delivery address${FEATURE('mapPin') ? ', or pin it on the map. One of the two is needed' : ''}.</span></label>
           <div class="f f--wide" id="co-pin-wrap"${type === 'delivery' ? '' : ' hidden'}><p class="deliv-fee">${ICON.pin}<span><b id="co-fee-rule">Delivery charge ${feeRule()}</b>, added to your total. ${esc(c.payment.deliveryNote || 'Inside Hetauda only.')}</span></p><div id="co-pin"></div></div>
-          <fieldset class="f f--wide seg"><legend>When?</legend>
-            ${hasWhole ? '' : `<input type="radio" name="when" id="co-now" value="now"${later ? '' : ' checked'}><label for="co-now">Now</label>`}
+          ${known ? `<div class="co-cake f--wide">${ICON.cake}<div><p><b>Cake for <span data-slot>${slotText(slot.date, slot.time)}</span></b>${[pre.cakeMessage && `“${esc(pre.cakeMessage)}”`, esc(pre.occasion || '')].filter(Boolean).map((v) => `<br>${v}`).join('')}</p><button type="button" class="link-btn" data-act="co-change">Change</button></div></div>` : ''}
+          <fieldset class="f f--wide seg"${hasWhole || shut ? ' hidden' : ''}><legend>When?</legend>
+            ${hasWhole || shut ? '' : `<input type="radio" name="when" id="co-now" value="now"${later ? '' : ' checked'}><label for="co-now">Now</label>`}
             <input type="radio" name="when" id="co-later" value="later"${later ? ' checked' : ''}><label for="co-later">Later</label>
           </fieldset>
-          <div class="f--wide grid2" id="co-when"${later ? '' : ' hidden'}>
+          <div class="f--wide grid2" id="co-when"${later && !shut && !known ? '' : ' hidden'}>
             <div class="f"><span>Date</span><div data-bsp="date" data-value="${slot.date}"></div></div>
             <label class="f"><span>Time</span><select name="time" id="co-time"${minAttr(earliest)}>${timeOptions(c, slot.time, earliest, slot.date)}</select></label>
-            ${hasWhole ? `<p class="hint f--wide">This cake needs at least ${notice} hours notice.</p>` : (!isOpen(c) ? `<p class="hint f--wide">We are closed right now, so please pick a time (${esc(c.brand.hoursText)}).</p>` : '')}
+            ${hasWhole ? `<p class="hint f--wide">This cake needs at least ${notice} hours notice.</p>` : (shut ? `<p class="hint f--wide">Open ${esc(c.brand.hoursText)}.</p>` : '')}
           </div>
-          ${hasWhole ? `<label class="f"><span>Name or message on the cake (optional)</span><input name="cakeMessage" id="co-cake" maxlength="120" value="${esc(pre.cakeMessage || '')}"></label>
-            <label class="f"><span>Occasion (optional)</span><input name="occasion" id="co-occasion" maxlength="80" value="${esc(pre.occasion || '')}"></label>
+          ${hasWhole ? `<div class="f--wide grid2" id="co-cakebox"${known ? ' hidden' : ''}><label class="f"><span>Name or message on the cake (optional)</span><input name="cakeMessage" id="co-cake" maxlength="120" value="${esc(pre.cakeMessage || '')}"></label>
+            <label class="f"><span>Occasion (optional)</span><input name="occasion" id="co-occasion" maxlength="80" value="${esc(pre.occasion || '')}"></label></div>
             ${(pre.refPhoto || S.cakePhoto) && !wantsPhoto ? '<p class="hint f--wide pin-set" id="co-ref-done">✓ Your cake photo is added. We will make one like it. <button type="button" class="link-btn" data-act="cake-photo-clear">Remove</button></p>' : ''}
-            <label class="f f--wide"${(pre.refPhoto || S.cakePhoto) && !wantsPhoto ? ' hidden' : ''}><span>${wantsPhoto ? 'Photo to print on the cake' : 'Photo of a cake you like (downloaded or made with AI), optional: we make one like it'}</span><input type="file" name="ref" id="co-ref" accept="image/png,image/jpeg,image/webp"></label>` : ''}
+            <label class="f f--wide"${(known || pre.refPhoto || S.cakePhoto) && !wantsPhoto ? ' hidden' : ''}><span>${wantsPhoto ? 'Photo to print on the cake' : 'Photo of a cake you like (downloaded or made with AI), optional: we make one like it'}</span><input type="file" name="ref" id="co-ref" accept="image/png,image/jpeg,image/webp"></label>` : ''}
           <label class="f f--wide"><span>Notes for us (optional)</span><textarea name="notes" id="co-notes" rows="2" maxlength="500" placeholder="Less sugar, extra ice"></textarea></label>
           <div class="f--wide" id="co-points"></div>
           <fieldset class="f f--wide seg"><legend>Payment</legend>
@@ -2121,7 +2193,7 @@
               <label class="f"><span>Or the transaction code (optional)</span><input name="txn" id="co-txn" maxlength="60" placeholder="e.g. 000ABC9"></label></div>
           </div>
           <p class="form-msg f--wide" role="alert"></p>
-          <button class="btn f--wide" type="submit"><span>Send order</span>${ICON.arrow}</button>
+          <button class="btn f--wide" type="submit"><span id="co-send">Send order</span>${ICON.arrow}</button>
         </form>
       </div>`;
   }
@@ -2141,6 +2213,17 @@
       } catch (e) { done(null); }
     });
   }
+  // The day and time the order is for, in the line at the top and on the button.
+  function paintSlot() {
+    const f = $('form[data-form=checkout]');
+    if (!f) return;
+    const later = ($('input[name=when]:checked', f) || {}).value === 'later';
+    const text = later ? slotText((f.elements.date || {}).value, (f.elements.time || {}).value) : '';
+    $$('[data-slot]', f).forEach((el) => { el.textContent = text || 'at the time you choose'; });
+    const b = $('#co-send');
+    if (b) b.textContent = text ? `Send order for ${text}` : 'Send order';
+  }
+  document.addEventListener('bs-change', (e) => { if (e.target.closest && e.target.closest('form[data-form=checkout]')) setTimeout(paintSlot, 0); });
   function openCheckout() {
     if (!cartLines().length) return toast('Your cart is empty.');
     const fromCart = Boolean($('.drawer', layer()));
@@ -2153,6 +2236,7 @@
     paintPin();
     feePaint(); // version 2.0.1: a pin chosen before sets the delivery charge (Rs 150 / 250) from the start
     paintPay($('form[data-form=checkout]'));
+    paintSlot();
     saveDraft(true);
     if (!TABLE && !pre.type && S.near === undefined && !PREVIEW) {
       S.near = null;
@@ -2191,7 +2275,7 @@
         ${lines.filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join('')}
         ${cancel ? cancelBoxHtml(cancel.id, cancel.key, 60) : ''}
         ${myOrders().length && FEATURE('liveStatus') && !PREVIEW ? `<button type="button" class="btn" data-act="account" data-id="orders"><span>Follow my order</span>${ICON.arrow}</button>` : ''}
-        ${text ? `<a class="btn btn--ghost" href="${esc(waLink(S.c, text))}" target="_blank" rel="noopener">${ICON.whatsapp}<span>Also send it to us on WhatsApp</span></a>` : ''}
+        ${text ? `<a class="btn btn--ghost" href="${esc(waLink(S.c, text))}" target="_blank" rel="noopener">${ICON.whatsapp}<span>Send it on WhatsApp too</span></a>` : ''}
         <button type="button" class="btn btn--ghost" data-act="close"><span>Close</span></button>
       </div>`;
   }
@@ -2209,6 +2293,27 @@
     if (small.size > 8 * 1024 * 1024) throw new Error('That picture is too large. Please use one under 8 MB.');
     return (await post('/api/proof', small, small.type || 'image/jpeg')).file;
   }
+  /* Version 25: one order, one time. An order keeps its own id until it has gone through: when no answer comes (weak
+   * internet) and the customer sends the same order again, the server answers with the first one instead of making two. */
+  async function postOnce(url, body) {
+    const print = JSON.stringify(Object.assign({}, body, { proof: '', refPhoto: '' }));
+    let had = null;
+    try { had = JSON.parse(sessionStorage.getItem('pm_once') || 'null'); } catch (e) { had = null; }
+    had = had || S.once;
+    if (!had || had.print !== print || Date.now() - had.at > 6 * 3600e3) had = { print, at: Date.now(), id: Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, '0')).join('') };
+    S.once = had;
+    try { sessionStorage.setItem('pm_once', JSON.stringify(had)); } catch (e) { /* no storage */ }
+    let res;
+    try { res = await post(url, Object.assign({}, body, { once: had.id })); } catch (e) {
+      if (e instanceof TypeError) throw new Error('No connection. Tap Send again; it will not order twice.');
+      throw e;
+    }
+    S.once = null;
+    try { sessionStorage.removeItem('pm_once'); } catch (e) { /* no storage */ }
+    return res;
+  }
+  // Somebody who came through the ad's page (/welcome): the order is counted for it.
+  const cameVia = () => { try { return sessionStorage.getItem('pm_from') === 'welcome' ? 'welcome' : ''; } catch (e) { return ''; } };
   const FORMS = {
     async login(d) {
       const r = await post('/api/auth/login', { username: (d.username || '').trim(), password: d.password || '', remember: Boolean(d.remember) });
@@ -2232,12 +2337,12 @@
       const addons = {};
       $$('[data-addon]', form).forEach((el) => { const n = Math.round(Number(el.value)); if (n >= 1) addons[el.dataset.addon] = Math.min(20, n); });
       addToCart(d.cakeId, d.size, Math.max(1, Math.min(20, Number(d.qty) || 1)), true, opts, addons);
-      S.preset = { when: 'later', type: 'pickup', date: d.date, time: d.time, cakeMessage: d.cakeMessage, occasion: d.occasion, refPhoto: S.cakePhoto || '' };
+      S.preset = { fromCake: true, when: 'later', type: 'pickup', date: d.date, time: d.time, cakeMessage: d.cakeMessage, occasion: d.occasion, refPhoto: S.cakePhoto || '' };
       openCheckout();
     },
     async booking(d, form) {
       if (!d.date || !d.time) throw new Error('Please choose a date and time.');
-      const res = await post('/api/bookings', { name: d.name, phone: d.phone, people: d.people, date: d.date, dateBs: d.dateBs, time: d.time, seating: d.seating, food: d.food, cakeName: d.cakeName, decoration: d.decoration, remarks: d.remarks });
+      const res = await postOnce('/api/bookings', { name: d.name, phone: d.phone, people: d.people, date: d.date, dateBs: d.dateBs, time: d.time, seating: d.seating, food: d.food, cakeName: d.cakeName, decoration: d.decoration, remarks: d.remarks });
       form.reset();
       render();
       openLayer(doneHtml('Booking request sent', [`Your booking number is ${res.id}.`, 'We will call or message you to confirm your table.'], res.text), { reset: true });
@@ -2293,11 +2398,18 @@
       if (payNow && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number: we call you to confirm the payment.'); }
       if (fpApi && !String(d.phone || '').trim()) { const ph = $('#co-phone'); if (ph) ph.focus(); throw new Error('Please enter your phone number so we can reach you about your order.'); }
       if (d.when === 'later' && (!d.date || !d.time)) throw new Error('Please choose a date and time.');
+      if (d.type === 'delivery' && !String(d.address || '').trim() && !(FEATURE('mapPin') && S.coLoc)) {
+        const er = $('#co-addr-err'); const box = $('#co-address');
+        if (er) er.hidden = false;
+        if (box) { box.setAttribute('aria-invalid', 'true'); box.focus({ preventScroll: true }); box.closest('label').scrollIntoView({ block: 'center' }); }
+        throw new Error(er ? er.textContent : 'Please write your delivery address.');
+      }
       const cartSnapshot = cartLines();
       const proof = await sendPicture(file);
       const picked = form.elements.ref && form.elements.ref.files[0];
       const refPhoto = picked ? await sendPicture(picked) : ((S.preset && S.preset.refPhoto) || S.cakePhoto || '');
-      const res = await post('/api/orders', {
+      const res = await postOnce('/api/orders', {
+        via: cameVia(),
         name: d.name, phone: d.phone, type: d.type, address: d.address, tableNo: d.tableNo, fromTable: Boolean(TABLE), when: d.when, date: d.date, dateBs: d.dateBs, time: d.time,
         cakeMessage: d.cakeMessage, occasion: d.occasion, refPhoto, notes: d.notes, method: d.method, proof, txn: payNow ? d.txn : '',
         location: d.type === 'delivery' && S.coLoc ? S.coLoc : null, change: d.method === 'cod' ? Number(d.change) || 0 : 0,
@@ -2306,7 +2418,7 @@
       });
       // Fonepay: not an order yet. The cart stays until Fonepay confirms the payment (openFonepay -> orderDone).
       if (res.pay === 'fonepay') {
-        const pend = { at: Date.now(), res: { id: res.id, key: res.key, total: res.total, points: res.points || null }, ref: res.fonepay.ref, d: { type: d.type, phone: d.phone }, items: cartSnapshot.reduce((n, l) => n + l.price * l.qty, 0), first: (cartSnapshot[0] || {}).name || '' };
+        const pend = { at: Date.now(), res: { id: res.id, key: res.key, total: res.total, points: res.points || null }, ref: res.fonepay.ref, d: { type: d.type, phone: d.phone, when: d.when, date: d.date, time: d.time }, items: cartSnapshot.reduce((n, l) => n + l.price * l.qty, 0), first: (cartSnapshot[0] || {}).name || '' };
         try { localStorage.setItem('pm_fp', JSON.stringify(pend)); } catch (e) { /* no storage */ }
         openFonepay(pend, res.fonepay);
         return;
@@ -2335,10 +2447,11 @@
     const L = LY();
     const earn = pointsOn() && normPhone(d.phone) ? Math.floor((items - ((res.points && res.points.used) || 0)) * (Number(L.percent) || 0) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
     openLayer(doneHtml(atCafe ? 'Your order is in' : 'Order received', [
+      d.when === 'later' && d.date && d.time ? `For ${slotText(d.date, d.time)}.` : '',
       `Your order number is ${res.id}. Total ${rs(res.total)}.`,
       res.points && res.points.asked && !res.points.used ? `Staff will take your ${res.points.asked} points off at the counter.` : '',
       earn > 0 ? `You get ${earn} points when it is done.` : '',
-      how.paidFp ? `Paid ${rs(res.total)} with Fonepay ✓ (checked with Fonepay).` : how.payNow ? `We will call you on ${d.phone} to confirm your payment, then ${atCafe ? 'bring your order to you' : 'start your order'}.` : (atCafe ? 'We are preparing it and will bring it to you.' : `We will call you if anything is unclear. ${d.type === 'delivery' ? 'Pay the rider at your door, in cash or by QR.' : d.type === 'pickup' ? 'Pay when you pick it up.' : 'You can pay later.'}`),
+      how.paidFp ? `Paid ${rs(res.total)} with Fonepay ✓ (checked with Fonepay).` : how.payNow ? `We will call you on ${d.phone} to confirm your payment, then ${atCafe ? 'bring your order to you' : 'start your order'}.` : (atCafe ? (d.when === 'later' ? 'We will have it ready for you at the cafe.' : 'We are preparing it and will bring it to you.') : `We will call you if anything is unclear. ${d.type === 'delivery' ? 'Pay the rider at your door, in cash or by QR.' : d.type === 'pickup' ? 'Pay when you pick it up.' : 'You can pay later.'}`),
     ], atCafe ? '' : res.text, how.sent || how.paidFp ? null : { id: res.id, key: res.key }), { reset: true });
   }
 
@@ -2655,6 +2768,7 @@
       if (m && m.value === 'fonepayapi') $('#co-later-note').textContent = 'Next you get a Fonepay QR with the amount already in it: scan it with your bank or wallet app. Your order is sent to us as soon as Fonepay confirms the payment.';
     }
     if (e.target.name === 'when') $('#co-when').hidden = e.target.value !== 'later';
+    if (e.target.name === 'when' || e.target.name === 'time') paintSlot();
     if (e.target.name === 'method') {
       const now = !['later', 'cod', 'fonepayapi'].includes(e.target.value);
       paintPay(form);
@@ -2667,6 +2781,8 @@
     saveDraft(true);
   });
   // A phone number is needed for pickup and delivery, and whenever the guest pays now (we call to confirm).
+  const addrOk = () => { const er = $('#co-addr-err'); if (er) er.hidden = true; const b = $('#co-address'); if (b) b.removeAttribute('aria-invalid'); const m = $('form[data-form=checkout] > .form-msg'); if (m && /delivery address/.test(m.textContent)) m.textContent = ''; };
+  document.addEventListener('input', (e) => { if (e.target.id === 'co-address' && e.target.value.trim()) addrOk(); });
   function phoneRule(form) {
     const t = ($('input[name=type]:checked', form) || {}).value;
     const m = ($('input[name=method]:checked', form) || {}).value;
@@ -2786,7 +2902,15 @@
       showCakePhoto(sel.value);
       $('#cake').scrollIntoView({ behavior: 'smooth' });
     },
-    cart() { openLayer(cartHtml(), $('.drawer', layer()) ? { same: true } : undefined); },
+    cart(el) {
+      // Version 25: an empty order in the bottom bar opens the menu instead of an empty page.
+      if (!cartLines().length && el && el.classList && el.classList.contains('dk--order') && visible(S.c, 'menu')) {
+        const to = hrefFor(S.c, 'menu');
+        if (to.startsWith('#')) { const m = $('#menu'); if (m) m.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); toast('Tap a price to add it to your order.'); } else location.href = to;
+        return;
+      }
+      openLayer(cartHtml(), $('.drawer', layer()) ? { same: true } : undefined); 
+    },
     qty(el) {
       const line = S.cart.find((l) => lineKey(l) === el.dataset.key);
       if (line) addToCart(line.itemId, line.label, line.qty + Number(el.dataset.d), true, line.extras);
@@ -2923,7 +3047,7 @@
   }
   const cropOf = (url) => Object.assign({ x: 50, y: 50, z: 1, fit: 'cover' }, (S.c.crops || {})[url] || {});
   function paintCrop(url, k) {
-    $$('img').filter((im) => im.getAttribute('src') === url).forEach((im) => {
+    $$('img').filter((im) => srcOf(im) === url).forEach((im) => {
       im.style.setProperty('--ox', k.x + '%');
       im.style.setProperty('--oy', k.y + '%');
       im.style.setProperty('--z', k.z);
@@ -2960,7 +3084,7 @@
       });
       document.body.appendChild(tools);
     }
-    toolsUrl = img.getAttribute('src');
+    toolsUrl = srcOf(img);
     $('[data-crop=fit]', tools).textContent = cropOf(toolsUrl).fit === 'contain' ? 'Fill the frame' : 'Whole photo';
     const r = box.getBoundingClientRect();
     tools.style.left = Math.max(4, r.left + 6) + 'px';
@@ -3013,7 +3137,7 @@
     if (img) {
       e.preventDefault();
       const r = box.getBoundingClientRect();
-      const url = img.getAttribute('src');
+      const url = srcOf(img);
       const k = cropOf(url);
       drag = { kind: 'pan', url, k, sx: e.clientX, sy: e.clientY, w: r.width, h: r.height, x0: k.x, y0: k.y };
       document.documentElement.style.cursor = 'grabbing';
@@ -3827,7 +3951,7 @@
   }
   const tiles = (L) => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
   const AREA = () => Object.assign({ lat: 27.4287, lng: 85.0322, radiusKm: 9 }, (S.c && S.c.delivery) || {});
-  // Version 2.0.1 (owner, 2 Dec 2026): Rs 150 up to 7 km from the cafe, Rs 250 further (payment.farFee / farKm). The
+  // Version 2.0.1 (owner, 2 Dec 2026): Rs 150 up to 9 km from the cafe, Rs 250 further (payment.farFee / farKm). The
   // server works it out again from the map pin; without a pin it is the near fee.
   const FAR = () => { const p = (S.c && S.c.payment) || {}; return Number(p.farKm) > 0 && Number(p.farFee) > 0 ? { km: Number(p.farKm), fee: Number(p.farFee) } : null; };
   // 4 Dec 2026 (owner): the fee follows the closest ROAD route (GET /api/delivery/quote, server/routes.js); the
@@ -3858,7 +3982,7 @@
     const km = kmBetween(S.coLoc, AREA());
     return Number.isFinite(km) && km > far.km ? far.fee : near;
   }
-  const feeRule = () => { const far = FAR(); const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0; return far ? `${rs(near)} up to ${far.km} km by road, ${rs(far.fee)} further` : rs(near); };
+  const feeRule = () => { const far = FAR(); const near = Number(((S.c && S.c.payment) || {}).deliveryFee) || 0; return far ? `${rs(near)} up to ${far.km} km by road, ${rs(far.fee)} further`.replace(/Rs\. /g, 'Rs.\u00A0') : rs(near); };
   function kmBetween(a, b) {
     const r = (d) => (d * Math.PI) / 180;
     const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
@@ -3991,7 +4115,7 @@
     const area = AREA();
     box.innerHTML = S.coLoc
       ? `<p class="pin-set">${ICON.pin}<span>Delivery spot set on the map · ${kmText(S.coLoc)} from the cafe</span></p><button type="button" class="btn btn--ghost btn--small" data-act="mp-open"><span>Change the spot</span></button>`
-      : `<button type="button" class="btn btn--ghost" data-act="mp-open">${ICON.pin}<span>Choose the delivery spot on the map</span></button><p class="hint">Helps our rider find you. You can also just write the address.</p>`;
+      : `<button type="button" class="btn btn--ghost" data-act="mp-open">${ICON.pin}<span>Pin it on the map</span></button>`;
   }
   // Cash on delivery for deliveries (with change for one note); "Pay later" for the cafe and pickup.
   function paintPay(form) {
@@ -4012,6 +4136,12 @@
     $('#co-pin-wrap').hidden = t !== 'delivery';
   }
   Object.assign(ACT, FP_ACT);
+  // Checkout: "Change" on the time line, or on the cake's details.
+  ACT['co-change'] = (el) => {
+    ['#co-when', '#co-cakebox'].forEach((q) => { const b = $(q); if (b) b.hidden = false; });
+    el.hidden = true;
+    const b = $('#co-when'); if (b) b.scrollIntoView({ block: 'center' });
+  };
   Object.assign(ACT, {
     'mp-open'() { S.mpFor = 'checkout'; openMapPicker(); },
     'acct-pin'() { S.mpFor = 'account'; openMapPicker(); },
@@ -4032,6 +4162,7 @@
       try { sessionStorage.setItem('pm_pin', JSON.stringify(S.coLoc)); } catch (e) { /* no storage */ }
       closeMapPicker();
       paintPin();
+      addrOk();
       feePaint();
     },
     'mp-gps'(quiet) {

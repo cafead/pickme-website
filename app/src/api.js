@@ -14,6 +14,18 @@ export const imageUrl = (u) => {
   return BASE + (u.startsWith('/') ? '' : '/') + u;
 };
 
+// Version 25 of the website (23 Dec 2026): a photo in about the size it is shown. The cafe's own uploads come as small
+// WebP copies, stock photos from Unsplash in that width. `px` = real screen dots.
+const WIDTHS = [160, 320, 480, 640, 960, 1280, 1600];
+export const photoUrl = (u, px) => {
+  const full = imageUrl(u);
+  if (!full || !(px > 0)) return full;
+  const w = WIDTHS.find((v) => v >= px) || 1600;
+  if (/\/uploads\/[a-f0-9]+\.(png|jpe?g|webp)$/.test(full) && full.startsWith(BASE)) return `${full}?w=${w}`;
+  if (/^https:\/\/images\.unsplash\.com\/[^?]+\?/.test(full)) return full.replace(/([?&]w=)\d+/, `$1${w}`);
+  return full;
+};
+
 // A customer account token (Authorization: Bearer). Staff and the driver use the separate Pick Me Cafe Staff app.
 const T = { cust: '' };
 export function setTokens(t) { if (t.cust !== undefined) T.cust = t.cust || ''; }
@@ -44,13 +56,30 @@ async function request(path, options = {}) {
 const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body || {}) });
 
 export const getContent = () => request('/api/content');
-export const placeOrder = (body) => post('/api/orders', { ...body, source: 'app' });
+/* One order, one time: an order keeps its own id until it has gone through. When no answer comes (weak internet) and the
+ * customer sends the same order again, the server answers with the first one instead of making a second. */
+const waiting = {};
+async function postOnce(path, body) {
+  const print = JSON.stringify({ ...body, refPhoto: '' });
+  const had = waiting[path];
+  const mine = had && had.print === print ? had : { print, id: `a${Date.now().toString(36)}${Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10)).join('')}`.slice(0, 40) };
+  waiting[path] = mine;
+  try {
+    const r = await post(path, { ...body, once: mine.id, source: 'app' });
+    delete waiting[path];
+    return r;
+  } catch (e) {
+    if (e.offline) e.message = 'No connection. Try again; it will not order twice.';
+    throw e;
+  }
+}
+export const placeOrder = (body) => postOnce('/api/orders', body);
 // Fonepay checkout (9 Dec 2026): the QR with the amount, checked with Fonepay by the server.
 export const fonepayAvailable = () => request('/api/pay/fonepay/available');
 export const fonepayStatus = (ref, key) => request(`/api/pay/fonepay/${encodeURIComponent(ref)}?key=${encodeURIComponent(key || '')}`);
 export const fonepayAgain = (ref, key) => post('/api/pay/fonepay/again', { ref, key });
 export const fonepayInstead = (ref, key) => post('/api/pay/fonepay/instead', { ref, key });
-export const placeBooking = (body) => post('/api/bookings', { ...body, source: 'app' });
+export const placeBooking = (body) => postOnce('/api/bookings', body);
 export const cancelOrder = (id, key) => post(`/api/orders/${encodeURIComponent(id)}/cancel`, { key });
 export const orderStatus = (id, key) => request(`/api/orders/${encodeURIComponent(id)}/status?key=${encodeURIComponent(key)}`);
 // 14 Dec 2026: the cashback wheel after paying. The server picks the result; the wheel only shows it.

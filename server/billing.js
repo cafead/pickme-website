@@ -17,6 +17,39 @@ module.exports = function billing(x) {
   const nameOf = (req) => String((req.session && req.session.name) || 'Owner');
   const tabs = new Store('bill-tabs.json', []);
   const book = new Store('bills.json', { next: 1, bills: [] });
+  // Version 25 (23 Dec 2026): cafe orders that were paid, joined to another table or deleted, kept 30 days. A phone that
+  // still shows one of them is told so (409 `gone`): before, it could pay it a second time or bring it back to life.
+  const closed = new Store('bill-tabs-closed.json', []);
+  async function closeTab(id, info) {
+    if (!id || closed.get().some((c) => c.id === id)) return;
+    const from = Date.now() - 30 * 86400e3;
+    await closed.set([Object.assign({ id, at: new Date().toISOString() }, info), ...closed.get().filter((c) => Date.parse(c.at) > from)].slice(0, 3000));
+  }
+  // An id nobody closed is not "gone": a new table paid at once sends an order id the server never saw.
+  const goneOf = (id) => (id && !tabs.get().some((t) => t.id === id) ? closed.get().find((c) => c.id === id) || null : null);
+  function goneText(c) {
+    const at = new Date(Date.parse(c.at) + NP_OFFSET).toISOString().slice(11, 16);
+    const h = Number(at.slice(0, 2));
+    const time = `${h % 12 || 12}:${at.slice(3)} ${h < 12 ? 'AM' : 'PM'}`;
+    if (c.how === 'paid') return `${c.title} was already paid at ${time} (${c.name}, bill ${c.billNo}).`;
+    if (c.how === 'merged') return `${c.title} was joined to Table ${c.intoTable} at ${time} (${c.name}).`;
+    if (c.how === 'sent') return `${c.title} was already sent to the rider at ${time} (${c.name}).`;
+    if (c.how === 'collected') return `${c.title} was already collected at ${time} (${c.name}).`;
+    return `${c.title} was deleted at ${time} (${c.name}).`;
+  }
+  const sayGone = (res, c) => res.status(409).json({ error: goneText(c), code: 'gone', gone: c });
+  const CHANGED = 'This order was changed on another phone.';
+  // One change at a time for each cafe order: two phones that press pay in the same second make one bill.
+  const queue = new Map();
+  const oneByOne = (idOf, fn) => (req, res) => {
+    const id = idOf(req);
+    if (!id) return fn(req, res);
+    const run = (queue.get(id) || Promise.resolve()).catch(() => {}).then(() => fn(req, res));
+    queue.set(id, run);
+    const done = () => { if (queue.get(id) === run) queue.delete(id); };
+    run.then(done, done);
+    return run;
+  };
   const setup = new Store('bill-setup.json', {});
   const SETUP = () => Object.assign({
     header: 'PAN No: 153336241',
@@ -85,7 +118,7 @@ module.exports = function billing(x) {
   const money = (n) => Math.round(Number(n) * 100) / 100;
   const billNo = (n) => 'PM-' + String(n).padStart(5, '0');
   // Version 2.0.1 (owner, 2 Dec 2026): staff add a delivery fee to a delivery taken by phone or WhatsApp. Any amount
-  // from 0 to 5,000 (Rs 150 up to 7 km and Rs 250 further are the quick choices). null = a wrong amount.
+  // from 0 to 5,000 (Rs 150 up to 9 km and Rs 250 further are the quick choices). null = a wrong amount.
   // The map pin and choices of a phone / WhatsApp delivery that is saved for later (2.0.1).
   const deliverySpot = (b) => {
     const lat = Number(b.loc && b.loc.lat); const lng = Number(b.loc && b.loc.lng);
@@ -166,8 +199,10 @@ module.exports = function billing(x) {
   // table | later | tab (an older named tab). Taking something off an order that was already saved needs a reason.
   const tabLines = (list) => (Array.isArray(list) ? list : []).slice(0, 200).map((l) => ({ key: stockKey(l && l.key), name: str(l && l.name, 100), label: str(l && l.label, 60), price: money(l && l.price), qty: Math.round(Number(l && l.qty)), ...(l && l.note ? { note: str(l.note, 80) } : {}) })).filter((l) => l.name && Number.isFinite(l.price) && l.price >= 0 && l.qty >= 1 && l.qty <= 999);
   const lineId = (l) => `${l.key}~${l.name}~${l.label}~${l.price}`;
-  app.put('/api/desk/tabs/:id', desk, json, async (req, res) => {
+  app.put('/api/desk/tabs/:id', desk, json, oneByOne((req) => req.params.id, async (req, res) => {
     if (!/^t_[a-z0-9]{6,30}$/.test(req.params.id)) return bad(res, 'Wrong tab.');
+    const gone = goneOf(req.params.id);
+    if (gone) return sayGone(res, gone);
     const b = req.body || {};
     const lines = tabLines(b.lines);
     const title = str(b.title, 30);
@@ -176,6 +211,8 @@ module.exports = function billing(x) {
     const at = list.findIndex((t) => t.id === req.params.id);
     if (at < 0 && list.length >= 100) return bad(res, 'Too many open orders. Close some first.');
     const old = at >= 0 ? list[at] : null;
+    // `base` = when the phone last saw this order: saved by another phone since then = the two are joined first.
+    if (old && b.base && b.base !== old.at) return res.status(409).json({ error: CHANGED, code: 'changed', tab: old });
     const kind = ['table', 'later', 'delivery', 'tab'].includes(b.kind) ? b.kind : old ? old.kind || 'tab' : 'tab';
     // Version 2.0.1: a delivery taken by phone or WhatsApp keeps its address and delivery fee until it is paid.
     const fee = kind === 'delivery' ? deliveryFeeOf(b.fee) : 0;
@@ -210,14 +247,14 @@ module.exports = function billing(x) {
     await tabs.set(list);
     if (removed.length && x.deskLog) for (const r of removed) await x.deskLog({ kind: 'remove', by: who(req), name: nameOf(req), text: `${r.qty} × ${r.name} taken off ${title}: ${reason}`, amount: r.amount });
     res.json(tab);
-  });
+  }));
   // Move an order to another table; if that table has an order, the two become one (version 1.3).
-  app.post('/api/desk/tabs/:id/move', desk, json, async (req, res) => {
+  app.post('/api/desk/tabs/:id/move', desk, json, oneByOne((req) => req.params.id, async (req, res) => {
     const to = Math.round(Number(req.body && req.body.table));
     if (!(to >= 1 && to <= 99)) return bad(res, 'Choose the table to move it to.');
     const list = tabs.get().slice();
     const t = list.find((v) => v.id === req.params.id);
-    if (!t) return res.sendStatus(404);
+    if (!t) { const gone = goneOf(req.params.id); return gone ? sayGone(res, gone) : res.sendStatus(404); }
     const other = list.find((v) => v.id !== t.id && v.kind === 'table' && v.table === to);
     const from = t.title;
     if (other) {
@@ -232,6 +269,7 @@ module.exports = function billing(x) {
       if (!other.phone && t.phone) other.phone = t.phone;
       if (!other.name && t.name) other.name = t.name;
       await tabs.set(list.filter((v) => v.id !== t.id));
+      await closeTab(t.id, { how: 'merged', title: from, table: t.table || 0, into: other.id, intoTable: to, name: nameOf(req) });
       audit(who(req), 'tab-merged', `${from} into Table ${to}`);
       return res.json(other);
     }
@@ -239,9 +277,10 @@ module.exports = function billing(x) {
     await tabs.set(list);
     audit(who(req), 'tab-moved', `${from} to Table ${to}`);
     res.json(t);
-  });
-  app.delete('/api/desk/tabs/:id', desk, async (req, res) => {
+  }));
+  app.delete('/api/desk/tabs/:id', desk, oneByOne((req) => req.params.id, async (req, res) => {
     const t = tabs.get().find((v) => v.id === req.params.id);
+    if (!t) return res.json({ ok: true, gone: goneOf(req.params.id) });
     // 14 Dec 2026: an order whose bill was printed waits for its payment; only the owner can drop it (and its bill).
     const tb = t && t.bill ? book.get().bills.find((v) => v.id === t.bill.id && v.unpaid && !v.cancelled) : null;
     if (tb && !isOwner(req)) return res.status(409).json({ error: `Bill ${tb.no} is printed for this order. Take the payment, or ask the owner to delete it.`, code: 'billed' });
@@ -251,12 +290,14 @@ module.exports = function billing(x) {
       await undoBill(ob, req, `Bill ${ob.no} cancelled with the order of ${t.title}`);
     }
     if (t) {
-      await tabs.set(tabs.get().filter((v) => v.id !== req.params.id)); audit(who(req), 'tab-dropped', `${t.title} (${t.lines.length} lines)`);
+      await tabs.set(tabs.get().filter((v) => v.id !== req.params.id));
+      await closeTab(t.id, { how: req.query.done === '1' ? (t.paid ? 'collected' : 'sent') : 'deleted', title: t.title, table: t.table || 0, name: nameOf(req) });
+      audit(who(req), 'tab-dropped', `${t.title} (${t.lines.length} lines)`);
       const amount = money(t.lines.reduce((n, l) => n + l.price * l.qty, 0));
       if (t.lines.length && x.deskLog && !(t.paid && req.query.done === '1')) await x.deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Order of ${t.title} deleted (${t.lines.length} lines)${req.query.reason ? `: ${str(req.query.reason, 120)}` : ''}`, amount });
     }
     res.json({ ok: true });
-  });
+  }));
 
   /* A discount above the staff limit: staff ask, the owner's phone rings, she taps Approve or Refuse (kept in memory). */
   const approvals = new Map();
@@ -311,15 +352,20 @@ module.exports = function billing(x) {
     return bill;
   }
   // The counter takes the payment of a waiting bill (pickup, or a delivery the rider did not close).
-  app.post('/api/desk/bills/:id/settle', desk, json, async (req, res) => {
+  const billOf = (id) => book.get().bills.find((v) => v.id === id || v.no === id);
+  app.post('/api/desk/bills/:id/settle', desk, json, oneByOne((req) => (billOf(req.params.id) || {}).tabId || req.params.id, async (req, res) => {
     const all = book.get();
     const bill = all.bills.find((v) => v.id === req.params.id || v.no === req.params.id);
-    if (!bill || bill.cancelled) return res.sendStatus(404);
+    if (!bill) return res.sendStatus(404);
+    if (bill.cancelled) return res.status(409).json({ error: `Bill ${bill.no} is cancelled${bill.cancelled.replacedBy ? `: bill ${bill.cancelled.replacedBy} took its place` : ''}.`, code: 'cancelled' });
     if (!bill.unpaid) return bad(res, `Bill ${bill.no} is already paid (${bill.payment}).`);
     if (bill.orderId && x.riderOnly) { const o = orders.get().find((v) => v.id === bill.orderId); if (o && x.riderOnly(o, req)) return res.status(403).json({ error: x.RIDER_ONLY_TEXT, code: 'rider' }); }
     const payments = SETUP().payments;
     const payment = payments.includes(req.body.payment) ? req.body.payment : '';
     if (!payment) return bad(res, 'Choose how it was paid.');
+    // Items were added after this bill was printed: paying it would close the table without them.
+    const openTab = bill.tabId && tabs.get().find((t) => t.id === bill.tabId);
+    if (openTab && openTab.bill && openTab.bill.stale && !req.body.fonepayRef) return res.status(409).json({ error: `${openTab.title} changed after bill ${bill.no} was printed. Open the order and take the payment there, so the new items are on the bill.`, code: 'changed', tab: openTab });
     const received = Number(req.body.received) > 0 ? money(req.body.received) : 0;
     if (req.body.fonepayRef && x.fonepay && x.fonepay()) {
       const u = await x.fonepay().use(str(req.body.fonepayRef, 40), 'settle', bill.id, bill.total);
@@ -339,10 +385,29 @@ module.exports = function billing(x) {
       }
     }
     // 14 Dec 2026: a cafe order whose bill was printed before payment is closed now.
-    if (bill.tabId) { const tl = tabs.get(); if (tl.some((t) => t.id === bill.tabId && t.bill && t.bill.id === bill.id)) await tabs.set(tl.filter((t) => t.id !== bill.tabId)); }
+    if (bill.tabId && openTab && openTab.bill && openTab.bill.id === bill.id) await finishTab(openTab, bill, req);
     audit(who(req), 'bill-paid', `${bill.no} ${payment}`);
     res.json(bill);
-  });
+  }));
+  // A paid order is closed. Money that is already in (a Fonepay QR) for an order that got more items meanwhile: only
+  // the paid items leave, the rest stays open under the same table.
+  async function finishTab(tab, bill, req) {
+    const left = bill.lines.filter((l) => l.key || l.name).map((l) => ({ k: lineId(l), qty: l.qty }));
+    const rest = [];
+    if (bill.fonepay) {
+      for (const l of tab.lines) {
+        let qty = l.qty;
+        for (const p of left) { if (p.k !== lineId(l) || !p.qty) continue; const n = Math.min(p.qty, qty); p.qty -= n; qty -= n; }
+        if (qty > 0) rest.push(Object.assign({}, l, { qty }));
+      }
+    }
+    if (rest.length) {
+      await tabs.set(tabs.get().map((t) => { if (t.id !== tab.id) return t; const u = Object.assign({}, t, { lines: rest, at: new Date().toISOString() }); delete u.bill; return u; }));
+      return;
+    }
+    await tabs.set(tabs.get().filter((t) => t.id !== tab.id));
+    await closeTab(tab.id, { how: 'paid', title: tab.title, table: tab.table || 0, billNo: bill.no, name: nameOf(req) });
+  }
   const waiting = () => book.get().bills.filter((b) => b.unpaid && !b.cancelled).map((b) => ({ id: b.id, no: b.no, at: b.at, total: b.total, payWhen: b.payWhen, orderId: b.orderId, table: b.table, tabId: b.tabId || '', name: b.customer.name, phone: b.customer.phone }));
 
   // Bills of one day (Nepal time), newest first, with the day's totals.
@@ -385,8 +450,15 @@ module.exports = function billing(x) {
     res.json(b);
   });
 
-  app.post('/api/desk/bills', desk, json, async (req, res) => {
+  app.post('/api/desk/bills', desk, json, oneByOne((req) => str(req.body && req.body.tabId, 40), async (req, res) => {
     const b = req.body || {};
+    // The same bill sent again (a double tap, bad internet) gets the bill it already made.
+    const again = /^[a-z0-9]{8,40}$/i.test(b.ref || '') && book.get().bills.find((v) => v.ref === b.ref);
+    if (again) return res.json(again);
+    const goneTab = goneOf(b.tabId);
+    if (goneTab) return sayGone(res, goneTab);
+    const seen = b.tabId && b.tabAt ? tabs.get().find((t) => t.id === b.tabId) : null;
+    if (seen && seen.at !== b.tabAt && !b.fonepayRef) return res.status(409).json({ error: CHANGED, code: 'changed', tab: seen });
     const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 200).map((l) => ({
       key: stockKey(l && l.key), name: str(l && l.name, 100), label: str(l && l.label, 60), price: money(l && l.price), qty: Math.round(Number(l && l.qty)), ...(l && l.note ? { note: str(l.note, 80) } : {}),
     })).filter((l) => l.name);
@@ -527,7 +599,11 @@ module.exports = function billing(x) {
       // The order stays open with its bill: Take payment pays this bill (unless the order changes again).
       const tl = tabs.get().slice(); const t = tl.find((v) => v.id === tabId);
       if (t) { t.bill = { id: bill.id, no: bill.no, total: bill.total, at: bill.at, discount: { kind: dKind, value: dValue, reason: bill.discount.reason }, usePoints: used }; await tabs.set(tl); }
-    } else if (tabId) await tabs.set(tabs.get().filter((t) => t.id !== tabId));
+    } else if (tabId) {
+      const t = tabs.get().find((v) => v.id === tabId);
+      if (t) await finishTab(t, bill, req);
+      else await closeTab(tabId, { how: 'paid', title: bill.table ? `Table ${bill.table}` : 'This order', table: Number(bill.table) || 0, billNo: bill.no, name: nameOf(req) });
+    }
     // Counted items go down (an order's items were already taken off when it was placed).
     if (!orderId) await takeStock(lines);
     // A bill made for a website or app order marks that order as paid.
@@ -540,7 +616,7 @@ module.exports = function billing(x) {
     }
     if (x.onBill) Promise.resolve(x.onBill(bill)).catch(() => {}); // version 16: the Google review ask after a visit
     res.json(bill);
-  });
+  }));
 
   app.post('/api/admin/bills/:id/cancel', admin, json, async (req, res) => {
     const all = book.get();

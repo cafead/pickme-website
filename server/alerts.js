@@ -16,6 +16,8 @@ const crypto = require('crypto');
 const { v2From, names = {} } = (() => { try { return require('../staff/version.json'); } catch (e) { return { v2From: 17, names: { 18: '2.0' } }; } })();
 const vlabel = (b) => names[String(Number(b))] || (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
 
+const { ringStart } = require('./ringtime');
+
 module.exports = function alerts(x) {
   const { app, Store, json, orders, auth, allow, DELIV, BILLS } = x;
   const book = new Store('notices.json', { rows: [], seen: {} });
@@ -137,7 +139,7 @@ module.exports = function alerts(x) {
     const ring = req.session.role === 'driver'
       ? list.filter((o) => o.type === 'delivery' && o.driver && o.driver.id === me && !['done', 'cancelled'].includes(o.status) && o.delivery && o.delivery.status === 'assigned' && !o.delivery.eta)
         .map((o) => ({ id: o.id, title: `New delivery ${o.id}`, body: `Tap to say when you can be at the cafe. Rs. ${o.total}` }))
-      : list.filter((o) => o.status === 'pending' && Date.now() - ms(o.createdAt) < 20 * 60e3 && !(waiting(o) && o.ring.first !== me))
+      : list.filter((o) => o.status === 'pending' && Date.now() - ringStart(o, x.brand(), Date.now()) < 20 * 60e3 && !(waiting(o) && o.ring.first !== me))
         .map((o) => ({ id: o.id, title: `New order ${o.id}`, body: `${o.ring && o.ring.all ? 'The cafe phone has not answered. ' : ''}${typeOf(o)}${o.tableNo ? `, table ${o.tableNo}` : ''} · Rs. ${o.total}` }));
     res.json({ waiting: ring.length, ring });
   });

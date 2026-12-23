@@ -1,0 +1,35 @@
+# Version 25 (23 Dec 2026): the billing page on two phones at once, on a test server (never the live site). Runs on
+# every push that changes the website, on any branch: no double payment, no staff phone locked on a closed table.
+name: Billing on two phones
+
+on:
+  push:
+    paths: ['server/**', 'public/**', 'tests/billing/**', 'package*.json', '.github/workflows/billing-test.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: billing-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  two-phones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium-headless-shell
+      - run: mkdir -p shots && SHOTS=shots node tests/billing/two-phones.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: billing-screenshots
+          path: shots
+          retention-days: 7

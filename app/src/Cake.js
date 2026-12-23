@@ -90,7 +90,7 @@ export default function Cake({ preselect, startCheckout }) {
         </>
       ) : null}
 
-      <Note>Please order at least {notice} hours before you need it. You choose the date, time and the name to write on the cake at the next step.</Note>
+      <View style={{ marginTop: 14 }}><Note>Please order at least {notice} hours before you need it. You choose the date, time and the name to write on the cake at the next step.</Note></View>
       <Button title={`Continue · ${rs(unit)}`} onPress={() => startCheckout({
         itemId: cake.item.id, label: sz.label || '', name: cake.item.name, image: cakePhoto(c, cake.item), price: unit,
         extras: opts, addons: chosenAdds.length ? Object.fromEntries(chosenAdds.map((o) => [o.id, adds[o.id]])) : undefined,

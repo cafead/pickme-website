@@ -552,3 +552,8 @@ button, .btn { max-width: 100%; white-space: normal; }
 .wheelq { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 4px; font-weight: 600; color: #8A1C1C; }
 .wheelq button { min-width: 56px; }
 .wheelq button.on { background: #FFD34D; color: #3A2A00; border-color: #E0B100; }
+
+/* Version 25: a new version of this page is out while an order is open (bill.js newVersion) */
+#newver { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 90; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 14px; background: #2B2118; color: #fff; box-shadow: 0 14px 34px -12px rgba(0, 0, 0, .5); }
+#newver button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #C4A265; color: #2B2118; font: inherit; font-weight: 600; }
+@media (max-width: 820px) { #newver { bottom: calc(92px + env(safe-area-inset-bottom)); } }

@@ -7,7 +7,8 @@ cd "$(dirname "$0")"; HERE="$PWD"
 export PATH="$PATH:$HOME/.maestro/bin"; export MAESTRO_CLI_NO_ANALYTICS=1
 shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true; }
 gather() { find "$HERE" "$OUT" "$HOME/.maestro/tests" -name '*.png' -newer "$OUT/.start" 2>/dev/null | while read -r f; do [ "$(dirname "$f")" = "$OUT" ] || mv -f "$f" "$OUT/$(basename "$f")"; done; }
-flow() { echo "=== $1 $(date +%T)"; ( cd "$OUT" && timeout 900 maestro test "$HERE/flows/$1" > "$OUT/log-$1.txt" 2>&1 ); local r=$?; echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${1%.yaml}"; tail -12 "$OUT/log-$1.txt"; }; gather; return 0; }
+# flow 08 waits a lot while the snow falls: it gets more time
+flow() { local LIMIT=900; case "$1" in 08-*) LIMIT=1500 ;; esac; echo "=== $1 $(date +%T)"; ( cd "$OUT" && timeout "$LIMIT" maestro test "$HERE/flows/$1" > "$OUT/log-$1.txt" 2>&1 ); local r=$?; echo "    exit $r"; [ $r -ne 0 ] && { shot "FAILED-${1%.yaml}"; tail -12 "$OUT/log-$1.txt"; }; gather; return 0; }
 touch "$OUT/.start"
 sleep 40; adb shell input keyevent KEYCODE_WAKEUP; adb shell input keyevent KEYCODE_HOME; sleep 5
 adb shell settings put system screen_off_timeout 1800000 >/dev/null 2>&1
@@ -29,6 +30,6 @@ echo "checks this time: $LIST"
 # 15 Dec 2026: the server's own Christmas dates (from 15 Dec) turned the look on for every check, and the falling snow
 # kept the checks waiting; only flow 08 checks the look, so the others run with it off.
 bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1
-for f in $LIST; do case "$f" in 08-*) bash "$HERE/xmas.sh" on >> "$OUT/prepare.txt" 2>&1 ;; 10-*) bash "$HERE/spin-rules.sh" discount >> "$OUT/prepare.txt" 2>&1 ;; esac; flow $f; case "$f" in 08-*) bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1 ;; 10-*) bash "$HERE/spin-rules.sh" cashback >> "$OUT/prepare.txt" 2>&1 ;; esac; done
+for f in $LIST; do case "$f" in 08-*) bash "$HERE/xmas.sh" on >> "$OUT/prepare.txt" 2>&1 ;; 09-*) bash "$HERE/spin-rules.sh" cashback >> "$OUT/prepare.txt" 2>&1 ;; esac; flow $f; case "$f" in 08-*) bash "$HERE/xmas.sh" off >> "$OUT/prepare.txt" 2>&1 ;; 09-*) bash "$HERE/spin-rules.sh" discount >> "$OUT/prepare.txt" 2>&1 ;; esac; done
 adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200 > "$OUT/logcat.txt"
 ls "$OUT" | wc -l

@@ -186,7 +186,7 @@ module.exports = {
   menu: {
     script: 'Our Menu',
     title: 'Pick what you love',
-    note: 'All prices in NPR. Delivery inside Hetauda costs Rs. 150 (Rs. 250 over 7 km by road).',
+    note: 'All prices in NPR. Delivery inside Hetauda costs Rs. 150 (Rs. 250 over 9 km by road).',
     layout: 'list',
     // Small marks on items (veg, eggless...) and the search box above the tabs.
     marks: { show: true, filter: true },
@@ -444,7 +444,7 @@ module.exports = {
     deliveryFee: 150,
     // Version 2.0.1: further than farKm from the cafe (map pin), delivery costs farFee instead.
     farFee: 250,
-    farKm: 7,
+    farKm: 9,
     deliveryNote: 'Delivery inside Hetauda only.',
     esewa: { enabled: true, name: 'eSewa', qr: '', account: '' },
     fonepay: { enabled: true, name: 'Fonepay', qr: '', account: '' },
@@ -701,7 +701,7 @@ module.exports = {
     title: 'Questions and answers',
     items: [
       { id: 'faq-hours', q: 'When are you open?', a: 'Every day from 7 AM to 8 PM.', show: true },
-      { id: 'faq-delivery', q: 'Do you deliver, and how much does it cost?', a: 'Yes, anywhere in Hetauda. Delivery is Rs 150 within 7 km of the cafe and Rs 250 beyond 7 km.', show: true },
+      { id: 'faq-delivery', q: 'Do you deliver, and how much does it cost?', a: 'Yes, anywhere in Hetauda. Delivery is Rs 150 within 9 km of the cafe and Rs 250 beyond 9 km.', show: true },
       { id: 'faq-time', q: 'How long does delivery take?', a: 'The app shows the time once the cafe and the rider accept your order, and you can follow the rider on the map.', show: true },
       { id: 'faq-pay', q: 'How can I pay?', a: 'In cash or by scanning our Fonepay QR, at the cafe counter or to the rider at your door.', show: true },
       { id: 'faq-points', q: 'How do Pick Me points work?', a: 'You get 5% of every order back as points. 1 point = Rs 1. Use them at checkout.', show: true },
