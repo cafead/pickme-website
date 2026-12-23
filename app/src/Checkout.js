@@ -288,8 +288,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       {type === 'delivery' && pinOn ? (
         <View style={{ marginTop: 10 }}>
           {loc ? <Note kind="ok">📍 Delivery spot set on the map{loc.km ? ` · ${loc.km} km${loc.road ? ' by road' : ''} from the cafe` : ''}</Note> : null}
-          <Button kind="soft" icon="📍" title={loc ? 'Change the spot' : 'Choose the delivery spot on the map'} onPress={() => setMapOpen(true)} style={{ marginTop: loc ? 8 : 0 }} />
-          {!loc ? <Small style={{ marginTop: 6 }}>One is needed: a pin on the map, or the address below.</Small> : null}
+          <Button kind="soft" icon="📍" title={loc ? 'Change the spot' : 'Pin it on the map'} onPress={() => setMapOpen(true)} style={{ marginTop: loc ? 8 : 0 }} />
         </View>
       ) : null}
       {type === 'dinein' ? (

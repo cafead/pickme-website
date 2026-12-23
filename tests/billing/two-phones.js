@@ -20,11 +20,14 @@ async function phone(browser, name) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   await ctx.request.post(`${BASE}/api/auth/login`, { data: { username: name, password: 'pass1234' } });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => check(false, `${name}: page error ${e.message}`));
   page.on('dialog', (d) => d.accept());
   const p = { page, name };
-  p.table = async (n) => { await page.evaluate((t) => window.PM_GO(`#new=table:${t}`), n); await page.waitForSelector('#pages [data-add]', { state: 'attached' }); await wait(400); };
+  p.table = async (n) => { await page.evaluate((t) => window.PM_GO(`new=table:${t}`), n); await page.waitForSelector('#pages [data-add]', { state: 'attached' }); await wait(400); };
   p.add = async (item) => {
+    // an open table shows its bill first: back to the menu
+    if (await page.evaluate(() => document.body.classList.contains('cart-open'))) { await page.locator('[data-do="close-cart"]:visible').first().click(); await wait(200); }
     await page.fill('#q', item); await wait(300);
     await page.locator('#pages [data-add]').last().click(); await page.fill('#q', ''); await wait(200);
   };
@@ -55,7 +58,7 @@ async function run() {
   const content = await boss('GET', '/api/content');
   const items = content.menu.categories.flatMap((g) => g.items || []).filter((i) => (i.prices || []).some((x) => x.price > 0));
   const [one, two, three] = items.filter((i, n) => items.filter((v) => v.name.toLowerCase().includes(i.name.toLowerCase())).length === 1 && n < 60).map((i) => i.name);
-  const tabs = async () => (await boss('GET', '/api/desk/tabs')).tabs || [];
+  const tabs = () => boss('GET', '/api/desk/tabs');
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
   const bills = async () => (await boss('GET', `/api/desk/bills?date=${day}`)).bills.filter((b) => !b.cancelled);
   const names = (t) => t.lines.map((l) => `${l.qty}x${l.name}`).sort().join(' + ');
@@ -80,14 +83,15 @@ async function run() {
     await a.payCash(); await a.shot('2-paid');
     let list = await bills();
     check(list.length === 1, `one bill after the payment (${list.length})`);
-    await b.payCash();
+    await b.cart(); await b.tap('pay');
+    check(!/Cash/.test(await b.sheet()), 'the second phone is not asked for the money again');
     list = await bills();
     check(list.length === 1, `still one bill after the second phone tried to take payment (${list.length})`);
     check((await tabs()).filter((v) => v.table === 1).length === 0, 'the paid table is free, not back on the list');
     await b.shot('2-second-phone');
 
     console.log('\n3. Items added on a phone after the other phone closed the table');
-    await a.page.evaluate(() => window.PM_GO('#orders')); await b.page.reload(); await b.page.waitForFunction(() => window.PM_GO && document.querySelector('[data-do="pick-order"]'));
+    await a.page.evaluate(() => window.PM_GO('orders')); await b.page.reload(); await b.page.waitForFunction(() => window.PM_GO && document.querySelector('[data-do="pick-order"]'));
     await a.table(2); await a.add(one); await a.save();
     await b.table(2); await b.add(two);
     await a.table(2); await a.payCash();
@@ -101,6 +105,9 @@ async function run() {
     console.log('\n4. The second phone can always go on with another table');
     await b.table(3); await b.add(three); await b.save();
     check((await tabs()).some((v) => v.table === 3), 'table 3 is saved');
+  } catch (e) {
+    if (shots) for (const [n, c] of browser.contexts().entries()) await c.pages()[0].screenshot({ path: path.join(shots, `failed-${n}.png`) });
+    throw e;
   } finally { await browser.close(); }
 }
 

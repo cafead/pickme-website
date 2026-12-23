@@ -521,6 +521,7 @@
         <div class="hero-go hero-in">
           ${h.button3 && visible(c, 'cake') ? btn(h.button3, hrefFor(c, 'cake'), 'btn--cake', 'hero.button3').replace('</span>', `</span>${cakeFrom(c) ? `<small>from ${rs(cakeFrom(c))}</small>` : ''}`) : ''}
           ${h.button && visible(c, 'menu') ? btn(h.button, hrefFor(c, 'menu'), 'btn--ghost', 'hero.button') : ''}
+          ${h.button2 && visible(c, 'booking') ? btn(h.button2, hrefFor(c, 'booking'), 'btn--ghost hero-book-pc', 'hero.button2') : ''}
           ${h.button3 && visible(c, 'cake') ? `<p class="hero-ready">${readyLine(c)}</p>` : ''}
         </div>
         <div class="pill hero-in">
@@ -2174,7 +2175,7 @@
           ${hasWhole ? `<div class="f--wide grid2" id="co-cakebox"${known ? ' hidden' : ''}><label class="f"><span>Name or message on the cake (optional)</span><input name="cakeMessage" id="co-cake" maxlength="120" value="${esc(pre.cakeMessage || '')}"></label>
             <label class="f"><span>Occasion (optional)</span><input name="occasion" id="co-occasion" maxlength="80" value="${esc(pre.occasion || '')}"></label></div>
             ${(pre.refPhoto || S.cakePhoto) && !wantsPhoto ? '<p class="hint f--wide pin-set" id="co-ref-done">✓ Your cake photo is added. We will make one like it. <button type="button" class="link-btn" data-act="cake-photo-clear">Remove</button></p>' : ''}
-            <label class="f f--wide"${(pre.refPhoto || S.cakePhoto) && !wantsPhoto ? ' hidden' : ''}><span>${wantsPhoto ? 'Photo to print on the cake' : 'Photo of a cake you like (downloaded or made with AI), optional: we make one like it'}</span><input type="file" name="ref" id="co-ref" accept="image/png,image/jpeg,image/webp"></label>` : ''}
+            <label class="f f--wide"${(known || pre.refPhoto || S.cakePhoto) && !wantsPhoto ? ' hidden' : ''}><span>${wantsPhoto ? 'Photo to print on the cake' : 'Photo of a cake you like (downloaded or made with AI), optional: we make one like it'}</span><input type="file" name="ref" id="co-ref" accept="image/png,image/jpeg,image/webp"></label>` : ''}
           <label class="f f--wide"><span>Notes for us (optional)</span><textarea name="notes" id="co-notes" rows="2" maxlength="500" placeholder="Less sugar, extra ice"></textarea></label>
           <div class="f--wide" id="co-points"></div>
           <fieldset class="f f--wide seg"><legend>Payment</legend>
@@ -2274,7 +2275,7 @@
         ${lines.filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join('')}
         ${cancel ? cancelBoxHtml(cancel.id, cancel.key, 60) : ''}
         ${myOrders().length && FEATURE('liveStatus') && !PREVIEW ? `<button type="button" class="btn" data-act="account" data-id="orders"><span>Follow my order</span>${ICON.arrow}</button>` : ''}
-        ${text ? `<a class="btn btn--ghost" href="${esc(waLink(S.c, text))}" target="_blank" rel="noopener">${ICON.whatsapp}<span>Also send it to us on WhatsApp</span></a>` : ''}
+        ${text ? `<a class="btn btn--ghost" href="${esc(waLink(S.c, text))}" target="_blank" rel="noopener">${ICON.whatsapp}<span>Send it on WhatsApp too</span></a>` : ''}
         <button type="button" class="btn btn--ghost" data-act="close"><span>Close</span></button>
       </div>`;
   }
@@ -4114,7 +4115,7 @@
     const area = AREA();
     box.innerHTML = S.coLoc
       ? `<p class="pin-set">${ICON.pin}<span>Delivery spot set on the map · ${kmText(S.coLoc)} from the cafe</span></p><button type="button" class="btn btn--ghost btn--small" data-act="mp-open"><span>Change the spot</span></button>`
-      : `<button type="button" class="btn btn--ghost" data-act="mp-open">${ICON.pin}<span>Choose the delivery spot on the map</span></button><p class="hint">One is needed: a pin on the map, or the address above.</p>`;
+      : `<button type="button" class="btn btn--ghost" data-act="mp-open">${ICON.pin}<span>Pin it on the map</span></button>`;
   }
   // Cash on delivery for deliveries (with change for one note); "Pay later" for the cafe and pickup.
   function paintPay(form) {

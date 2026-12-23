@@ -42,7 +42,7 @@ module.exports = function welcome(x) {
   });
 
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-  const rs = (n) => `Rs. ${Number(n || 0).toLocaleString('en-IN')}`;
+  const rs = (n) => `Rs.\u00a0${Number(n || 0).toLocaleString('en-IN')}`;
   const small = (u, w) => {
     const s = String(u || '');
     if (/^\/uploads\//.test(s)) return `${s.split('?')[0]}?w=${w}`;

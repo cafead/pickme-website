@@ -617,7 +617,8 @@
     raf = requestAnimationFrame(frame);
   }
   function go() { if (!raf && on && !still() && !document.hidden) { lastT = 0; raf = requestAnimationFrame(frame); } }
-  function all() { cardGarland(); topGarland(); snowSize(); const g = document.querySelector('.xmas-ground'); if (g) ground(g); }
+  // no size yet (the hidden preview in admin): drawn when it gets one, on resize
+  function all() { if (!window.innerWidth || !window.innerHeight) return; cardGarland(); topGarland(); snowSize(); const g = document.querySelector('.xmas-ground'); if (g) ground(g); }
   let rt = 0;
   window.addEventListener('resize', () => { if (!on) return; clearTimeout(rt); rt = setTimeout(all, 200); });
   document.addEventListener('visibilitychange', go);
