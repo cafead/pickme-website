@@ -81,7 +81,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: sim-capp
-          key: customer-test-ios-app-${{ matrix.runner }}-${{ contains(github.event.head_commit.message, '[legacy]') && 'old-' || '' }}${{ hashFiles('app/**') }}
+          # our own files only: after the build, app/** also holds node_modules and the hash ran out of time (23 Dec 2026)
+          key: customer-test-ios-app-${{ matrix.runner }}-${{ contains(github.event.head_commit.message, '[legacy]') && 'old-' || '' }}${{ hashFiles('app/*.js*', 'app/src/**', 'app/assets/**', 'app/plugins/**', 'app/scripts/**') }}
       - name: Build the customers' app for the iPhone simulator
         if: steps.capp.outputs.cache-hit != 'true'
         working-directory: app

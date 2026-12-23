@@ -48,11 +48,11 @@ appId: np.com.pickmecafe.app
 - tapOn:
     id: "cafe-spin-open"
 - waitForAnimationToEnd
+# not centred: the sheet cannot scroll when the wheel already fits, and then iPhones never find it (23 Dec 2026)
 - scrollUntilVisible:
     element:
       id: "cafe-spin"
     direction: DOWN
-    centerElement: true
 - takeScreenshot: j02-cafe-wheel
 - tapOn:
     id: "cafe-spin"
