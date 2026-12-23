@@ -141,7 +141,7 @@ export function Sheet({ open, onClose, onBack, title, children, footer, keepFoot
             <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel="Close"><Text style={{ fontSize: 20, color: C.brown }}>✕</Text></Pressable>
           </View>
-          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={ios ? 'on-drag' : 'none'} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}><SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider></ScrollView>
+          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}><SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider></ScrollView>
           {/* keepFooter: the footer holds the box being typed in (the chat), so it must stay while the keyboard is up */}
           {footer && (!kb || keepFooter) ? <View style={s.sheetFoot}>{footer}</View> : null}
         </View>
