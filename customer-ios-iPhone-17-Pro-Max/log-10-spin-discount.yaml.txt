@@ -1,0 +1,31 @@
+Running on iPhone 17 Pro Max - iOS 26.2 - FE35E0E6-E9D0-43D9-B622-8DC82794E7D8
+ > Flow 10-spin-discount
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... WARNED
+Assert that "Me" is visible... COMPLETED
+Tap on "Me"... COMPLETED
+Wait for animation to end... COMPLETED
+Run flow when "Sign in or create an account" is visible...
+Run flow when "Sign in or create an account" is visible... SKIPPED
+Tap on "Home"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until id: cafe-spin-open is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Take screenshot j01-home-cafe-spin... COMPLETED
+Tap on id: cafe-spin-open... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until id: cafe-spin is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... FAILED
+
+No visible element found: id: cafe-spin
+
+Could not find a visible element matching selector: id: cafe-spin
+Tip: Try adjusting the following settings to improve detection:
+- `timeout`: current = 20000ms → Increase if you need more time to find the element
+- `speed`: current = 40 (0-100 scale) → Increase for faster scrolling if element is far away
+- `waitToSettleTimeoutMs`: current = Not defined → Set this value (e.g., 500ms) if your UI updates frequently between scrolls
+- `visibilityPercentage`: current = 100% → Lower this value if you want to detect partially visible elements
+- `centerElement`: current = true → Disable if you don't need the element to be centered after finding it
+
+
+==== Debug output (logs & screenshots) ====
+
+/Users/runner/.maestro/tests/2026-12-23_061616
