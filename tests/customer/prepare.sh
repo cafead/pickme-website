@@ -20,7 +20,7 @@ const B = "http://localhost:3111";
 const jar = require("fs").readFileSync("/tmp/pm-admin.jar", "utf8").split("\n").filter((l) => l && !l.startsWith("#") || l.startsWith("#HttpOnly_")).map((l) => l.split("\t")).filter((p) => p.length >= 7).map((p) => `${p[5]}=${p[6]}`).join("; ");
 const call = async (m, p, body, h = {}) => { const r = await fetch(B + p, { method: m, headers: { "Content-Type": "application/json", ...h }, body: body ? JSON.stringify(body) : undefined }); let d = {}; try { d = await r.json(); } catch (e) {} return { s: r.status, d }; };
 (async () => {
-  const on = await call("PUT", "/api/admin/spin", { on: true }, { Cookie: jar }); console.log("wheel on", on.s, on.d.on);
+  const on = await call("PUT", "/api/admin/spin", { on: true, rules: "cashback" }, { Cookie: jar }); console.log("wheel on", on.s, on.d.on);
   const me = await call("POST", "/api/account/login", { id: "sita", password: "pass1234" }); const tk = me.d.token; console.log("sita token", Boolean(tk));
   const c = (await call("GET", "/api/content")).d; let it, label = "";
   for (const g of c.menu.categories) for (const i of g.items || []) for (const p of i.prices || i.sizes || []) if (!it && p.price > 0 && !p.whole && i.available !== false) { it = i; label = p.label || p.name || ""; }
@@ -32,5 +32,7 @@ const call = async (m, p, body, h = {}) => { const r = await fetch(B + p, { meth
   if (!o) return;
   const pd = await call("PATCH", `/api/desk/orders/${o.id}`, { paid: true }, { Cookie: jar }); console.log("paid", pd.s);
   const v = await call("GET", `/api/orders/${o.id}/spin?key=${o.key}`); console.log("spin", v.d.state);
+  // back to the live rules (every spin wins a discount); flow 09 switches to cashback for itself
+  const back = await call("PUT", "/api/admin/spin", { rules: "discount" }, { Cookie: jar }); console.log("wheel rules", back.d.rules);
 })();
 '

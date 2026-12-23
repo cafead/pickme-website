@@ -17,6 +17,10 @@ on:
         description: 'Also test the staff app (owner, 4 and 7 Dec 2026: normally the customers app only, newest iPhone only).'
         type: boolean
         default: false
+      only:
+        description: 'Only these flows, for example 02,03 (empty = all).'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -110,7 +114,8 @@ jobs:
           OUT: ${{ github.workspace }}/out
           FULL: ${{ inputs.full }}
           STAFF: ${{ inputs.staff }}
-          MSG: ${{ github.event.head_commit.message }}
+          # started by hand there is no commit message: the "only" box says which flows
+          MSG: ${{ github.event.head_commit.message }} ${{ inputs.only && format('[only:{0}]', inputs.only) || '' }}
         run: |
           npm ci --omit=dev
           SMALL=$(xcrun simctl list devices available | grep -oE "iPhone (SE \(3rd generation\)|16e|17e)" | head -1)

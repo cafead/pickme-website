@@ -7,6 +7,11 @@ on:
   push:
     branches: [customer-test]
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only these flows, for example 02,03 (empty = all).'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -96,7 +101,8 @@ jobs:
       # Owner (3 Dec 2026): re-test only what a fix touches. "[only:02,03]" in the commit message runs only those flows.
       - name: Which checks
         env:
-          MSG: ${{ github.event.head_commit.message }}
+          # started by hand there is no commit message: the "only" box says which flows
+          MSG: ${{ github.event.head_commit.message }} ${{ inputs.only && format('[only:{0}]', inputs.only) || '' }}
         run: |
           ONLY=$(printf '%s' "$MSG" | grep -oE '\[only:[0-9, ]+\]' | head -1 | sed -E 's/\[only:|\]| //g')
           echo "ONLY=$ONLY" >> "$GITHUB_ENV"; echo "only: ${ONLY:-all}"

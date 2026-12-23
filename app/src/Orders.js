@@ -82,7 +82,7 @@ export default function Orders({ openOrder, go, openChat }) {
       {past.length ? (
         <View style={{ marginTop: 8, alignItems: 'center' }}>
           <Small>Press and hold a finished order to delete it.</Small>
-          <Button kind="line" title={`Delete all ${past.length} past orders`} style={{ marginTop: 10, alignSelf: 'stretch' }} onPress={() => askRemove(past, () => removeOrder(past))} />
+          <Button kind="line" title={past.length === 1 ? 'Delete the past order' : `Delete all ${past.length} past orders`} style={{ marginTop: 10, alignSelf: 'stretch' }} onPress={() => askRemove(past, () => removeOrder(past))} />
         </View>
       ) : null}
     </ScrollView>

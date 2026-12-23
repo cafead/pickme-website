@@ -130,6 +130,9 @@ appId: np.com.pickmecafe.app
 - scrollUntilVisible:
     element: ".*Sign out.*"
     direction: DOWN
+# to the very end: "View your order" floats over the last row until then
+- scroll
+- waitForAnimationToEnd
 - tapOn: ".*Sign out.*"
 - assertVisible: "Sign out\\?"
 - tapOn: "(?i)sign out"

@@ -76,7 +76,17 @@ appId: np.com.pickmecafe.app
     visible: "Used at the cafe.*"
     timeout: 30000
 - takeScreenshot: j07-cafe-used
-- back
+# an iPhone has no Back button
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Close"
 - waitForAnimationToEnd
 - tapOn: "Menu"
 - waitForAnimationToEnd
@@ -124,7 +134,11 @@ appId: np.com.pickmecafe.app
     id: "f-phone"
 - eraseText: 20
 - inputText: "9800000001"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - scrollUntilVisible:
     element: "Place order.*"
     direction: DOWN

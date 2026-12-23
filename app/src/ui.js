@@ -127,6 +127,8 @@ export function Sheet({ open, onClose, onBack, title, children, footer, keepFoot
   }, [open]);
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onBack || onClose} statusBarTranslucent>
+      {/* iPhone's number pad has no Done key and the main button hides while typing: a scroll closes the keyboard
+          (23 Dec 2026, phone box in the checkout) */}
       {/* The keyboard: the sheet rises above it on Android too. Android no longer shrinks the window for the keyboard
           (edge to edge), so without this the boxes and the button stayed hidden behind the keyboard: seen in the
           Android Studio emulator, 1 Dec 2026 (sign-in sheet, checkout). */}
@@ -139,7 +141,7 @@ export function Sheet({ open, onClose, onBack, title, children, footer, keepFoot
             <Text style={s.sheetTitle} numberOfLines={2}>{title}</Text>
             <Pressable onPress={onClose} style={s.close} accessibilityRole="button" accessibilityLabel="Close"><Text style={{ fontSize: 20, color: C.brown }}>✕</Text></Pressable>
           </View>
-          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}><SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider></ScrollView>
+          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={ios ? 'on-drag' : 'none'} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}><SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider></ScrollView>
           {/* keepFooter: the footer holds the box being typed in (the chat), so it must stay while the keyboard is up */}
           {footer && (!kb || keepFooter) ? <View style={s.sheetFoot}>{footer}</View> : null}
         </View>
