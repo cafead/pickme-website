@@ -140,6 +140,27 @@ export function timeChoices(c, date, leadHours) {
   return out;
 }
 
+// The first day and time the cafe can take, for an order made while it is closed: { day, time } or null.
+export function firstSlot(c, leadHours) {
+  const k = (c || {}).closure || {};
+  const today = npNow().date;
+  const shut = k.on ? (/^\d{4}-\d{2}-\d{2}$/.test(k.until || '') ? k.until : today) : '';
+  for (const day of dayChoices(30)) {
+    if (shut && day.ad <= shut) continue;
+    const t = timeChoices(c, day.ad, leadHours).find((x) => x.ok);
+    if (t) return { day, time: t.t };
+  }
+  return null;
+}
+// "Wed 23 Dec, 7:00 AM"
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const slotText = (date, time) => {
+  if (!date || !time) return '';
+  const d = new Date(`${date}T12:00:00Z`);
+  return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}, ${t12(time)}`;
+};
+
 export const STATUS = {
   pending: { label: 'Placed', text: 'We have your order. The cafe will see it in a moment.', step: 0 },
   acknowledged: { label: 'Received', text: 'The cafe has your order and is getting it ready.', step: 1 },

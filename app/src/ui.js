@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform, Keyboard, Animated } from 'react-native';
+import { View, Text, Modal, ScrollView, TextInput, StyleSheet, Image, KeyboardAvoidingView, Platform, Keyboard, Animated, Dimensions, PixelRatio } from 'react-native';
 import { FRAME_MAX } from './frame';
 import { Pressable } from './press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, SERIF, shadow } from './theme';
-import { imageUrl } from './api';
+import { photoUrl } from './api';
 import { useNoelPhoto } from './Xmas';
 import { dayChoices, timeChoices } from './logic';
 
@@ -44,7 +44,10 @@ export function Chip({ text, on, onPress, sub, disabled, style, testID }) {
 // already fades by itself; this gives the iPhone the same).
 // noel: the Noel Christmas look's reindeer and snowmen may peek out from behind this photo (see useNoelPhoto in Xmas.js).
 export function Photo({ uri, style, round, noel }) {
-  const src = imageUrl(uri);
+  // The photo is asked for in the size it is shown (a third larger, because photos are cut to fill their box).
+  const flat = StyleSheet.flatten(style) || {};
+  const wide = typeof flat.width === 'number' ? Math.max(flat.width, Number(flat.height) || 0) : Math.min(Dimensions.get('window').width, FRAME_MAX);
+  const src = photoUrl(uri, wide * PixelRatio.get() * 1.3);
   const box = useNoelPhoto(Boolean(noel), round, noel === 'top');
   const v = useRef(new Animated.Value(Platform.OS === 'ios' ? 0 : 1)).current;
   const shown = useRef(Platform.OS !== 'ios');

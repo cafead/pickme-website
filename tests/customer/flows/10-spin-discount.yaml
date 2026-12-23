@@ -126,10 +126,10 @@ appId: np.com.pickmecafe.app
 - inputText: "9800000001"
 - hideKeyboard
 - scrollUntilVisible:
-    element: "Place order"
+    element: "Place order.*"
     direction: DOWN
 - takeScreenshot: j11-checkout-total
-- tapOn: "Place order"
+- tapOn: "Place order.*"
 - extendedWaitUntil:
     visible: "Received"
     timeout: 30000

@@ -903,39 +903,70 @@ module.exports = function customers(x) {
   });
 
   /* ---------- sales summary (owner) ---------- */
+  let B = null; // the bills (server/billing.js), given by server.js
+  let appLink = null; // counts /app (server/welcome.js)
   app.get('/api/admin/summary', admin, (req, res) => {
     const day = (iso) => new Date(Date.parse(iso) + NP_OFFSET).toISOString().slice(0, 10);
     const today = nepalDate();
     const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : today;
     const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : today;
-    const list = orders.get().filter((o) => { const d = day(o.createdAt); return d >= from && d <= to; });
-    const live = list.filter((o) => o.status !== 'cancelled');
     const sum = (arr, f) => arr.reduce((s, o) => s + Number(f(o) || 0), 0);
+    const inside = (d) => d >= from && d <= to;
+    /* Version 25 (23 Dec 2026): the page counted only website and app orders, so almost every sale (the bills made at
+     * the counter) was missing. A sale is now a paid bill, on the day it was paid (as in Billing > Bills and the 8 PM
+     * email), or a website / app order that has no counted bill yet. Nothing is counted twice. */
+    const all = orders.get();
+    const byId = new Map(all.map((o) => [o.id, o]));
+    const bills = B ? B.book.get().bills : [];
+    const good = bills.filter((b) => B.counts(b));
+    const billed = new Set(good.map((b) => b.orderId).filter(Boolean));
+    const label = (l) => `${l.name}${l.label ? ` (${l.label})` : ''}`;
+    const sales = [];
+    for (const b of good) {
+      const d = B.payDay(b);
+      if (!inside(d)) continue;
+      const o = b.orderId ? byId.get(b.orderId) : null;
+      const lines = (b.lines || []).filter((l) => l.name !== 'Delivery charge');
+      sales.push({ at: b.paidAt || b.at, day: d, total: Number(b.total) || 0, paid: true, type: b.delivery ? 'delivery' : o ? o.type : b.table ? 'dinein' : 'pickup', source: o ? (o.source || 'web') : 'counter', payment: String(b.payment || 'Other'), lines });
+    }
+    for (const o of all) {
+      const d = day(o.createdAt);
+      if (!inside(d) || o.status === 'cancelled' || billed.has(o.id)) continue;
+      const how = o.payment && ((o.payment.collected && o.payment.collected.method) || o.payment.method); // what the rider took at the door counts
+      sales.push({ at: o.createdAt, day: d, total: Number(o.total) || 0, paid: Boolean(o.paid), type: o.type, source: o.source || 'web', payment: !o.paid ? 'Not paid yet' : { fonepay: 'Fonepay', fonepayapi: 'Fonepay', esewa: 'eSewa', cash: 'Cash', cod: 'Cash' }[how] || 'Cash', lines: o.lines || [] });
+    }
     const items = new Map();
-    for (const o of live) for (const l of o.lines || []) {
-      const k = `${l.name}${l.label ? ` (${l.label})` : ''}`;
+    for (const v of sales) for (const l of v.lines) {
+      const k = label(l);
       const it = items.get(k) || { name: k, qty: 0, total: 0 };
-      it.qty += l.qty; it.total += l.qty * l.price;
+      it.qty += Number(l.qty) || 0; it.total += (Number(l.qty) || 0) * (Number(l.price) || 0);
       items.set(k, it);
     }
     const hours = Array.from({ length: 24 }, () => 0);
-    for (const o of live) hours[Number(new Date(Date.parse(o.createdAt) + NP_OFFSET).toISOString().slice(11, 13))] += 1;
+    for (const v of sales) hours[Number(new Date(Date.parse(v.at) + NP_OFFSET).toISOString().slice(11, 13))] += 1;
     const days = {};
-    for (const o of live) { const d = day(o.createdAt); days[d] = days[d] || { orders: 0, total: 0 }; days[d].orders += 1; days[d].total += Number(o.total || 0); }
-    const pts = points.get().filter((l) => { const d = day(l.at); return d >= from && d <= to; });
+    for (const v of sales) { days[v.day] = days[v.day] || { orders: 0, total: 0 }; days[v.day].orders += 1; days[v.day].total += v.total; }
+    const byPayment = {};
+    for (const v of sales) byPayment[v.payment] = (byPayment[v.payment] || 0) + v.total;
+    const cancelled = all.filter((o) => o.status === 'cancelled' && inside(day(o.createdAt))).length
+      + bills.filter((b) => b.cancelled && !b.cancelled.replacedBy && !b.orderId && inside(day(b.at))).length;
+    const group = (f) => ({ orders: sales.filter(f).length, total: sum(sales.filter(f), (v) => v.total) });
+    const pts = points.get().filter((l) => inside(day(l.at)));
     const phones = new Set(points.get().map((l) => l.phone));
     let owed = 0;
     for (const p of phones) owed += pointsOf(p).balance;
+    const total = sum(sales, (v) => v.total);
     res.json({
-      from, to, orders: live.length, cancelled: list.length - live.length,
-      total: sum(live, (o) => o.total), paid: sum(live.filter((o) => o.paid), (o) => o.total), average: live.length ? Math.round(sum(live, (o) => o.total) / live.length) : 0,
-      byType: ['dinein', 'pickup', 'delivery'].map((t) => ({ type: t, orders: live.filter((o) => o.type === t).length, total: sum(live.filter((o) => o.type === t), (o) => o.total) })),
-      bySource: ['web', 'app'].map((s) => ({ source: s, orders: live.filter((o) => (o.source || 'web') === s).length })),
+      from, to, orders: sales.length, cancelled,
+      total, paid: sum(sales.filter((v) => v.paid), (v) => v.total), average: sales.length ? Math.round(total / sales.length) : 0,
+      byType: ['dinein', 'pickup', 'delivery'].map((t) => Object.assign({ type: t }, group((v) => v.type === t))),
+      bySource: ['counter', 'web', 'app', 'phone'].map((s) => Object.assign({ source: s }, group((v) => v.source === s))),
+      byPayment: Object.entries(byPayment).map(([payment, t]) => ({ payment, total: t })).sort((x1, x2) => x2.total - x1.total),
       best: [...items.values()].sort((a, b) => b.qty - a.qty || b.total - a.total).slice(0, 12),
       hours, days,
       points: { earned: sum(pts.filter((l) => l.kind === 'earn' || l.kind === 'birthday'), (l) => l.amount), spent: -sum(pts.filter((l) => l.kind === 'spend'), (l) => l.amount), owed, value: owed * (Number(L().rupeesPerPoint) || 1) },
       customers: people.get().length,
-      bookings: bookings.get().filter((b) => { const d = day(b.createdAt); return d >= from && d <= to; }).length,
+      bookings: bookings.get().filter((b) => inside(day(b.createdAt))).length,
     });
   });
 
@@ -1050,6 +1081,7 @@ module.exports = function customers(x) {
     const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua));
     const target = ios ? ok(a.appStore) : /Android/i.test(ua) ? ok(a.googlePlay) || ok(a.apk) : '';
     res.set('Cache-Control', 'no-store');
+    if (appLink) appLink(req, ios ? 'ios' : /Android/i.test(ua) ? 'android' : 'computer');
     if (target) return res.redirect(302, target);
     // Version 23 (owner, 1 Dec 2026: "make it easy to find in Google"): computers and search engines get a real page
     // about the app, with its store buttons, a QR code and the app's details for Google (MobileApplication).
@@ -1059,7 +1091,10 @@ module.exports = function customers(x) {
     const name = (c.brand && c.brand.name) || 'Pick Me Cafe';
     const store = ok(a.appStore);
     const droid = ok(a.googlePlay) || ok(a.apk);
-    const ld = { '@context': 'https://schema.org', '@type': 'MobileApplication', name, operatingSystem: 'iOS, Android', applicationCategory: 'FoodAndDrinkApplication', offers: { '@type': 'Offer', price: '0', priceCurrency: 'NPR' }, ...(store || droid ? { installUrl: [store, droid].filter(Boolean).join(', ') } : {}), ...(store && droid ? { sameAs: [store, droid] } : {}), url: `${base}/app`, publisher: { '@type': 'Organization', name, url: `${base}/` }, description: `Order coffee, cakes and food from ${name} in Hetauda: pickup, delivery or at your table, track your order, earn points.` };
+    const ow = c.ordering || {};
+    const wayList = [ow.delivery !== false && 'delivery in Hetauda', ow.pickup !== false && 'pickup', ow.dinein !== false && 'your table'].filter(Boolean);
+    const wayText = wayList.length > 1 ? `${wayList.slice(0, -1).join(', ')} or ${wayList[wayList.length - 1]}` : wayList[0] || 'whole cakes, ready to pick up';
+    const ld = { '@context': 'https://schema.org', '@type': 'MobileApplication', name, operatingSystem: 'iOS, Android', applicationCategory: 'FoodAndDrinkApplication', offers: { '@type': 'Offer', price: '0', priceCurrency: 'NPR' }, ...(store || droid ? { installUrl: [store, droid].filter(Boolean).join(', ') } : {}), ...(store && droid ? { sameAs: [store, droid] } : {}), url: `${base}/app`, publisher: { '@type': 'Organization', name, url: `${base}/` }, description: `Order coffee, cakes and food from ${name} in Hetauda: ${wayText}, track your order, earn points.` };
     res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(name)} app, Hetauda: order coffee, cakes and delivery</title>
 <meta name="description" content="${esc(ld.description)}"><link rel="canonical" href="${esc(base)}/app">
@@ -1070,7 +1105,7 @@ ${store ? `<meta name="apple-itunes-app" content="app-id=${esc((/id(\d+)/.exec(s
 <body><main><h1>The ${esc(name)} app</h1><p>${esc(ld.description)}</p>
 <div class="btns">${store ? `<a href="${esc(store)}">Download on the App Store</a>` : ''}${droid ? `<a class="alt" href="${esc(droid)}">${ok(a.googlePlay) ? 'Get it on Google Play' : 'Get it for Android'}</a>` : ''}<a class="alt" href="/">Order on the website</a></div>
 <img class="qr" src="/api/app-qr.svg" alt="QR code to get the app"><p>Scan with your phone's camera to get the app.</p>
-<h2>What you can do</h2><ul><li>Order for pickup, delivery in Hetauda, or at your table</li><li>Pre-order whole cakes, with your own picture</li><li>See your order live and chat with the cafe</li><li>Earn Pick Me points on every order</li><li>Book a table</li></ul>
+<h2>What you can do</h2><ul><li>Order for ${esc(wayText)}</li><li>Pre-order whole cakes, with your own picture</li><li>See your order live and chat with the cafe</li><li>Earn Pick Me points on every order</li><li>Book a table</li></ul>
 <p><a href="/">${esc(name)}</a> · Sigreni, Hetauda-12, Makawanpur</p></main></body></html>`);
   });
   app.get('/api/app-qr.svg', async (req, res) => {
@@ -1119,5 +1154,5 @@ ${store ? `<meta name="apple-itunes-app" content="app-id=${esc((/id(\d+)/.exec(s
     if (n > 0) await addPoints(o.phone, n, 'adjust', { order: o.id, by, note: `Kept as points: ${o.id} not delivered / cancelled` });
     return '';
   }
-  return { onCashReceived, creditOrder, useGrow: (g) => { G = g; }, useSpin: (sp) => { SP = sp; }, useBackup: (f) => { wholeBackup = f; }, orderSms, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
+  return { useBills: (b) => { B = b; }, onAppLink: (f) => { appLink = f; }, onCashReceived, creditOrder, useGrow: (g) => { G = g; }, useSpin: (sp) => { SP = sp; }, useBackup: (f) => { wholeBackup = f; }, orderSms, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
 };

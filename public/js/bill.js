@@ -29,7 +29,7 @@
   function fresh() {
     // kind: takeaway (pay now) | table | later (a takeaway with a pick-up time) | delivery (taken by phone or WhatsApp,
     // version 2.0.1, with its address and delivery fee) | tab (an older named tab)
-    return { fee: 0, feeTyped: false, address: '', loc: null, km: null, payBefore: false, kind: 'takeaway', tableNo: 0, schedule: null, paid: '', dirty: false, saved: false, lines: [], dKind: 'amount', dValue: '', dReason: '', name: '', pan: '', phone: '', table: '', note: '', payment: '', received: '', usePoints: '', orderId: '', tabId: '', tabTitle: '', ref: rid() };
+    return { fee: 0, feeTyped: false, address: '', loc: null, km: null, payBefore: false, kind: 'takeaway', tableNo: 0, schedule: null, paid: '', dirty: false, saved: false, lines: [], dKind: 'amount', dValue: '', dReason: '', name: '', pan: '', phone: '', table: '', note: '', payment: '', received: '', usePoints: '', orderId: '', tabId: '', tabTitle: '', tabAt: '', base: [], ref: rid() };
   }
   /* A short buzz on every tap, so staff feel that the tap was taken (setting kept on this device). */
   const vibeOn = () => { try { return localStorage.getItem('pm_vibe') !== 'off'; } catch (e) { return true; } };
@@ -47,11 +47,33 @@
     if (window.PM_TOKEN) headers['X-PM-Auth'] = window.PM_TOKEN; // inside the phone app
     let r;
     try { r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined }); } catch (e) { throw new Error('No internet connection. Please check it and try again.'); }
+    newVersion(r.headers.get('x-pm-build'));
     const data = await r.json().catch(() => ({}));
     if (r.status === 401 && !/auth\/login/.test(url)) { gate('Please log in.'); throw new Error('Please log in.'); }
     if (!r.ok) { const e = new Error(data.error || 'Something went wrong. Please try again.'); e.code = data.code; e.data = data; throw e; }
     return data;
   }
+  /* Version 25: this page stays open for days (the staff app never reloads it), so after an update it would keep running
+   * the old code. When nothing is being worked on it reloads by itself; otherwise a line on top offers it. */
+  let newer = '';
+  function newVersion(v) {
+    if (!v || !window.PM_V || v === window.PM_V || newer === v) return;
+    try { if (sessionStorage.getItem('pm_reload') === v) return; } catch (e) { /* no storage: the line is still offered */ }
+    newer = v;
+  }
+  function reloadNow() { try { sessionStorage.setItem('pm_reload', newer); } catch (e) { /* no storage */ } window.location.replace('/bill'); }
+  let lastTap = Date.now();
+  ['pointerdown', 'keydown'].forEach((n) => document.addEventListener(n, () => { lastTap = Date.now(); }, true));
+  setInterval(() => {
+    if (!newer || !S.ready) return;
+    const idle = !window.PM_BUSY() && !$('qrbox') && !document.body.classList.contains('typing');
+    if (idle && (document.hidden || Date.now() - lastTap > 60e3)) return reloadNow();
+    if ($('newver')) return;
+    const n = document.createElement('div'); n.id = 'newver';
+    n.innerHTML = '<span>Billing has an update.</span><button type="button">Reload now</button>';
+    n.querySelector('button').addEventListener('click', async () => { if (S.tab === 'new' && !(await leaveBill())) return; reloadNow(); });
+    document.body.appendChild(n);
+  }, 10e3);
   function gate(msg) {
     if (IN_APP) { $('view').innerHTML = '<p class="box">Please log in again in the app (Me &gt; staff login), then open Billing.</p>'; return; }
     $('gate').hidden = false; $('gate-msg').textContent = msg || '';
@@ -208,9 +230,9 @@
   // Who the order is for.
   const tabSum = (t) => rs(t.lines.reduce((a, l) => a + l.price * l.qty, 0));
   const tableTab = (n) => S.tabs.find((v) => v.kind === 'table' && v.table === n);
-  // Version 2.0.1 (owner, 2 Dec 2026): delivery fee Rs 150 up to 7 km, Rs 250 further (Admin > Payment QR codes and
+  // Version 2.0.1 (owner, 2 Dec 2026): delivery fee Rs 150 up to 9 km, Rs 250 further (Admin > Payment QR codes and
   // delivery: deliveryFee, farFee, farKm), or any amount staff type.
-  const FEES = () => { const p = (S.content && S.content.payment) || {}; return { near: Number(p.deliveryFee) || 150, far: Number(p.farFee) || 250, km: Number(p.farKm) || 7 }; };
+  const FEES = () => { const p = (S.content && S.content.payment) || {}; return { near: Number(p.deliveryFee) || 150, far: Number(p.farFee) || 250, km: Number(p.farKm) || 9 }; };
   // A payment type switched off in admin (eSewa for now, owner 2 Dec 2026) is hidden here too; its code stays.
   const payOff = (name) => { const p = (S.content && S.content.payment) || {}; const k = /esewa/i.test(name) ? 'esewa' : /fone/i.test(name) ? 'fonepay' : ''; return Boolean(k && p[k] && p[k].enabled === false); };
   const payList = () => (S.setup.payments || []).filter((x) => !payOff(x));
@@ -268,7 +290,7 @@
     if (b.orderId) return saveBill(true, false, true);
     // A takeaway not yet kept as an order becomes one, so it stays on the list until it is paid.
     if (!b.tabId) { b.tabId = 't_' + rid(); b.tabTitle = `Takeaway ${t12(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kathmandu' }))}${b.name ? ` ${b.name}` : ''}`.slice(0, 30); b.kind = 'tab'; b.dirty = true; }
-    if ((b.dirty || !b.saved) && !(await saveTab())) return;
+    if ((b.dirty || !b.saved) && (await saveTab()) !== true) return;
     return saveBill(true, false, true);
   }
   function paintCart() {
@@ -349,7 +371,7 @@
       const k = e.target.closest('[data-pm]'); if (!k) return;
       if (k.dataset.pm === 'ok' && at) {
         b.loc = { lat: at.lat, lng: at.lng }; b.km = at.km;
-        // The fee follows the distance (Rs 150 up to 7 km, Rs 250 further) unless staff typed their own amount.
+        // The fee follows the distance (Rs 150 up to 9 km, Rs 250 further) unless staff typed their own amount.
         if (!b.feeTyped) { const F = FEES(); b.fee = at.road && Number.isFinite(Number(at.fee)) ? Number(at.fee) : at.km > F.km ? F.far : F.near; }
         changed();
       }
@@ -419,37 +441,125 @@
   }
 
   /* ---------- cafe orders: a table, or a takeaway for later, kept open until it is paid ---------- */
-  async function loadTabs() { try { S.tabs = await api('GET', '/api/desk/tabs'); if (S.tab === 'new') paintPicker(); countOrders(); if (S.tab === 'orders' && $('sheet').hidden) $('view').innerHTML = ordersView(); } catch (e) { /* next time */ } }
+  async function loadTabs() {
+    try { S.tabs = await api('GET', '/api/desk/tabs'); } catch (e) { return; /* next time */ }
+    followTab();
+    if (S.tab === 'new') paintPicker();
+    countOrders();
+    if (S.tab === 'orders' && $('sheet').hidden) $('view').innerHTML = ordersView();
+  }
+  /* Version 25 (23 Dec 2026): the same order open on two phones. The open order follows what the other phone saved,
+   * paid or deleted; what was added here in the meantime is never lost and the order can always be left. */
+  const plainLines = (list) => (list || []).map((l) => ({ ...l }));
+  const lineKey = (l) => `${l.key || ''}~${l.name}~${l.label || ''}~${l.price}~${l.note || ''}`;
+  const freeHands = () => $('sheet').hidden && !$('qrbox') && !S.busy;
+  function takeTab(t) { const b = S.bill; b.paid = t.paid || null; b.lines = plainLines(t.lines); b.base = plainLines(t.lines); b.tabAt = t.at; b.dirty = false; b.saved = true; }
+  function followTab() {
+    const b = S.bill;
+    if (!b.tabId || !b.saved || b.dirty || !freeHands()) return;
+    const t = S.tabs.find((v) => v.id === b.tabId);
+    if (t) { if (t.at !== b.tabAt) { takeTab(t); if (t.kind === 'table' && t.table !== b.tableNo) Object.assign(b, { kind: 'table', tableNo: t.table, table: String(t.table), tabTitle: t.title }); changed(false); } return; }
+    const was = billTitle();
+    S.bill = fresh(); S.pts = null; S.cartOpen = false; changed(false);
+    if (S.tab === 'new') toast(`${was} was closed on another phone.`);
+  }
+  // What was added on this phone since the order was last saved or read.
+  function newHere(b) {
+    const was = new Map(); (b.saved ? b.base : []).forEach((l) => was.set(lineKey(l), (was.get(lineKey(l)) || 0) + l.qty));
+    const out = [];
+    b.lines.forEach((l) => { const k = lineKey(l); const old = was.get(k) || 0; was.set(k, Math.max(0, old - l.qty)); if (l.qty > old) out.push({ ...l, qty: l.qty - old }); });
+    return out;
+  }
+  function addLines(to, add) {
+    add.forEach((l) => { const twin = to.find((v) => lineKey(v) === lineKey(l)); if (twin) twin.qty += l.qty; else to.push({ ...l }); });
+    return to;
+  }
+  // Another phone saved this order first: its version, plus what was added here, less what was taken off here.
+  function joinTab(t) {
+    const b = S.bill;
+    const add = newHere(b);
+    const now = new Map(); b.lines.forEach((l) => now.set(lineKey(l), (now.get(lineKey(l)) || 0) + l.qty));
+    const less = new Map(); (b.base || []).forEach((l) => { const k = lineKey(l); const n = l.qty - (now.get(k) || 0); now.set(k, Math.max(0, (now.get(k) || 0) - l.qty)); if (n > 0) less.set(k, (less.get(k) || 0) + n); });
+    takeTab(t);
+    b.lines.forEach((l) => { const n = Math.min(l.qty, less.get(lineKey(l)) || 0); l.qty -= n; less.set(lineKey(l), (less.get(lineKey(l)) || 0) - n); });
+    b.lines = addLines(b.lines.filter((l) => l.qty > 0), add);
+    b.dirty = Boolean(add.length) || JSON.stringify(b.lines.map((l) => [lineKey(l), l.qty])) !== JSON.stringify(b.base.map((l) => [lineKey(l), l.qty]));
+    changed(false);
+  }
+  // This order cannot be saved as it is: it was closed on another phone, or its table got another order first.
+  // true = the order is left behind, 'moved' = what was added here is on another order now, null = staff stay here.
+  async function closedElsewhere(e) {
+    const b = S.bill;
+    const add = newHere(b);
+    const gone = e.data && e.data.gone;
+    await loadTabs();
+    const other = gone && gone.into ? S.tabs.find((t) => t.id === gone.into) : b.kind === 'table' ? S.tabs.find((t) => t.kind === 'table' && t.table === b.tableNo && t.id !== b.tabId && !t.paid) : null;
+    if (!add.length) {
+      S.bill = fresh(); S.pts = null; S.cartOpen = false; changed(false);
+      if (S.tab === 'orders') $('view').innerHTML = ordersView();
+      toast(e.message, true);
+      return true;
+    }
+    const join = other ? `Add them to ${other.title}` : '';
+    const again = other ? '' : 'Make a new order with them';
+    const drop = 'Drop them';
+    const v = await ask({ title: e.message, text: `Added here and not saved: ${add.map((l) => `${l.qty} × ${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ')}.`, options: [join, again, drop].filter(Boolean) });
+    if (!v) return null;
+    if (v === drop) { S.bill = fresh(); S.pts = null; S.cartOpen = false; changed(false); return true; }
+    if (v === join) {
+      openTab(other.id); S.bill.lines = addLines(S.bill.lines, add); S.bill.dirty = true; changed(false);
+    } else {
+      Object.assign(b, { lines: add, base: [], tabId: 't_' + rid(), tabAt: '', saved: false, dirty: true, paid: '', ref: rid(), dValue: '', dReason: '', dWheel: false, usePoints: '' });
+      changed(false);
+    }
+    const ok = await saveTab();
+    if (ok === true) toast(`${billTitle()}: saved with the added items.`);
+    return ok ? 'moved' : ok;
+  }
+  // true = saved, 'moved' = saved on another order, null = staff chose to stay, false = it could not be saved.
   async function saveTab(reason) {
     const b = S.bill;
     if (!b.tabId) return false;
     if (!b.lines.length) { toast('Add at least one item first.', true); return false; }
     try {
-      await api('PUT', `/api/desk/tabs/${b.tabId}`, { title: b.tabTitle, kind: ['table', 'later', 'delivery'].includes(b.kind) ? b.kind : 'tab', ...(b.kind === 'delivery' ? { fee: money(Number(b.fee) || 0), address: b.address, loc: b.loc, km: b.km, payBefore: b.payBefore, feeTyped: b.feeTyped } : {}), table: b.tableNo, schedule: b.schedule, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), name: b.name, pan: b.pan, phone: b.phone, note: b.note, reason, paid: b.paid });
-      b.dirty = false; b.saved = true;
+      const t = await api('PUT', `/api/desk/tabs/${b.tabId}`, { title: b.tabTitle, kind: ['table', 'later', 'delivery'].includes(b.kind) ? b.kind : 'tab', ...(b.kind === 'delivery' ? { fee: money(Number(b.fee) || 0), address: b.address, loc: b.loc, km: b.km, payBefore: b.payBefore, feeTyped: b.feeTyped } : {}), table: b.tableNo, schedule: b.schedule, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), name: b.name, pan: b.pan, phone: b.phone, note: b.note, reason, paid: b.paid, ...(b.saved && b.tabAt && !b.paid ? { base: b.tabAt } : {}) });
+      b.dirty = false; b.saved = true; b.tabAt = t.at || ''; b.base = plainLines(b.lines);
       await loadTabs();
       if (S.tab === 'new') { paintCart(); paintDock(); }
       return true;
     } catch (e) {
       if (e.code === 'reason') {
         const r = await ask({ title: 'Why is it taken off the order?', text: ((e.data && e.data.removed) || []).map((x) => `${x.qty} × ${x.name}`).join(', '), options: ['Tapped by mistake', 'Customer changed their mind', 'Not available'], input: 'Another reason' });
-        if (!r) return false;
+        if (!r) return null;
         return saveTab(r);
       }
-      if (e.code === 'busy') { await loadTabs(); }
+      if (e.code === 'changed' && e.data.tab) {
+        joinTab(e.data.tab);
+        toast('Another phone changed this order too. Both changes are on it now.');
+        return S.bill.dirty ? saveTab(reason) : true;
+      }
+      if (e.code === 'gone' || e.code === 'busy') { const r = await closedElsewhere(e); return r === true ? 'moved' : r; }
       toast(e.message, true); return false;
     }
   }
-  // Before going to another order: what was added to this one is kept.
+  // Before going to another order: what was added to this one is kept. Staff are never locked in: when it cannot be
+  // saved they can leave without it.
   async function leaveBill() {
     const b = S.bill;
-    if (b.tabId && b.dirty && b.lines.length && !b.paid) return saveTab();
-    return true;
+    if (!(b.tabId && b.dirty && b.lines.length && !b.paid)) return true;
+    for (;;) {
+      const ok = await saveTab();
+      if (ok) return true;
+      if (ok === null) return false;
+      const v = await ask({ title: `${billTitle()} is not saved`, text: 'It could not be saved just now.', options: ['Try again', 'Leave without saving'] });
+      if (!v) return false;
+      if (v !== 'Try again') { S.bill = fresh(); S.pts = null; S.cartOpen = false; changed(false); return true; }
+    }
   }
   function openTab(id) {
     const t = S.tabs.find((v) => v.id === id); if (!t) return false;
     const b = fresh();
-    Object.assign(b, { kind: ['table', 'later', 'delivery'].includes(t.kind) ? t.kind : 'tab', fee: t.kind === 'delivery' ? Number(t.fee) || 0 : 0, address: t.address || '', loc: t.loc || null, km: t.km == null ? null : t.km, payBefore: Boolean(t.payBefore), feeTyped: Boolean(t.feeTyped), tableNo: t.table || 0, schedule: t.schedule || null, paid: t.paid || '', saved: true, lines: t.lines.map((l) => ({ ...l })), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '', table: t.kind === 'table' ? String(t.table) : '', tabId: t.id, tabTitle: t.title });
+    Object.assign(b, { kind: ['table', 'later', 'delivery'].includes(t.kind) ? t.kind : 'tab', fee: t.kind === 'delivery' ? Number(t.fee) || 0 : 0, address: t.address || '', loc: t.loc || null, km: t.km == null ? null : t.km, payBefore: Boolean(t.payBefore), feeTyped: Boolean(t.feeTyped), tableNo: t.table || 0, schedule: t.schedule || null, paid: t.paid || '', saved: true, lines: t.lines.map((l) => ({ ...l })), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '', table: t.kind === 'table' ? String(t.table) : '', tabId: t.id, tabTitle: t.title, tabAt: t.at, base: t.lines.map((l) => ({ ...l })) });
     if (t.bill && t.bill.discount && t.bill.discount.value) Object.assign(b, { dKind: t.bill.discount.kind || 'amount', dValue: String(t.bill.discount.value), dReason: t.bill.discount.reason || '' });
     if (t.bill && t.bill.usePoints) b.usePoints = String(t.bill.usePoints);
     S.bill = b; S.pts = null; lookPoints(); changed(false);
@@ -544,6 +654,7 @@
     // Version 18: how the customer pays is chosen every time (nothing is ticked by itself), so online money is never saved as cash.
     S.pay = { method: '', keep: false };
     paintPay();
+    checkBeforePay();
   }
   function paintPay() {
     const b = S.bill; const t = totals(b); const m = S.pay.method;
@@ -694,7 +805,16 @@
       toast(`Bill ${bill.no} paid (${bill.payment}).`);
       openPaper(billRows(bill, true), { label: bill.no, done: 'Done', bill });
       loadOrders(); if (S.tab === 'bills') show('bills');
-    } catch (e) { toast(e.message, true); }
+    } catch (e) {
+      toast(e.message, true);
+      if (['changed', 'cancelled'].includes(e.code) || /already paid/.test(e.message)) {
+        closeQr(); $('sheet').hidden = true; S.settle = null; S.busy = false;
+        const t = e.data && e.data.tab;
+        await loadTabs();
+        if (t && S.bill.tabId === t.id) { joinTab(t); S.cartOpen = true; changed(false); }
+        if (S.tab === 'bills') show('bills');
+      }
+    }
     S.busy = false;
   }
 
@@ -1479,7 +1599,7 @@
     const body = {
       ref: b.ref, lines: b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note })), discount: { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason, ...(b.dWheel ? { wheel: true } : {}) },
       customer: { name: b.name, pan: b.pan.trim(), phone: b.phone }, table: b.table, note: b.note, payment: b.payment, received: Number(b.received) || 0,
-      orderId: b.orderId, tabId: keepPaid ? '' : b.tabId, usePoints: Math.floor(Number(b.usePoints) || 0),
+      orderId: b.orderId, tabId: keepPaid ? '' : b.tabId, ...(b.tabId && b.tabAt && !keepPaid ? { tabAt: b.tabAt } : {}), usePoints: Math.floor(Number(b.usePoints) || 0),
       ...(b.kind === 'delivery' && !b.orderId ? { delivery: { fee: money(Number(b.fee) || 0), address: b.address } } : {}),
       ...(payLater ? { payLater: true } : {}),
       ...(!payLater && b.fonepayRef ? { fonepayRef: b.fonepayRef } : {}),
@@ -1508,8 +1628,40 @@
       else toast(`Bill ${saved.no} saved.`);
       openPaper(billRows(saved, false), { label: saved.no, done: 'Done', printNow: andPrint, bill: saved, guestOk: !saved.unpaid }); // a bill before payment prints at once (owner, 14 Dec 2026: "no question asked")
       loadOrders(); loadTabs(); refresh(); loadFreq();
-    } catch (e) { toast(e.message, true); }
+    } catch (e) {
+      S.busy = false;
+      if (e.code === 'gone' || e.code === 'changed') return payClash(e);
+      toast(e.message, true);
+    }
     S.busy = false;
+  }
+  // The order was paid, deleted or changed on another phone while the payment was being taken here.
+  async function payClash(e) {
+    const paid = S.bill.fonepayRef;
+    closeQr(); $('sheet').hidden = true;
+    if (e.code === 'gone') {
+      await closedElsewhere(e);
+      if (paid) await ask({ title: 'The Fonepay payment just taken was not needed', text: `${e.message} Tell the owner: this customer paid twice and gets the second payment back.`, options: ['OK, I will tell the owner'] });
+      return;
+    }
+    if (e.data && e.data.tab && S.bill.tabId === e.data.tab.id) joinTab(e.data.tab);
+    S.cartOpen = true; changed(false); await loadTabs();
+    toast('Another phone changed this order. Check the new total, then take the payment.', true);
+  }
+  // Behind the payment sheet: is the order still as this phone shows it?
+  async function checkBeforePay() {
+    const b = S.bill; const id = b.tabId;
+    if (!id || !b.saved) return;
+    let list; try { list = await api('GET', '/api/desk/tabs'); } catch (e) { return; }
+    if (S.bill !== b || S.busy) return;
+    const t = list.find((v) => v.id === id);
+    if (t && t.at === b.tabAt) return;
+    if (b.fonepayRef || $('qrbox')) return; // the customer is paying already: the server sorts it out
+    S.tabs = list; $('sheet').hidden = true;
+    if (t) return payClash({ code: 'changed', data: { tab: t } });
+    b.dirty = true;
+    const r = await saveTab(); // says who closed it
+    if (r === false) toast('This order was closed on another phone.', true);
   }
   // The bill as plain words, for WhatsApp.
   const rowsText = (rows) => rows.map((r) => (r[0] === 'logo' ? cafe().name : r[0] === 'rule' ? '----------------' : r[0] === 'two' || r[0] === 'big' ? `${r[1]}: ${r[2]}` : r[1] || '')).filter((v, n, all) => v || all[n - 1]).join('\n');
@@ -1866,7 +2018,7 @@
     if (d.do === 'pin-map') return openPinMap();
     if (d.do === 'pin-clear') { S.bill.loc = null; S.bill.km = null; return changed(); }
     if (d.do === 'share-order') return shareOrder(d.id);
-    if (d.do === 'save-order') { if (await saveTab()) toast(`${billTitle()}: order saved.`); return; }
+    if (d.do === 'save-order') { if ((await saveTab()) === true) toast(`${billTitle()}: order saved.`); return; }
     if (d.do === 'takeaway') return newTakeaway();
     if (d.do === 'later') return newLater();
     if (d.do === 'repeat') { S.bill.lines = (S.last || []).map((l) => ({ ...l })); return changed(); }
@@ -1915,7 +2067,7 @@
       const n = Number(S.setup.tables) || 5;
       const v = await ask({ title: 'Move to which table?', text: 'If that table has an order, the two become one.', options: Array.from({ length: n }, (x, i) => String(i + 1)).filter((x) => Number(x) !== S.bill.tableNo) });
       if (!v) return;
-      try { const r = await api('POST', `/api/desk/tabs/${S.bill.tabId}/move`, { table: Number(v) }); await loadTabs(); openTab(r.id); toast(`Now on table ${v}.`); } catch (err) { toast(err.message, true); }
+      try { const r = await api('POST', `/api/desk/tabs/${S.bill.tabId}/move`, { table: Number(v) }); await loadTabs(); openTab(r.id); toast(`Now on table ${v}.`); } catch (err) { if (err.code === 'gone') await closedElsewhere(err); else toast(err.message, true); }
       return;
     }
     if (d.do === 'collected') { try { await api('DELETE', `/api/desk/tabs/${S.bill.tabId}?done=1`); } catch (err) { return toast(err.message, true); } S.bill = fresh(); S.pts = null; S.cartOpen = false; await loadTabs(); changed(false); return toast('Collected.'); }
@@ -1931,10 +2083,10 @@
       const tab = S.tabs.find((v) => v.id === id);
       const why = await ask({ title: `Delete the order of ${tab ? (tab.kind === 'table' ? `Table ${tab.table}` : tab.title) : billTitle()}?`, text: 'Everything on it is removed. Why?', options: ['Customer left', 'Entered by mistake', 'Customer changed their mind'], input: 'Another reason' });
       if (!why) return;
-      try { await api('DELETE', `/api/desk/tabs/${id}?reason=${encodeURIComponent(why)}`); } catch (err) { return toast(err.message, true); }
+      let del; try { del = await api('DELETE', `/api/desk/tabs/${id}?reason=${encodeURIComponent(why)}`); } catch (err) { return toast(err.message, true); }
       if (S.bill.tabId === id) { S.bill = fresh(); S.pts = null; S.cartOpen = false; }
       await loadTabs(); if (S.tab === 'orders') $('view').innerHTML = ordersView(); else changed(false);
-      return toast('Order deleted.');
+      return del.gone && del.gone.how !== 'deleted' ? toast(`Nothing to delete: ${del.gone.how === 'paid' ? `it was already paid (bill ${del.gone.billNo}, ${del.gone.name})` : 'it was already closed on another phone'}.`, true) : toast('Order deleted.');
     }
     if (d.do === 'cancel-online' || d.cancelOnline) {
       const id = d.cancelOnline || S.bill.orderId;

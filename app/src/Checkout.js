@@ -11,7 +11,7 @@ import { placeOrder, uploadPhoto, lookup, deliveryEstimate, deliveryQuote, fonep
 import { startFonepay } from './Fonepay';
 import { MapPicker } from './MapView';
 import { askPermission } from './notify';
-import { rs, openState, servedNow } from './logic';
+import { rs, openState, servedNow, firstSlot, slotText } from './logic';
 import { imageUrl } from './api';
 import { Sheet, Button, Chip, Field, DatePick, TimePick, Note, Small, Body, Photo } from './ui';
 
@@ -60,7 +60,17 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const pay = c.payment || {};
   const hasWhole = cart.some((l) => l.whole);
   const lead = hasWhole ? Math.max(Number((c.cake || {}).noticeHours) || 0, ...cart.filter((l) => l.whole).map((l) => l.notice || 0)) : 0;
-  const later = hasWhole || when === 'later';
+  // Version 25 (23 Dec 2026): while the cafe is closed there is no "Now"; the first time it can take is chosen and said.
+  const shut = !hasWhole && !openState(c).open;
+  const later = hasWhole || when === 'later' || shut;
+  const [pickTime, setPickTime] = useState(false);
+  const [other, setOther] = useState(false);
+  useEffect(() => {
+    if (!open || !shut || (day && time)) return;
+    const s0 = firstSlot(c, 0.5);
+    if (s0 && !pickTime) { setDay(s0.day); setTime(s0.time); }
+  }, [open, shut]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slot = later && day && time ? slotText(day.ad, time) : '';
   const subtotal = cart.reduce((s, l) => s + l.price * l.qty, 0);
   const fee = type === 'delivery' ? feeFor(c, loc) : 0;
   // 4 Dec 2026: a spot without a road distance (a saved address) asks the server for the closest road route.
@@ -170,7 +180,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
     if (!/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can reach you.'); // 13 Dec 2026: every order
     if (screenshot && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number: we call you to confirm the payment.');
     if (method === 'fonepayapi' && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can reach you about your order.');
-    if (type === 'delivery' && address.trim().length < 5) return setErr('Please enter the delivery address.');
+    if (type === 'delivery' && !address.trim() && !(pinOn && loc)) return setErr(pinOn ? 'Please write your delivery address, or pin it on the map. One of the two is needed.' : 'Please write your delivery address.');
     if (refBusy) return setErr('The cake picture is still sending. One moment, please.');
     if (later && (!day || !time)) return setErr(hasWhole ? 'Please choose when you want the cake.' : 'Please choose a day and a time.');
     if (hasWhole && !cakeMessage.trim() && !occasion.trim()) { /* the name on the cake is optional */ }
@@ -208,7 +218,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       addOrder(snapshot);
       clearCart();
       askPermission();
-      setStep('cart'); setNotes(''); setCakeMessage(''); setOccasion(''); setTxn(''); setDay(null); setTime(''); setWhen('now'); setMethod('later'); setType(oneWay ? ways[0] : nearRef.current && ways.includes('dinein') ? 'dinein' : '');
+      setStep('cart'); setNotes(''); setCakeMessage(''); setOccasion(''); setTxn(''); setDay(null); setTime(''); setWhen('now'); setPickTime(false); setMethod('later'); setType(oneWay ? ways[0] : nearRef.current && ways.includes('dinein') ? 'dinein' : '');
       setLoc(null); setChange(0); setUsePts(false); setRef(null); setSpin(null); setWheelAgain((n) => n + 1);
       refreshAccount();
       onPlaced(r.id);
@@ -254,9 +264,15 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Small>Total to pay</Small><Text style={s.total}>{rs(total)}</Text></View>
         {err ? <Note kind="bad">{err}</Note> : null}{/* next to the button, so it is seen without scrolling */}
-        <Button title={busy ? 'Sending…' : 'Place order'} onPress={send} disabled={busy} />
+        <Button title={busy ? 'Sending…' : slot ? `Place order for ${slot}` : 'Place order'} onPress={send} disabled={busy} />
       </View>}>
       <Pressable onPress={() => setStep('cart')}><Text style={s.back}>‹ Back to your order</Text></Pressable>
+      {shut ? (
+        <View style={{ marginTop: 8 }}>
+          <Note>We are closed {st.notice ? 'today' : 'now'}. {slot ? `Your order will come ${slot}.` : 'Please choose a day and a time.'}</Note>
+          {!pickTime ? <Button kind="soft" title="Change time" onPress={() => setPickTime(true)} style={{ marginTop: 8 }} /> : null}
+        </View>
+      ) : null}
       <CheckoutSpin w={wheelInfo} spin={spin} onSpin={setSpin} />
 
       <Text style={s.h}>How</Text>
@@ -273,7 +289,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         <View style={{ marginTop: 10 }}>
           {loc ? <Note kind="ok">📍 Delivery spot set on the map{loc.km ? ` · ${loc.km} km${loc.road ? ' by road' : ''} from the cafe` : ''}</Note> : null}
           <Button kind="soft" icon="📍" title={loc ? 'Change the spot' : 'Choose the delivery spot on the map'} onPress={() => setMapOpen(true)} style={{ marginTop: loc ? 8 : 0 }} />
-          {!loc ? <Small style={{ marginTop: 6 }}>Helps our rider find you. You can also just write the address.</Small> : null}
+          {!loc ? <Small style={{ marginTop: 6 }}>One is needed: a pin on the map, or the address below.</Small> : null}
         </View>
       ) : null}
       {type === 'dinein' ? (
@@ -285,17 +301,16 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
         </View>
       ) : null}
 
-      {!hasWhole ? (
+      {!hasWhole ? (shut ? null :
         <>
           <Text style={s.h}>When</Text>
           <View style={s.wrap}>
             <Chip text="Now" on={when === 'now'} onPress={() => setWhen('now')} />
             <Chip text="Later" on={when === 'later'} onPress={() => setWhen('later')} />
           </View>
-          {when === 'now' && !st.open ? <Small style={{ marginTop: 6, color: C.bad }}>We are closed right now ({(c.brand || {}).hoursText}). Choose “Later”.</Small> : null}
         </>
       ) : <Text style={s.h}>When do you want the cake?</Text>}
-      {later ? (
+      {later && (!shut || pickTime) ? (
         <View style={{ marginTop: 8 }}>
           <DatePick value={day && day.ad} onChange={(d) => { setDay(d); setTime(''); }} days={30} />
           {day ? <Small style={{ marginVertical: 6 }}>{day.bs}</Small> : null}
@@ -319,9 +334,10 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       ) : null}
 
       <View style={{ marginTop: 16 }}>
-        <Small style={{ marginBottom: 6 }}>Ordering from abroad? Enter the name and phone of the person collecting.</Small>
         <Field label="Your name" value={name} onChangeText={setName} placeholder="Optional" maxLength={80} />
         <Field label={screenshot ? 'Phone (we call to confirm the payment)' : 'Phone'} value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" keyboardType="phone-pad" maxLength={20} />
+        <Pressable onPress={() => setOther(!other)} accessibilityRole="button" accessibilityState={{ expanded: other }} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={s.back}>Ordering for someone else? {other ? '−' : '+'}</Text></Pressable>
+        {other ? <Small style={{ marginBottom: 10 }}>Write the name and phone of the person who gets the order. You can also order from abroad this way.</Small> : null}
         {type === 'delivery' && addresses.length ? (
           <View style={{ marginBottom: 10 }}>
             <Text style={[s.h, { marginTop: 0 }]}>Saved addresses</Text>
@@ -330,7 +346,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
             </View>
           </View>
         ) : null}
-        {type === 'delivery' ? <Field label="Delivery address" value={address} onChangeText={setAddress} placeholder="Tole, landmark, ward" multiline maxLength={300} /> : null}
+        {type === 'delivery' ? <Field label={pinOn ? 'Delivery address (or pin it on the map)' : 'Delivery address'} value={address} onChangeText={setAddress} placeholder="Tole, landmark, ward" multiline maxLength={300} /> : null}
         {type === 'delivery' && address.trim().length >= 5 && !addresses.some((a) => a.text === address.trim()) && addresses.length < 10 ? (
           <Chip text="Save this address for next time" on={saveAddr} onPress={() => setSaveAddr(!saveAddr)} style={{ alignSelf: 'flex-start', marginBottom: 12 }} />
         ) : null}
@@ -389,7 +405,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
 }
 
 // What to do with the QR, the same words as on the website.
-// Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 7 km from the cafe and Rs 250 further
+// Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 9 km from the cafe and Rs 250 further
 // (payment.farFee / farKm). The server works it out again from the pin; without a pin it is the near fee.
 const feeFar = (c) => { const p = (c && c.payment) || {}; return Number(p.farKm) > 0 && Number(p.farFee) > 0 ? { km: Number(p.farKm), fee: Number(p.farFee) } : null; };
 function kmFrom(a, b) {

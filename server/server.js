@@ -441,6 +441,20 @@ function noel14(data) {
   return true;
 }
 if (noel14(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// Version 25 (owner, 23 Dec 2026: "delivery distance is 9 km"): the menu's note and the FAQ still said 7 km. Changed once,
+// only where they speak of the delivery distance; the number itself (payment.farKm) moves only from the old default 7.
+function delivery9(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.delivery9) return false;
+  data.fixes.delivery9 = true;
+  const fix = (v) => (typeof v === 'string' ? v.replace(/\b7 ?km\b/g, '9 km') : v);
+  if (data.menu) data.menu.note = fix(data.menu.note);
+  for (const q of (data.faq && data.faq.items) || []) if (q && /deliver/i.test(`${q.q} ${q.a}`)) q.a = fix(q.a);
+  if (data.payment) { data.payment.deliveryNote = fix(data.payment.deliveryNote); if (Number(data.payment.farKm) === 7) data.payment.farKm = 9; }
+  if (data.delivery) data.delivery.note = fix(data.delivery.note);
+  return true;
+}
+if (delivery9(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
@@ -470,6 +484,7 @@ let ALERTS = null; // version 18: the bell's list and "the cafe phone rings firs
 let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summaries (server/cafe.js) // version 14: driver times, chat, door payments (server/team.js)
 let FP = null; // 9 Dec 2026: Fonepay dynamic QR (server/fonepay.js)
 let STUDIO = null; // 15 Dec 2026: design studio for posts, stories, flyers and reels (server/studio.js)
+let WELCOME = null; // version 25: the ad's page /welcome and its daily counts (server/welcome.js)
 let LETTERS = null; // 12 Dec 2026: letters on the letterhead, scanned letters (server/letters.js)
 
 /* ---------- activity log ---------- */
@@ -834,6 +849,11 @@ const rawMedia = express.raw({ type: () => true, limit: '11mb' });
 const json = express.json({ limit: '3mb' });
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
+// Version 25: the owner is told when the same thing is refused or fails again and again (server/watch.js), and the
+// billing page, which stays open for days in the staff app, hears about a new version.
+require('./watch')({ app, tell: (title, text) => { console.error(`Alert: ${title}. ${text}`); ownerEmail(`Pick Me Cafe: ${title}`, text).catch(() => {}); try { ALERTS.owner(title, text.split('\n\nThis was sent')[0].replace(/\n+/g, ' '), { page: 'security' }); } catch (e) { /* the email still goes */ } } });
+app.use('/api/desk', (req, res, next) => { res.set('X-PM-Build', BUILD); next(); });
+require('./photos')({ app, DATA_DIR, UPLOADS });
 
 /* ---------- pages: what Google and link previews (WhatsApp, Facebook) read ---------- */
 // Cloudflare tells browsers to keep .js and .css files for 4 hours, so every page asks for them with this
@@ -1249,7 +1269,7 @@ function checkSchedule(date, time, minLeadHours) {
 }
 const PHONE = /^\+?\d[\d\s-]{6,17}$/;
 // Straight-line distance in km between two map points (for the delivery area).
-// Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 7 km from the cafe and Rs 250 further.
+// Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 9 km from the cafe and Rs 250 further (9 km: owner, 23 Dec).
 // payment.deliveryFee (near), payment.farFee and payment.farKm (Admin > Payment QR codes and delivery). The distance is
 // the straight line from the cafe to the customer's map pin; without a pin the near fee applies (staff can call).
 // 4 Dec 2026 (owner: "calculate its distance and add delivery charge accordingly"): `roadKm` = the length of the
@@ -1292,8 +1312,27 @@ function distanceKm(a, b) {
   return 6371 * 2 * Math.asin(Math.sqrt(h));
 }
 
+/* Version 25: one order, one time. The phone sends its own id (`once`) with an order or a booking and the same id when
+ * it sends again because no answer came; the second one gets the answer of the first instead of a second order. */
+const ONCE = /^[a-z0-9]{12,40}$/i;
+const placing = new Map();
+const onceOnly = (store, answer) => async (req, res, next) => {
+  const once = String((req.body || {}).once || '');
+  if (!ONCE.test(once)) return next();
+  if (placing.has(once)) await placing.get(once);
+  const have = store.get().slice(0, 400).find((o) => o.once === once);
+  if (have) return res.json(Object.assign(answer(have), { again: true }));
+  let free;
+  placing.set(once, new Promise((r) => { free = r; }));
+  const done = () => { placing.delete(once); free(); };
+  res.on('finish', done); res.on('close', done);
+  return next();
+};
+const onceOf = (b) => (ONCE.test(String(b.once || '')) ? { once: String(b.once) } : {});
+const orderAnswer = (o) => ({ ok: true, id: o.id, key: o.key, total: o.total, points: o.points || null, welcome: (o.referral && o.referral.welcome) || 0, wheel: o.wheel || null, text: orderText(o) });
+
 // Many guests share the cafe Wi-Fi (one address), so the order limits are generous.
-app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) => {
+app.post('/api/orders', limit('order', 80, 15 * 60e3), json, onceOnly(orders, orderAnswer), async (req, res) => {
   const b = req.body || {};
   const c = content.get();
   const type = TYPE_LABEL[b.type] ? b.type : 'dinein';
@@ -1318,12 +1357,12 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
       location = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, acc: Math.round(Number(b.location.acc) || 0) };
       const area = c.delivery || {};
       const km = distanceKm(location, area);
-      if (Number(area.radiusKm) > 0 && Number.isFinite(km) && km > Number(area.radiusKm)) return bad(res, `That spot is ${km.toFixed(1)} km from us. We deliver inside Hetauda only (up to ${area.radiusKm} km). Please move the pin, or choose Pickup.`);
+      if (Number(area.radiusKm) > 0 && Number.isFinite(km) && km > Number(area.radiusKm)) return bad(res, `That spot is ${km.toFixed(1)} km from us. We deliver inside Hetauda only (up to ${area.radiusKm} km). Please move the pin${ways.pickup || isCakeOrder ? ', or choose Pickup' : `, or call us on ${c.brand.phone}`}.`);
     }
   }
 
   // 4 Dec 2026 sweep: a delivery needs somewhere to go (the checkout asks for it; the server now refuses without).
-  if (type === 'delivery' && !address && !location) return bad(res, 'Please write your address or pin it on the map, so the rider can find you.');
+  if (type === 'delivery' && !address && !location) return bad(res, 'Please write your delivery address, or pin it on the map. One of the two is needed.');
   if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) return bad(res, 'Your cart is empty.');
   const lines = [];
   let hasWhole = false;
@@ -1419,6 +1458,8 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
     // A private key lets the customer's phone app follow this order's status.
     key: crypto.randomBytes(12).toString('hex'),
     source: str(b.source, 10) === 'app' ? 'app' : 'web',
+    ...onceOf(b),
+    ...(b.via === 'welcome' ? { via: 'welcome' } : {}), // came from the ad's page (/welcome)
     createdAt: new Date().toISOString(),
     status: 'pending',
     paid: false,
@@ -1458,7 +1499,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, async (req, res) =>
     }
   }
   await commitOrder(order);
-  res.json({ ok: true, id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, wheel: order.wheel || null, text: orderText(order) });
+  res.json(orderAnswer(order));
 });
 // Saves a new website / app order and tells everyone (also used when a Fonepay draft is paid or switched to pay later).
 async function commitOrder(order) {
@@ -1471,6 +1512,7 @@ async function commitOrder(order) {
   DELIV.onNewOrder(order);
   if (TEAM && !(order.ring && order.ring.driverHeld)) TEAM.onNewOrder(order).catch((e) => console.error('Driver not assigned:', e.message));
   audit('public', 'order-placed', order.id);
+  if (order.via === 'welcome' && WELCOME) WELCOME.ordered();
   notify(`New order ${order.id}: Rs. ${order.total}${order.payment && order.payment.api ? ' (paid with Fonepay)' : ''}`, orderText(order));
 }
 
@@ -1716,7 +1758,7 @@ app.get('/api/team/coming-up', allow('admin', 'staff', 'driver'), (req, res) => 
   rows.sort((a, b) => a.at - b.at);
   res.json({ now: new Date().toISOString(), today: new Date(Date.now() + NP_OFFSET).toISOString().slice(0, 10), rows: rows.slice(0, 200).map((r) => Object.assign(r, { at: new Date(r.at).toISOString() })) });
 });
-app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, async (req, res) => {
+app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, onceOnly(bookings, (k) => ({ ok: true, id: k.id, key: k.key, text: bookingText(k) })), async (req, res) => {
   const b = req.body || {};
   const c = content.get();
   const name = str(b.name, 80);
@@ -1734,6 +1776,7 @@ app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, async (req, res
   if (shut) return bad(res, `${shut} Please choose another day.`);
   const booking = {
     id: newCode('TBL'),
+    ...onceOf(b),
     key: crypto.randomBytes(12).toString('hex'),
     source: str(b.source, 10) === 'app' ? 'app' : 'web',
     createdAt: new Date().toISOString(),
@@ -2309,8 +2352,14 @@ BILLS = require('./billing')({
   riderOnly, RIDER_ONLY_TEXT,
   fonepay: () => FP,
 });
+CUST.useBills(BILLS);
+CUST.onAppLink((req, to) => { if (WELCOME) WELCOME.appLink(req, to); });
+WELCOME = require('./welcome')({
+  app, Store, json, limit, content, admin, NP_OFFSET, closedNotice, siteBase, t12, ways: () => orderWays(content.get()),
+  isOpen: () => { const b = content.get().brand || {}; const t = nepalTime(); return !closedNotice() && t >= b.open && t <= b.close; },
+});
 ALERTS = require('./alerts')({
-  app, Store, json, orders, auth, audit, allow, DELIV, BILLS,
+  app, Store, json, orders, auth, audit, allow, DELIV, BILLS, brand: () => content.get().brand,
   onDriverRelease: (o) => (TEAM ? TEAM.onNewOrder(o) : null),
 });
 // A data file that was damaged at start-up (read from its .prev copy) is told to the owner (13 Dec 2026).
@@ -2319,6 +2368,15 @@ if (Store.damaged.length) setTimeout(() => { try { ALERTS.owner('A data file was
 (function billPhone() {
   const st = BILLS.setup.get();
   if (st && typeof st.phone === 'string' && st.phone.includes(OLD_PHONE)) BILLS.setup.set(Object.assign({}, st, { phone: st.phone.split(OLD_PHONE).join(CAFE_PHONE) }));
+})();
+// Version 25 (owner, 23 Dec 2026: "add bill"): one more line at the bottom of every printed bill, added once. The lines
+// that are there stay; the owner can change or remove it in Billing > Set-up.
+(function billCakeLine() {
+  const st = BILLS.setup.get();
+  if (st.cakeLine25) return;
+  const lines = String(BILLS.SETUP().footer || '').split('\n').filter(Boolean);
+  if (lines.length < 6 && !lines.some((l) => /pickmecafe\.com\.np/i.test(l))) lines.push('Birthday cake? Order at pickmecafe.com.np');
+  BILLS.setup.set(Object.assign({}, st, { footer: lines.join('\n'), cakeLine25: true }));
 })();
 CAFE = require('./cafe')({
   app, Store, json, str, bad, content, orders, auth, audit, allow, who, BILLS, DELIV, NP_OFFSET, ownerEmail, rawImage, sniffImage, UPLOADS,

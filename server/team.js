@@ -19,6 +19,7 @@
 const { v2From, names = {} } = (() => { try { return require('../staff/version.json'); } catch (e) { return { v2From: 17, names: { 18: '2.0' } }; } })();
 const vlabel = (b) => names[String(Number(b))] || (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
 
+const { ringStart } = require('./ringtime');
 module.exports = function team(x) {
   const { app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify, DELIV, NP_OFFSET } = x;
   const state = new Store('team.json', { leave: {}, latest: null });
@@ -1604,11 +1605,15 @@ module.exports = function team(x) {
       const age = t - ms(o.createdAt);
       if (age > 6 * 3600e3 && !o.schedule) continue;
       // Nobody at the counter has acknowledged it.
-      if (o.status === 'pending' && age > 28e3 && age < 20 * 60e3 && due(`ack:${o.id}`, 30e3)) {
-        const mins = Math.floor(age / 60e3);
-        DELIV.push(x.ringTokens ? x.ringTokens(o) : DELIV.staffTokens(), `Order ${o.id} is waiting`, `${mins ? `${mins} min` : 'Half a minute'} and nobody has acknowledged it. Rs. ${o.total}.`, { kind: 'order', id: o.id, channel: 'alarm' });
+      // Version 25: an order placed while the cafe was closed rings when it opens (server/ringtime.js).
+      const from = o.status === 'pending' ? ringStart(o, content.get().brand, t) : 0;
+      const waited = from ? t - from : 0;
+      if (from && waited > 28e3 && waited < 20 * 60e3 && due(`ack:${o.id}`, 30e3)) {
+        const mins = Math.floor(waited / 60e3);
+        const slot = o.schedule && o.schedule.time ? ` Wanted ${o.schedule.date} at ${t12(dueAt(o))}.` : '';
+        DELIV.push(x.ringTokens ? x.ringTokens(o) : DELIV.staffTokens(), `Order ${o.id} is waiting`, `${mins ? `${mins} min` : 'Half a minute'} and nobody has acknowledged it.${slot} Rs. ${o.total}.`, { kind: 'order', id: o.id, channel: 'alarm' });
       }
-      if (o.status === 'pending' && age > 3 * 60e3 && age < 60 * 60e3 && !(o.alerts && o.alerts.owner)) {
+      if (from && waited > 3 * 60e3 && waited < 60 * 60e3 && !(o.alerts && o.alerts.owner)) {
         o.alerts = Object.assign({}, o.alerts, { owner: now() });
         changed = true;
         notify(`Nobody has acknowledged order ${o.id} for 3 minutes`, `Order ${o.id} (Rs. ${o.total}, ${o.type}${o.name ? `, ${o.name}` : ''}${o.phone ? `, ${o.phone}` : ''}) was placed at ${t12(o.createdAt)} and no staff member has acknowledged it yet. Please call the cafe.`);

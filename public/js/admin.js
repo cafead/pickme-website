@@ -1250,18 +1250,23 @@
       const t = BS.todayAD();
       const range = (label, from, to) => `<button type="button" class="pk-chip${A.sales && A.sales.from === from && A.sales.to === to ? ' is-on' : ''}" data-range="${from}|${to}">${label}</button>`;
       const tile = (label, value, cls) => `<div class="pk-tile ${cls || ''}"><span>${label}</span><b>${value}</b></div>`;
-      const TYPEN = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery' };
+      const TYPEN = { dinein: 'At the cafe', pickup: 'Takeaway and pickup', delivery: 'Delivery' };
+      const SRC = { counter: 'Bills at the counter', web: 'Website orders', app: 'App orders', phone: 'Phone and WhatsApp deliveries' };
+      const V = ((A.sales && A.sales.visits) || {}).rows || [];
+      const vsum = (part, k) => V.reduce((n, v) => n + (Number((v[part] || {})[k]) || 0), 0);
       const maxH = d ? Math.max(1, ...d.hours) : 1;
       const firstHour = d ? Math.max(0, d.hours.findIndex((n) => n > 0) - 1) : 7;
       box.innerHTML = `<h2>Sales</h2>
         <div class="pk-chips">${range('Today', t, t)}${range('Yesterday', addDays(t, -1), addDays(t, -1))}${range('Last 7 days', addDays(t, -6), t)}${range('Last 30 days', addDays(t, -29), t)}${range('Last 365 days', addDays(t, -364), t)}</div>
         <form class="pk-card pk-dayform" id="pk-sales-form"><div class="pk-row"><label class="pk-inline">From <input type="date" name="from" value="${esc((A.sales || {}).from || t)}"></label><label class="pk-inline">To <input type="date" name="to" value="${esc((A.sales || {}).to || t)}"></label><button class="pk-btn" type="submit">Show</button></div></form>
-        ${d ? `<div class="pk-tiles">${tile('Orders', `${d.orders}${d.cancelled ? ` <small>(${d.cancelled} cancelled)</small>` : ''}`)}${tile('Total', rs(d.total))}${tile('Paid', rs(d.paid), 'is-paid')}${tile('Average order', rs(d.average))}${tile('Table bookings', d.bookings)}
-            ${d.byType.map((x) => tile(TYPEN[x.type], `${x.orders} · ${rs(x.total)}`)).join('')}${tile('From the app', d.bySource.find((x) => x.source === 'app').orders)}
+        ${d ? `<div class="pk-tiles">${tile('Bills and orders', `${d.orders}${d.cancelled ? ` <small>(${d.cancelled} cancelled)</small>` : ''}`)}${tile('Total', rs(d.total))}${tile('Paid', rs(d.paid), 'is-paid')}${tile('Average order', rs(d.average))}${tile('Table bookings', d.bookings)}
+            ${d.byType.map((x) => tile(TYPEN[x.type], `${x.orders} · ${rs(x.total)}`)).join('')}${d.bySource.filter((x) => x.source !== 'phone' || x.orders).map((x) => tile(SRC[x.source], `${x.orders} · ${rs(x.total)}`)).join('')}
             ${tile('Points given', d.points.earned)}${tile('Points used', d.points.spent)}${tile('Points customers hold now', `${d.points.owed} <small>(${rs(d.points.value)})</small>`)}${tile('Customer accounts', d.customers)}</div>
-          <div class="pk-card"><header><strong>Best sellers</strong></header>${d.best.length ? `<div class="pk-log"><table><thead><tr><th>Item</th><th>Sold</th><th>Total</th></tr></thead><tbody>${d.best.map((b) => `<tr><td>${esc(b.name)}</td><td>${b.qty}</td><td>${rs(b.total)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">No orders in these days.</p>'}</div>
-          <div class="pk-card"><header><strong>Busiest hours (orders placed)</strong></header><div class="pk-hours">${d.hours.slice(firstHour, Math.max(firstHour + 6, 24 - [...d.hours].reverse().findIndex((n) => n > 0) + 1)).map((n, i) => `<div><i style="height:${Math.round((n / maxH) * 100)}%"></i><b>${n || ''}</b><span>${((firstHour + i) % 12) || 12}${firstHour + i < 12 ? 'a' : 'p'}</span></div>`).join('')}</div></div>
-          ${Object.keys(d.days).length > 1 ? `<div class="pk-card"><header><strong>Day by day</strong></header><div class="pk-log"><table><thead><tr><th>Day</th><th>Orders</th><th>Total</th></tr></thead><tbody>${Object.entries(d.days).sort((a, b) => b[0].localeCompare(a[0])).map(([day, v]) => `<tr><td>${esc(niceDate(day))}</td><td>${v.orders}</td><td>${rs(v.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}` : ''}`;
+          ${d.byPayment.length ? `<div class="pk-card"><header><strong>How it was paid</strong></header><div class="pk-log"><table><tbody>${d.byPayment.map((b) => `<tr><td>${esc(b.payment)}</td><td>${rs(b.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+          <div class="pk-card"><header><strong>Facebook ads: visits</strong></header>${V.length ? `<p class="pk-note">Website ad page (/welcome): <b>${vsum('welcome', 'view')}</b> visits, ${vsum('welcome', 'cake') + vsum('welcome', 'item') + vsum('welcome', 'menu')} went on to a cake or the menu, ${vsum('welcome', 'call') + vsum('welcome', 'whatsapp') + vsum('welcome', 'map')} tapped call, WhatsApp or directions, <b>${vsum('welcome', 'order')}</b> ordered. App link (/app): ${vsum('app', 'android')} sent to Google Play, ${vsum('app', 'ios')} to the App Store.</p><div class="pk-log"><table><thead><tr><th>Day</th><th>Ad page</th><th>Taps</th><th>Orders</th><th>App: Android</th><th>App: iPhone</th></tr></thead><tbody>${V.map((v) => { const w = v.welcome; const taps = ['cake', 'item', 'menu', 'call', 'whatsapp', 'map', 'app'].reduce((n, k) => n + (w[k] || 0), 0); return `<tr><td>${esc(niceDate(v.day))}</td><td>${w.view || 0}</td><td>${taps}</td><td>${w.order || 0}</td><td>${v.app.android || 0}</td><td>${v.app.ios || 0}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="pk-empty">Nobody came through /welcome or /app in these days.</p>'}</div>
+          <div class="pk-card"><header><strong>Best sellers</strong></header>${d.best.length ? `<div class="pk-log"><table><thead><tr><th>Item</th><th>Sold</th><th>Total</th></tr></thead><tbody>${d.best.map((b) => `<tr><td>${esc(b.name)}</td><td>${b.qty}</td><td>${rs(b.total)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="pk-empty">Nothing sold in these days.</p>'}</div>
+          <div class="pk-card"><header><strong>Busiest hours</strong></header><div class="pk-hours">${d.hours.slice(firstHour, Math.max(firstHour + 6, 24 - [...d.hours].reverse().findIndex((n) => n > 0) + 1)).map((n, i) => `<div><i style="height:${Math.round((n / maxH) * 100)}%"></i><b>${n || ''}</b><span>${((firstHour + i) % 12) || 12}${firstHour + i < 12 ? 'a' : 'p'}</span></div>`).join('')}</div></div>
+          ${Object.keys(d.days).length > 1 ? `<div class="pk-card"><header><strong>Day by day</strong></header><div class="pk-log"><table><thead><tr><th>Day</th><th>Bills and orders</th><th>Total</th></tr></thead><tbody>${Object.entries(d.days).sort((a, b) => b[0].localeCompare(a[0])).map(([day, v]) => `<tr><td>${esc(niceDate(day))}</td><td>${v.orders}</td><td>${rs(v.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}` : ''}`;
     } else if (kind === 'spin') {
       // 14 Dec 2026: the cashback wheel in the customers' app (server/spin.js).
       const W = A.spin || { on: false, maxRs: 0, days: 7, odds: [], totals: { spins: 0, count: {}, points: 0, owed: 0, amount: 0 }, rows: [] };
@@ -1421,7 +1426,7 @@
   async function loadSales() {
     const t = BS.todayAD();
     A.sales = A.sales || { from: t, to: t };
-    A.sales.data = await api('GET', `/api/admin/summary?from=${A.sales.from}&to=${A.sales.to}`);
+    [A.sales.data, A.sales.visits] = await Promise.all([api('GET', `/api/admin/summary?from=${A.sales.from}&to=${A.sales.to}`), api('GET', `/api/admin/visits?from=${A.sales.from}&to=${A.sales.to}`).catch(() => null)]);
   }
   async function loadSecurity() {
     [A.staff, A.owners, A.me] = await Promise.all([api('GET', '/api/admin/staff'), api('GET', '/api/admin/owners').catch(() => []), api('GET', '/api/auth/me').catch(() => ({}))]);
@@ -1441,7 +1446,7 @@
     ['edit', '🌐', 'Edit website', 'Menu and prices, photos, events, texts'],
     ['/admin/print-menu', '📄', 'Print menu', 'The paper menu, one A4 page'],
     ['customers', '⭐', 'Customers and points', 'Accounts, Pick Me points'],
-    ['sales', '📊', 'Sales', 'Totals, best sellers, busiest hours'],
+    ['sales', '📊', 'Sales', 'Counter bills and online orders, best sellers, ad visits'],
     ['offers', '📣', 'Offer notifications', 'Send an offer to customers\' phones, Google review asks'],
     ['referrals', '🤝', 'Referrals', 'Who referred whom, points given'],
     ['spin', '🎡', 'Spin the wheel', "Santa's wheel in the app: on/off, rules, spins"],

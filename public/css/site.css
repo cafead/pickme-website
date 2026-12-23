@@ -1714,3 +1714,41 @@ button.fp-bank { font: inherit; cursor: pointer; }
 .hero--full .glass-label { opacity: 0 !important; }
 .hero > .glass-label.is-xmas { font-family: var(--f-script); letter-spacing: 0; font-size: 1.25em; color: #B80F1C;
   text-shadow: 0 0 2px #fff, 0 0 10px rgba(255, 255, 255, .9), 0 2px 14px rgba(255, 255, 255, .7); }
+
+/* ---------- Version 25 (23 Dec 2026) ---------- */
+/* the first phone screen: the cake and the menu right under the name, the rest after them */
+.hero-go { display: grid; gap: 10px; width: 100%; }
+.hero-go .btn { width: 100%; min-height: 52px; }
+.btn--cake small { font-size: .82em; letter-spacing: .02em; text-transform: none; opacity: .95; }
+.btn--cake small::before { content: "· "; }
+.hero-ready { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.4; text-wrap: balance; }
+.hero-book { width: 100%; }
+.hero-book .btn { width: 100%; }
+@media (max-width: 820px) {
+  .hero-media { height: 34vh; min-height: 210px; }
+  .hero-text { gap: 10px; }
+  .hero-line { order: 2; }
+  .hero-text > .pill { order: 3; }
+  .hero-book { order: 4; }
+  .hero-tag { order: 5; }
+  .hero h1 { font-size: calc(clamp(2rem, 9.6vw, 3.4rem) * var(--h-scale, 1)); }
+}
+@media (min-width: 821px) {
+  .hero-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .hero-go .btn, .hero-book .btn, .hero-book { width: auto; }
+  .hero-ready { width: 100%; }
+  .hero--full .hero-go { justify-content: center; }
+}
+.closed-line { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 auto 14px; padding: 10px 16px; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-weight: 600; }
+.closed-line svg { width: 18px; height: 18px; flex: none; color: var(--accent); }
+.co-shut, .co-cake { display: flex; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--gold) 16%, var(--surface)); }
+.co-shut svg, .co-cake svg { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--accent); }
+.co-shut p, .co-cake p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.co-else summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; font-size: .95rem; }
+.co-else summary::-webkit-details-marker { display: none; }
+.co-else summary::after { content: "+"; margin-left: 8px; font-weight: 400; }
+.co-else[open] summary::after { content: "−"; }
+.co-else p { margin: 0 0 4px; }
+#co-addr-err { margin-top: 6px; }
+#co-address[aria-invalid] { border-color: #A33A2B; }
+.cart-tip { color: var(--ink); font-weight: 600; }
