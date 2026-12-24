@@ -331,7 +331,7 @@
       f('delivery.noAnswerMin', 'If the rider does not answer a new delivery, ring the counter after', 'select', { options: () => [['1', '1 minute'], ['2', '2 minutes'], ['3', '3 minutes']] }),
     ] },
     { title: 'Loyalty points and accounts', scroll: 'menu', note: 'Points are added when an order is marked Done, and given back if a used order is cancelled. Every change is kept in Customers and points. Guests who are not signed in use points with staff approval at the counter.', fields: [
-      f('loyalty.percent', 'Points back, in % of each order (5 = 5%)', 'number', { step: 0.5 }),
+      f('loyalty.percent', 'Points back, in % of each order (2 = 2%)', 'number', { step: 0.5 }),
       f('loyalty.rupeesPerPoint', 'Rupees one point is worth', 'number'),
       f('loyalty.minSpend', 'Points needed before they can be used', 'number'),
       f('loyalty.expiryMonths', 'Points run out after how many months', 'number'),

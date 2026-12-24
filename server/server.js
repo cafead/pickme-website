@@ -455,6 +455,22 @@ function delivery9(data) {
   return true;
 }
 if (delivery9(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// Pick Me points give 2% back (owner, 24 Dec 2026): the FAQ still said 5%, the first rate. Changed once, only where the
+// words speak of points (Santa's wheel has its own 5%); the rate itself moves only from the old default 5.
+function points2(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.points2) return false;
+  data.fixes.points2 = true;
+  const fix = (v) => (typeof v === 'string' ? v.replace(/\b5 ?%(?= (?:of|back))/g, '2%') : v);
+  for (const q of (data.faq && data.faq.items) || []) if (q && /points/i.test(`${q.q} ${q.a}`)) q.a = fix(q.a);
+  if (data.loyalty) {
+    data.loyalty.text = fix(data.loyalty.text);
+    data.loyalty.rules = fix(data.loyalty.rules);
+    if (Number(data.loyalty.percent) === 5) data.loyalty.percent = 2;
+  }
+  return true;
+}
+if (points2(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
