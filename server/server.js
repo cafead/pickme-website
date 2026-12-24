@@ -2441,6 +2441,8 @@ FP = require('./fonepay')({
 LETTERS = require('./letters')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR });
 // Design studio (15 Dec 2026): owner only, page /admin/studio.
 STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR, UPLOADS, content, express });
+// Garden design (24 Dec 2026): owner only, page /admin/garden/. The private page lives in DATA_DIR/garden/, never in this repository.
+require('./garden')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
 // opts.light (13 Dec 2026, the nightly automatic backup): every record of every part (billing, cash, supplies, Fonepay,
 // referrals, letters...) but no photos, payment screenshots or scanned letters, so it stays small enough for email.
 // The nightly backup used to hold only the website, orders, bookings, reviews, messages, accounts and points.

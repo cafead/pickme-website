@@ -1457,6 +1457,7 @@
   const OWNER_TILES = [
     ['/admin/studio', '🎨', 'Design studio', 'Posts, stories, flyers and 10-second reels from templates'],
     ['/admin/letters', '✒️', 'Letters', 'Write on the letterhead, signed and stamped; keep scans'],
+    ['/admin/garden/', '🌿', 'Garden design', 'The 3D garden walkthrough and the notes on it (private)'],
     ['security', '👥', 'Staff and security', 'Staff logins, riders, your password'],
     ['history', '🗂️', 'History and backup', 'Older versions, backups, activity log'],
   ];
