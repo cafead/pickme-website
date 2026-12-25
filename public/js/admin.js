@@ -213,7 +213,7 @@
     { title: 'Event calendar and reminders', scroll: 'events', custom: calendarPanel, note: 'Days that sell themed cakes. You get a reminder at the top of admin before each one (2 weeks by default). Press "Make the event" to start one with the right text and dates; then add photos and special items. Pick a matching photo border under "Colours, fonts and sizes". Days that move every year need this year\'s date typed in.' },
     { title: 'Menu, prices and food photos', scroll: 'menu', note: 'Each group is a tab on the site. Open a group to edit its items.', fields: [
       f('menu.script', 'Handwritten line'), f('menu.title', 'Title'), f('menu.note', 'Note under the title'),
-      f('menu.layout', 'How items are shown', 'select', { options: () => [['list', 'Rounded cards with a round photo'], ['cards', 'Tall cards with large photos'], ['pop', 'Colour cards with the photo standing out']] }),
+      f('menu.layout', 'How items are shown', 'select', { options: () => [['list', 'Rounded cards with a round photo'], ['cards', 'Tall cards with large photos'], ['pop', 'Colour cards with the photo standing out (trial: only you see it, signed in as admin)']] }),
       f('menu.search', 'Show the search box above the menu', 'toggle'),
       f('menu.showEvents', 'On the menu page, show "Happening at Pick Me" (events that are showing) under the menu', 'toggle'),
       f('menu.marks.show', 'Show food marks (veg, non-veg, eggless...) on items', 'toggle'),

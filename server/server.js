@@ -1150,7 +1150,9 @@ const publicContent = (req) => {
   }
   return out;
 };
-app.get('/api/content', (req, res) => res.json(Object.assign({}, publicContent(req), { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
+// ownerView (25 Dec 2026, owner: "these are experimental, so only visible to admin"): only the owner's login gets it, and the
+// website shows the trial "colour cards" menu look to nobody else, by the try-out link or by the saved setting.
+app.get('/api/content', (req, res) => res.json(Object.assign({}, publicContent(req), isOwnerReq(req) ? { ownerView: true } : {}, { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
 app.get('/api/reviews', (req, res) => {
   res.json(reviews.get().filter((r) => r.approved).map(({ id, name, rating, text, favorite, source, createdAt }) => ({ id, name, rating, text, favorite, source, createdAt })));
 });
@@ -1896,7 +1898,7 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   }
   const next = fillDefaults(c, freshDefaults());
   delete next.soldOut;
-  delete next.deliveryOff; delete next.tables; delete next.schoolHidden;
+  delete next.deliveryOff; delete next.tables; delete next.schoolHidden; delete next.ownerView;
   next.fixes = Object.assign({}, current.fixes, next.fixes);
   tidyEvents(next);
   ensurePrintMenu(next);

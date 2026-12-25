@@ -1197,7 +1197,7 @@
   const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, ' ');
   // How the menu is shown: 'list' (rounded cards, round photo), 'cards' (tall photo cards) or 'pop' (colour cards, 25 Dec 2026).
   // Edit website > Menu > "How items are shown"; ?menu=pop / ?menu=list / ?menu=cards tries one for the visit without saving
-  // anything. The colour cards need /js/menu-pop.js and /css/menu-pop.css, fetched the first time they are wanted: until
+  // anything (pop only for the owner's login, see below). The colour cards need /js/menu-pop.js and /css/menu-pop.css, fetched the first time they are wanted: until
   // they arrive the menu waits unseen for a moment ('wait'), and if they never arrive it shows as the rounded cards.
   function menuLook(c) {
     let pick = null;
@@ -1205,7 +1205,11 @@
       pick = (/[?&]menu=(pop|list|cards)\b/.exec(location.search) || [])[1] || null;
       try { if (pick) sessionStorage.setItem('pm_menu', pick); else pick = sessionStorage.getItem('pm_menu'); } catch (e) {}
     }
-    const lay = pick || c.menu.layout;
+    let lay = pick || c.menu.layout;
+    // The colour cards are a trial (owner, 25 Dec 2026: "these are experimental, so only visible to admin"): only the owner's
+    // login sees them (the server adds ownerView for it), by the try-out link or by the saved setting. Everyone else gets
+    // the rounded cards. The editor's own preview is the owner's too.
+    if (lay === 'pop' && !(PREVIEW || c.ownerView === true)) lay = 'list';
     if (lay !== 'pop') return lay === 'cards' ? 'cards' : 'list';
     if (menuLook.failed) return 'list';
     if (window.PMPop && menuLook.css) return 'pop';
@@ -1263,6 +1267,7 @@
     return `<div class="tabs" role="tablist" aria-label="Menu groups">${tabs}</div>
       ${g.note ? `<p class="menu-note${g.special ? ' menu-note--special' : ''}"${ed(g.notePath)}>${esc(g.note)}</p>` : ''}
       ${g.timeFrom || g.timeTo ? `<p class="menu-note">Served ${hoursText({ from: g.timeFrom, to: g.timeTo })}</p>` : ''}
+      ${popOn && !PREVIEW ? `<p class="sc-owner mp-owner">${ICON.lock}<span>Trial menu look. Only you can see it, because you are signed in as admin. Customers see the usual menu.</span></p>` : ''}
       <div class="${wrapCls}" role="tabpanel">${items || '<p class="muted">Nothing here matches the filter.</p>'}</div>`;
   }
   function menuTools(c) {
