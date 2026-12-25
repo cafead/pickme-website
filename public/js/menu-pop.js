@@ -37,7 +37,7 @@
     'ice-butter-bar': [535, 376], 'ice-butterscotch': [561, 640], 'ice-caramel': [561, 640],
     'ice-cherry': [561, 640], 'ice-choco-bar': [271, 640], 'ice-chocolate': [561, 640],
     'ice-chocolate-chip': [561, 640], 'ice-coconut': [561, 640], 'ice-cookies-and-cream': [561, 640],
-    'ice-cup': [401, 419], 'ice-imported': [640, 197], 'ice-oreo': [280, 640],
+    'ice-cup': [561, 640], 'ice-imported': [640, 197], 'ice-oreo': [280, 640],
     'ice-strawberry': [561, 640], 'ice-vanilla': [561, 640], 'iced-cappuccino': [354, 640],
     'iced-latte': [279, 514], 'iced-mocha': [341, 640], 'jasmine-tea': [246, 507],
     'long-black': [640, 635], 'masala-tea': [390, 477], 'matcha-latte': [489, 640],
