@@ -53,6 +53,7 @@ The website of Pick Me Cafe, Sigreni, Hetauda-12, Makawanpur, Nepal (open 7 AM t
 - `fillDefaults()` adds new object keys only; arrays are never merged, so per-item changes need a migration (`markFood`, `ensureSections`, `tidyEvents`), which also run after a backup restore.
 - Front end: `public/index.html` + `public/js/app.js` (site), `public/js/admin.js` (editor), `public/counter.html` (staff screen), `public/css/site.css`, `public/css/admin.css`.
 - Backups: `.zip` with `manifest.json` (kind "pick-me-backup"), `content.json`, `uploads/`, and for full backups orders, bookings, reviews, messages and `proofs/`. Restore also accepts a zip with everything inside one folder (Mac "Compress").
+- Icons (25 Dec 2026): `design-kit/` holds all Lucide icons with a small paste-in tool (`design-kit/README.md`). It is not served to visitors. Use Lucide for new icons, not emoji; swapping the emoji already on the site waits for the owner's yes.
 - Testing: run `DATA_DIR=/tmp/x ADMIN_PASSWORD=test-pass-123 PORT=3111 node server/server.js` and check pages in headless Chrome at phone and computer sizes, with reduced motion on and off.
 
 ## Version 11: accounts, points, staff alerts (27 Nov 2026)
