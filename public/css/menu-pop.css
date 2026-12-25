@@ -22,23 +22,20 @@
 .mp-word b { display: block; font-weight: inherit; }
 
 /* the photo */
-/* the top part of a card: the words, and the photo standing out above them. The photo always ends where the prices
-   begin, however many price rows an item has. */
-.mp-head { position: relative; z-index: 2; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 96px; }
-.mp-art { position: absolute; z-index: 2; right: 24px; top: -58px; bottom: 8px; width: 44%; pointer-events: none; }
+/* the top part of a card: the words, and the photo standing out above them. Every photo gets the same box on every
+   card (owner, 25 Dec 2026: "make sizes uniform"): the cut-out fits inside it and stands on its bottom edge, so a
+   tall glass and a wide cake slice take the same room however long the name or the list of prices is. */
+.mp-head { position: relative; z-index: 2; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 116px; }
+.mp-art { position: absolute; z-index: 2; right: 8px; top: -58px; width: 46%; height: 166px; pointer-events: none; }
 .mp-float { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
 .mp-float::after { content: ""; position: absolute; left: 16%; right: 16%; bottom: -7px; height: 16px; z-index: -1; background: radial-gradient(closest-side, rgba(0, 0, 0, .42), transparent); }
 .mp-cut { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 10px 10px rgba(0, 0, 0, .28)); }
-.mp--wide .mp-art { width: 59%; right: -12px; top: -48px; bottom: auto; aspect-ratio: 5 / 4; }
-.mp--wide .mp-head { min-height: 112px; }
 .mp--plain .mp-head { min-height: 74px; }
-.mp--wide .mp-body { max-width: 45%; }
-/* a wide photo (a cake slice) fills the top corner, so the heart sits at the bottom corner and the prices leave it room */
+/* a wide photo (a cake slice) reaches the top corner, so the heart sits at the bottom corner and the prices leave it room */
 .mp.mp--wide > .fav { top: auto; bottom: 12px; }
 .mp--wide > .mi-prices { padding-right: 42px; }
-.mp-ring { width: min(100%, 138px); aspect-ratio: 1; border-radius: 50%; padding: 4px; background: linear-gradient(140deg, #FFF8E8, color-mix(in srgb, var(--gold) 70%, #fff) 50%, #FFF8E8); box-shadow: 0 16px 22px -12px rgba(0, 0, 0, .55); }
+.mp-ring { width: min(100%, 142px); aspect-ratio: 1; border-radius: 50%; padding: 4px; background: linear-gradient(140deg, #FFF8E8, color-mix(in srgb, var(--gold) 70%, #fff) 50%, #FFF8E8); box-shadow: 0 16px 22px -12px rgba(0, 0, 0, .55); }
 .mp-ring .pic { width: 100%; height: 100%; border-radius: 50%; border: 0; }
-.mp-art--ring { top: -48px; }
 
 /* words and prices */
 .mp-body { position: relative; z-index: 3; max-width: 48%; padding-bottom: 12px; text-shadow: 0 1px 14px color-mix(in srgb, var(--pc) 80%, transparent); }
@@ -85,12 +82,10 @@ html.xmas:not(.xmas-no-frames) .mp { border: 1.5px solid transparent;
   .menu-pop:not(:has(.mp-art)) .mp { margin-top: 0; }
   .mp { min-height: 0; padding: 168px 22px 20px; border-radius: 34px; background: radial-gradient(120% 80% at 50% 0%, var(--pc2) 0%, var(--pc) 66%); }
   .mp-word { left: 50%; top: 92px; translate: -50% -50%; font-size: clamp(5.4rem, 12.5vw, 9rem); }
-  .mp-art, .mp--wide .mp-art, .mp-art--ring { left: 9%; right: 9%; width: auto; top: -78px; bottom: auto; height: 240px; }
-  .mp--wide .mp-art { left: 4%; right: 4%; top: -58px; height: 214px; }
-  .mp--wide .mp-body { max-width: none; }
+  .mp-art { left: 7%; right: 7%; width: auto; top: -78px; height: 236px; }
   .mp.mp--wide > .fav { top: 8px; bottom: auto; }
   .mp--wide > .mi-prices { padding-right: 0; }
-  .mp-ring { width: 196px; }
+  .mp-ring { width: 204px; }
   .mp-body { max-width: none; min-height: 0; padding-bottom: 16px; }
   .mp-body h4 { font-size: 1.5rem; }
   .mp-body p { font-size: .94rem; }
@@ -100,7 +95,7 @@ html.xmas:not(.xmas-no-frames) .mp { border: 1.5px solid transparent;
   .mp--plain .mp-word { top: 50%; }
   html.xmas:not(.xmas-no-frames) .mp { background: radial-gradient(120% 80% at 50% 0%, var(--pc2) 0%, var(--pc) 66%) padding-box, linear-gradient(120deg, var(--x-gold1), var(--x-gold2), var(--x-gold3), var(--x-gold2), var(--x-gold1)) border-box; }
   .mp-head { position: static; min-height: 0; }
-  .mp--wide .mp-head, .mp--plain .mp-head { min-height: 0; }
+  .mp--plain .mp-head { min-height: 0; }
 }
 @media (min-width: 940px) {
   .menu-pop { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
