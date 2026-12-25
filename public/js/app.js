@@ -1155,7 +1155,7 @@
     if (!tags.length) return '';
     return `<span class="marks">${tags.map((t) => (MARKS[t].icon ? `<span class="mark mark--icon" title="${MARKS[t].label}" role="img" aria-label="${MARKS[t].label}">${MARKS[t].icon}</span>` : `<span class="mark mark--${t}">${MARKS[t].label}</span>`)).join('')}</span>`;
   }
-  function itemHtml(it, base, cards, g) {
+  function itemHtml(it, base, cards, g, pop) {
     const hrs = hoursOf(it, g);
     const later = hrs && !servedNow(hrs);
     const off = it.available === false;
@@ -1167,8 +1167,21 @@
       </button>`)).join('');
     const when = hrs ? `<p class="mi-time">${later ? 'Served' : 'Today'} ${hoursText(hrs)}</p>` : '';
     const badge = it.badge ? `<span class="badge"${ed(base + '.badge')}>${esc(it.badge)}</span>` : '';
-    const text = `<h4><span${ed(base + '.name')}>${esc(it.name)}</span>${marksHtml(it)}${cards ? '' : badge}</h4>${it.desc || PREVIEW ? `<p${ed(base + '.desc')}>${esc(it.desc)}</p>` : ''}${when}`;
+    const text = `<h4><span${ed(base + '.name')}>${esc(it.name)}</span>${marksHtml(it)}${cards || pop ? '' : badge}</h4>${it.desc || PREVIEW ? `<p${ed(base + '.desc')}>${esc(it.desc)}</p>` : ''}${when}`;
     const heart = PREVIEW || !FEATURE('favourites') ? '' : `<button type="button" class="fav${favIds().includes(it.id) ? ' is-on' : ''}" data-act="fav" data-id="${esc(it.id)}" aria-pressed="${favIds().includes(it.id)}" aria-label="Favourite: ${esc(it.name)}">${ICON.heart}</button>`;
+    if (pop) {
+      // Colour cards (25 Dec 2026, /js/menu-pop.js + /css/menu-pop.css): a bold card per item, a big faded word behind,
+      // and the photo standing out of the top. A photo with a ready cut-out (no background) is shown as the cut-out;
+      // any other photo sits in a round frame, and an item without a photo is just the card.
+      const cut = window.PMPop.cut(it);
+      const art = cut
+        ? `<div class="mp-art"><div class="mp-float"><img class="mp-cut" src="${esc(cut.src)}" width="${cut.w}" height="${cut.h}" alt="${esc(it.name)}" loading="lazy" decoding="async"></div></div>`
+        : safeUrl(it.image) ? `<div class="mp-art mp-art--ring"><div class="mp-float"><div class="mp-ring">${pic(it.image, it.name, 'mi-pic')}</div></div></div>` : '';
+      return `<article class="mp${cut ? (cut.w > cut.h * 1.08 ? ' mp--wide' : '') : art ? ' mp--ring' : ' mp--plain'}${off ? ' mi--off' : ''}" style="--pc:${pop.pc};--pc2:${pop.pc2};--i:${pop.i}">
+        <div class="mp-bg" aria-hidden="true"><span class="mp-word"><b>${esc(window.PMPop.word(it.name))}</b></span></div>
+        <div class="mp-head">${art}${badge}<div class="mp-body">${text}</div></div>${heart}
+        <div class="mi-prices">${prices}</div></article>`;
+    }
     if (cards) return `<article class="mc${off ? ' mi--off' : ''}"><div class="mc-top">${pic(it.image, it.name, 'mc-pic')}${badge}${heart}</div><div class="mc-body">${text}<div class="mi-prices">${prices}</div></div></article>`;
     // Rounded card: a round photo whose edge matches the card's rounded end, then the name and prices.
     const photo = safeUrl(it.image) ? `<div class="mi-ring">${pic(it.image, it.name, 'mi-pic')}</div>` : '';
@@ -1182,10 +1195,46 @@
     return true;
   }
   const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, ' ');
+  // How the menu is shown: 'list' (rounded cards, round photo), 'cards' (tall photo cards) or 'pop' (colour cards, 25 Dec 2026).
+  // Edit website > Menu > "How items are shown"; ?menu=pop / ?menu=list / ?menu=cards tries one for the visit without saving
+  // anything. The colour cards need /js/menu-pop.js and /css/menu-pop.css, fetched the first time they are wanted: until
+  // they arrive the menu waits unseen for a moment ('wait'), and if they never arrive it shows as the rounded cards.
+  function menuLook(c) {
+    let pick = null;
+    if (!PREVIEW) {
+      pick = (/[?&]menu=(pop|list|cards)\b/.exec(location.search) || [])[1] || null;
+      try { if (pick) sessionStorage.setItem('pm_menu', pick); else pick = sessionStorage.getItem('pm_menu'); } catch (e) {}
+    }
+    const lay = pick || c.menu.layout;
+    if (lay !== 'pop') return lay === 'cards' ? 'cards' : 'list';
+    if (menuLook.failed) return 'list';
+    if (window.PMPop && menuLook.css) return 'pop';
+    if (!document.getElementById('pop-js')) {
+      const v = window.PM_V || '';
+      // both files are needed: the cards' markup without its styles would be unreadable, so either one failing means the rounded cards
+      const giveUp = () => { if (menuLook.failed || (window.PMPop && menuLook.css)) return; menuLook.failed = true; redrawMenu(); };
+      const ready = () => { if (window.PMPop && menuLook.css && !menuLook.failed) redrawMenu(); };
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `/css/menu-pop.css?v=${v}`;
+      l.onload = () => { menuLook.css = true; ready(); };
+      l.onerror = giveUp;
+      document.head.appendChild(l);
+      const sc = document.createElement('script'); sc.id = 'pop-js'; sc.src = `/js/menu-pop.js?v=${v}`;
+      sc.onload = () => { if (window.PMPop) ready(); else giveUp(); };
+      sc.onerror = giveUp;
+      setTimeout(giveUp, 4000);
+      document.head.appendChild(sc);
+    }
+    return 'wait';
+  }
   function menuPanel(c) {
     const groups = menuGroups(c);
-    const cards = c.menu.layout === 'cards';
-    const wrapCls = cards ? 'menu-cards' : 'menu-list';
+    const lay = menuLook(c);
+    const cards = lay === 'cards';
+    const popOn = lay === 'pop';
+    const wrapCls = popOn ? 'menu-pop' : cards ? 'menu-cards' : `menu-list${lay === 'wait' ? ' menu-wait' : ''}`;
+    // Colour cards: each card gets its colour here, so two neighbours never share one.
+    let popN = 0, popPrev = '';
+    const popOf = (it) => { if (!popOn) return null; const k = window.PMPop.look(it, popN, popPrev); popPrev = k.key; k.i = Math.min(popN++, 9); return k; };
     if (S.q.trim()) {
       const words = norm(S.q).split(/\s+/).filter(Boolean);
       // Items whose own name or description matches come first; if none do, items from a matching group (for example "coffee").
@@ -1195,13 +1244,13 @@
           g.items.forEach((it, ii) => {
             if (it.hidden || !passes(it)) return;
             const hay = norm(`${it.name} ${it.desc} ${(it.tags || []).map((t) => (MARKS[t] || {}).label).join(' ')}${withGroup ? ' ' + g.name : ''}`);
-            if (words.every((w) => hay.includes(w))) hits.push(itemHtml(it, `${g.path}.${ii}`, cards, g));
+            if (words.every((w) => hay.includes(w))) hits.push(itemHtml(it, `${g.path}.${ii}`, cards, g, popOf(it)));
           });
         }
         return hits;
       };
       let hits = find(false);
-      if (!hits.length) hits = find(true);
+      if (!hits.length) { popN = 0; popPrev = ''; hits = find(true); }
       return hits.length
         ? `<p class="menu-count" role="status">${hits.length} found for "${esc(S.q.trim())}"</p><div class="${wrapCls} menu-found">${hits.join('')}</div>`
         : `<p class="menu-count" role="status">Nothing found for "${esc(S.q.trim())}". Try another word, like latte or cheesecake.</p>`;
@@ -1210,7 +1259,7 @@
     if (!g) return '<p class="muted">The menu is being updated.</p>';
     S.tab = g.id;
     const tabs = groups.map((x) => `<button type="button" role="tab" aria-selected="${x.id === g.id}" class="tab${x.id === g.id ? ' is-on' : ''}${x.special ? ' tab--special' : ''}" data-act="tab" data-id="${esc(x.id)}">${x.special ? '<i aria-hidden="true">✦</i> ' : ''}${esc(x.name)}</button>`).join('');
-    const items = g.items.map((it, ii) => (it.hidden || !passes(it) ? '' : itemHtml(it, `${g.path}.${ii}`, cards, g))).join('');
+    const items = g.items.map((it, ii) => (it.hidden || !passes(it) ? '' : itemHtml(it, `${g.path}.${ii}`, cards, g, popOf(it)))).join('');
     return `<div class="tabs" role="tablist" aria-label="Menu groups">${tabs}</div>
       ${g.note ? `<p class="menu-note${g.special ? ' menu-note--special' : ''}"${ed(g.notePath)}>${esc(g.note)}</p>` : ''}
       ${g.timeFrom || g.timeTo ? `<p class="menu-note">Served ${hoursText({ from: g.timeFrom, to: g.timeTo })}</p>` : ''}
@@ -1241,6 +1290,7 @@
     p.innerHTML = menuPanel(S.c);
     if (PREVIEW) setInline();
     centreTab(left);
+    if (window.PMPop) window.PMPop.mount(p);
   }
   // On phones the tabs scroll sideways: the chosen one slides to the middle, so the next group shows beside it.
   function centreTab(from) {
@@ -1641,6 +1691,7 @@
     document.documentElement.dataset.page = PAGE;
     $('#app').innerHTML = nav(c) + `<main class="page page--${PAGE}">` + pageSections(c).map((s) => R[s.id](c)).join('') + '</main>' + footer(c);
     initSliders();
+    if (window.PMPop) window.PMPop.mount($('#menu-panel'));
     $$('[data-bsp]', $('#app')).forEach((el) => BS.mount(el, { name: el.dataset.bsp, value: el.dataset.value }));
     saveCart();
     cakeTotal();
@@ -2864,6 +2915,7 @@
       if (inCart) openLayer(cartHtml(), { same: true });
       toast(`${f.item.name} added to your order`);
       bump();
+      if (window.PMPop && !inCart) { try { window.PMPop.added(el); } catch (e) { /* only a flourish */ } }
     },
     filter(el) {
       S.filter = S.filter === el.dataset.id ? '' : el.dataset.id;
