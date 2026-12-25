@@ -65,16 +65,9 @@
 .mp > .fav.is-on { color: #FF8C93; }
 .mp :focus-visible { outline-color: #fff; }
 
-/* Christmas look (owner: the garland and gold frames stay): a gold foil edge, and the garland along the top behind the photo */
+/* Christmas look: a gold foil edge only. No garland on these cards (owner, 25 Dec 2026: "Remove christmas garland in this menu too"). */
 html.xmas:not(.xmas-no-frames) .mp { border: 1.5px solid transparent;
   background: radial-gradient(130% 105% at 84% 0%, var(--pc2) 0%, var(--pc) 64%) padding-box, linear-gradient(120deg, var(--x-gold1), var(--x-gold2), var(--x-gold3), var(--x-gold2), var(--x-gold1)) border-box; }
-html.xmas:not(.xmas-no-frames) .mp::before { content: ""; position: absolute; z-index: 1; left: 22px; right: 46%; top: -20px; height: 42px; background: var(--x-gar1, var(--x-gar)) left center / auto 100% repeat-x; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .2)); }
-html.xmas .mp:nth-child(6n+2)::before { background-image: var(--x-gar2, var(--x-gar)); }
-html.xmas .mp:nth-child(6n+3)::before { background-image: var(--x-gar3, var(--x-gar)); }
-html.xmas .mp:nth-child(6n+4)::before { background-image: var(--x-gar4, var(--x-gar)); }
-html.xmas .mp:nth-child(6n+5)::before { background-image: var(--x-gar5, var(--x-gar)); }
-html.xmas .mp:nth-child(6n)::before { background-image: var(--x-gar6, var(--x-gar)); }
-html.xmas:not(.xmas-no-frames) .mp .badge { margin-top: 8px; }
 
 /* small phones */
 @media (max-width: 374px) {
@@ -106,8 +99,6 @@ html.xmas:not(.xmas-no-frames) .mp .badge { margin-top: 8px; }
   .menu-pop:has(.mp-art) .mp--plain .mp-word { top: 92px; }
   .mp--plain .mp-word { top: 50%; }
   html.xmas:not(.xmas-no-frames) .mp { background: radial-gradient(120% 80% at 50% 0%, var(--pc2) 0%, var(--pc) 66%) padding-box, linear-gradient(120deg, var(--x-gold1), var(--x-gold2), var(--x-gold3), var(--x-gold2), var(--x-gold1)) border-box; }
-  html.xmas:not(.xmas-no-frames) .mp::before { left: 14px; right: 14px; top: -16px; height: 38px; background-position: center; }
-  html.xmas:not(.xmas-no-frames) .mp .badge { margin-top: 0; }
   .mp-head { position: static; min-height: 0; }
   .mp--wide .mp-head, .mp--plain .mp-head { min-height: 0; }
 }
