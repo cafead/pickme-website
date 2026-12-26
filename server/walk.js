@@ -9,6 +9,9 @@
  * - /admin/walk/ sends the owner to /admin/walk/<version>/. The version is in the address because Cloudflare tells
  *   browsers to keep .js files for 4 hours whatever we say: a new upload has new addresses, so it shows at once.
  *   Every file asks for the owner login; anyone else gets "Please log in.".
+ * - One section for both (owner, 26 Dec 2026: "these 2 were planned to be same"): the dashboard has one tile, which opens
+ *   /admin/walk/. Until the first ZIP is here that leads to the garden walkthrough (garden.js); after that a new build
+ *   always takes the place of the one before, never a new tile. The garden page and its notes stay at /admin/garden/.
  * - The looks someone chooses stay in their own browser. Nothing is saved here.
  * - walk.json { current, previous, files, bytes, at }. Not in the website backups (the ZIP is the copy).
  */
@@ -74,10 +77,10 @@ ${on ? `<p>The 3D cafe is on the server: ${d.files} files, ${(d.bytes / 1048576)
     : '<p><strong>The 3D cafe is not on the server yet.</strong> Choose the file walk-site.zip and press Upload. Only owner logins can open it.</p>'}
 <input type="file" id="zip" accept=".zip,application/zip" aria-label="The ZIP file of the 3D cafe">
 <button type="button" class="b" id="go">Upload</button>${on ? '<a class="b q" href="/admin/walk/">Open the 3D cafe</a>' : ''}
-<p id="msg" role="status" aria-live="polite"></p><p><small>Only upload the ZIP made for this page: what is in it runs inside your owner login.</small></p>`, UPLOAD_JS);
+<p id="msg" role="status" aria-live="polite"></p><p><small>Only upload the ZIP made for this page: what is in it runs inside your owner login.</small></p><p><a href="/admin/garden/">The earlier garden walkthrough and its notes</a></p>`, UPLOAD_JS);
   }
   app.get('/admin/walk/upload', pageHeaders, adminPage, (req, res) => uploadPage(res));
-  app.get(['/admin/walk', '/admin/walk/'], pageHeaders, adminPage, (req, res) => (ready() ? res.redirect(302, home()) : uploadPage(res)));
+  app.get(['/admin/walk', '/admin/walk/'], pageHeaders, adminPage, (req, res) => res.redirect(302, ready() ? home() : '/admin/garden/'));
   app.get('/admin/walk/:version/*', pageHeaders, (req, res, next) => (req.params[0] ? admin(req, res, next) : adminPage(req, res, next)), async (req, res) => {
     const none = () => res.status(404).type('txt').send('Not found.');
     if (!known(req.params.version)) return req.params[0] ? none() : res.redirect(302, '/admin/walk/'); // an old address: the newest one

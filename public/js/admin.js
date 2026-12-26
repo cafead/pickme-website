@@ -1457,8 +1457,7 @@
   const OWNER_TILES = [
     ['/admin/studio', '🎨', 'Design studio', 'Posts, stories, flyers and 10-second reels from templates'],
     ['/admin/letters', '✒️', 'Letters', 'Write on the letterhead, signed and stamped; keep scans'],
-    ['/admin/walk/', '🚶', '3D cafe', 'Walk through the cafe and garden in 3D and try other looks (private)'],
-    ['/admin/garden/', '🌿', 'Garden design', 'The 3D garden walkthrough and the notes on it (private)'],
+    ['/admin/walk/', '🚶', '3D cafe and garden', 'Walk through the cafe and garden in 3D (private)'],
     ['security', '👥', 'Staff and security', 'Staff logins, riders, your password'],
     ['history', '🗂️', 'History and backup', 'Older versions, backups, activity log'],
   ];
