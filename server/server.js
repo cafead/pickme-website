@@ -2447,6 +2447,8 @@ STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DA
 require('./garden')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
 // The walkable 3D cafe (26 Dec 2026): owner only, page /admin/walk/. Its files live in DATA_DIR/walk/, never in this repository.
 require('./walk')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
+// The weather and the sun at the cafe for that page (free, MET Norway).
+require('./weather')({ app, admin, place: () => { const a = content.get().seo || {}; return { lat: Number(a.lat) || 27.415735, lng: Number(a.lng) || 84.985909 }; } });
 // opts.light (13 Dec 2026, the nightly automatic backup): every record of every part (billing, cash, supplies, Fonepay,
 // referrals, letters...) but no photos, payment screenshots or scanned letters, so it stays small enough for email.
 // The nightly backup used to hold only the website, orders, bookings, reviews, messages, accounts and points.
