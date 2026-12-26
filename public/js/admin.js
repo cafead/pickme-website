@@ -213,7 +213,7 @@
     { title: 'Event calendar and reminders', scroll: 'events', custom: calendarPanel, note: 'Days that sell themed cakes. You get a reminder at the top of admin before each one (2 weeks by default). Press "Make the event" to start one with the right text and dates; then add photos and special items. Pick a matching photo border under "Colours, fonts and sizes". Days that move every year need this year\'s date typed in.' },
     { title: 'Menu, prices and food photos', scroll: 'menu', note: 'Each group is a tab on the site. Open a group to edit its items.', fields: [
       f('menu.script', 'Handwritten line'), f('menu.title', 'Title'), f('menu.note', 'Note under the title'),
-      f('menu.layout', 'How items are shown', 'select', { options: () => [['list', 'Rounded cards with a round photo'], ['cards', 'Tall cards with large photos'], ['pop', 'Colour cards with the photo standing out (trial: only you see it, signed in as admin)']] }),
+      f('menu.layout', 'How items are shown', 'select', { options: () => [['list', 'Rounded cards with a round photo'], ['cards', 'Tall cards with large photos'], ['pop', 'Colour cards with the photo standing out (customers see it only while its switch on the dashboard is on)']] }),
       f('menu.search', 'Show the search box above the menu', 'toggle'),
       f('menu.showEvents', 'On the menu page, show "Happening at Pick Me" (events that are showing) under the menu', 'toggle'),
       f('menu.marks.show', 'Show food marks (veg, non-veg, eggless...) on items', 'toggle'),
@@ -1457,6 +1457,7 @@
   const OWNER_TILES = [
     ['/admin/studio', '🎨', 'Design studio', 'Posts, stories, flyers and 10-second reels from templates'],
     ['/admin/letters', '✒️', 'Letters', 'Write on the letterhead, signed and stamped; keep scans'],
+    ['/admin/walk/', '🚶', '3D cafe', 'Walk through the cafe and garden in 3D and try other looks (private)'],
     ['/admin/garden/', '🌿', 'Garden design', 'The 3D garden walkthrough and the notes on it (private)'],
     ['security', '👥', 'Staff and security', 'Staff logins, riders, your password'],
     ['history', '🗂️', 'History and backup', 'Older versions, backups, activity log'],
@@ -1473,9 +1474,60 @@
       h('p', { class: 'pk-home-date' }, `${BS.label(BS.todayAD())} · You see everything. Staff see only orders and billing.`),
       h('div', { id: 'pk-greet' }),
       xmasSwitch(),
+      popSwitch(),
       h('div', { class: 'pk-tiles' }, ...TILES.map(tile)),
       h('h2', { class: 'pk-home-sub' }, 'Owner only'),
       h('div', { class: 'pk-tiles' }, ...OWNER_TILES.map(tile)));
+  }
+  // Saves one setting straight from the dashboard. change(next) edits the last saved website and gives back a function that
+  // makes the same edit in the open editor, so unsaved edits there stay as they are.
+  async function quickSave(btn, change, note, said, draw) {
+    btn.disabled = true;
+    const next = JSON.parse(A.saved);
+    const apply = change(next);
+    try {
+      const r = await fetch(`/api/admin/content?note=${encodeURIComponent(note)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 401) return login();
+      if (r.status === 409) { btn.disabled = false; return flash('The website was saved from another device. Reload this page, then try again.', true); }
+      if (!r.ok) { btn.disabled = false; return flash(data.error || 'Could not switch it. Please try again.', true); }
+      next._rev = data.rev;
+      A.saved = JSON.stringify(next);
+      apply();
+      A.content._rev = data.rev;
+      status();
+      draw();
+      flash(said);
+    } catch (e) { btn.disabled = false; flash('Could not switch it. Please check the internet and try again.', true); }
+  }
+  // 26 Dec 2026 (owner: "the new menu should be also selectable or turned on off from dashboard"): the Colour cards menu.
+  // On = every visitor gets it (menu.layout 'pop' + menu.popLive). Off = back to the look before it (menu.layoutBefore).
+  function popSwitch() {
+    const box = h('section', { class: 'pk-xmas', 'aria-label': 'Colour cards menu' });
+    const draw = () => {
+      const m = JSON.parse(A.saved || '{}').menu || {};
+      const on = m.layout === 'pop' && m.popLive === true;
+      const btn = h('button', { type: 'button', class: `pk-xmas-btn${on ? ' is-on' : ''}`, role: 'switch', 'aria-checked': String(on), 'aria-label': 'Colour cards menu', onclick: () => flip(!on, btn) },
+        h('span', { class: 'pk-xmas-knob', 'aria-hidden': 'true' }), on ? 'On' : 'Off');
+      box.replaceChildren(
+        h('div', { class: 'pk-xmas-text' }, h('strong', {}, 'Colour cards menu'),
+          h('span', {}, on ? 'Every visitor sees the new menu on the website.' : 'Visitors see the usual menu.'),
+          h('span', { class: 'pk-xmas-small' }, h('a', { href: '/menu?menu=pop', target: '_blank', rel: 'noopener' }, 'Look at the new menu'), on ? '' : ' (only you can see it)')),
+        btn);
+    };
+    const flip = (on, btn) => quickSave(btn, (next) => {
+      const set = (m) => {
+        if (on) { if (m.layout !== 'pop') m.layoutBefore = m.layout || 'list'; m.layout = 'pop'; m.popLive = true; }
+        else { m.layout = m.layoutBefore || 'list'; m.popLive = false; }
+      };
+      set(next.menu);
+      return () => set(A.content.menu);
+    }, on ? 'Colour cards menu switched on' : 'Colour cards menu switched off',
+    on ? 'The new menu is on for every visitor.' : 'The new menu is off. Visitors see the usual menu.', draw);
+    draw();
+    return box;
   }
   // 14 Dec 2026: one-tap Christmas look switch on the dashboard. It saves only the Christmas setting,
   // so unsaved edits in the editor stay as they are.
@@ -1499,9 +1551,7 @@
           h('span', { class: 'pk-xmas-small' }, 'One tap switches it for everyone. Look, dates and decorations: Edit website > Christmas look.')),
         btn);
     };
-    const flip = async (on, btn) => {
-      btn.disabled = true;
-      const next = JSON.parse(A.saved);
+    const flip = (on, btn) => quickSave(btn, (next) => {
       const x = Object.assign({}, next.christmas);
       const today = BS.todayAD();
       x.on = on;
@@ -1510,23 +1560,9 @@
         if (!x.to || today > x.to) x.to = addDays(today, 21);
       }
       next.christmas = x;
-      try {
-        const r = await fetch(`/api/admin/content?note=${encodeURIComponent(on ? 'Christmas look switched on' : 'Christmas look switched off')}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
-        });
-        const data = await r.json().catch(() => ({}));
-        if (r.status === 401) return login();
-        if (r.status === 409) { btn.disabled = false; return flash('The website was saved from another device. Reload this page, then try again.', true); }
-        if (!r.ok) { btn.disabled = false; return flash(data.error || 'Could not switch it. Please try again.', true); }
-        next._rev = data.rev;
-        A.saved = JSON.stringify(next);
-        A.content.christmas = Object.assign({}, A.content.christmas, x);
-        A.content._rev = data.rev;
-        status();
-        draw();
-        flash(on ? 'Christmas look is on for every visitor.' : 'Christmas look is off. Visitors see your normal look.');
-      } catch (e) { btn.disabled = false; flash('Could not switch it. Please check the internet and try again.', true); }
-    };
+      return () => { A.content.christmas = Object.assign({}, A.content.christmas, x); };
+    }, on ? 'Christmas look switched on' : 'Christmas look switched off',
+    on ? 'Christmas look is on for every visitor.' : 'Christmas look is off. Visitors see your normal look.', draw);
     draw();
     return box;
   }
