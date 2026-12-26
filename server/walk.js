@@ -12,7 +12,7 @@
  * - One section for both (owner, 26 Dec 2026: "these 2 were planned to be same"): the dashboard has one tile, which opens
  *   /admin/walk/. Until the first ZIP is here that leads to the garden walkthrough (garden.js); after that a new build
  *   always takes the place of the one before, never a new tile. The garden page and its notes stay at /admin/garden/.
- * - The looks someone chooses stay in their own browser. Nothing is saved here.
+ * - The looks someone chooses stay in their own browser. Nothing is saved here. Calls between the owners: together.js.
  * - walk.json { current, previous, files, bytes, at }. Not in the website backups (the ZIP is the copy).
  */
 const fs = require('fs');
@@ -90,7 +90,9 @@ ${on ? `<p>The 3D cafe is on the server: ${d.files} files, ${(d.bytes / 1048576)
     let real = '', root = '';
     try { root = await fs.promises.realpath(folder(req.params.version)); real = await fs.promises.realpath(path.join(root, ...f.parts)); } catch { return none(); }
     if (!real.startsWith(root + path.sep)) return none();
-    res.set('Content-Security-Policy', CSP);
+    // The live line of together.js: older iPhones do not count wss: as 'self', so the address is written out.
+    const host = String(req.headers.host || '');
+    res.set('Content-Security-Policy', /^[a-z0-9.:-]+$/i.test(host) ? CSP.replace("connect-src 'self'", `connect-src 'self' wss://${host}`) : CSP);
     res.type(f.type).sendFile(path.relative(root, real), { root, dotfiles: 'deny', cacheControl: false }, (e) => { if (e && !res.headersSent) none(); });
   });
 

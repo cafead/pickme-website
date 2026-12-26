@@ -2447,6 +2447,11 @@ STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DA
 require('./garden')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
 // The walkable 3D cafe (26 Dec 2026): owner only, page /admin/walk/. Its files live in DATA_DIR/walk/, never in this repository.
 require('./walk')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
+// Both owners in it together: call, voice, walking and sitting, recordings and the list of changes (owner logins only).
+const TOGETHER = require('./together')({
+  app, Store, str, bad, admin, audit, who, DATA_DIR, express, readSession, PUBLIC_HOST,
+  ring: (to, title, body) => DELIV.push(DELIV.tokens.get().filter((t) => t.kind === 'staff' && t.staffId === 'owner' && Boolean(t.oid) === (to === 'dipendra')), title, body, { kind: 'owner', channel: 'alarm' }),
+});
 // The weather and the sun at the cafe for that page (free, MET Norway).
 require('./weather')({ app, admin, place: () => { const a = content.get().seo || {}; return { lat: Number(a.lat) || 27.415735, lng: Number(a.lng) || 84.985909 }; } });
 // opts.light (13 Dec 2026, the nightly automatic backup): every record of every part (billing, cash, supplies, Fonepay,
@@ -2666,4 +2671,5 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   } catch (e) { console.error('Could not use the backup in seed/:', e.message); }
 })();
 
-app.listen(PORT, () => console.log(`Pick Me Cafe is running on port ${PORT}. Data folder: ${DATA_DIR}`));
+const server = app.listen(PORT, () => console.log(`Pick Me Cafe is running on port ${PORT}. Data folder: ${DATA_DIR}`));
+TOGETHER.attach(server);
