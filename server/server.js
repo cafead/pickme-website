@@ -1150,8 +1150,8 @@ const publicContent = (req) => {
   }
   return out;
 };
-// ownerView (25 Dec 2026, owner: "these are experimental, so only visible to admin"): only the owner's login gets it, and the
-// website shows the trial "colour cards" menu look to nobody else, by the try-out link or by the saved setting.
+// ownerView (25 Dec 2026, owner: "these are experimental, so only visible to admin"): only the owner's login gets it. The
+// website shows the "colour cards" menu look to nobody else until the owner switches it on from the dashboard (menu.popLive).
 app.get('/api/content', (req, res) => res.json(Object.assign({}, publicContent(req), isOwnerReq(req) ? { ownerView: true } : {}, { soldOut: soldOutNow(), deliveryOff: Boolean(TEAM && TEAM.deliveryOff()), tables: tableCount(), sms: Boolean(CUST && CUST.smsOn && CUST.smsOn()) })));
 app.get('/api/reviews', (req, res) => {
   res.json(reviews.get().filter((r) => r.approved).map(({ id, name, rating, text, favorite, source, createdAt }) => ({ id, name, rating, text, favorite, source, createdAt })));
@@ -2445,6 +2445,8 @@ LETTERS = require('./letters')({ app, Store, json, str, bad, admin, audit, who, 
 STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR, UPLOADS, content, express });
 // Garden design (24 Dec 2026): owner only, page /admin/garden/. The private page lives in DATA_DIR/garden/, never in this repository.
 require('./garden')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
+// The walkable 3D cafe (26 Dec 2026): owner only, page /admin/walk/. Its files live in DATA_DIR/walk/, never in this repository.
+require('./walk')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
 // opts.light (13 Dec 2026, the nightly automatic backup): every record of every part (billing, cash, supplies, Fonepay,
 // referrals, letters...) but no photos, payment screenshots or scanned letters, so it stays small enough for email.
 // The nightly backup used to hold only the website, orders, bookings, reviews, messages, accounts and points.
