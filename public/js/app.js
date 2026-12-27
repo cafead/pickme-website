@@ -22,6 +22,8 @@
   const safeUrl = (u) => (/^(https?:\/\/|\/(?!\/)|#)/i.test(u || '') ? u : '');
   const rs = (n) => 'Rs. ' + Number(n || 0).toLocaleString('en-IN');
   const digits = (s) => String(s || '').replace(/\D/g, '');
+  // A phone number as people type it (spaces, dashes, dots, brackets, Nepali digits) made plain; server.js does the same.
+  const plainPhone = (s) => String(s || '').replace(/[०-९]/g, (c) => c.charCodeAt(0) - 0x966).replace(/[\s().\-\/\u2010-\u2015\u200b-\u200f\u202a-\u202e]/g, '');
   // In the admin preview, text carries its content path so it can be edited in place.
   const ed = (p) => (PREVIEW ? ` data-edit="${p}"` : '');
 
@@ -2795,6 +2797,11 @@
     const buttons = Array.from(form.querySelectorAll('button[type=submit]'));
     buttons.forEach((x) => { x.disabled = true; });
     say('');
+    // Table bookings and orders: the button says what is happening until the answer comes.
+    const kind = form.dataset.form;
+    const label = kind === 'booking' || kind === 'checkout' ? $('button[type=submit] span', form) : null;
+    const was = label && label.textContent;
+    if (label) { d.phone = plainPhone(d.phone); label.textContent = 'Sending…'; }
     try {
       const ok = await FORMS[form.dataset.form](d, form);
       if (ok) say(ok, true);
@@ -2802,6 +2809,8 @@
       say(err.message);
     } finally {
       buttons.forEach((x) => { x.disabled = false; });
+      if (label) label.textContent = was;
+      if (kind === 'checkout') paintSlot();
     }
   });
   document.addEventListener('change', (e) => {

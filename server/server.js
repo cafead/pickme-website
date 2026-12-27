@@ -1286,6 +1286,8 @@ function checkSchedule(date, time, minLeadHours) {
   return null;
 }
 const PHONE = /^\+?\d[\d\s-]{6,17}$/;
+// A phone number as people type it (spaces, dashes, dots, brackets, Nepali digits) made plain; public/js/app.js does the same.
+const plainPhone = (p) => String(p || '').replace(/[०-९]/g, (c) => c.charCodeAt(0) - 0x966).replace(/[\s().\-\/\u2010-\u2015\u200b-\u200f\u202a-\u202e]/g, '');
 // Straight-line distance in km between two map points (for the delivery area).
 // Version 2.0.1 (owner, 2 Dec 2026): delivery costs Rs 150 up to 9 km from the cafe and Rs 250 further (9 km: owner, 23 Dec).
 // payment.deliveryFee (near), payment.farFee and payment.farKm (Admin > Payment QR codes and delivery). The distance is
@@ -1355,7 +1357,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, onceOnly(orders, or
   const c = content.get();
   const type = TYPE_LABEL[b.type] ? b.type : 'dinein';
   const name = str(b.name, 80);
-  const phone = str(b.phone, 20);
+  const phone = str(plainPhone(b.phone), 20);
   // 13 Dec 2026 (owner): every online order leaves a phone number, at the cafe too (an order came in with no contact).
   if (!PHONE.test(phone)) return bad(res, 'Please enter your phone number so we can reach you.');
   // 13 Dec 2026 (owner): the ways of ordering switched off in admin are refused, except a table-QR guest ordering
@@ -1780,7 +1782,7 @@ app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, onceOnly(bookin
   const b = req.body || {};
   const c = content.get();
   const name = str(b.name, 80);
-  const phone = str(b.phone, 20);
+  const phone = str(plainPhone(b.phone), 20);
   const people = Math.round(Number(b.people)) || 2;
   if (!phone) return bad(res, 'Please enter your phone number so we can confirm your table.');
   if (!PHONE.test(phone)) return bad(res, 'That phone number does not look right. Please check it.');
