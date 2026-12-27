@@ -19,6 +19,9 @@
  *   (without it Gemini makes the list). TALKS_MONTHLY_USD (default 3) is the most a month may cost.
  * - The list is a suggestion. The owners approve, change or drop each line. Nothing here starts a build.
  * - walk-talks.json { talks[], free, month, usd }.
+ * - Two places since 27 Dec 2026 (owner: "cant i make call and cant we talk together in new cafe?"): PLACES below, the same
+ *   ones as in walk.js. Each has its own live line, call, folder and list of talks, so somebody in one cafe is never seen in
+ *   the other. Only the money is one: the free Google switch and the monthly limit are kept in the first place's file.
  */
 const fs = require('fs');
 const path = require('path');
@@ -98,12 +101,35 @@ const LIST_SCHEMA = {
   },
 };
 
+const PLACES = [
+  { name: '3D cafe', dir: 'walk-talks', file: 'walk-talks.json', page: '/admin/walk/', api: '/api/admin/walk' },
+  { name: 'new cafe', dir: 'walk-new-cafe-talks', file: 'walk-new-cafe-talks.json', page: '/admin/new-cafe/', api: '/api/admin/new-cafe' },
+];
+
 module.exports = function together(x) {
+  const lines = {};
+  let purse = null; // the first place's file also holds the money of both
+  for (const P of PLACES) { const c = cafe(x, P, purse); purse = purse || c.store; lines[`${P.api}/live`] = c.upgrade; }
+  function attach(server) {
+    server.on('upgrade', (req, socket, head) => {
+      const no = (code) => { socket.end(`HTTP/1.1 ${code}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
+      socket.on('error', () => {});
+      const url = String(req.url).split('?')[0];
+      if (!Object.hasOwn(lines, url)) return no('404 Not Found');
+      lines[url](req, socket, head, no);
+    });
+  }
+  return { attach };
+};
+
+function cafe(x, P, first) {
   const { app, Store, str, bad, admin, audit, who, DATA_DIR, express, readSession, ring, PUBLIC_HOST } = x;
-  const DIR = path.join(DATA_DIR, 'walk-talks');
+  const DIR = path.join(DATA_DIR, P.dir);
   fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
-  const store = new Store('walk-talks.json', { talks: [], free: false, month: '', usd: 0 });
+  const store = new Store(P.file, { talks: [], free: false, month: '', usd: 0 });
+  const purse = first || store;
   const save = () => store.set(store.get());
+  const savePurse = () => purse.set(purse.get());
   const talkOf = (id) => store.get().talks.find((t) => t.id === id);
   const fileOf = (id, p) => path.join(DIR, `${id}.${p}`);
   const sizeOf = (id, p) => { try { return fs.statSync(fileOf(id, p)).size; } catch { return 0; } };
@@ -137,7 +163,7 @@ module.exports = function together(x) {
     setTimeout(() => { if (call && call.id === id && call.state === 'ring') endCall('missed'); }, RING_MS).unref();
     tell('ring', from);
     // Not on the page: the other owner's phone is told through the staff app, when it is signed in there.
-    if (!live[other(from)] && ring) try { ring(other(from), `${names[from]} is calling you`, 'Open the 3D cafe: pickmecafe.com.np/admin/walk/'); } catch (e) { console.error('3D cafe call: push failed:', e.message); }
+    if (!live[other(from)] && ring) try { ring(other(from), `${names[from]} is calling you`, `Open the ${P.name}: ${PUBLIC_HOST}${P.page}`); } catch (e) { console.error('3D cafe call: push failed:', e.message); }
   }
   async function answer(p) {
     if (!call || call.state !== 'ring' || p === call.from) return;
@@ -288,41 +314,36 @@ module.exports = function together(x) {
     tell('came', p);
     if (call && call.state === 'on') iceServers().then((servers) => both({ t: 'ice', servers, again: true }));
   }
-  function attach(server) {
-    server.on('upgrade', (req, socket, head) => {
-      const no = (code) => { socket.end(`HTTP/1.1 ${code}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
-      socket.on('error', () => {});
-      if (String(req.url).split('?')[0] !== '/api/admin/walk/live') return no('404 Not Found');
-      // Only our own pages may open the line: a page of another site would bring the owner's cookie along.
-      let from = ''; try { from = new URL(String(req.headers.origin || '')).host.toLowerCase(); } catch { /* none */ }
-      if (!from || (from !== String(req.headers.host || '').toLowerCase() && from !== PUBLIC_HOST)) return no('403 Forbidden');
-      const s = readSession(req);
-      if (!s || s.role !== 'admin') return no('401 Unauthorized');
-      wss.handleUpgrade(req, socket, head, (sock) => connect(sock, req, s));
-    });
+  function upgrade(req, socket, head, no) {
+    // Only our own pages may open the line: a page of another site would bring the owner's cookie along.
+    let from = ''; try { from = new URL(String(req.headers.origin || '')).host.toLowerCase(); } catch { /* none */ }
+    if (!from || (from !== String(req.headers.host || '').toLowerCase() && from !== PUBLIC_HOST)) return no('403 Forbidden');
+    const s = readSession(req);
+    if (!s || s.role !== 'admin') return no('401 Unauthorized');
+    wss.handleUpgrade(req, socket, head, (sock) => connect(sock, req, s));
   }
 
   /* ---------- talks: list, listen, delete, the list of changes ---------- */
   const month = () => new Date().toISOString().slice(0, 7);
-  const spent = () => (store.get().month === month() ? store.get().usd : 0);
+  const spent = () => (purse.get().month === month() ? purse.get().usd : 0);
   const limit = () => { const n = Number(process.env.TALKS_MONTHLY_USD); return Number.isFinite(n) && n >= 0 && env('TALKS_MONTHLY_USD') ? n : 3; };
-  function spend(usd) { const d = store.get(); if (d.month !== month()) { d.month = month(); d.usd = 0; } d.usd += usd; }
+  function spend(usd) { const d = purse.get(); if (d.month !== month()) { d.month = month(); d.usd = 0; } d.usd += usd; if (purse !== store) savePurse(); }
   function listener() { // which Google key may be used
     if (env('TALKS_GEMINI_KEY')) return { key: env('TALKS_GEMINI_KEY'), paid: true, model: env('TALKS_GEMINI_MODEL') || 'gemini-3.8-flash' };
-    if (env('GEMINI_FREE_KEY') && store.get().free) return { key: env('GEMINI_FREE_KEY'), paid: false, model: env('GEMINI_FREE_MODEL') || 'gemini-3.5-flash' };
+    if (env('GEMINI_FREE_KEY') && purse.get().free) return { key: env('GEMINI_FREE_KEY'), paid: false, model: env('GEMINI_FREE_MODEL') || 'gemini-3.5-flash' };
     return null;
   }
   const claudeKey = () => env('ANTHROPIC_API_KEY');
   // A little more than it has cost in practice: every second of the talk counted as speech.
   const guess = (sec) => (listener() && listener().paid ? sec * (32 * 1.5 + 8 * 7.5) / 1e6 : 0) + (claudeKey() ? 0.06 + sec * 0.00004 : 0);
   const view = (t) => ({ id: t.id, at: t.at, sec: t.sec, voice: t.voice, recording: t.recording, written: Boolean(t.turns), summary: t.summary, list: t.list, marks: t.marks.filter((k) => k.kind === 'tried').length, job: t.job, cost: Math.round(guess(t.sec) * 100) / 100 });
-  const listen = () => ({ on: Boolean(listener()), paid: Boolean(env('TALKS_GEMINI_KEY')), canFree: Boolean(env('GEMINI_FREE_KEY')), free: Boolean(store.get().free), claude: Boolean(claudeKey()), usd: Math.round(spent() * 100) / 100, limit: limit() });
+  const listen = () => ({ on: Boolean(listener()), paid: Boolean(env('TALKS_GEMINI_KEY')), canFree: Boolean(env('GEMINI_FREE_KEY')), free: Boolean(purse.get().free), claude: Boolean(claudeKey()), usd: Math.round(spent() * 100) / 100, limit: limit() });
   const find = (req, res, next) => { req.talk = talkOf(String(req.params.id)); if (!req.talk) return res.status(404).json({ error: 'This talk is not there any more.' }); next(); };
-  const R = '/api/admin/walk/talks';
+  const R = `${P.api}/talks`;
   app.get(R, admin, (req, res) => { res.set('Cache-Control', 'private, no-store'); res.json({ talks: store.get().talks.map(view), text: listen(), relay: Boolean(env('TURN_KEY_ID') && env('TURN_KEY_API_TOKEN')) }); });
   app.get(`${R}/:id`, admin, find, (req, res) => { res.set('Cache-Control', 'private, no-store'); res.json(Object.assign(view(req.talk), { turns: req.talk.turns || [] })); });
   const json = express.json({ limit: '20kb' });
-  app.post(`${R}/free`, admin, json, async (req, res) => { store.get().free = req.body && req.body.on === true; await save(); audit(who(req), 'walk-talk-free-google', store.get().free ? 'on' : 'off'); res.json(listen()); });
+  app.post(`${R}/free`, admin, json, async (req, res) => { purse.get().free = req.body && req.body.on === true; await savePurse(); audit(who(req), 'walk-talk-free-google', purse.get().free ? 'on' : 'off'); res.json(listen()); });
 
   app.get(`${R}/:id/voice.wav`, admin, find, async (req, res) => {
     const t = req.talk; if (!t.voice || t.recording) return res.status(404).json({ error: 'There is no recording.' });
@@ -361,7 +382,7 @@ module.exports = function together(x) {
     if (req.query.only !== 'voice') { const d = store.get(); d.talks = d.talks.filter((q) => q !== t); if (call && call.talkId === t.id) call.talkId = ''; }
     await save(); audit(who(req), 'walk-talk-deleted', req.query.only === 'voice' ? 'recording only' : 'all of it');
     // The copy that Store keeps of the file as it was must not hold the deleted words either.
-    await fs.promises.rm(path.join(DATA_DIR, 'walk-talks.json.prev'), { force: true });
+    await fs.promises.rm(path.join(DATA_DIR, `${P.file}.prev`), { force: true });
     res.json({ ok: true });
   });
   app.post(`${R}/:id/list`, admin, find, json, async (req, res) => {
@@ -478,5 +499,5 @@ module.exports = function together(x) {
       id: crypto.randomBytes(4).toString('hex'), text: str(i.text, 600), where: str(i.where, 80), at: num(i.at, 0, MAX_SEC), decided: i.decided === true, question: str(i.question, 300), state: 'open', from: 'talk',
     })));
   }
-  return { attach, turnsOf };
+  return { upgrade, store };
 };
