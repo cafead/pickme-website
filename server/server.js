@@ -471,6 +471,40 @@ function points2(data) {
   return true;
 }
 if (points2(content.data)) { content.data._rev = (content.data._rev || 1) + 1; content.set(content.data); }
+// Fewer small headings on the website (owner, 27 Dec 2026, "All"): the handwritten line above each section title and the
+// moving strip under the top photo repeated the title, so they go; "Welcome to" and the school's line stay. Changed once,
+// and only where the words were still the first ones, so anything typed in the editor stays. The events and menu lines
+// are kept for the phone app, which shows them (the website leaves them out itself, see onlyTitle in app.js).
+// The website as it was is in the admin under History ("Website before the small headings were tidied").
+function plain27(data) {
+  data.fixes = data.fixes && typeof data.fixes === 'object' && !Array.isArray(data.fixes) ? data.fixes : {};
+  if (data.fixes.plain27) return false;
+  const old = {
+    highlights: 'What we do best', cake: 'For your celebration', booking: 'Save your seat', story: 'Our Story', gallery: 'Our Gallery',
+    reviews: 'Kind words', visit: 'Find us', moments: 'Guest moments',
+  };
+  if (data.story && data.story.script === old.story && data.story.title === 'Pick Me Cafe') data.story.title = 'Our story';
+  for (const [id, words] of Object.entries(old)) {
+    const s = data[id];
+    if (!s || s.script !== words) continue;
+    if (!s.title) s.title = words; // a section with no title keeps these words as its heading
+    s.script = '';
+  }
+  if (data.hero && data.hero.marquee === 'Fresh espresso • Baked cheesecake • Handmade mocktails • Ice cream • Celebration cakes') data.hero.marquee = '';
+  if (data.cake && data.cake.button === 'Continue') data.cake.button = 'Continue to checkout';
+  // The round social buttons covered words on computers; the same links are in the footer (switch: Social links).
+  data.socialBar = Object.assign({ whatsapp: true }, data.socialBar, { show: false });
+  data.fixes.plain27 = true;
+  return true;
+}
+if (!(content.data.fixes && content.data.fixes.plain27)) {
+  const before = JSON.parse(JSON.stringify(content.data));
+  if (plain27(content.data)) {
+    content.data._rev = (content.data._rev || 1) + 1;
+    content.set(content.data);
+    addHistory({ at: new Date().toISOString(), by: 'owner', note: 'Website before the small headings were tidied', changes: [] }, before).catch((e) => console.error('history', e.message));
+  }
+}
 const orders = new Store('orders.json', []);
 const bookings = new Store('bookings.json', []);
 // Order steps: pending -> acknowledged -> preparing -> ready -> done (or cancelled). "Paid" is ticked separately.
@@ -2539,6 +2573,7 @@ async function restoreBackup(buf, by) {
     playLink13(next);
     deliveryCentre(next);
     googleReviewLink(next);
+    plain27(next);
     next._rev = (current._rev || 1) + 1;
     const when = String(manifest.createdAt || '').slice(0, 10);
     await content.set(next);

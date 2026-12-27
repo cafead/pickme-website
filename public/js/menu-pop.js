@@ -248,7 +248,7 @@
     card.classList.remove('is-added'); void card.offsetWidth; card.classList.add('is-added');
     setTimeout(() => card.classList.remove('is-added'), 700);
     const img = card.querySelector('.mp-cut, .mp-ring img');
-    const goal = ['.dk--order', '.order-pill', '.cart-btn'].map((s) => document.querySelector(s)).find((el) => el && el.getClientRects().length && el.getBoundingClientRect().width > 0);
+    const goal = ['.dk--order', '.cart-btn'].map((s) => document.querySelector(s)).find((el) => el && el.getClientRects().length && el.getBoundingClientRect().width > 0);
     if (!img || !goal || !img.animate || !(img.currentSrc || img.src)) return;
     const a = img.getBoundingClientRect(), b = goal.getBoundingClientRect();
     if (!a.width || !a.height) return;

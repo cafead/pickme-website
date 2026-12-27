@@ -198,7 +198,7 @@
     { title: 'Events and specials', scroll: 'events', note: 'Tick the events you want: each shows from its start date for the number of days you set, then hides itself. The section is one slideshow: every photo of an event is a slide with its own heading and description on the left. Events that are on at the same time join the same slideshow (two events with 5 photos each make 10 slides). If an event has more photos, a message or special items, its button opens its own page where customers can order. Special items also appear first in the menu while the event shows. The photo border is chosen under "Colours, fonts and sizes".', fields: [
       f('', 'Show the events section', 'section', { id: 'events' }),
       f('', 'Which events show (each only between its dates)', 'eventticks'),
-      f('events.script', 'Handwritten line'), f('events.title', 'Title'), f('events.seconds', 'Seconds per slide', 'number'),
+      f('events.script', 'Handwritten line (phone app only)'), f('events.title', 'Title'), f('events.seconds', 'Seconds per slide', 'number'),
       f('events.photoStart', 'Where the photo starts, from the left edge of the box (on computers). 0% = the photo fills the whole box.', 'range', { min: 0, max: 70, step: 1, unit: '%' }),
       f('events.items', 'Edit each event', 'list', { title: (e) => `${e.title} (${e.enabled === false ? 'not ticked' : eventStatus(e).toLowerCase()})`, add: 'Add an empty event', blank: () => ({ id: uid('event'), template: '', enabled: true, tag: '', title: 'New event', text: '', image: '', button: 'See the specials', link: '', start: BS.todayAD(), days: 7, message: '', menuTitle: '', photos: [], menu: [] }), fields: [
         f('tag', 'Small label (for example Christmas Week)'), f('title', 'Title'), f('text', 'Short description', 'area'),
@@ -212,7 +212,7 @@
     ] },
     { title: 'Event calendar and reminders', scroll: 'events', custom: calendarPanel, note: 'Days that sell themed cakes. You get a reminder at the top of admin before each one (2 weeks by default). Press "Make the event" to start one with the right text and dates; then add photos and special items. Pick a matching photo border under "Colours, fonts and sizes". Days that move every year need this year\'s date typed in.' },
     { title: 'Menu, prices and food photos', scroll: 'menu', note: 'Each group is a tab on the site. Open a group to edit its items.', fields: [
-      f('menu.script', 'Handwritten line'), f('menu.title', 'Title'), f('menu.note', 'Note under the title'),
+      f('menu.script', 'Handwritten line (phone app only)'), f('menu.title', 'Title'), f('menu.note', 'Note under the title'),
       f('menu.layout', 'How items are shown', 'select', { options: () => [['list', 'Rounded cards with a round photo'], ['cards', 'Tall cards with large photos'], ['pop', 'Colour cards with the photo standing out (customers see it only while its switch on the dashboard is on)']] }),
       f('menu.search', 'Show the search box above the menu', 'toggle'),
       f('menu.showEvents', 'On the menu page, show "Happening at Pick Me" (events that are showing) under the menu', 'toggle'),

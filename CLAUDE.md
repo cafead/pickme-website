@@ -14,7 +14,7 @@ The website of Pick Me Cafe, Sigreni, Hetauda-12, Makawanpur, Nepal (open 7 AM t
 - Never commit backups with orders or customer phone numbers: this repository is public.
 
 ## Standing decisions
-- English only. Prices in NPR. Ivory and gold look, serif headings, script accents. Phone first: test at 360 to 412 px, then computers.
+- English only. Prices in NPR. Ivory and gold look, serif headings, script accents (few: since 27 Dec 2026 no handwritten line above section titles, no moving strip under the top photo; "Welcome to" stays, flag `fixes.plain27`). On computers the order total sits beside the basket on top; no floating order bar or social buttons. Phone first: test at 360 to 412 px, then computers.
 - Menu: pill cards with a round gold-ringed photo; whole cakes have a gold Pre-order button.
 - Pages: `/` (home, Book a Table stays here), `/menu`, `/cake`, `/gallery`, `/event/:id`. Table QR codes open the home page. `sections[].place` ('page', 'home', 'both') decides where menu, cake, gallery and guest moments show.
 - Events ("Happening at Pick Me"): one slideshow of every photo of every ticked event that is within its dates. Each photo is a slide with its own heading and description on the left, the event's tag, days left and button. On computers the photo fills the box, dimmed behind the text and crisp after it; `events.photoStart` sets where the photo starts. Controls: Previous, Next and dots; no pause button; the mouse does not pause it; on phones holding a finger on the photo pauses it, a quick tap opens it large.

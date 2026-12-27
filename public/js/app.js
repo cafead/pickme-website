@@ -284,7 +284,9 @@
     const u = safeUrl(url);
     return `<div class="pic ${cls || ''}" data-alt="${esc(alt)}"${u ? fillAttrs(u) : ''}>${u ? `<img ${picSrc(u)}${picSizes(cls, u)} data-src="${esc(u)}" alt="${esc(alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"${cropAttrs(u)}>` : ''}</div>`;
   };
-  const head = (o, path, extra) => `<header class="head rv">${o.script || PREVIEW ? `<p class="script"${ed(path + '.script')}>${esc(o.script)}</p>` : ''}${o.title || PREVIEW ? `<h2${ed(path + '.title')}>${esc(o.title)}</h2>` : ''}${extra || ''}</header>`;
+  const head = (o, path, extra) => `<header class="head rv">${o.script || (PREVIEW && o.script !== null) ? `<p class="script"${ed(path + '.script')}>${esc(o.script)}</p>` : ''}${o.title || PREVIEW ? `<h2${ed(path + '.title')}>${esc(o.title)}</h2>` : ''}${extra || ''}</header>`;
+  // Events and Menu: the handwritten line is for the phone app only; the website shows just the title (27 Dec 2026).
+  const onlyTitle = (o) => Object.assign({}, o, { script: null });
   const btn = (label, href, cls, path) => `<a class="btn ${cls || ''}" href="${esc(safeUrl(href) || '#')}"><span${path ? ed(path) : ''}>${esc(label)}</span>${ICON.arrow}</a>`;
   const logo = (c) => (safeUrl(c.brand.logo) ? `<img class="logo-img" src="${esc(safeUrl(c.brand.logo))}" alt="">` : `<span class="logo-mono" aria-hidden="true">${esc((c.brand.shortName || c.brand.name || 'P').slice(0, 1))}</span>`);
   const nepalTime = () => new Date(Date.now() + 345 * 60e3).toISOString().slice(11, 16);
@@ -471,8 +473,7 @@
     $$('.dk-total').forEach((el) => { el.textContent = n ? rs(total) : ''; });
     $$('.dk-label').forEach((el) => { el.textContent = n ? 'Your order' : 'Order'; });
     $$('.dk--order').forEach((el) => { el.classList.toggle('is-full', Boolean(n)); el.setAttribute('aria-label', n ? 'Your order' : 'Order: opens the menu'); });
-    const pill = $('.order-pill');
-    if (pill) { pill.hidden = !n; $('span', pill).textContent = `View order · ${n} item${n === 1 ? '' : 's'} · ${rs(total)}`; }
+    $$('.cart-sum').forEach((el) => { el.textContent = n ? `Your order · ${rs(total)}` : ''; el.parentNode.classList.toggle('has-sum', Boolean(n)); });
   }
   function addToCart(itemId, label, qty, replace, extras, addons) {
     const want = { itemId, label, extras: (extras || []).slice(), ...(addons && Object.keys(addons).length ? { addons } : {}) };
@@ -1093,7 +1094,7 @@
       ? `<p${ed(`events.items.${i}.photos.${p.n}.text`)}>${esc(p.text)}</p>`
       : e.text ? `<p${ed(`events.items.${i}.text`)}>${esc(e.text)}</p>` : '');
     return `<section id="events" class="sec"><div class="wrap">
-      ${head(c.events, 'events')}
+      ${head(onlyTitle(c.events), 'events')}
       <div class="slides rv" data-n="${slides.length}" style="--secs:${Math.max(2, Number(c.events.seconds) || 5)}s;--ev-start:${start}%;--ev-fade:${start ? 18 : 0}%">
         <div class="ev-stage">
         ${slides.map((s, n) => {
@@ -1314,7 +1315,7 @@
     requestAnimationFrame(() => { try { bar.scrollTo({ left: to, behavior: smooth ? 'smooth' : 'auto' }); } catch (e) { bar.scrollLeft = to; } });
   }
   R.menu = (c) => `<section id="menu" class="sec sec--tint"><div class="wrap">
-      ${head(c.menu, 'menu', c.menu.note ? `<p class="lede"${ed('menu.note')}>${esc(c.menu.note)}</p>` : '')}
+      ${head(onlyTitle(c.menu), 'menu', c.menu.note ? `<p class="lede"${ed('menu.note')}>${esc(c.menu.note)}</p>` : '')}
       ${closedLine(c)}
       <div id="menu-body" class="rv">${menuBody(c)}</div>
     </div></section>`;
@@ -1600,7 +1601,7 @@
       <div class="nav-right">
         <button type="button" class="help-btn" data-act="cafechat" aria-label="Help (Chat with us)">${ICON.chat}<span>Help (Chat with us)</span></button>
         <button type="button" class="acct-btn" data-act="account" aria-label="Your orders, points and settings">${ICON.user}</button>
-        <button type="button" class="cart-btn" data-act="cart" aria-label="Open cart">${ICON.bag}<span class="cart-count" hidden>0</span></button>
+        <button type="button" class="cart-btn" data-act="cart" aria-label="Open cart">${ICON.bag}<span class="cart-sum"></span><span class="cart-count" hidden>0</span></button>
         <button type="button" class="nav-toggle" data-act="nav" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">${ICON.menu}</button>
       </div></div>
       ${closure(c) ? `<p class="closed-bar"><strong${ed('closure.title')}>${esc(c.closure.title)}</strong> <span${ed('closure.text')}>${esc(c.closure.text)}</span></p>` : ''}
@@ -1626,8 +1627,7 @@
       <p class="foot-staff"><button type="button" class="lock-btn" data-act="lock" aria-label="Staff login: tap twice">${ICON.lock}</button></p>
     </footer>
     ${bar.show !== false && (links.length || wa) ? `<div class="float-bar">${links.map((s) => icon(s, 'fb')).join('')}${wa ? waIcon('fb') : ''}</div>` : ''}
-    ${dock(c)}
-    <button type="button" class="order-pill" data-act="cart" hidden>${ICON.bag}<span></span></button>`;
+    ${dock(c)}`;
   }
   // Phones: a bar along the bottom with the main actions and the order, always in reach of a thumb.
   function dock(c) {
