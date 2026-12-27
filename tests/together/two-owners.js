@@ -39,8 +39,8 @@ const stand = http.createServer((q, r) => {
   const B = await login({ username: 'dipendra', password: 'second-pass-1' }), C = await login({ username: 'counter', password: 'staff-pass-1' });
   ok('three logins', A && B && C);
 
-  const line = (cookie, origin = URL_) => new Promise((r) => {
-    const w = new WebSocket(`ws://127.0.0.1:${PORT}/api/admin/walk/live`, { headers: { cookie, origin } }), o = { w, m: [], bin: [], send: (m) => w.send(JSON.stringify(m)), last: (t) => o.m.filter((q) => q.t === t).pop() };
+  const line = (cookie, origin = URL_, place = 'walk') => new Promise((r) => {
+    const w = new WebSocket(`ws://127.0.0.1:${PORT}/api/admin/${place}/live`, { headers: { cookie, origin } }), o = { w, m: [], bin: [], send: (m) => w.send(JSON.stringify(m)), last: (t) => o.m.filter((q) => q.t === t).pop() };
     w.on('message', (d, b) => (b ? o.bin.push(d) : o.m.push(JSON.parse(d)))); w.on('open', () => { o.up = true; r(o); }); w.on('close', (c) => { o.closed = c; }); w.on('error', (e) => { o.err = e.message; r(o); });
   });
   ok('nobody without a login', /401/.test((await line('')).err)); ok('not a staff login', /401/.test((await line(C)).err)); ok('not from another website', /403/.test((await line(A, 'https://evil.example')).err));
@@ -83,6 +83,24 @@ const stand = http.createServer((q, r) => {
   await api(B, `/api/admin/walk/talks/${id}?only=voice`, 'DELETE'); ok('the sound alone can go', !fs.existsSync(path.join(dir, 'walk-talks', `${id}.arpana`)) && (await api(A, `/api/admin/walk/talks/${id}`)).j.turns.length === 2); await api(B, `/api/admin/walk/talks/${id}`, 'DELETE'); ok('all of it can go', (await api(A, '/api/admin/walk/talks')).j.talks.length === 1);
   ok('no deleted words stay in the data folder', !fs.readdirSync(dir).filter((f) => /^walk-talks\.json/.test(f)).some((f) => fs.readFileSync(path.join(dir, f), 'utf8').includes('Three plants')));
   b.send({ t: 'call' }); await until(() => a2.last('state').call?.state === 'ring'); a2.send({ t: 'end' }); ok('a call can be declined', await until(() => b.last('state').why === 'declined'));
+  // The new cafe (27 Dec 2026): the same line, but its own visits, calls and talks; the money is one for both.
+  const N = '/api/admin/new-cafe/talks';
+  ok('new cafe: not without a login, not for staff', /401/.test((await line('', URL_, 'new-cafe')).err) && /401/.test((await line(C, URL_, 'new-cafe')).err) && (await api(C, N)).s === 401);
+  ok('no line for a place that is not there', /404/.test((await line(A, URL_, 'other')).err));
+  const w1 = await line(A), w2 = await line(B), n1 = await line(A, URL_, 'new-cafe'); await until(() => n1.last('state'));
+  ok('one in each cafe do not see each other', n1.last('state').here.length === 1 && !w1.closed);
+  const n2 = await line(B, URL_, 'new-cafe'); ok('both in the new cafe do', await until(() => n1.last('state')?.here.length === 2));
+  n1.send({ t: 'call' }); await until(() => n2.last('state')?.call?.state === 'ring'); n2.send({ t: 'answer' });
+  ok('a call in the new cafe, and none in the first', (await until(() => n1.last('state')?.call?.state === 'on')) && !w1.last('state').call && !w2.last('state').call);
+  w1.m.length = 0; w2.m.length = 0; w2.bin.length = 0; n1.send({ t: 'p', x: 7, y: 0, z: 8, yaw: 1, pitch: 0, v: 1 }); await until(() => n2.last('p')); await talk(n1, 300, 0.4, 1);
+  ok('place and voice stay in that cafe', n2.last('p').x === 7 && n2.bin.length > 0 && !w2.last('p') && !w2.bin.length);
+  const before = (await api(A, '/api/admin/walk/talks')).j.talks.length;
+  n1.send({ t: 'rec', ask: true }); await until(() => n2.last('state').call.rec); n2.send({ t: 'rec', yes: true }); await until(() => n1.last('state').call.rec?.state === 'on'); await talk(n1, 300, 2, 1); n1.send({ t: 'end' });
+  ok('a talk of the new cafe is only in its own list', (await until(async () => (await api(A, N)).j.talks.length === 1)) && (await api(A, '/api/admin/walk/talks')).j.talks.length === before && fs.readdirSync(path.join(dir, 'walk-new-cafe-talks')).length > 0);
+  const nid = (await api(A, N)).j.talks[0].id; ok('and cannot be opened from the first', (await api(A, `/api/admin/walk/talks/${nid}`)).s === 404);
+  await api(A, `${N}/free`, 'POST', { on: true }); ok('the free switch is one for both', (await api(A, '/api/admin/walk/talks')).j.text.free === true); await api(A, '/api/admin/walk/talks/free', 'POST', { on: false }); ok('from either side', (await api(A, N)).j.text.free === false);
+  for (const o of [w1, w2, n1, n2]) o.w.close();
+
   srv.kill(); await wait(400); srv = await start(); ok('talks are there after a restart', (await api(A, '/api/admin/walk/talks')).j.talks.length === 1);
   srv.kill(); stand.close(); fs.rmSync(dir, { recursive: true, force: true }); console.log(bad ? `${bad} FAILED` : 'all good'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
