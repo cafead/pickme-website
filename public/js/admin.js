@@ -1458,6 +1458,7 @@
     ['/admin/studio', '🎨', 'Design studio', 'Posts, stories, flyers and 10-second reels from templates'],
     ['/admin/letters', '✒️', 'Letters', 'Write on the letterhead, signed and stamped; keep scans'],
     ['/admin/walk/', '🚶', '3D cafe and garden', 'Walk through the cafe and garden in 3D (private)'],
+    ['/admin/new-cafe/', '🕯️', 'New cafe in 3D', 'The cave-style cafe planned in the city (private)'],
     ['security', '👥', 'Staff and security', 'Staff logins, riders, your password'],
     ['history', '🗂️', 'History and backup', 'Older versions, backups, activity log'],
   ];
@@ -1472,6 +1473,7 @@
       h('h1', {}, hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'),
       h('p', { class: 'pk-home-date' }, `${BS.label(BS.todayAD())} · You see everything. Staff see only orders and billing.`),
       h('div', { id: 'pk-greet' }),
+      h('div', { id: 'pk-3d' }),
       xmasSwitch(),
       popSwitch(),
       h('div', { class: 'pk-tiles' }, ...TILES.map(tile)),
@@ -1565,6 +1567,28 @@
     draw();
     return box;
   }
+  async function new3d() { // 27 Dec 2026: a 3D version sent from the cloud waits here until the owner presses "Show it" (server/walk.js)
+    try {
+      const s = await api('GET', '/api/admin/walk/state');
+      const box = document.getElementById('pk-3d');
+      if (!box) return;
+      box.replaceChildren(...s.places.filter((p) => p.waiting).map((p) => {
+        const card = h('section', { class: 'pk-xmas pk-new3d', 'aria-label': `New version of the ${p.name}` },
+          h('div', { class: 'pk-xmas-text' }, h('strong', {}, `${p.name}: new version ready`),
+            h('span', {}, p.waiting.note || 'Nobody sees it until you show it.'),
+            h('span', {}, h('a', { href: `${p.page}${p.waiting.version}/` }, 'Look first'), ' · ', h('a', { href: `${p.page}upload` }, 'Versions'))),
+          h('button', { type: 'button', class: 'pk-btn pk-btn--main', onclick: async (e) => {
+            const b = e.currentTarget;
+            b.disabled = true;
+            try {
+              await api('POST', `/api/admin/${p.id}/show`, { version: p.waiting.version });
+              card.replaceChildren(h('div', { class: 'pk-xmas-text' }, h('strong', {}, `${p.name}: the new version is showing`), h('span', {}, h('a', { href: `${p.page}upload` }, 'Go back to the one before'))), h('a', { class: 'pk-btn', href: p.page }, 'Open it'));
+            } catch (err) { b.disabled = false; flash(err.message, true); }
+          } }, 'Show it'));
+        return card;
+      }));
+    } catch (e) { /* the tile still opens the version that is showing */ }
+  }
   // Build of 9 Dec 2026: Arpana's daily greeting on the website too, once a day in total (the staff app shares it).
   async function greet() {
     try {
@@ -1589,7 +1613,7 @@
       const t = document.getElementById('pk-where');
       if (t) t.textContent = view === 'home' ? 'Pick Me Cafe admin' : (TITLE[view] || '');
     }
-    if (view === 'home') { body.replaceChildren(homeView()); window.scrollTo(0, 0); greet(); return; }
+    if (view === 'home') { body.replaceChildren(homeView()); window.scrollTo(0, 0); greet(); new3d(); return; }
     if (view === 'edit') { if (!body.querySelector('.pk-split')) body.replaceChildren(editView()); return; }
     const busy = !force && body.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (!busy || !body.querySelector('.pk-page')) body.replaceChildren(listView(view));
