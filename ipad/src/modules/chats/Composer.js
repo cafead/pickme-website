@@ -19,6 +19,7 @@ export default function Composer({ room, names, reply, editing, tray, setTray, o
   const C = useC(); const s = useS(); const input = useRef(null); const plus = useRef(null);
   const [text, setText] = useState(() => draftOf(room));
   const glass = useKeyboardState((k) => k.isVisible && k.height > SHORTCUTS);
+  const quiet = useRef(0); // the microphone takes the place of Send at once: a double tap must not start it
   const before = useRef(null); // what was being typed when an edit began
   useEffect(() => {
     if (editing) { before.current = text; setText(editing.text || ''); } else if (before.current !== null) setText(before.current);
@@ -29,7 +30,7 @@ export default function Composer({ room, names, reply, editing, tray, setTray, o
   useEffect(() => () => typing(room, false), [room]);
   const type = (t) => { setText(t); if (!editing) keepDraft(room, t); typing(room, Boolean(t.trim())); };
   const ready = Boolean(text.trim() || tray.pics.length || tray.file);
-  const send = () => { const t = text.trim(); if (!ready || (editing && !t)) return; onSend(t); setText(''); if (!editing) keepDraft(room, ''); else before.current = draftOf(room); typing(room, false); };
+  const send = () => { const t = text.trim(); if (!ready || (editing && !t)) return; onSend(t); quiet.current = Date.now() + 600; setText(''); if (!editing) keepDraft(room, ''); else before.current = draftOf(room); typing(room, false); };
   const key = (e) => { const n = e.nativeEvent; if (web && n.key === 'Enter' && !n.shiftKey && !n.isComposing) { e.preventDefault(); send(); } };
   const at = /(?:^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(text); // a name being typed at the end
   const found = at && names.length ? names.filter((n) => n.toLowerCase().startsWith(at[1].toLowerCase())).slice(0, 8) : [];
@@ -50,7 +51,7 @@ export default function Composer({ room, names, reply, editing, tray, setTray, o
       ) : null}
       <View style={s.row}>
         {editing ? null : <View ref={plus} collapsable={false}><IconBtn icon={I.Plus} size={24} label="Add photos, a file or a place" testID="attach" onPress={() => plus.current.measureInWindow((x, y, width, height) => onAttach({ x, y, width, height }))} /></View>}
-        <Recorder idle={!ready && !editing} onVoice={onVoice}>
+        <Recorder quiet={quiet} idle={!ready && !editing} onVoice={onVoice}>
           <TextInput ref={input} value={text} onChangeText={type} multiline onKeyPress={key} submitBehavior={glass || web ? 'newline' : 'submit'} onSubmitEditing={web ? undefined : send} testID="say"
             rows={web ? Math.min(6, text.split('\n').length) : undefined} placeholder={attached ? 'Add some words' : 'Message'} accessibilityLabel="Message" placeholderTextColor={C.faint} selectionColor={C.gold} keyboardAppearance={C.dark ? 'dark' : 'light'} maxFontSizeMultiplier={1.6} style={[T.body, s.input]} />
         </Recorder>
@@ -71,5 +72,5 @@ const useS = styles((C) => ({
   bar: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingLeft: S.lg, paddingRight: S.sm, paddingTop: S.xs },
   thumb: { width: 72, height: 72, borderRadius: R.md, backgroundColor: C.sunk },
   file: { height: 72, flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingHorizontal: S.md, paddingRight: S.xxl, borderRadius: R.md, backgroundColor: C.sunk },
-  off: { position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft },
+  off: { position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft },
 }));

@@ -31,6 +31,11 @@ export function useOrder(id) {
   const found = near || (old.data || []).find((o) => o.id === id) || null;
   return { order: found, live: near || !old.data ? live : old, looking: !found && (live.loading || Boolean(live.data && dayInId(id) && old.loading)) };
 }
+// A double tap is one step: the next button stands in the same place as soon as the first one is done.
+let stepped = 0;
+export function oneStep(run) { if (Date.now() - stepped < 1000) return null; stepped = Date.now(); return run(); }
+// Who did it: she reads "you" for her own, the server writes "Owner".
+export const byName = (by, name, second) => (by === 'owner' ? (second ? 'Arpana' : 'you') : name === 'Owner' ? 'the owner' : name || 'somebody');
 // Does it, says it, and asks for everything about orders again.
 export async function doIt(run, text, ...more) {
   const r = await act(run, text);
@@ -103,6 +108,8 @@ export function waits(o, st) {
   if (o.refund && o.refund.need) out.push(['Refund to give', 'bad']);
   return out;
 }
+// Everything on an open or just finished order that needs her: the number beside "Orders and riders".
+export const needsHer = (o, st) => (isOpen(o) && (o.status === 'pending' || toCheck(o) || asksPoints(o) || Boolean((o.delivery || {}).unreach) || Boolean(st && st.noAnswer))) || Boolean(o.refund && o.refund.need);
 export const leftOver = (o) => !isOpen(o) && Boolean((o.payment && (o.payment.toCheck || o.payment.cashHeld)) || (o.refund && o.refund.need));
 export function hits(o, q) {
   const t = q.trim().toLowerCase(); if (!t) return true;

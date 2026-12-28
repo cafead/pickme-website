@@ -30,10 +30,11 @@ export const fullDay = (d) => (dayName(d).includes(',') ? dayName(d) : `${dayNam
 export const whenText = (b) => `${dayName(b.date)}, ${t12(b.time)}`;
 
 // Shows the change at once, then sends it. When that fails, the old state comes back.
-async function set(path, id, body, said) {
+// `from`: the step she saw; when somebody else changed it meanwhile the server says who, instead of undoing it.
+async function set(path, id, body, said, from) {
   let old;
   change(path, (d) => d.map((x) => { if (x.id !== id) return x; old = x; return { ...x, ...body, updatedAt: x.updatedAt || new Date().toISOString() }; }));
-  const r = await act(() => patch(`${path}/${id}`, body), said);
+  const r = await act(() => patch(`${path}/${id}`, from ? { ...body, from } : body), said);
   if (!r && old) change(path, (d) => d.map((x) => (x.id === id ? old : x)));
   refresh(path, COMING);
   return r;
@@ -44,10 +45,23 @@ async function drop(path, name, id, said) {
   refresh(path, COMING, BIN);
   return r;
 }
-export const setStep = (b, status, said) => set(BOOKINGS, b.id, { status }, said || `${b.name || 'The booking'}: ${STEPS.find((s) => s[0] === status)[1].toLowerCase()}`);
+// A double tap is one step: the next button stands in the same place the moment the first one is done.
+let stepped = 0;
+export function setStep(b, status, said) {
+  if (Date.now() - stepped < 1000) return Promise.resolve(null);
+  stepped = Date.now();
+  return set(BOOKINGS, b.id, { status }, said || `${b.name || 'The booking'}: ${STEPS.find((s) => s[0] === status)[1].toLowerCase()}`, b.status);
+}
 export const dropBooking = (b, said) => drop(BOOKINGS, 'bookings', b.id, said);
 export async function addBooking(form) {
-  const r = await post('/api/bookings', form);
+  const r = await post('/api/bookings', { ...form, source: 'ipad' });
+  await refresh(BOOKINGS, COMING);
+  return r;
+}
+// Another day, time or number of people: the same booking, so the guest's own number, link and app go on.
+export async function changeBooking(b, form) {
+  const r = await patch(`/api/admin/bookings/${b.id}`, form);
+  change(BOOKINGS, (d) => d.map((x) => (x.id === b.id ? r : x)));
   await refresh(BOOKINGS, COMING);
   return r;
 }

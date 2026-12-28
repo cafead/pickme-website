@@ -24,7 +24,7 @@ export default function Ringing({ back }) {
   return (
     <Screen title="Working hours and ringing" back={back} live={[ring, setup]} testID="ringing">
       <Columns share={1} left={<>
-        <Section title="Working hours" note={b ? `The cafe is open from ${t12(b.open)} to ${t12(b.close)}` : ' '} action="Change" onAction={() => go('site')} gap={S.xs}>
+        <Section title="Working hours" note={b ? `The cafe is open from ${t12(b.open)} to ${t12(b.close)}` : ' '} action="Change" onAction={() => go('site', 'main', { panel: 'brand', stamp: Date.now() })} gap={S.xs}>
           <Load of={setup} rows={2}>{(d) => <View>
             <Toggle title="On duty by the clock" note="Staff and rider phones go on duty at opening time and off at closing time. In between nobody can switch their phone off." value={d.autoHours !== false} onChange={(v) => saveSetup({ autoHours: v })} />
             <Toggle title="Ring on silent too" note="A new order sounds like an alarm clock, also when the phone is on silent" value={d.loudAll !== false} onChange={(v) => saveSetup({ loudAll: v })} last />

@@ -39,12 +39,12 @@ export function ShareSheet({ id, first: fresh, onClose }) {
   return (
     <Sheet open={Boolean(id)} onClose={onClose} title="Tracking link">
       {fresh ? <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}><I.CircleCheck size={20} color={C.ok} /><Txt t="strong">{id} is sent to the rider</Txt></View> : null}
-      <Txt t="body">Send this to the customer. It shows the steps of the order and the rider coming, on any phone.</Txt>
+      <Txt t="body">Send this to the customer{d && d.phone ? `, ${d.phone}` : ''}. It shows the steps of the order and the rider coming, on any phone.</Txt>
       {bad ? <Empty icon={I.TriangleAlert} title="The link could not be made" text={bad} action="Try again" onAction={load} /> : !d ? <Bones rows={2} /> : (
         <>
           <Txt t="small" c="soft" selectable>{d.link}</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
-            {d.phone ? <Btn kind="main" icon={I.MessageCircle} title={`WhatsApp ${d.phone}`} onPress={() => act(() => whatsapp(d.phone, d.text))} testID="link-whatsapp" /> : null}
+            {d.phone ? <Btn kind="main" icon={I.MessageCircle} title="WhatsApp" label={`WhatsApp to ${d.phone}`} onPress={() => act(() => whatsapp(d.phone, d.text))} testID="link-whatsapp" /> : null}
             <Btn icon={I.Share} title="Another app" onPress={() => act(() => shareText(d.text))} />
             <Btn icon={I.Copy} title="Copy" onPress={async () => { await Clipboard.setStringAsync(d.text); toast('Copied. Paste it in any app'); }} testID="link-copy" />
           </View>

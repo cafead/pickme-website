@@ -1,6 +1,6 @@
 // Everyone who works with the cafe's apps. What waits for her answer is on top; on a wide page the chosen person opens beside
 // the list, on a narrow one on a page of its own.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { R, S, useC } from '../../core/theme';
 import { post } from '../../core/api';
@@ -8,7 +8,7 @@ import { change, refresh, useLive } from '../../core/live';
 import { useContent } from '../../core/content';
 import { ago, plural, rs, t12 } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { act, Badge, Btn, Columns, Empty, Icons as I, Load, Pill, Row, Screen, Section } from '../../ui';
+import { act, Badge, Btn, Columns, Empty, Icons as I, Load, Pill, Row, Screen, Section, toast, Txt } from '../../ui';
 import { ASKS, IPADS, RIDERS, ROLE, RING, standing, useAsks, usePeople, useProblems, VERSIONS } from './data';
 import { PersonCards } from './Person';
 import AddPerson from './AddPerson';
@@ -18,9 +18,9 @@ export default function Team({ params, push }) {
   const wide = width >= 880;
   const people = usePeople();
   const [picked, setPicked] = useState('');
+  useEffect(() => { if (params.id) setPicked(params.id); }, [params]); // opened on one person from another part; the list still works after that
   const [adding, setAdding] = useState(false);
-  const id = params.id || picked;
-  const chosen = (id && people.find(id)) || people.team[0] || (people.staff.data ? people.heads[0] : null);
+  const chosen = (picked && people.find(picked)) || people.team[0] || (people.staff.data ? people.heads[0] : null);
   const open = (p) => (wide ? setPicked(p.id) : push('person', { id: p.id }));
   const row = (p, i, list) => <PersonRow key={p.id} p={p} on={wide && chosen && chosen.id === p.id} last={i === list.length - 1} onPress={() => open(p)} />;
   const online = people.now.data ? people.now.data.online : 0;
@@ -51,7 +51,7 @@ function PersonRow({ p, on, last, onPress }) {
   const [words, tone] = standing(p);
   return (
     <Row {...(p.photo ? { image: p.photo } : { icon: ICON[p.role] })} last={last || on} onPress={onPress} testID={`person-${p.username || p.id}`}
-      title={p.name} sub={ROLE[p.role]} right={<Pill text={words} tone={tone} />}
+      title={p.name} sub={ROLE[p.role]} right={tone === 'plain' ? <Txt t="small" c="soft">{words}</Txt> : <Pill text={words} tone={tone} style={{ alignSelf: 'center' }} />}
       style={{ marginHorizontal: -S.sm, paddingHorizontal: S.sm, ...(on ? { backgroundColor: C.goldSoft, borderRadius: R.md } : {}) }} />
   );
 }
@@ -63,8 +63,10 @@ function Asks() {
   if (!list.length) return null;
   const answer = (a, ok) => act(async () => {
     change(ASKS, (d) => d.map((x) => (x.id === a.id ? { ...x, status: ok ? 'approved' : 'refused' } : x)));
-    try { await post(`/api/admin/approvals/${a.id}`, { ok }); } finally { refresh(ASKS); }
-  }, ok ? 'Approved. The bill can be saved at the counter.' : 'Refused');
+    // The other owner may have been first: say what it is now, not what was tapped.
+    try { const r = await post(`/api/admin/approvals/${a.id}`, { ok }); const yes = r.status !== 'refused';
+      toast(yes !== ok ? `It was already ${yes ? 'approved' : 'refused'} on another phone` : ok ? 'Approved. The bill can be saved at the counter.' : 'Refused'); } finally { refresh(ASKS); }
+  });
   return (
     <Section title="Asking for your yes" note="A discount above what staff may give. A request lasts 30 minutes." right={<Badge n={list.length} tone="bad" />} gap={S.xs} testID="asks">
       {live.data ? list.map((a, i) => {

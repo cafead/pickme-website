@@ -2,21 +2,12 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { S, R, useC } from '../../core/theme';
-import { Chips, Field, Txt, Icons as I } from '../../ui';
+import { Chips, Field, Notice as Shared, Txt, Icons as I } from '../../ui';
 
-// A coloured box for something that needs a person now. The words say it, the colour helps.
-export function Notice({ icon: Icon = I.TriangleAlert, tone = 'warn', title, text, children, testID }) {
-  const C = useC();
-  return (
-    <View testID={testID} style={{ gap: S.md, padding: S.lg, borderRadius: R.lg, backgroundColor: C[`${tone}Soft`] }}>
-      <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'flex-start' }}>
-        <Icon size={20} color={tone === 'gold' ? C.goldText : C[tone]} style={{ marginTop: 1 }} />
-        <View style={{ flex: 1, gap: 2 }}><Txt t="strong">{title}</Txt>{text ? <Txt t="small" c="soft">{text}</Txt> : null}</View>
-      </View>
-      {children ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>{children}</View> : null}
-    </View>
-  );
-}
+// The coloured box of the app, with its buttons in a row under the words.
+export const Notice = ({ testID, children, ...p }) => (
+  <View testID={testID}><Shared {...p}>{children ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md, marginTop: S.sm }}>{children}</View> : null}</Shared></View>
+);
 // Minutes: the usual ones as chips, any other number typed. value is a number, or null while nothing is chosen.
 export function Minutes({ options, value, onChange, label, min = 1, max = 600, zero }) {
   const [typing, setTyping] = useState(false);

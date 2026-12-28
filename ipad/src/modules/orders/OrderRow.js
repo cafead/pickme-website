@@ -6,7 +6,7 @@ import { ago, lines, rs, time } from '../../core/format';
 import { Pill, Press, Txt } from '../../ui';
 import { dueText, FROM, isOpen, KIND, planLine, STEP, statusOf, waits, who } from './data';
 
-export function Steps({ n, tone, h = 5 }) { const C = useC(); return <View style={{ flexDirection: 'row', gap: 3 }}>{[1, 2, 3, 4].map((i) => <View key={i} style={{ flex: 1, height: h, borderRadius: 3, backgroundColor: i <= n ? C[tone] : C.sunk }} />)}</View>; }
+export function Steps({ n, tone, h = 5 }) { const C = useC(); return <View style={{ flexDirection: 'row', gap: S.xs }}>{[1, 2, 3, 4].map((i) => <View key={i} style={{ flex: 1, height: h, borderRadius: 3, backgroundColor: i <= n ? C[tone] : C.sunk }} />)}</View>; }
 export function OrderRow({ o, st, ride, on, onPress, past }) {
   const C = useC();
   const [word, tone] = statusOf(o); const plan = planLine(o, ride); const flags = waits(o, st);
@@ -21,7 +21,7 @@ export function OrderRow({ o, st, ride, on, onPress, past }) {
       <Txt t="small" c="soft" numberOfLines={2}>{lines(o.lines)}</Txt>
       {o.schedule && isOpen(o) ? <Txt t="small" c="goldText" style={{ fontWeight: '600' }}>For {dueText(o.schedule)}</Txt> : null}
       {plan ? <Txt t="small" c={plan[1]} numberOfLines={3} style={{ fontWeight: '600' }}>{plan[0]}</Txt> : null}
-      {flags.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{flags.map(([t, c]) => <Pill key={t} text={t} tone={c} />)}</View> : null}
+      {flags.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>{flags.map(([t, c]) => <Pill key={t} text={t} tone={c} />)}</View> : null}
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.sm }}>
         <Txt t="tiny" c="soft" style={{ flex: 1 }} numberOfLines={1}>{[KIND[o.type] || o.type, o.hasWhole && 'cake', FROM[o.source] || 'Website', past ? time(o.createdAt) : ago(o.createdAt)].filter(Boolean).join(', ')}</Txt>
         <Txt t="tiny" c={o.paid ? 'ok' : 'soft'}>{o.paid ? 'Paid' : 'Not paid'}</Txt>

@@ -1,7 +1,7 @@
 // One guest album: its photos, its name and days, and deleting it.
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { useContent } from '../../core/content';
 import { shareFromServer } from '../../core/out';
 import { plural } from '../../core/format';
@@ -36,7 +36,7 @@ function Album({ a, back }) {
         left={<Section title="Photos" note={photos.length ? 'The first one is the cover. Touch a photo to see it large.' : undefined}>
           <PhotoButtons left={MAX - photos.length} onAdd={add} disabled={Boolean(say)} />
           {say ? <Txt t="small" c="goldText" accessibilityLiveRegion="polite">{say}. Keep this page open.</Txt> : null}
-          {photos.length ? <Grid min={130} gap={S.sm}>{photos.map((p, i) => <Press key={p.image} onPress={() => setOpen(p.image)} label={`Photo ${i + 1}${i ? '' : ', the cover'}`} testID={`ph-${i}`}><Pic uri={p.image} size={300} style={{ width: '100%', height: 130, borderRadius: 12 }} /></Press>)}</Grid> : <Empty icon={I.Image} title="No photos in this album" text="Without photos it does not show on the website." />}
+          {photos.length ? <Grid min={130} gap={S.sm}>{photos.map((p, i) => <Press key={p.image} onPress={() => setOpen(p.image)} label={`Photo ${i + 1}${i ? '' : ', the cover'}`} testID={`ph-${i}`}><Pic uri={p.image} size={300} style={{ width: '100%', height: 130, borderRadius: R.md }} /></Press>)}</Grid> : <Empty icon={I.Image} title="No photos in this album" text="Without photos it does not show on the website." />}
         </Section>}
         right={<Section title="About the album">
           <AlbumFields f={f} put={(x) => setDraft({ ...f, ...x })} />

@@ -82,7 +82,7 @@ function Next({ day, rows }) {
   const part = (d) => { const m = rows.filter((r) => r.date === d); const g = people(m.filter((r) => r.kind === 'booking')); const c = m.filter((r) => r.cake).length; const o = m.filter((r) => r.kind !== 'booking' && !r.cake).length; return [g && plural(g, 'guest'), c && plural(c, 'cake'), o && plural(o, 'order')].filter(Boolean).join(', '); };
   return (
     <Section title="The next 7 days" gap={S.xs}>
-      {days.map((d, i) => { const t = part(d); return <View key={d} accessible style={{ flexDirection: 'row', gap: S.md, paddingVertical: 6 }}><Txt t="small" c={t ? 'ink' : 'faint'} style={{ width: 92, fontWeight: t ? '600' : '400' }}>{i === 0 ? 'Today' : `${BS.WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()]}, ${adLabel(d)}`}</Txt><Txt t="small" c={t ? 'soft' : 'faint'} style={{ flex: 1 }}>{t || 'Nothing'}</Txt></View>; })}
+      {days.map((d, i) => { const t = part(d); return <View key={d} accessible style={{ flexDirection: 'row', gap: S.md, paddingVertical: S.sm }}><Txt t="small" c={t ? 'ink' : 'faint'} style={{ width: 92, fontWeight: t ? '600' : '400' }}>{i === 0 ? 'Today' : `${BS.WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()]}, ${adLabel(d)}`}</Txt><Txt t="small" c={t ? 'soft' : 'faint'} style={{ flex: 1 }}>{t || 'Nothing'}</Txt></View>; })}
       {later || due ? <><Line style={{ marginVertical: S.xs }} />{later ? <Txt t="small" c="soft">{plural(later, 'thing')} later than that</Txt> : null}{due ? <Txt t="small" c="soft">{rs(due)} still to be paid for these orders</Txt> : null}</> : null}
     </Section>
   );

@@ -19,7 +19,7 @@ export function Photos({ pics, onOpen }) {
   const one = there.length === 1; const half = (PIC_W - 3) / 2;
   const ratio = one && there[0].w && there[0].h ? Math.max(0.6, Math.min(1.8, there[0].w / there[0].h)) : 4 / 3;
   return (
-    <View style={{ width: PIC_W, flexDirection: 'row', flexWrap: 'wrap', gap: 3, borderRadius: R.md, overflow: 'hidden' }}>
+    <View style={{ width: PIC_W, flexDirection: 'row', flexWrap: 'wrap', gap: S.xs, borderRadius: R.md, overflow: 'hidden' }}>
       {there.slice(0, 4).map((p, n) => (
         <Press key={p.url || p.uri} still label={one ? 'Photo, open' : `Photo ${n + 1} of ${there.length}, open`} role="imagebutton" onPress={() => onOpen(there, n)}
           style={{ width: one || (there.length === 3 && n === 0) ? PIC_W : half, height: one ? PIC_W / ratio : half, backgroundColor: C.sunk }}>
@@ -82,7 +82,7 @@ export function LinkCard({ url }) {
   return (
     <Press still label={`Link: ${p.title || p.host}`} role="link" onPress={() => act(() => openUrl(p.url || url))} style={s.link}>
       {p.image ? <Image source={{ uri: p.image }} style={{ width: '100%', height: 130 }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
-      <View style={{ padding: S.md, gap: 2 }}><Txt t="tiny" c="faint">{p.host}</Txt><Txt t="small" numberOfLines={2} style={{ fontWeight: '600' }}>{p.title || url}</Txt>{p.desc ? <Txt t="tiny" c="soft" numberOfLines={2}>{p.desc}</Txt> : null}</View>
+      <View style={{ padding: S.md, gap: S.xxs }}><Txt t="tiny" c="faint">{p.host}</Txt><Txt t="small" numberOfLines={2} style={{ fontWeight: '600' }}>{p.title || url}</Txt>{p.desc ? <Txt t="tiny" c="soft" numberOfLines={2}>{p.desc}</Txt> : null}</View>
     </Press>
   );
 }
@@ -90,11 +90,11 @@ const useS = styles((C) => ({
   gone: { flexDirection: 'row', alignItems: 'center', gap: S.sm, padding: S.sm, maxWidth: PIC_W },
   more: { backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }, // over a photo in both looks
   card: { width: PIC_W, flexDirection: 'row', alignItems: 'center', gap: S.md, padding: S.md, minHeight: 60, borderRadius: R.md, backgroundColor: C.bg },
-  icon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: C.goldSoft },
+  icon: { width: 38, height: 38, borderRadius: R.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: C.goldSoft },
   voice: { width: PIC_W, flexDirection: 'row', alignItems: 'center', gap: S.sm, padding: S.xs },
   play: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.goldFill },
   track: { height: 4, borderRadius: 2, backgroundColor: C.before, overflow: 'hidden' }, done: { height: 4, backgroundColor: C.goldText },
-  knob: { position: 'absolute', width: 12, height: 12, borderRadius: 6, backgroundColor: C.goldText },
+  knob: { position: 'absolute', width: 12, height: 12, borderRadius: R.sm, backgroundColor: C.goldText },
   rate: { minWidth: 36, height: 26, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
   link: { minWidth: PIC_W, alignSelf: 'stretch', borderRadius: R.md, overflow: 'hidden', backgroundColor: C.bg },
 }));

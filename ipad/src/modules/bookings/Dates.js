@@ -45,7 +45,7 @@ export function DayField({ label, value, onChange, error, ...rest }) {
   const C = useC();
   const [open, setOpen] = useState(false);
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: S.sm }}>
       <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{label}</Txt>
       <Press still onPress={() => setOpen(!open)} label={`${label}: ${fullDay(value)}. ${open ? 'Close' : 'Open'} the calendar`} testID="day-field" style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 52, paddingHorizontal: S.md, borderRadius: R.md, backgroundColor: C.sunk }}>
         <I.CalendarDays size={18} color={C.goldText} />

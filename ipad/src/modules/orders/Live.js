@@ -12,8 +12,8 @@ import { asksPoints, FAST, hits, leftOver, openOrders, toCheck } from './data';
 import { OrderRow } from './OrderRow';
 
 const ONLY = [
-  ['fresh', 'Not received', (o) => o.status === 'pending'], ['check', 'Payment to check', toCheck], ['points', 'Points', asksPoints],
-  ['delivery', 'Deliveries', (o) => o.type === 'delivery'], ['cakes', 'Cakes', (o) => o.hasWhole], ['unpaid', 'Not paid', (o) => !o.paid],
+  ['fresh', 'New', (o) => o.status === 'pending'], ['check', 'To check', toCheck], ['points', 'Points', asksPoints],
+  ['delivery', 'Delivery', (o) => o.type === 'delivery'], ['cakes', 'Cakes', (o) => o.hasWhole], ['unpaid', 'Unpaid', (o) => !o.paid],
 ];
 export function Live({ live, rides, status, on, pick }) {
   const [only, setOnly] = useState('all'); const [q, setQ] = useState('');

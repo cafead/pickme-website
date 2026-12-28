@@ -10,6 +10,7 @@ import { Btn, Card, Chips, Columns, Empty, IconBtn, Load, Press, Row, SearchBox,
 import { byTime, fullDay, isForgotten, isLate, isOpen, people, setStep, stepOf, sumUp, useBookingNotes, waitingBookings, weekOf, whenOf, whenText } from './data';
 import { BookingCard, StepPill } from './Booking';
 import { Month } from './Dates';
+import { useStay } from './bits';
 
 export default function Tables({ live, view, setView, day, setDay, sel, setSel, push, onAdd }) {
   const { width } = useNav();
@@ -19,7 +20,7 @@ export default function Tables({ live, view, setView, day, setDay, sel, setSel, 
   const fromWeek = (b) => { if (wide) { setDay(b.date); setSel(b.id); setView('day'); } else push('booking', { id: b.id }); };
   const ofDay = list.filter((b) => b.date === day).sort(byTime);
   // Beside the list there is always a booking: the chosen one, or the first that matters.
-  const chosen = list.find((b) => b.id === sel) || (view === 'day' ? ofDay.find((b) => b.status === 'pending') || ofDay.find(isOpen) || ofDay[0] : null) || waitingBookings(list)[0];
+  const chosen = useStay(list, sel, `${view} ${day}`, () => (view === 'day' ? ofDay.find((b) => b.status === 'pending') || ofDay.find(isOpen) || ofDay[0] : null) || waitingBookings(list)[0]);
   const old = list.filter(isForgotten).sort(byTime);
   const left = view === 'all' ? <All list={list} on={wide && chosen ? chosen.id : ''} onOpen={open} onAdd={onAdd} />
     : <><Waiting list={waitingBookings(list)} on={wide && chosen ? chosen.id : ''} onOpen={open} /><Day day={day} list={ofDay} on={wide && chosen ? chosen.id : ''} onOpen={open} onAdd={() => onAdd(day)} />{old.length ? <Btn kind="quiet" title={`${plural(old.length, 'older booking')} never answered`} onPress={() => open(old[0])} style={{ alignSelf: 'flex-start' }} testID="bk-old" /> : null}</>;
@@ -64,7 +65,7 @@ function Strip({ day, list, onPick }) {
             <Txt t="tiny" c={on ? 'goldText' : 'faint'} maxFontSizeMultiplier={1.2}>{d === today() ? 'Today' : BS.WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()]}</Txt>
             <Txt t="head" c={on ? 'goldText' : 'ink'} maxFontSizeMultiplier={1.2} style={{ fontVariant: ['tabular-nums'] }}>{Number(d.slice(8))}</Txt>
             <Txt t="tiny" c="faint" maxFontSizeMultiplier={1.1} numberOfLines={1}>{b ? `${b.d} ${BS.MONTHS[b.m - 1].slice(0, 3)}` : ''}</Txt>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 18, marginTop: 2 }}>{mine.length ? <><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: ask ? C.bad : C.gold }} /><Txt t="tiny" c={ask ? 'bad' : 'soft'} maxFontSizeMultiplier={1.1} style={{ fontWeight: '700' }}>{mine.length}</Txt></> : null}</View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs, minHeight: 18, marginTop: S.xxs }}>{mine.length ? <><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: ask ? C.bad : C.gold }} /><Txt t="tiny" c={ask ? 'bad' : 'soft'} maxFontSizeMultiplier={1.1} style={{ fontWeight: '700' }}>{mine.length}</Txt></> : null}</View>
           </Press>);
       })}
     </View>
@@ -115,10 +116,10 @@ function Block({ b, first, on, absent, onPress }) {
   return (
     <Press still onPress={onPress} label={`${t12(b.time)}, ${b.name || 'Guest'}, ${plural(b.people, 'person', 'people')}, ${stepOf(b)[1]}`} testID={`bk-${b.id}`} state={{ selected: on }} style={{ flexDirection: 'row', alignItems: 'stretch', gap: S.sm }}>
       <Txt t="small" c="soft" style={{ width: 72, paddingTop: S.md, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{t12(b.time)}</Txt>
-      <View style={{ width: 11, alignItems: 'center' }}><View style={{ position: 'absolute', top: first ? S.lg : -S.sm, bottom: 0, width: StyleSheet.hairlineWidth * 2, backgroundColor: C.line }} /><View style={{ width: 11, height: 11, borderRadius: 6, marginTop: S.lg, backgroundColor: tone[1], borderWidth: 2, borderColor: C.card }} /></View>
-      <View style={{ flex: 1, gap: 2, padding: S.md, borderRadius: R.md, backgroundColor: C.bg, borderWidth: 1.5, borderColor: on ? C.gold : 'transparent' }}>
+      <View style={{ width: 11, alignItems: 'center' }}><View style={{ position: 'absolute', top: first ? S.lg : -S.sm, bottom: 0, width: StyleSheet.hairlineWidth * 2, backgroundColor: C.line }} /><View style={{ width: 11, height: 11, borderRadius: R.sm, marginTop: S.lg, backgroundColor: tone[1], borderWidth: 2, borderColor: C.card }} /></View>
+      <View style={{ flex: 1, gap: S.xxs, padding: S.md, borderRadius: R.md, backgroundColor: C.bg, borderWidth: 1.5, borderColor: on ? C.gold : 'transparent' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}><Txt t="strong" numberOfLines={2} style={{ flexGrow: 1, flexShrink: 1 }}>{b.name || 'Guest'}</Txt><StepPill b={b} absent={absent} /></View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><I.Users size={14} color={C.faint} /><Txt t="small" c="soft" numberOfLines={2} style={{ flex: 1 }}>{plural(b.people, 'person', 'people')}{wants ? `, ${wants}` : ''}</Txt></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><I.Users size={14} color={C.faint} /><Txt t="small" c="soft" numberOfLines={2} style={{ flex: 1 }}>{plural(b.people, 'person', 'people')}{wants ? `, ${wants}` : ''}</Txt></View>
       </View>
     </Press>
   );
@@ -152,7 +153,7 @@ function Week({ day, list, onOpen, onDay }) {
             </Press>
             <View style={{ padding: S.xs, gap: S.xs }}>
               {mine.map((b) => { const [bg, line] = tone(b); return (
-                <Press key={b.id} onPress={() => onOpen(b)} label={`${t12(b.time)}, ${b.name || 'Guest'}, ${plural(b.people, 'person', 'people')}, ${stepOf(b)[1]}`} testID={`wk-${b.id}`} style={{ minHeight: 44, borderRadius: R.sm, backgroundColor: bg, borderLeftWidth: 3, borderLeftColor: line, paddingVertical: 6, paddingHorizontal: S.sm, gap: 1 }}>
+                <Press key={b.id} onPress={() => onOpen(b)} label={`${t12(b.time)}, ${b.name || 'Guest'}, ${plural(b.people, 'person', 'people')}, ${stepOf(b)[1]}`} testID={`wk-${b.id}`} style={{ minHeight: 44, borderRadius: R.sm, backgroundColor: bg, borderLeftWidth: 3, borderLeftColor: line, paddingVertical: S.sm, paddingHorizontal: S.sm, gap: 1 }}>
                   <Txt t="tiny" c="soft" style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>{t12(b.time)}</Txt>
                   <Txt t="small" style={[{ fontWeight: '600' }, b.status === 'declined' && { textDecorationLine: 'line-through' }]} numberOfLines={2}>{b.name || 'Guest'}</Txt>
                   <Txt t="tiny" c="soft" numberOfLines={2}>{b.people} people</Txt>

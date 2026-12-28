@@ -11,7 +11,8 @@ import { Call, Fact, WriteSheet } from './bits';
 import NewBooking from './NewBooking';
 
 const WHO = (by) => (by === 'customer' ? 'the guest' : by === 'owner' ? 'you' : String(by || '').replace(/^(owner|staff):/, ''));
-const DID = { 'Marked pending': 'Put back to confirm', 'Marked confirmed': 'Confirmed', 'Marked seated': 'The guests arrived', 'Marked done': 'Finished', 'Marked declined': 'Declined', 'Booking requested': 'Asked for the table' };
+const DID = { 'Marked pending': 'Put back to confirm', 'Marked confirmed': 'Confirmed', 'Marked seated': 'The guests arrived', 'Marked done': 'Finished', 'Marked declined': 'Declined', 'Booking requested': 'Asked for the table', 'Booking written in': 'Written in' };
+const CAME = { app: 'Came through the Pick Me app.', ipad: 'Written in on the iPad.' };
 const texts = (b) => {
   const hi = `Namaste${b.name ? ` ${b.name.split(' ')[0]}` : ''}`; const what = `your table for ${b.people} on ${fullDay(b.date).replace(/^(Today|Tomorrow|Yesterday), /, '')} at ${t12(b.time)}`;
   const all = [['Confirmed', `${hi}, ${what} at Pick Me Cafe is confirmed. See you soon!`], ['Reminder', `${hi}, a small reminder of ${what} at Pick Me Cafe. If anything changes, please tell us here.`], ['Not possible', `${hi}, we are sorry, we cannot keep ${what}. Would another time suit you?`], ['Own words', `${hi}, `]];
@@ -80,7 +81,7 @@ export function BookingCard({ b, onOpen, onGone }) {
       <View style={{ gap: S.xs }}>
         <Txt t="small" c="soft" style={{ fontWeight: '600' }}>What happened</Txt>
         {(b.log || []).slice().reverse().map((l, i) => <Txt key={i} t="small" c="faint">{DID[l.what] || l.what}, by {WHO(l.by)}, {dayName(dayOf(l.at))}, {clock(l.at)}</Txt>)}
-        <Txt t="small" c="faint">Came through {b.source === 'app' ? 'the Pick Me app' : 'the website'}, or was written in by you.</Txt>
+        <Txt t="small" c="faint">{CAME[b.source] || 'Came through the website.'}</Txt>
       </View>
       <WriteSheet open={write} onClose={() => setWrite(false)} to={b.name || 'the guest'} phone={b.phone} texts={texts(b)} />
       <NewBooking what={form} onClose={() => setForm(null)} onSaved={(id, day) => (onOpen ? onOpen({ id, date: day }) : null)} />
@@ -93,7 +94,7 @@ export function BookingPage({ params, back, push }) {
   const b = (live.data || []).find((x) => x.id === params.id);
   return (
     <Screen title="Table booking" note={b && b.date === today() ? 'For today' : undefined} back={back} live={live}>
-      <Load of={live}>{() => (b ? <BookingCard b={b} onOpen={(x) => push('booking', { id: x.id })} onGone={back} /> : <Card><Empty icon={I.CalendarDays} title="This booking is not in the list any more" text="It was changed or deleted. Deleted bookings can be brought back." action="See all bookings" onAction={back} /></Card>)}</Load>
+      <Load of={live}>{() => (b ? <BookingCard b={b} onOpen={(x) => (x.id === b.id ? null : push('booking', { id: x.id }))} onGone={back} /> : <Card><Empty icon={I.CalendarDays} title="This booking is not in the list any more" text="It was changed or deleted. Deleted bookings can be brought back." action="See all bookings" onAction={back} /></Card>)}</Load>
     </Screen>
   );
 }

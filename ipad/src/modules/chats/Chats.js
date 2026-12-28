@@ -30,6 +30,10 @@ export function Chats({ params, push, navigation }) {
     setSide(kindOf(asked) === 'cust' ? 'cust' : 'team');
     go(asked, unreadOf(asked, desk, team));
   }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Beside the list there is a chat from the start: the newest one she has read. A new message is never opened by itself:
+  // that would take its number away from the staff's phones too.
+  const last = desk && desk.rows.find((r) => !r.unread);
+  useEffect(() => { if (both && last && !asked && !open.key && side === 'cust' && navigation.isFocused()) choose(`cust:${last.id}`); }, [both, last && last.id, asked, open.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // Turned to portrait with a chat open: that chat as a page.
   const [was, setWas] = useState(both);
   useEffect(() => { if (was !== both) { setWas(both); if (!both && open.key && navigation.isFocused()) push('chat'); } }, [both, was, open.key, push, navigation]);

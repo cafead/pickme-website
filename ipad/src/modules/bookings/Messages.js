@@ -1,13 +1,13 @@
 // Messages from the website: questions, Barista School enquiries (Class) and people who want to work here (Job). They are
 // answered on WhatsApp or by phone, then marked as answered, as on the website's admin page.
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { R, S, useC } from '../../core/theme';
 import { ago, dayName, dayOf, plural, time } from '../../core/format';
 import { useNav } from '../../nav/context';
 import { ask, Btn, Card, Chips, Columns, Empty, Line, Load, Pill, Press, Screen, SearchBox, Section, Txt, Icons as I } from '../../ui';
 import { dropMessage, kindOf, setRead, useMessages } from './data';
-import { Call, WriteSheet } from './bits';
+import { Call, useStay, WriteSheet } from './bits';
 
 const TONE = { Question: 'plain', Class: 'gold', Job: 'blue' };
 const tag = (m) => (m.kind ? `${kindOf(m)}${m.topic ? `: ${m.topic}` : ''}` : 'Question');
@@ -62,17 +62,19 @@ export default function Messages({ live, push }) {
   const [show, setShow] = useState('');
   const [sel, setSel] = useState('');
   const [q, setQ] = useState('');
+  const shown = useRef(''); // the card at the right, so it stays in its list
   const list = live.data || [];
   const pick = show || (list.some((m) => !m.read) ? 'new' : 'all');
   const words = q.trim().toLowerCase();
-  const rows = list.filter((m) => (words ? `${m.name} ${m.phone} ${m.text} ${m.topic || ''}`.toLowerCase().includes(words) : SHOW.find((s) => s[0] === pick)[2](m) || m.id === sel));
-  const chosen = rows.find((m) => m.id === sel) || rows[0];
+  const rows = list.filter((m) => (words ? `${m.name} ${m.phone} ${m.text} ${m.topic || ''}`.toLowerCase().includes(words) : SHOW.find((s) => s[0] === pick)[2](m) || m.id === sel || (wide && m.id === shown.current)));
+  const chosen = useStay(rows, sel, `${pick} ${words}`, () => rows[0]);
+  shown.current = chosen && !words ? chosen.id : '';
   // The chosen one stays in the "New" list after it is answered, until she goes to another.
   const left = (
     <Card style={{ gap: S.md }} pad={S.md}>
       {list.length > 8 ? <SearchBox value={q} onChange={setQ} placeholder="Name, phone or words" /> : null}
-      <Chips options={SHOW.filter((s) => ['new', 'all'].includes(s[0]) || list.some(s[2])).map(([k, name, f]) => [k, `${name} (${list.filter(f).length})`])} value={pick} onChange={(v) => { setShow(v); setSel(''); setQ(''); }} />
-      {rows.length ? <View style={{ gap: S.xs }}>{rows.slice(0, 200).map((m, i, a) => <MessageRow key={m.id} m={m} on={wide && chosen === m} last={i === a.length - 1} onPress={() => (wide ? (setShow(pick), setSel(m.id)) : push('message', { id: m.id }))} />)}</View> : <Empty icon={words ? I.Search : I.CircleCheck} title={words ? 'No message has these words' : 'Nothing new'} text={words ? undefined : `${plural(list.length, 'message')} in all.`} action={words ? 'Clear the search' : 'Show all messages'} onAction={() => (words ? setQ('') : setShow('all'))} />}
+      <Chips options={SHOW.filter((s) => ['new', 'all'].includes(s[0]) || list.some(s[2])).map(([k, name, f]) => [k, `${name} (${list.filter(f).length})`])} value={pick} onChange={(v) => { shown.current = ''; setShow(v); setSel(''); setQ(''); }} />
+      {rows.length ? <View style={{ gap: S.xs }}>{rows.slice(0, 200).map((m, i, a) => <MessageRow key={m.id} m={m} on={wide && chosen === m} last={i === a.length - 1} onPress={() => (wide ? (shown.current = '', setShow(pick), setSel(m.id)) : push('message', { id: m.id }))} />)}</View> : <Empty icon={words ? I.Search : I.CircleCheck} title={words ? 'No message has these words' : 'Nothing new'} text={words ? undefined : `${plural(list.length, 'message')} in all.`} action={words ? 'Clear the search' : 'Show all messages'} onAction={() => (words ? setQ('') : setShow('all'))} />}
     </Card>);
   return (
     <Load of={live} empty={(d) => (d.length ? null : <Card><Empty icon={I.Mail} title="No messages yet" text="What people write in the website's message box, questions about the Barista School and job requests arrive here." /></Card>)}>

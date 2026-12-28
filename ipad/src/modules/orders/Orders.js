@@ -5,7 +5,7 @@ import { S } from '../../core/theme';
 import { plural } from '../../core/format';
 import { Btn, Card, Empty, Screen, Seg, Icons as I } from '../../ui';
 import { useNav } from '../../nav/context';
-import { openOrders, useOrder, useOrders, useRides, useRiderStatus, who } from './data';
+import { isOpen, openOrders, useOrder, useOrders, useRides, useRiderStatus, who } from './data';
 import { Live } from './Live';
 import { Later, useLater } from './Later';
 import { Past } from './Past';
@@ -19,7 +19,11 @@ export default function Orders({ params, push }) {
   const side = useRef(null);
   useEffect(() => { if (params.tab) setTab(params.tab); }, [params.tab, params.at]);
   const open = openOrders(live.data); const fresh = open.filter((o) => o.status === 'pending').length;
-  const nowId = picked || (tab === 'live' && open[0] ? open[0].id : '');
+  // The order shown stays when a new one comes in above it, also for some minutes after it is finished.
+  const shown = useRef(''); const old = (live.data || []).find((o) => o.id === shown.current);
+  const stays = old && (isOpen(old) || Date.now() - Date.parse(old.updatedAt || old.createdAt) < 10 * 60e3) ? old : open[0];
+  const nowId = picked || (tab === 'live' && stays ? stays.id : '');
+  shown.current = tab === 'live' ? nowId : '';
   const pick = (id) => { if (split) { setPicked(id); if (side.current) side.current.scrollTo({ y: 0, animated: false }); } else push('order', { id }); };
   const list = { live: <Live live={live} rides={rides.data} status={riders.data} on={split ? nowId : ''} pick={pick} />, later: <Later live={later} on={split ? nowId : ''} pick={pick} />, past: <Past latest={live} on={split ? nowId : ''} pick={pick} /> }[tab];
   const top = <Seg options={[['live', 'Now', open.length], ['later', 'Later', later.data ? later.data.rows.length : 0], ['past', 'Past orders']]} value={tab} onChange={(t) => { setTab(t); setPicked(''); }} />;
@@ -30,13 +34,13 @@ export default function Orders({ params, push }) {
     <Screen {...page} scroll={false} head={<View style={{ paddingBottom: S.md }}>{top}</View>}>
       <View style={{ flex: 1, flexDirection: 'row', gap: S.lg }}>
         <ScrollView style={{ width: 340, flexGrow: 0 }} contentContainerStyle={{ gap: S.md, paddingBottom: S.xxxl }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" testID="orders-list">{list}</ScrollView>
-        <ScrollView ref={side} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: S.xxxl }} keyboardShouldPersistTaps="handled" testID="orders-side"><Chosen id={nowId} onGone={() => setPicked('')} /></ScrollView>
+        <ScrollView ref={side} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: S.xxxl }} keyboardShouldPersistTaps="handled" testID="orders-side"><Chosen id={nowId} toTop={() => side.current && side.current.scrollTo({ y: 0, animated: true })} onGone={() => { shown.current = ''; setPicked(''); }} /></ScrollView>
       </View>
     </Screen>
   );
 }
-function Chosen({ id, onGone }) {
+function Chosen({ id, onGone, toTop }) {
   const { order } = useOrder(id);
   if (!order) return <Card><Empty icon={I.Receipt} title={id ? 'This order is not in the list any more' : 'Choose an order'} text={id ? undefined : 'Its steps, money, rider and address show here.'} /></Card>;
-  return <View accessibilityLabel={who(order)}><OrderView key={order.id} o={order} onGone={onGone} /></View>;
+  return <View accessibilityLabel={who(order)}><OrderView key={order.id} named toTop={toTop} o={order} onGone={onGone} /></View>;
 }

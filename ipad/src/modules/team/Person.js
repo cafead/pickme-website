@@ -88,10 +88,10 @@ function Member({ p, push, gone }) {
 function Riding({ p, push }) {
   const live = useLive(RIDERS, 30);
   const d = live.data && live.data.drivers.find((x) => x.id === p.id);
-  const flip = (on) => act(async () => { await post('/api/driver/leave', { driverId: p.id, on }); await refresh(RIDERS); }, on ? 'On leave. Customers cannot order a delivery while no rider works.' : 'Back at work');
+  const flip = (works) => { const on = !works; return act(async () => { await post('/api/driver/leave', { driverId: p.id, on }); await refresh(RIDERS); }, on ? `${p.name} is on leave` : `${p.name} is back`); };
   return (
     <Section title="Riding" gap={S.xs}>
-      <Toggle title="On leave" note={live.data && live.data.deliveryOff ? `Delivery is off now: ${live.data.deliveryOff.replace(/\.$/, '')}` : 'While every rider is on leave, customers cannot choose delivery'} value={d ? d.leave : false} disabled={!d} onChange={flip} />
+      <Toggle title="Working" note={live.data && live.data.deliveryOff ? `Delivery is off now: ${live.data.deliveryOff.replace(/\.$/, '')}` : d && d.leave ? 'New deliveries do not go to him' : 'New deliveries ring on his phone'} value={d ? !d.leave : false} disabled={!d} onChange={flip} />
       <Row icon={I.Bike} title="Rider record" sub="Deliveries, kilometres and cash, day by day" onPress={() => push('record', { id: p.id })} last testID="record" />
     </Section>
   );

@@ -137,7 +137,7 @@ const useS = styles((C) => ({
   bubble: { borderRadius: R.lg, paddingHorizontal: S.md, paddingVertical: S.sm, gap: S.xs, borderWidth: StyleSheet.hairlineWidth, minWidth: 84, maxWidth: 520 },
   out: { backgroundColor: C.goldSoft, borderColor: C.goldSoft, borderBottomRightRadius: S.xs }, in: { backgroundColor: C.card, borderColor: C.line, borderBottomLeftRadius: S.xs },
   bare: { backgroundColor: 'transparent', borderColor: 'transparent', paddingHorizontal: 0 },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: S.xs },
   foot: { flexDirection: 'row', alignItems: 'center', gap: S.xs, alignSelf: 'flex-end' }, over: { position: 'absolute', right: S.md, bottom: S.sm },
   quote: { borderLeftWidth: 3, borderLeftColor: C.gold, borderRadius: R.sm, backgroundColor: C.bg, paddingHorizontal: S.sm, paddingVertical: S.xs, minWidth: 140 },
   arrow: { position: 'absolute', left: -34, bottom: S.sm, width: 30, height: 30, borderRadius: 15, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' },

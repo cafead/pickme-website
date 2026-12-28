@@ -39,13 +39,13 @@ export default function List({ side, setSide, chosen, onOpen }) {
   return (
     <View ref={box} collapsable={false} style={{ flex: 1, backgroundColor: C.card }}>
       <View style={{ paddingHorizontal: S.lg, paddingTop: S.lg, gap: S.md, paddingBottom: S.sm }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: S.sm }}>
           {past ? <IconBtn icon={I.ChevronLeft} size={26} label="Back to the open chats" onPress={() => setPast(false)} style={{ marginLeft: -12 }} testID="past-back" /> : null}
           <Txt t="title" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>{past ? 'Closed chats' : 'Chats'}</Txt>
-          {side === 'cust' && !past ? <Btn small kind="quiet" title="Closed" label="Closed chats of the last two weeks" icon={I.Archive} onPress={() => setPast(true)} testID="past" /> : null}
-          <IconBtn icon={I.MessageSquarePlus} size={22} label="New message" onPress={() => setFresh(true)} testID="new" style={{ marginRight: -8 }} />
+          {side === 'cust' && !past ? <Btn title="Closed" label="Closed chats of the last two weeks" icon={I.Archive} onPress={() => setPast(true)} testID="past" /> : null}
+          <Btn kind="main" icon={I.Plus} title="New" label="New message" onPress={() => setFresh(true)} testID="new" />
         </View>
-        {offline && live.at ? <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn">No internet. Shown as it was at {when(new Date(live.at).toISOString())}.</Txt></View> : null}
+        {offline && live.at ? <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn">No internet. Shown as it was at {when(new Date(live.at).toISOString())}.</Txt></View> : null}
         {past ? null : <Seg value={side} onChange={setSide} options={[['cust', 'Customers', count(desk.data && desk.data.unread)], ['team', 'Team', count(team.data && (team.data.muted ? 0 : team.data.unread) + team.data.dms.unread)]]} />}
         <SearchBox value={find} onChange={setFind} placeholder={side === 'cust' ? 'Name, phone, order or words' : 'Name or words'} />
       </View>
@@ -72,12 +72,12 @@ function Chat({ r, on, draft, onPress, onHold }) {
         label={`${r.name}, ${r.note}${r.unread ? `, ${r.unread} new` : ''}${r.muted ? ', muted' : ''}. ${draft ? 'Not sent yet: ' : ''}${text}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 76, paddingVertical: S.sm, paddingHorizontal: S.sm, borderRadius: 14, backgroundColor: on ? C.goldSoft : 'transparent' }}>
         {r.group ? <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : C.goldSoft }}><I.Users size={21} color={C.goldText} strokeWidth={1.9} /></View> : <Face name={r.name} uri={r.photo} size={46} online={r.online} />}
         <View style={{ flex: 1, gap: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
             <Txt t="strong" numberOfLines={1} style={{ flex: 1 }}>{r.name}</Txt>
             {r.muted ? <BellOff size={14} color={C.faint} /> : null}
             <Txt t="tiny" c={r.unread && !r.muted ? 'goldText' : 'faint'} style={r.unread ? { fontWeight: '700' } : null}>{when(r.at)}</Txt>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs }}>
             {draft ? <Txt t="small" c="bad">Draft:</Txt> : r.out ? <Ticks m={{ out: true, tick: r.tick }} /> : null}
             {Icon ? <Icon size={14} color={C.faint} /> : null}
             <Txt t="small" c={r.unread ? 'ink' : 'soft'} numberOfLines={1} style={{ flex: 1, fontWeight: r.unread ? '600' : '400' }}>{draft ? '' : r.you ? 'You: ' : r.by ? `${r.by}: ` : ''}{text}</Txt>

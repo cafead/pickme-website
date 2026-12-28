@@ -4,15 +4,17 @@ import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { patch, post } from '../../core/api';
 import { tick } from '../../core/haptic';
+import { useSession } from '../../core/session';
 import { Btn, Card, Sheet, Txt, Icons as I } from '../../ui';
-import { canStart, doIt, first, dueText, holdHint, isLater, isOpen, planLine, QUICK, riding, STEP } from './data';
+import { byName, canStart, doIt, first, dueText, holdHint, isLater, isOpen, oneStep, planLine, QUICK, riding, STEP } from './data';
 import { Minutes } from './bits';
 import { Steps } from './OrderRow';
 
 const url = (o, what) => `/api/desk/orders/${encodeURIComponent(o.id)}${what ? `/${what}` : ''}`;
-export const setStatus = (o, status, text) => { tick(); return doIt(() => patch(url(o), { status }), text); };
+export const setStatus = (o, status, text) => oneStep(() => { tick(); return doIt(() => patch(url(o), { status }), text); });
 
 export function NextStep({ o, ride, onDelivered }) {
+  const { second } = useSession();
   const [min, setMin] = useState(15);
   const [later, setLater] = useState(false);
   if (!isOpen(o)) return null;
@@ -22,11 +24,11 @@ export function NextStep({ o, ride, onDelivered }) {
   return (
     <Card style={{ gap: S.md }} testID="next-step">
       <Steps n={n} tone={tone} h={7} />
-      <View style={{ gap: 2 }}>
+      <View style={{ gap: S.xxs }}>
         <Txt t="head">{riding(o) ? 'On the way' : word === 'New' ? 'New, not received yet' : word}</Txt>
         {plan ? <Txt t="body" c={plan[1]}>{plan[0]}</Txt> : null}
         {stage ? <Txt t="small" c="soft">The customer sees: {stage}</Txt> : null}
-        {o.ack ? <Txt t="small" c="soft">Received by {o.ack.name}</Txt> : null}
+        {o.ack ? <Txt t="small" c="soft">Received by {byName(o.ack.by, o.ack.name, second)}</Txt> : null}
       </View>
       {o.status === 'pending' ? (
         <>
@@ -34,7 +36,7 @@ export function NextStep({ o, ride, onDelivered }) {
           <Minutes label={isLater(o) ? 'How long does it take to make?' : 'Ready in how many minutes?'} options={QUICK} value={min} onChange={setMin} />
           {isLater(o) ? <Txt t="small" c="soft">Wanted for {dueText(o.schedule)}. The cafe phones ring when it is time to start.</Txt> : null}
           {hold ? <Txt t="small" c="warn" style={{ fontWeight: '600' }}>{hold}</Txt> : null}
-          <Btn kind="main" icon={I.Check} disabled={!min} title={isLater(o) ? 'Receive the order' : min ? `Receive, ready in ${min} min` : 'Receive the order'} onPress={() => doIt(() => post(url(o, 'accept'), { readyMin: min }), isLater(o) ? 'Received' : 'Received. The kitchen can start')} testID="receive" />
+          <Btn kind="main" icon={I.Check} disabled={!min} title={isLater(o) ? 'Receive the order' : min ? `Receive, ready in ${min} min` : 'Receive the order'} onPress={() => oneStep(() => doIt(() => post(url(o, 'accept'), { readyMin: min }), isLater(o) ? 'Received' : 'Received. The kitchen can start'))} testID="receive" />
         </>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
@@ -52,7 +54,7 @@ export function NextStep({ o, ride, onDelivered }) {
 }
 function StartRide({ o, main }) {
   const name = first(o.driver.name);
-  return <Btn kind={main ? 'main' : 'plain'} icon={I.Bike} title={`${name} leaves with it now`} label={`Start the ride for ${name}, he is leaving the cafe with the order`} onPress={() => doIt(() => post(url(o, 'start-ride')), `Ride started. The customer sees ${name} on the way`)} testID="start-ride" />;
+  return <Btn kind={main ? 'main' : 'plain'} icon={I.Bike} title={`${name} leaves with it now`} label={`Start the ride for ${name}, he is leaving the cafe with the order`} onPress={() => oneStep(() => doIt(() => post(url(o, 'start-ride')), `Ride started. The customer sees ${name} on the way`))} testID="start-ride" />;
 }
 function NewTime({ o, open, onClose }) {
   const [min, setMin] = useState(10);

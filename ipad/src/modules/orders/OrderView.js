@@ -1,14 +1,15 @@
 // One whole order. In landscape it stands beside the list, in portrait it is its own page (OrderPage).
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { del, patch } from '../../core/api';
 import { useLive } from '../../core/live';
 import { whatsapp } from '../../core/out';
-import { dayName, dayOf, time } from '../../core/format';
+import { dayName, dayOf, rs, time } from '../../core/format';
 import { act, ask, Btn, Card, Columns, Pill, Section, Txt, Icons as I } from '../../ui';
 import { useNav } from '../../nav/context';
-import { CALM, doIt, dueText, FROM, isOpen, KIND, riding, STEP, statusOf, useRides, useRiderStatus, useTick, who } from './data';
+import { useSession } from '../../core/session';
+import { byName, CALM, doIt, dueText, FROM, isOpen, KIND, riding, STEP, statusOf, useRides, useRiderStatus, useTick, waits, who } from './data';
 import { Attention, Call } from './Attention';
 import { Fact } from './bits';
 import { Items } from './Items';
@@ -17,16 +18,19 @@ import { Place, Rider } from './Delivery';
 import { DeliveredSheet } from './RiderSheets';
 import { CancelSheet, ShareSheet, StatusSheet } from './OrderSheets';
 
-export function OrderView({ o, onGone }) {
+// named: with its own heading (beside a list). toTop: the page scrolls up when something new waits for her, so she sees it.
+export function OrderView({ o, onGone, named, toTop }) {
   useTick();
   const { go } = useNav();
   const rides = useRides(); const riders = useRiderStatus();
   const [sheet, setSheet] = useState('');
   const close = () => setSheet('');
   const st = (riders.data || {})[o.id]; const back = Object.values(rides.data || {}).find((r) => r.back && r.order === o.id); const ride = (rides.data || {})[o.id];
+  const n = waits(o, st).length; const was = useRef(n);
+  useEffect(() => { if (n > was.current && toTop) toTop(); was.current = n; }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
   const paid = () => doIt(() => patch(`/api/desk/orders/${encodeURIComponent(o.id)}`, { paid: !o.paid }), o.paid ? 'Marked as not paid' : 'Marked as paid');
   const remove = async () => { if (await ask('Delete this order?', 'It leaves every list and the sales. It can be brought back from the deleted things in History and backup.', 'Delete the order') && await doIt(() => del(`/api/admin/orders/${encodeURIComponent(o.id)}`), 'Order deleted') !== null && onGone) onGone(); };
-  const head = <Head o={o} onShare={() => setSheet('share')} />;
+  const head = <Head o={o} named={named} onShare={() => setSheet('share')} />;
   const paper = (
     <Section title="Bill" testID="paper">
       <Txt t="small" c="soft">{o.billNo ? `Bill ${o.billNo} is made${o.paid ? '' : ', waiting for the payment'}.` : o.paid ? 'It is paid, but it has no bill yet.' : 'No bill yet.'}</Txt>
@@ -58,18 +62,19 @@ export function OrderView({ o, onGone }) {
     </View>
   );
 }
-function Head({ o, onShare }) {
-  const { go } = useNav();
+function Head({ o, named, onShare }) {
+  const { go } = useNav(); const { second } = useSession();
   const [word, tone] = statusOf(o);
   const chats = useLive('/api/desk/chats', CALM); const unread = (((chats.data || {}).rows || []).find((r) => r.id === o.id) || {}).unread;
   const hello = `Hello${o.name ? ` ${o.name.split(' ')[0]}` : ''}, this is Pick Me Cafe. Your order ${o.id} is ${o.status === 'pending' ? 'with us' : STEP[o.status][0].toLowerCase()}.`;
   return (
     <Card style={{ gap: S.md }} testID="order-head">
+      {named ? <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.md }}><Txt t="figure" accessibilityRole="header" numberOfLines={2} style={{ flex: 1 }}>{who(o)}{o.tableNo && o.name ? `, ${o.name}` : ''}</Txt><Txt t="figure">{rs(o.total)}</Txt></View> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}><Pill text={word} tone={tone} /><Pill text={o.paid ? 'Paid' : 'Not paid'} tone={o.paid ? 'ok' : 'warn'} />{o.hasWhole ? <Pill text="Cake order" tone="gold" icon={I.Cake} /> : null}</View>
       <View style={{ gap: S.xs }}>
         <Fact label="Order">{o.id}, {KIND[o.type] || o.type}</Fact>
         <Fact label="For" c={o.schedule ? 'goldText' : 'ink'}>{dueText(o.schedule)}</Fact>
-        <Fact label="Came in">{dayName(dayOf(o.createdAt))}, {time(o.createdAt)}, {FROM[o.source] || 'Website'}{o.takenBy ? `, taken by ${o.takenBy.name || o.takenBy}` : ''}</Fact>
+        <Fact label="Came in">{dayName(dayOf(o.createdAt))}, {time(o.createdAt)}, {FROM[o.source] || 'Website'}{o.takenBy ? `, taken by ${byName((o.ack || {}).by, o.takenBy.name || o.takenBy, second)}` : ''}</Fact>
         {o.phone ? <Fact label="Phone">{o.phone}</Fact> : null}
         {o.cancelReason ? <Fact label="Why" c="bad">{o.cancelReason}</Fact> : null}
         {o.refund && !o.refund.need ? <Fact label="Refund">{o.refund.how === 'credit' ? `Rs ${o.refund.amount} kept as Pick Me points` : `Rs ${o.refund.amount} given back`}{o.refund.name ? ` (${o.refund.name})` : ''}</Fact> : null}
@@ -83,7 +88,7 @@ function Head({ o, onShare }) {
     </Card>
   );
 }
-const by = (b) => ({ customer: 'Customer', auto: 'By itself', owner: 'Owner' }[b] || String(b || '').replace(/^(staff|driver|owner):/, ''));
+const by = (b) => ({ customer: 'Customer', auto: 'By itself', owner: 'Arpana' }[b] || String(b || '').replace(/^(staff|driver|owner):/, ''));
 const plain = (t) => String(t || '').replace(/\bDriver\b/g, 'Rider').replace(/\bdriver\b/g, 'rider').replace(/\bAcknowledged\b/g, 'Received').replace(/\backnowledged\b/g, 'received').replace(/\bpending\b/g, 'new');
 function Past({ o }) {
   const [all, setAll] = useState(false);

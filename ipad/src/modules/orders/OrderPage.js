@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { rs } from '../../core/format';
 import { Bones, Card, Empty, Screen, Icons as I } from '../../ui';
 import { useNav } from '../../nav/context';
@@ -8,10 +8,10 @@ import { OrderView } from './OrderView';
 // go('orders', 'order', { id }) from anywhere in the app. An order of any age is found by the day in its number.
 export default function OrderPage({ params, back }) {
   const { order: o, live, looking } = useOrder(params.id);
-  const { go } = useNav();
+  const { go } = useNav(); const page = useRef(null);
   return (
-    <Screen title={o ? who(o) : 'Order'} note={o ? `${rs(o.total)}, ${o.id}` : params.id} back={back} live={live} testID="order-page">
-      {o ? <OrderView o={o} onGone={back} /> : looking ? <Card><Bones rows={5} /></Card> : live.error && !live.data ? <Card><Empty icon={I.WifiOff} title="The order could not be loaded" text={live.error} action="Try again" onAction={live.reload} /></Card> : <Card><Empty icon={I.Receipt} title="This order is not in the list" text="It may have been deleted. Deleted orders are kept in History and backup." action="See all orders" onAction={() => go('orders', 'main', { at: Date.now() })} /></Card>}
+    <Screen title={o ? who(o) : 'Order'} note={o ? `${rs(o.total)}, ${o.id}` : params.id} back={back} live={live} scrollRef={page} testID="order-page">
+      {o ? <OrderView toTop={() => page.current && page.current.scrollTo({ y: 0, animated: true })} o={o} onGone={back} /> : looking ? <Card><Bones rows={5} /></Card> : live.error && !live.data ? <Card><Empty icon={I.WifiOff} title="The order could not be loaded" text={live.error} action="Try again" onAction={live.reload} /></Card> : <Card><Empty icon={I.Receipt} title="This order is not in the list" text="It may have been deleted. Deleted orders are kept in History and backup." action="See all orders" onAction={() => go('orders', 'main', { at: Date.now() })} /></Card>}
     </Screen>
   );
 }

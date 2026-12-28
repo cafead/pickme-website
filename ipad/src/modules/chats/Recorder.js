@@ -11,7 +11,7 @@ import { dur } from './words';
 import { LONGEST, RECORDING, mayRecord } from './voice';
 
 const THROW = -90; const BARS = 34;
-export default function Recorder({ children, onVoice, idle }) {
+export default function Recorder({ children, onVoice, idle, quiet }) {
   const C = useC(); const s = useS();
   const rec = useAudioRecorder(RECORDING); const now = useAudioRecorderState(rec, 110);
   const [mode, setMode] = useState(''); // '' | hold | free
@@ -20,7 +20,7 @@ export default function Recorder({ children, onVoice, idle }) {
   const sec = now.durationMillis / 1000; const full = sec >= LONGEST;
 
   const start = async () => {
-    const r = run.current; if (r.on) return;
+    const r = run.current; if (r.on || Date.now() < quiet.current) return;
     Object.assign(r, { on: true, began: 0, let: false, x: 0 }); bars.current = []; setFar(false); setMode('hold');
     const ok = await act(async () => { await mayRecord(); await rec.prepareToRecordAsync(); rec.record({ forDuration: LONGEST + 1 }); });
     if (!ok) { r.on = false; setMode(''); return; }
@@ -71,6 +71,6 @@ const useS = styles((C) => ({
   row: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: S.xs },
   box: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: S.sm, backgroundColor: C.sunk, borderRadius: R.lg + 4, paddingHorizontal: S.md, overflow: 'hidden' },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.bad },
-  bars: { flex: 1, height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, overflow: 'hidden' },
+  bars: { flex: 1, height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: S.xs, overflow: 'hidden' },
   mic: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.goldFill },
 }));

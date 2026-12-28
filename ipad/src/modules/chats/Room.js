@@ -148,7 +148,7 @@ export default function Room({ room, unread = 0, back }) {
             {back ? <IconBtn icon={I.ChevronLeft} size={26} label="Back to the chats" onPress={back} testID="back" /> : null}
             {kind === 'team' ? <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' }}><I.Users size={20} color={C.goldText} /></View> : <Face name={title.name} uri={title.photo} size={42} online={title.online} />}
             <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt t="head" numberOfLines={1} accessibilityRole="header" style={{ flexShrink: 1 }}>{title.name}</Txt>{d && d.muted ? <BellOff size={15} color={C.faint} accessibilityLabel="Muted" /> : null}</View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><Txt t="head" numberOfLines={1} accessibilityRole="header" style={{ flexShrink: 1 }}>{title.name}</Txt>{d && d.muted ? <BellOff size={15} color={C.faint} accessibilityLabel="Muted" /> : null}</View>
               <Txt t="small" c={title.typing ? 'goldText' : live.offline ? 'warn' : 'soft'} numberOfLines={1} accessibilityLiveRegion="polite">{live.offline ? 'No internet. Messages go when it is back.' : title.sub}</Txt>
             </View>
             {title.phone ? <IconBtn icon={I.Phone} label={`Call ${title.name}`} onPress={() => act(() => call(title.phone))} testID="call" /> : null}
@@ -167,7 +167,7 @@ export default function Room({ room, unread = 0, back }) {
               : !msgs.length ? <Empty icon={I.MessageCircle} title="No messages yet" text={kind === 'cust' ? 'What you write shows on the customer\'s order page and in their app.' : kind === 'team' ? 'Everyone in the team reads what is written here.' : `Only you and ${title.name} read this chat.`} style={{ flex: 1, justifyContent: 'center' }} />
                 : <FlatList ref={list} data={rows} inverted keyExtractor={keyOf} renderItem={render} initialNumToRender={18} windowSize={9} onScrollToIndexFailed={missedRow} contentContainerStyle={{ paddingVertical: S.md }}
                   keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={64} onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > 260)} maintainVisibleContentPosition={{ minIndexForVisible: 1, autoscrollToTopThreshold: 80 }} testID="messages" />}
-            {away ? <Press label={missed > 0 ? `${missed} new, go to the newest` : 'Go to the newest'} onPress={() => list.current.scrollToOffset({ offset: 0, animated: true })} testID="newest" style={{ position: 'absolute', right: S.lg, bottom: S.md, minWidth: 44, height: 44, borderRadius: R.pill, flexDirection: 'row', gap: 6, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: C.card, borderWidth: 1, borderColor: C.line }}>{missed > 0 ? <Badge n={missed} /> : null}<ChevronsDown size={20} color={C.goldText} /></Press> : null}
+            {away ? <Press label={missed > 0 ? `${missed} new, go to the newest` : 'Go to the newest'} onPress={() => list.current.scrollToOffset({ offset: 0, animated: true })} testID="newest" style={{ position: 'absolute', right: S.lg, bottom: S.md, minWidth: 44, height: 44, borderRadius: R.pill, flexDirection: 'row', gap: S.sm, paddingHorizontal: S.md, alignItems: 'center', justifyContent: 'center', backgroundColor: C.card, borderWidth: 1, borderColor: C.line }}>{missed > 0 ? <Badge n={missed} /> : null}<ChevronsDown size={20} color={C.goldText} /></Press> : null}
           </View>
           {d && d.closed ? <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: S.lg, paddingRight: S.sm, backgroundColor: C.sunk }}><Txt t="small" c="soft" style={{ flex: 1 }}>Closed{d.closed.by ? ` by ${d.closed.by === 'Owner' ? 'you' : d.closed.by}` : ''}. It opens again when the customer writes.</Txt><Btn small kind="quiet" title="Open again" onPress={() => act(() => closeChat(room, true))} /></View> : null}
           <Composer room={room} names={names} reply={reply} editing={editing} tray={tray} setTray={setTray} onDrop={() => { setReply(null); setEditing(null); }} onAttach={(rect) => show('attach', null, rect)} onSend={said} onVoice={(voice) => push({ voice })} />
@@ -190,7 +190,7 @@ export default function Room({ room, unread = 0, back }) {
 // A day, or the line where the new messages begin.
 function Mark({ text, sub, gold }) {
   const C = useC();
-  return <View style={{ alignItems: 'center', paddingTop: S.lg, paddingBottom: S.xs }}><View style={{ backgroundColor: gold ? C.goldSoft : C.sunk, borderRadius: R.pill, paddingHorizontal: S.md, paddingVertical: 4 }}><Txt t="tiny" c={gold ? 'goldText' : 'soft'} style={{ fontWeight: '600' }}>{text}{sub ? `  ·  ${sub}` : ''}</Txt></View></View>;
+  return <View style={{ alignItems: 'center', paddingTop: S.lg, paddingBottom: S.xs }}><View style={{ backgroundColor: gold ? C.goldSoft : C.sunk, borderRadius: R.pill, paddingHorizontal: S.md, paddingVertical: S.xs }}><Txt t="tiny" c={gold ? 'goldText' : 'soft'} style={{ fontWeight: '600' }}>{text}{sub ? `  ·  ${sub}` : ''}</Txt></View></View>;
 }
 // The message that is held, above its menu, with the quick emojis.
 function Held({ m, width, emoji, onPick, onMore }) {

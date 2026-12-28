@@ -8,23 +8,23 @@ import { addDays, hourNow, newId, today } from '../../core/format';
 import { done } from '../../core/haptic';
 import { Chips, Field, Sheet, Stepper, toast, Toggle, Txt } from '../../ui';
 import { DayField, TimeField } from './Dates';
-import { addBooking, dropBooking, isOpen, setStep, sumUp, useBookingNotes, useBookings, useCafe, whenOf, writeNote } from './data';
+import { addBooking, changeBooking, isOpen, sumUp, useBookings, useCafe, whenOf } from './data';
 
 const digits = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 const now = () => { const h = hourNow(); return `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`; };
 // Which box a refusal of the server belongs to.
 const boxOf = (text) => (/phone/i.test(text) ? 'phone' : /people/i.test(text) ? 'people' : 'time');
 
-// what: { day } a new one | { from: booking } the same guest again | { from: booking, change: true } instead of the old one
+// what: { day } a new one | { from: booking } the same guest again | { from: booking, change: true } the same booking, changed
 export default function NewBooking({ what, onClose, onSaved }) {
   const open = Boolean(what);
   const cafe = useCafe();
   const all = useBookings().data || [];
-  const notes = useBookingNotes();
   const [f, setF] = useState({});
   const [bad, setBad] = useState({});
   const [busy, setBusy] = useState(false);
   const kept = useRef('');
+  useEffect(() => { if (!open) setBad({}); }, [open]);
   const from = what && what.from; const changing = Boolean(what && what.change);
   const key = open ? `${changing ? 'change' : 'new'}:${from ? from.id : what.day || ''}` : '';
   // Closing the panel by mistake keeps what was written; it starts anew after saving, or for another guest or day.
@@ -47,10 +47,8 @@ export default function NewBooking({ what, onClose, onSaved }) {
     setBad(e); if (Object.keys(e).length) { toast(e.phone || e.time, 'bad'); return; } // the box itself may be scrolled away
     setBusy(true);
     try {
-      const r = await addBooking({ name: f.name.trim(), phone: f.phone.trim(), people: f.people, date: f.day, dateBs: BS.label(f.day), time: f.time, seating: f.seating, food: f.food.trim(), cakeName: f.cakeName.trim(), decoration: f.decoration.trim(), remarks: f.remarks.trim(), once: f.once });
-      const b = { id: r.id, name: f.name.trim(), phone: f.phone, date: f.day };
-      if (f.agreed) await setStep(b, 'confirmed', '');
-      if (changing) { const own = notes.of(from); if (own) writeNote(b, own); await dropBooking(from, ''); }
+      const form = { name: f.name.trim(), phone: f.phone.trim(), people: f.people, date: f.day, dateBs: BS.label(f.day), time: f.time, seating: f.seating, food: f.food.trim(), cakeName: f.cakeName.trim(), decoration: f.decoration.trim(), remarks: f.remarks.trim(), agreed: f.agreed };
+      const r = await (changing ? changeBooking(from, form) : addBooking({ ...form, once: f.once }));
       done(); toast(changing ? 'Booking changed' : f.agreed ? 'Booked and confirmed' : 'Booked, still to confirm');
       kept.current = ''; onClose(); onSaved(r.id, f.day);
     } catch (x) { toast(x.message, 'bad'); if (!x.offline) setBad({ [boxOf(x.message)]: x.message }); } finally { setBusy(false); }
@@ -61,7 +59,7 @@ export default function NewBooking({ what, onClose, onSaved }) {
         <Field label="Phone number" value={f.phone} onChangeText={phone} keyboardType="phone-pad" error={bad.phone} style={{ flex: 1, minWidth: 200 }} autoFocus={!from} testID="bk-phone" />
         <Field label="Name" value={f.name} onChangeText={(name) => put({ name })} autoCapitalize="words" style={{ flex: 1, minWidth: 200 }} testID="bk-name" />
       </View>
-      <View style={{ gap: 6 }}>
+      <View style={{ gap: S.sm }}>
         <Txt t="small" c="soft" style={{ fontWeight: '600' }}>How many people</Txt>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}><Stepper value={f.people || 2} min={1} max={cafe.max} onChange={(n) => put({ people: n })} label="people" /><Chips options={[2, 4, 6, 8, 10, 15, 20].filter((n) => n <= cafe.max).map((n) => [n, String(n)])} value={f.people} onChange={(n) => put({ people: n })} /></View>
         {bad.people ? <Txt t="small" c="bad">{bad.people}</Txt> : null}
@@ -69,7 +67,7 @@ export default function NewBooking({ what, onClose, onSaved }) {
       {f.day ? <DayField label="Day" value={f.day} from={today()} to={addDays(today(), 179)} onChange={(day) => put({ day, ...(day === today() && f.time <= now() ? { time: '' } : {}) })} count={(d) => all.filter((b) => b.date === d && isOpen(b)).length} /> : null}
       <TimeField label="Time" value={f.time} open={cafe.open} close={cafe.close} after={f.day === today() ? now() : ''} onChange={(time) => put({ time })} error={bad.time} />
       {f.time ? <Txt t="small" c={near.length ? 'warn' : 'faint'}>{near.length ? `Around that time the cafe already has ${sumUp(near)}.` : 'No other table is booked around that time.'}</Txt> : null}
-      {cafe.seating.length ? <View style={{ gap: 6 }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Where they want to sit</Txt><Chips options={[['', 'No wish'], ...cafe.seating.map((x) => [x, x])]} value={f.seating} onChange={(seating) => put({ seating })} /></View> : null}
+      {cafe.seating.length ? <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Where they want to sit</Txt><Chips options={[['', 'No wish'], ...cafe.seating.map((x) => [x, x])]} value={f.seating} onChange={(seating) => put({ seating })} /></View> : null}
       <Field label="Food or drinks to have ready (optional)" value={f.food} onChangeText={(food) => put({ food })} maxLength={600} />
       <View style={{ flexDirection: 'row', gap: S.md, flexWrap: 'wrap' }}>
         <Field label="Name on the cake (optional)" value={f.cakeName} onChangeText={(cakeName) => put({ cakeName })} maxLength={120} style={{ flex: 1, minWidth: 200 }} />
@@ -77,7 +75,7 @@ export default function NewBooking({ what, onClose, onSaved }) {
       </View>
       <Field label="Other wishes (optional)" value={f.remarks} onChangeText={(remarks) => put({ remarks })} multiline maxLength={600} />
       <Toggle title="Already agreed with the guest" note="Off: it waits under To confirm" value={f.agreed} onChange={(agreed) => put({ agreed })} last />
-      {changing ? <Txt t="small" c="faint">The changed booking gets a new number. The old one goes to the deleted ones.</Txt> : null}
+      {changing ? <Txt t="small" c="faint">It stays the same booking. In the Pick Me app the guest sees the new time by itself.</Txt> : null}
     </Sheet>
   );
 }

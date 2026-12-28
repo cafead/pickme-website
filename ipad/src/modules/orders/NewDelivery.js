@@ -54,7 +54,7 @@ export default function NewDelivery({ back, push }) {
   // Has this phone ordered before? Then name, address and pin are one press away.
   const before = digits(d.phone).length >= 7 ? (orders.data || []).find((o) => digits(o.phone) === digits(d.phone) && (o.address || o.location) && o.type === 'delivery') || (orders.data || []).find((o) => digits(o.phone) === digits(d.phone)) : null;
   const useIt = before && (!d.name || (before.address && !d.address && !d.pin));
-  const wrong = { name: !d.name.trim() && 'Write the name.', phone: !PHONE.test(d.phone.trim()) && 'Write the phone number. The rider calls it.', place: !d.address.trim() && !d.pin && 'Write the address or put a pin on the map.', lines: !d.lines.length && 'Add what the customer wants.' };
+  const wrong = { name: !d.name.trim() && 'Write the name.', phone: !PHONE.test(d.phone.trim()) && 'Write the phone number. The rider calls it.', place: !d.address.trim() && !d.pin && 'Write the address or put a pin on the map.', fee: d.fee === 'other' && !d.typed && 'Write the fee, or choose No fee.', lines: !d.lines.length && 'Add what the customer wants.' };
   const bad = tried ? wrong : {};
   const send = async () => {
     setTried(true);
@@ -63,7 +63,7 @@ export default function NewDelivery({ back, push }) {
     const once = d.once || newId('d'); setFault('');
     try {
       const r = await sendOnce({
-        once, name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), ...(d.pin ? { location: d.pin } : {}), fee, pay: d.pay, ...(d.pay === 'cod' && d.change ? { change: d.change } : {}), notes: d.notes.trim(),
+        once, name: d.name.trim().replace(/\s+/g, ' '), phone: d.phone.trim(), address: d.address.trim(), ...(d.pin ? { location: d.pin } : {}), fee, pay: d.pay, ...(d.pay === 'cod' && d.change ? { change: d.change } : {}), notes: d.notes.trim(),
         lines: d.lines.map((l) => ({ key: l.key, name: l.name, label: l.label, price: each(l), qty: l.qty, extras: l.extras.map((x) => x.name), note: l.note })),
       }, total, d.sentAt);
       done(); setD(EMPTY); setTried(false); setSent(r.id);
@@ -75,7 +75,7 @@ export default function NewDelivery({ back, push }) {
   const change = (i, next) => set({ lines: next ? d.lines.map((l, k) => (k === i ? next : l)) : d.lines.filter((l, k) => k !== i) });
   const some = d.lines.length || d.name || d.phone || d.address || d.pin;
   return (
-    <Screen title="New delivery" note="Ordered by phone or WhatsApp" back={back} testID="new-delivery-page" actions={some ? <Btn small title="Clear" icon={I.Trash2} onPress={clear} testID="clear" /> : null}>
+    <Screen title="New delivery" note="Ordered by phone or WhatsApp" back={back} testID="new-delivery-page" actions={some ? <Btn title="Clear" icon={I.Trash2} onPress={clear} testID="clear" /> : null}>
       {off ? <Notice tone="warn" title="Delivery is off right now" text={off === 'leave' ? 'Every rider is on leave. Put one back to work first.' : 'Switch it on first. Then this order can be sent.'}><Btn small title="Open Riders" onPress={() => push('riders')} /></Notice> : null}
       <Columns share={1.1} at={760} left={<View style={{ gap: S.lg }}>
         <Section title="Customer">
@@ -93,12 +93,12 @@ export default function NewDelivery({ back, push }) {
         </Section>
         <Section title="Delivery fee" right={<Txt t="strong">{rs(fee)}</Txt>}>
           <Chips value={d.fee} onChange={(v) => set({ fee: v })} options={[['auto', d.way ? `From the pin, ${rs(auto)}` : `Usual, ${rs(near)}`], ...(d.way && auto !== near ? [['near', rs(near)]] : []), ...(far && !(d.way && auto === far) ? [['far', `${rs(far)}, over ${km} km`]] : []), ['other', 'Another amount'], ['none', 'No fee']]} />
-          {d.fee === 'other' ? <Field label="Fee in rupees" value={d.typed} keyboardType="number-pad" maxLength={4} onChangeText={(t) => set({ typed: t.replace(/\D/g, '') })} style={{ maxWidth: 160 }} testID="fee" /> : null}
+          {d.fee === 'other' ? <Field label="Fee in rupees" value={d.typed} keyboardType="number-pad" maxLength={4} error={bad.fee || undefined} onChangeText={(t) => set({ typed: t.replace(/\D/g, '') })} style={{ maxWidth: 160 }} testID="fee" /> : null}
         </Section>
       </View>} right={<View style={{ gap: S.lg }}>
         <Section title="Items" action={d.lines.length ? 'Add more' : undefined} onAction={() => setAdding(true)} testID="lines">
           {!d.lines.length ? <Empty icon={I.Utensils} title="Nothing added yet" text={bad.lines || 'Coffee, cakes, snacks: everything on your menu.'} action="Add items" onAction={() => setAdding(true)} /> : d.lines.map((l, i) => (
-            <View key={`${l.key}${i}`} style={{ gap: 2 }}>
+            <View key={`${l.key}${i}`} style={{ gap: S.xxs }}>
               {i ? <Line /> : null}
               <Row title={l.name} sub={[lineSub(l), `${rs(each(l))} each`].filter(Boolean).join('. ')} value={rs(each(l) * l.qty)} last lines={3} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Btn small kind="quiet" title="Extras or a note" label={`Extras or a note for ${l.name}`} onPress={() => setLine({ i, l })} testID={`edit-${i}`} /><Stepper value={l.qty} min={0} max={99} label={l.name} onChange={(qty) => change(i, qty ? { ...l, qty } : null)} /></View>

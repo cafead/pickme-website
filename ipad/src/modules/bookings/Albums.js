@@ -71,7 +71,7 @@ function NewAlbum({ open, onClose, onMade }) {
       <PhotoButtons left={MAX - photos.length} onAdd={add} disabled={busy} />
       {say ? <Txt t="small" c="goldText" accessibilityLiveRegion="polite">{say}. Keep this open.</Txt> : <Txt t="small" c="faint">{photos.length ? `${plural(photos.length, 'photo')} chosen. The first one is the cover.` : `Up to ${MAX} photos. Ask the guests before you show them.`}</Txt>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-        {photos.map((p) => <Press key={p.uri} disabled={busy} onPress={() => setPhotos(photos.filter((x) => x !== p))} label="Leave this photo out"><Pic uri={p.uri} size={92} /><View style={{ position: 'absolute', top: 4, right: 4, borderRadius: R.pill, backgroundColor: 'rgba(0,0,0,0.55)', padding: 4 }}><I.X size={14} color="#FFFFFF" /></View></Press>)}
+        {photos.map((p) => <Press key={p.uri} disabled={busy} onPress={() => setPhotos(photos.filter((x) => x !== p))} label="Leave this photo out"><Pic uri={p.uri} size={92} /><View style={{ position: 'absolute', top: 4, right: 4, borderRadius: R.pill, backgroundColor: 'rgba(0,0,0,0.55)', padding: S.xs }}><I.X size={14} color="#FFFFFF" /></View></Press>)}
       </View>
     </Sheet>
   );

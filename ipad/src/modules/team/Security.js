@@ -6,7 +6,7 @@ import { del, post } from '../../core/api';
 import { refresh, useLive } from '../../core/live';
 import { useSession } from '../../core/session';
 import { choosePhoto, sendPhoto } from '../../core/photo';
-import { adLabel, ago, dayOf } from '../../core/format';
+import { adLabel, ago, dayOf, plural } from '../../core/format';
 import { useNav } from '../../nav/context';
 import { act, ask, Btn, Columns, Field, Icons as I, Load, Pic, Pill, Row, Screen, Section, Sheet, toast, Txt } from '../../ui';
 import { IPADS, OWNERS } from './data';
@@ -103,10 +103,12 @@ function EverybodyOut({ open, me, onClose }) {
 
 function Pads() {
   const live = useLive(IPADS, 60);
+  const [all, setAll] = useState(false);
+  const old = (r, here) => r.id !== here && Date.now() - Date.parse(r.seen || r.at) > 30 * 864e5;
   const out = async (d) => { if (await ask(`Sign out ${d.device}?`, 'That iPad shows nothing of the cafe any more until someone signs in there again.', 'Sign it out', { no: 'Leave it' })) { await act(() => post(`${IPADS}/${d.id}/out`), 'Signed out'); refresh(IPADS); } };
   return (
     <Section title="iPads signed in" note="Lost one? Sign it out here at once." gap={S.xs} testID="ipads">
-      <Load of={live} rows={2}>{(d) => <View>{d.rows.map((r, i) => <Row key={r.id} icon={I.ShieldCheck} title={r.device} sub={`${r.name}, last opened ${ago(r.seen || r.at)}`} last={i === d.rows.length - 1} right={r.id === d.here ? <Pill text="This one" tone="gold" /> : <Btn small kind="bad" title="Sign out" label={`Sign out ${r.device}`} onPress={() => out(r)} />} />)}</View>}</Load>
+      <Load of={live} rows={2}>{(d) => { const rows = all ? d.rows : d.rows.filter((r) => !old(r, d.here)); const more = d.rows.length - rows.length; return <View>{rows.map((r, i) => <Row key={r.id} icon={I.ShieldCheck} title={r.device} sub={`${r.name}, last opened ${ago(r.seen || r.at)}`} last={i === rows.length - 1} right={r.id === d.here ? <Pill text="This one" tone="gold" style={{ alignSelf: 'center' }} /> : <Btn small kind="quiet" title="Sign out" label={`Sign out ${r.device}`} onPress={() => out(r)} />} />)}{more ? <Btn icon={I.ChevronDown} title={`Show ${plural(more, 'older one', 'older ones')}`} onPress={() => setAll(true)} style={{ alignSelf: 'flex-start', marginTop: S.sm }} testID="old-ipads" /> : null}</View>; }}</Load>
     </Section>
   );
 }

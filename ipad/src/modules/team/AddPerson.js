@@ -7,7 +7,7 @@ import { BASE, post } from '../../core/api';
 import { refresh } from '../../core/live';
 import { shareText, whatsapp } from '../../core/out';
 import { act, Btn, Card, Field, Icons as I, Seg, Sheet, Txt } from '../../ui';
-import { NOW, OWNERS, RIDERS, STAFF } from './data';
+import { NOW, OWNERS, RIDERS, STAFF, usePeople } from './data';
 import { LinkCard, PasswordField, phoneFault } from './sheets';
 
 const NEW = { role: 'staff', name: '', username: '', typed: false, phone: '', password: '' };
@@ -16,15 +16,24 @@ const FOR = {
   driver: 'Sees only the deliveries, and customers see where the rider is while the food is on the way.',
   owner: 'Sees and changes everything, like you. The new owner chooses a password through a link.',
 };
-const idFrom = (name) => name.trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9._-]/g, '');
+// A login ID nobody has yet: the first name, or "staff2" when the name is not in English letters.
+const idFrom = (name, role, taken) => {
+  if (!name.trim()) return '';
+  const word = name.trim().split(/\s+/)[0].toLowerCase().normalize('NFD').replace(/[^a-z0-9._-]/g, '').slice(0, 26);
+  const base = word.length > 2 ? word : role === 'driver' ? 'rider' : role;
+  let id = word.length > 2 ? base : `${base}1`;
+  for (let n = 2; taken.includes(id); n += 1) id = `${base}${n}`;
+  return id;
+};
 
 export default function AddPerson({ open, onClose, made }) {
+  const people = usePeople(); const taken = [...people.team, ...people.heads].map((p) => p.username);
   const [d, setD] = useState(NEW);
   const [fault, setFault] = useState({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   useEffect(() => { if (open && done) { setDone(null); setD(NEW); } if (open) setFault({}); }, [open]); // a half-written one is still there // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k) => (v) => { setD((x) => ({ ...x, [k]: v, ...(k === 'name' && !x.typed ? { username: idFrom(v) } : {}), ...(k === 'username' ? { typed: true, username: v.toLowerCase().trim() } : {}) })); setFault((f) => ({ ...f, [k]: '', all: '', ...(k === 'name' ? { username: '' } : {}) })); };
+  const set = (k) => (v) => { setD((x) => ({ ...x, [k]: v, ...((k === 'name' || k === 'role') && !x.typed ? { username: idFrom(k === 'name' ? v : x.name, k === 'role' ? v : x.role, taken) } : {}), ...(k === 'username' ? { typed: true, username: v.toLowerCase().trim() } : {}) })); setFault((f) => ({ ...f, [k]: '', all: '', ...(k === 'name' ? { username: '' } : {}) })); };
   const owner = d.role === 'owner';
   const save = async () => {
     const f = {};
@@ -50,7 +59,7 @@ export default function AddPerson({ open, onClose, made }) {
         <Txt t="small" c="faint">{FOR[d.role]}</Txt>
       </View>
       <Field label="Name" value={d.name} onChangeText={set('name')} error={fault.name} autoCapitalize="words" autoCorrect={false} testID="new-name" />
-      <Field label="Login ID" value={d.username} onChangeText={set('username')} error={fault.username} hint="Typed when signing in. It cannot be changed later." autoCapitalize="none" autoCorrect={false} testID="new-id" />
+      <Field label="Login ID" value={d.username} onChangeText={set('username')} error={fault.username} hint="Small English letters. Typed when signing in; it cannot be changed later." autoCapitalize="none" autoCorrect={false} testID="new-id" />
       {owner ? null : <Field label={d.role === 'driver' ? 'Phone number' : 'Phone number (if you like)'} value={d.phone} onChangeText={set('phone')} error={fault.phone} hint={d.role === 'driver' ? 'Customers call it about their delivery' : ''} keyboardType="phone-pad" testID="new-phone" />}
       {owner ? null : <PasswordField label="Password" value={d.password} onChange={set('password')} error={fault.password} hint="At least 6 characters. You pass it on; it can be changed any time." testID="new-pass" />}
       {fault.all ? <Txt t="small" c="bad" accessibilityLiveRegion="polite">{fault.all}</Txt> : null}

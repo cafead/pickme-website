@@ -1,10 +1,20 @@
 // Small pieces the pages of this part share.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Star from 'lucide-react-native/icons/star';
 import { S, useC } from '../../core/theme';
 import { call, whatsapp } from '../../core/out';
 import { act, Btn, Chips, Field, Sheet, Txt, Icons as I } from '../../ui';
+
+// The card beside a list: once shown it stays, also when something new comes in above it. It changes when she chooses
+// another (`sel`), goes to another day or filter (`key`), or when it is gone from the list.
+export function useStay(list, sel, key, find) {
+  const kept = useRef({ key: '', id: '' });
+  if (kept.current.key !== key) kept.current = { key, id: '' };
+  const b = list.find((x) => x.id === sel) || list.find((x) => x.id === kept.current.id) || find() || null;
+  kept.current.id = b ? b.id : '';
+  return b;
+}
 
 // One fact of a booking: small grey label, the words under it. Nothing when there is nothing to say.
 export const Fact = ({ label, text }) => (text ? <View accessible style={{ gap: S.xxs }}><Txt t="tiny" c="faint">{label}</Txt><Txt selectable>{text}</Txt></View> : null);
@@ -12,7 +22,7 @@ export const Fact = ({ label, text }) => (text ? <View accessible style={{ gap: 
 export function Stars({ n, size = 16, onPick }) {
   const C = useC();
   const one = (i) => <Star size={size} color={i <= n ? C.gold : C.before} fill={i <= n ? C.gold : 'transparent'} strokeWidth={1.8} />;
-  if (!onPick) return <View accessible accessibilityLabel={`${n} of 5 stars`} style={{ flexDirection: 'row', gap: 2 }}>{[1, 2, 3, 4, 5].map((i) => <React.Fragment key={i}>{one(i)}</React.Fragment>)}</View>;
+  if (!onPick) return <View accessible accessibilityLabel={`${n} of 5 stars`} style={{ flexDirection: 'row', gap: S.xxs }}>{[1, 2, 3, 4, 5].map((i) => <React.Fragment key={i}>{one(i)}</React.Fragment>)}</View>;
   return <View style={{ flexDirection: 'row', marginLeft: -S.sm }}>{[1, 2, 3, 4, 5].map((i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${i} ${i === 1 ? 'star' : 'stars'}`} accessibilityState={{ selected: i === n }} onPress={() => onPick(i)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>{one(i)}</Pressable>)}</View>;
 }
 
