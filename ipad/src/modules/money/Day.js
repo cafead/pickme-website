@@ -55,7 +55,7 @@ function CashMatch({ d, isToday }) {
   );
 }
 function Look({ d, go }) {
-  const cancelled = d.log.filter((r) => r.kind === 'cancel' || r.kind === 'remove');
+  const cancelled = d.log.filter((r) => ['cancel', 'remove', 'refund'].includes(r.kind));
   if (!cancelled.length && !d.waiting.length && !d.handLate.length) return null;
   const owed = d.waiting.reduce((n, b) => n + b.total, 0);
   return (

@@ -1,5 +1,6 @@
 // One figure everywhere: plays a day of money by API, corrects it, and checks after every step that Billing's totals, the day's
 // summary, Sales, the website's Sales, Profit, the cash drawer and "Paid online" agree:  node tests/ipad/money-agrees.js [port 3291]
+const fs = require('fs');
 const { start, ok, done } = require('./own-cafe');
 
 (async () => {
@@ -58,6 +59,31 @@ const { start, ok, done } = require('./own-cafe');
   o = await order(); b = await billOf(o, { payLater: true }); await call('POST', `/api/desk/orders/${o.id}/cancel`, { reason: 'asked' });
   ok('the waiting bill goes with its order', (await get(`/api/desk/bills/${b.id}`)).cancelled && (await call('POST', `/api/desk/bills/${b.id}/settle`, { payment: 'Cash' })).s === 409); const sum = await check('nothing waits and nothing counts'); ok('no bill waits', sum.s.waiting.length === 0);
 
+  // Placed as Fonepay, paid in cash at the counter, the bill cancelled with "No": it stays cash.
+  o = await order({ pay: 'paid' }); await call('PATCH', `/api/desk/orders/${o.id}`, { paid: false }); b = await billOf(o, { payment: 'Cash' }); move(T, T, 0); await check('a Fonepay order paid in cash'); await cancel(b, 'no'); await check('its bill cancelled, the money stays cash');
+  b = await billOf(o, { payment: undefined }); ok('the new bill says cash', b.payment === 'Cash'); await check('and counts once');
+  // Given back in cash, paid anew with Fonepay, that bill cancelled with "No": the bank still has it.
+  o = await order(); await cancel(await billOf(o), 'cash'); b = await billOf(o, { payment: 'Fonepay' }); move(T, 0, T); await cancel(b, 'no'); await check('the second payment stays online without its bill'); await billOf(o, { payment: undefined });
+  ok('one bill alone says delivery', (await get(`/api/desk/bills/${b.id}`)).type === 'delivery');
+  o = await order(); b = await billOf(o, { discount: { kind: 'amount', value: 10, reason: 'Friend' } }); move(T - 10, T - 10, 0); await cancel(b, 'no'); ok('the reason of the discount goes on', (await billOf(o, { payment: undefined })).discount.reason === 'Friend');
+
+  // Money kept as points, pressed on two phones at once; and points and money at once.
+  const ledger = () => { try { const l = JSON.parse(fs.readFileSync(`${cafe.dir}/points.json`)); return (l.rows || l).filter((p) => p.kind === 'adjust').length; } catch (e) { return 0; } };
+  const both = (id, a1, b1) => Promise.all([a1, b1].map((how) => call('POST', `/api/desk/orders/${id}/refund`, { how, way: 'cash' })));
+  o = await order({ pay: 'paid' }); b = await billOf(o, { payment: undefined }); move(T, 0, T); await call('POST', `/api/desk/orders/${o.id}/cancel`, { reason: 'asked' }); let two = await both(o.id, 'credit', 'credit');
+  ok('the points are given once', two.filter((x) => x.s === 200).length === 1 && ledger() === 1); await check('kept as points: the money stays');
+  ok('money kept as points cannot go back as well', (await cancel(b, 'cash')).s === 409 && (await get(`/api/desk/bills/${b.id}`)).asPoints);
+  o = await order({ pay: 'paid' }); await call('POST', `/api/desk/orders/${o.id}/cancel`, { reason: 'asked' }); two = await both(o.id, 'credit', 'refunded'); ok('points or money, not both', two.filter((x) => x.s === 200).length === 1 && ledger() === 2); move(0, 0, T); await check('only one of them counts');
+
+  // Money given back by a staff login: the day's log and Watch say it, and say it rightly, with and without a bill.
+  await call('POST', '/api/admin/staff', { name: 'Niruta Rai', username: 'niruta', password: 'pass1234', role: 'staff' });
+  const staff = { 'X-PM-Auth': (await call('POST', '/api/auth/login', { app: true, username: 'niruta', password: 'pass1234' })).d.token };
+  const byStaff = async (id) => { await call('POST', `/api/desk/orders/${id}/cancel`, { reason: 'asked' }); return call('POST', `/api/desk/orders/${id}/refund`, { how: 'refunded', way: 'cash' }, staff); };
+  o = await order({ pay: 'paid' }); b = await billOf(o, { payment: undefined }); const plainO = await order({ pay: 'paid' }); await byStaff(o.id); await byStaff(plainO.id); move(0, -2 * T, 2 * T); await check('two refunds in cash by a staff login');
+  const w = (await get(`/api/admin/watch?from=${today}&to=${today}`)).rows; const e1 = w.find((x) => x.id === `cancelled:${b.id}`); const e2 = w.find((x) => x.kind === 'refund' && x.orderId === plainO.id);
+  ok('Watch: the bill went with the refund, in cash', e1 && e1.name === 'Niruta Rai' && /given back in cash/.test(e1.why.join(' ')) && !/Only an owner/.test(e1.why.join(' '))); ok('Watch: the refund without a bill', e2 && e2.name === 'Niruta Rai' && e2.look && /in cash/.test(e2.title));
+  ok('the day\'s log says it too', (await get('/api/desk/summary')).log.some((x) => x.kind === 'refund' && x.name === 'Niruta Rai' && x.text.includes(plainO.id)));
+
   // "Mark as paid" on an old page does not say how: cash, on the day it was marked, never "Online".
   o = await order(); await call('PATCH', `/api/desk/orders/${o.id}`, { paid: true }); move(T, 0, 0); await check('marked as paid, nobody said how'); ok('the summary says that there is a paid order without a bill', (await get('/api/desk/summary')).sum.noBill.count === 1);
   b = await billOf(o, { payment: undefined }); ok('its bill does not guess "Online"', b.payment === 'Cash'); move(0, T, 0); await check('its bill puts the cash into the drawer');
@@ -82,5 +108,16 @@ const { start, ok, done } = require('./own-cafe');
   const old = (await get(`/api/desk/bills?date=${today}`)).bills.find((x) => x.no === b2.no); ok('a bill cancelled once stays cancelled', old.cancelled && old.cancelled.back.how === 'cash');
   const text = String((await call('GET', '/api/desk/summary.txt')).d); ok('the text says what was given back', /Given back to customers/.test(text)); ok('no broken words in the text', !/NaN|undefined/.test(text));
 
-  await cafe.stop(); cafe.end(); done();
+  // Records of the time before: a paid order tied to its cancelled bill, and a waiting bill of a cancelled order. Put right at the start, once.
+  const o1 = await order(); const b1 = await billOf(o1); const o2 = await order(); const w2 = await billOf(o2, { payLater: true }); move(T, T, 0); await cafe.stop();
+  const edit = (f, fn) => { const d = JSON.parse(fs.readFileSync(`${cafe.dir}/${f}`)); fn(d); fs.writeFileSync(`${cafe.dir}/${f}`, JSON.stringify(d)); };
+  edit('bills.json', (d) => { d.bills.find((x) => x.id === b1.id).cancelled = { at: b1.at, by: 'owner', reason: 'old' }; });
+  edit('orders.json', (d) => { delete d.find((x) => x.id === o1.id).payment.collected; d.find((x) => x.id === o2.id).status = 'cancelled'; });
+  let again = await start({ port: Number(process.argv[2] || 3291), dir: cafe.dir }); await check('old records: the sale is back');
+  v = await orderNow(o1.id); ok('the order is free, paid in cash', v.paid && !v.billNo && v.payment.collected.method === 'cash'); ok('the waiting bill is gone', Boolean((await get(`/api/desk/bills/${w2.id}`)).cancelled) && (await call('POST', `/api/desk/bills/${w2.id}/settle`, { payment: 'Cash' })).s === 409);
+  ok('it can get a new bill', Boolean((await billOf(o1, { payment: undefined })).no)); await check('and counts once');
+  const said = () => (fs.readFileSync(`${cafe.dir}/log.txt`, 'utf8').match(/Old bills put right: .*/g) || []); await again.stop(); again = await start({ port: Number(process.argv[2] || 3291), dir: cafe.dir });
+  ok('done once, and written in the log', said().length === 1 && /1 order\(s\).* 1 waiting/.test(said()[0])); await check('the next start changes nothing'); await again.stop();
+
+  cafe.end(); done();
 })().catch((e) => { console.error(e); process.exit(1); });

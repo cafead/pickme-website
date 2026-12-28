@@ -16,7 +16,7 @@ const { entries, RULES, LIMITS, day } = require('./watch-rules');
 const plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 // A real day of the cafe's own time: '0000-01-01' or 31 Feb would make the list of days below run without end.
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2020-01-01' && !Number.isNaN(Date.parse(v)) && plus(v, 0) === v;
-const KINDS = ['cancelled', 'changed', 'discount', 'off', 'deleted', 'order', 'again', 'money', 'cash', 'closed'];
+const KINDS = ['cancelled', 'changed', 'discount', 'off', 'deleted', 'order', 'refund', 'again', 'money', 'cash', 'closed'];
 
 module.exports = function watch(x) {
   const { app, Store, json, str, bad, admin, audit, who, orders, content, BILLS, CUST, DATA_DIR } = x;

@@ -72,7 +72,7 @@ module.exports = function profit(x) {
     const good = BILLS.book.get().bills.filter((b) => BILLS.counts(b));
     const billed = new Set(good.map((b) => b.orderId).filter(Boolean));
     for (const b of good) add(BILLS.payDay(b), () => ({ total: Number(b.total) || 0, fee: BILLS.feeOfBill(b), lines: (b.lines || []).filter((l) => l.name !== 'Delivery charge').map(line) }));
-    for (const o of orders.get()) if (PAID.sold(o) && !billed.has(o.id)) add(dayOf(PAID.saleAt(o)), () => ({ total: Number(o.total) || 0, fee: Number(o.deliveryFee) || 0, lines: (o.lines || []).map(line) }));
+    for (const o of orders.get()) if (PAID.sold(o) && !billed.has(o.id)) add(dayOf(PAID.saleAt(o)), () => ({ total: Number(o.total) || 0, open: o.paid ? 0 : Number(o.total) || 0, fee: Number(o.deliveryFee) || 0, lines: (o.lines || []).map(line) }));
     return { days, first };
   }
   const ingMap = () => new Map(store.get().ingredients.map((i) => [i.id, i]));
@@ -145,7 +145,7 @@ module.exports = function profit(x) {
       const out = spent.filter((e) => e.day === day); const sum = (k) => paisa(out.filter((e) => e.kind === k).reduce((n, e) => n + e.amount, 0));
       const fixed = paisa(d.costs.reduce((n, c) => n + M.costOn(c, day, set.months), 0));
       const food = bought ? sum('food') : paisa(f.knownCost + f.guessed); const other = sum('other');
-      const r = { ...f, day, food, fixed, other, profit: paisa(f.sales - food - fixed - other) };
+      const r = { ...f, open: paisa((book.days.get(day) || []).reduce((n, s) => n + (s.open || 0), 0)), day, food, fixed, other, profit: paisa(f.sales - food - fixed - other) };
       kept.set(day, r); return r;
     };
     const range = (a, b) => { const r = []; for (let x1 = a; x1 <= b; x1 = addDays(x1, 1)) r.push(oneDay(x1)); return r; };
@@ -157,7 +157,7 @@ module.exports = function profit(x) {
     const perDay = paisa(d.costs.reduce((n, c) => n + M.costOn(c, until, set.months), 0));
     return {
       by, today: t, first: book.first, from: span.from, to: span.to, until, name: span.name, days: rows.length,
-      sums: { count: total(rows, 'count'), sales: total(rows, 'sales'), fees: total(rows, 'fees'), food: total(rows, 'food'), known: total(rows, 'knownCost'), guessed: total(rows, 'guessed'), fixed: total(rows, 'fixed'), other: total(rows, 'other'), profit: total(rows, 'profit') },
+      sums: { count: total(rows, 'count'), sales: total(rows, 'sales'), open: total(rows, 'open'), fees: total(rows, 'fees'), food: total(rows, 'food'), known: total(rows, 'knownCost'), guessed: total(rows, 'guessed'), fixed: total(rows, 'fixed'), other: total(rows, 'other'), profit: total(rows, 'profit') },
       before: { from: old.from, to: oldTo, sales: total(before, 'sales'), profit: total(before, 'profit') },
       sure: { covered: dishes > 0 ? known / dishes : null, share: m.share, estimate: set.estimate, bought, missing: [...missing.values()].sort((a, b) => b.money - a.money).slice(0, 8).map((q) => ({ ...q, money: paisa(q.money), menu: sellable.has(q.key) })) },
       fixed: d.costs.map((c) => ({ id: c.id, name: c.name, kind: c.kind, amount: paisa(rows.reduce((n, r) => n + M.costOn(c, r.day, set.months), 0)) })).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount),

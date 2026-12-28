@@ -374,18 +374,23 @@ module.exports = function team(x) {
     if (!o || !o.refund || !o.refund.need) return already(res, o, o && o.refund && o.refund.how ? `${byWhom(o.refund)} has already done this: ${o.refund.how === 'credit' ? 'kept as Pick Me points' : 'the money was given back'}.` : 'This order needs no refund.');
     const how = req.body.how === 'credit' ? 'credit' : req.body.how === 'refunded' ? 'refunded' : '';
     if (!how) return bad(res, 'Choose Refunded or Kept as points.');
-    if (how === 'credit') {
-      if (!x.onCredit) return bad(res, 'Pick Me points are switched off.');
-      const why = await x.onCredit(o, who(req));
-      if (why) return bad(res, why);
-    }
+    if (how === 'credit' && !x.onCredit) return bad(res, 'Pick Me points are switched off.');
+    // Taken before the first wait: a second press, or another phone, at the same moment finds it done.
+    const asked = o.refund; const undo = () => { if (!o.refund.doneAt) o.refund = asked; };
+    o.refund = Object.assign({}, asked, { need: false, how, by: who(req), name: firstName(req) });
+    let bill = '';
     // Given back in cash or online: the page asks; an older page means the way it was paid. Its bill is cancelled with it.
     const way = how === 'refunded' ? (['cash', 'online'].includes(req.body.way) ? req.body.way : PAID.way(o) === 'cash' ? 'cash' : PAID.way(o) ? 'online' : '') : '';
-    const bill = how === 'refunded' && x.onRefunded ? await x.onRefunded(o, way, req) : '';
+    try {
+      if (how === 'credit') { const why = await x.onCredit(o, who(req)); if (why) { undo(); return bad(res, why); } }
+      if (how === 'refunded' && x.onRefunded) bill = await x.onRefunded(o, way, req);
+    } catch (e) { undo(); throw e; }
     o.refund = Object.assign({}, o.refund, { ...(way ? { way } : {}), ...(bill ? { bill } : {}), need: false, how, doneAt: now(), by: who(req), name: firstName(req) });
     logLine(o, who(req), how === 'credit' ? `Rs. ${o.refund.amount} kept as ${o.refund.amount} Pick Me points` : `Rs. ${o.refund.amount} given back${way ? ` (${way === 'cash' ? 'cash' : 'online'})` : ''}`);
     await orders.set(orders.get());
     audit(who(req), `refund-${how}`, o.id);
+    // With a bill, "Bill … cancelled" is in the day's log already.
+    if (x.deskLog && !bill) await x.deskLog({ kind: 'refund', by: who(req), name: String((req.session && req.session.name) || 'Owner'), text: how === 'credit' ? `Order ${o.id}: its money was kept as Pick Me points` : `Order ${o.id}: its money was given back${way ? (way === 'cash' ? ' in cash' : ' online') : ''}`, amount: o.refund.amount });
     res.json(o);
   });
   // The rider did not answer in the app; the counter called him and types what he said.

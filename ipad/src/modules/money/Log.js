@@ -9,7 +9,7 @@ import { exact, dayPath, useDay } from './data';
 import DayPick from './DayPick';
 
 const KIND = {
-  cancel: ['Cancelled', I.CircleX, 'bad'], remove: ['Taken off', I.Minus, 'warn'], discount: ['Discounts', I.Percent, 'gold'], cash: ['Cash counts', I.Banknote, 'gold'],
+  cancel: ['Cancelled', I.CircleX, 'bad'], refund: ['Money back', I.CircleX, 'bad'], remove: ['Taken off', I.Minus, 'warn'], discount: ['Discounts', I.Percent, 'gold'], cash: ['Cash counts', I.Banknote, 'gold'],
   expense: ['Expenses', I.ShoppingBasket, 'gold'], payout: ['Expenses', I.ShoppingBasket, 'gold'], deposit: ['Deposits', I.Landmark, 'blue'], handover: ['Cash to you', I.HandCoins, 'ok'], stock: ['Stock', I.Package, 'gold'],
 };
 const plain = (t) => String(t || '').replace(/:? SB-\d+-\d+( Supplier bill)?/gi, '').replace(/,? supplier bill SB-\d+-\d+/g, ', supplier bill'); // the server's own numbers mean nothing to her

@@ -87,14 +87,16 @@ function Cancel({ b, open, onClose }) {
   const [busy, setBusy] = useState(false);
   const till = useLive(open ? CASH : null, 30).data; const drawer = till && till.open;
   // Cash that lies in the drawer that is open now simply comes off again; every other paid bill needs the answer.
-  const plain = b.unpaid || (!b.orderId && isCash(b.payment) && drawer && (b.paidAt || b.at) >= drawer.openedAt);
-  const save = async () => { setBusy(true); try { await post(`/api/admin/bills/${encodeURIComponent(b.id)}/cancel`, { reason: why.trim(), ...(plain ? {} : { back }) }); toast(`Bill ${b.no} is cancelled.`); again(b.id); onClose(); } catch (e) { toast(e.message, 'bad'); } setBusy(false); };
+  const points = Boolean(b.asPoints); // its order was cancelled and the money became points: nothing can go back a second time
+  const plain = b.unpaid || points || (!b.orderId && isCash(b.payment) && drawer && (b.paidAt || b.at) >= drawer.openedAt);
+  const save = async () => { setBusy(true); try { await post(`/api/admin/bills/${encodeURIComponent(b.id)}/cancel`, { reason: why.trim(), ...(points ? { back: 'no' } : plain ? {} : { back }) }); toast(`Bill ${b.no} is cancelled.`); again(b.id); onClose(); } catch (e) { toast(e.message, 'bad'); } setBusy(false); };
   const then = plain || !back ? '' : back === 'no' ? (b.orderId ? 'Only this bill goes. The order stays paid and can get a new bill.' : 'Nothing comes off the drawer.') : `${back === 'cash' ? `${rs(b.total)} comes off the cash that should be in the drawer.` : `${rs(b.total)} comes off the money paid online.`}${b.orderId ? ' The order is not paid any more, and can get a new bill.' : ''}`;
   return (
     <Sheet open={open} onClose={onClose} title={`Cancel bill ${b.no}`}>
       <Txt c="soft">{`The bill stays in the list as cancelled${b.orderId && !b.unpaid ? '' : ` and its ${rs(b.total)} no longer counts`}. This cannot be taken back.`}{b.points && b.points.used ? ' The points used go back to the customer.' : ''}{b.orderId && b.unpaid ? ' The online order can then get a new bill.' : ''}{b.unpaid && !b.orderId ? ' Counted stock goes back.' : ' Counted stock does not go back.'}</Txt>
       <Chips options={WHY} value={why} onChange={setWhy} />
       <Field label="Why is it cancelled?" value={why} onChangeText={setWhy} maxLength={120} placeholder="The staff see this reason" testID="cancel-why" />
+      {points ? <Txt c="soft">The order was cancelled and its {rs(b.total)} was kept as Pick Me points. The customer keeps the points, and nothing comes off the drawer.</Txt> : null}
       {plain ? null : <View style={{ gap: S.sm }}><Txt t="strong">Did the customer get {rs(b.total)} back?</Txt><Chips options={BACK} value={back} onChange={setBack} />{then ? <Txt t="small" c="soft">{then}</Txt> : null}</View>}
       <Btn kind="bad" icon={I.CircleX} title="Cancel the bill" disabled={!why.trim() || (!plain && !back)} busy={busy} onPress={save} testID="cancel-yes" />
     </Sheet>

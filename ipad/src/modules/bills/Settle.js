@@ -54,7 +54,7 @@ export function bodyOf(o) {
   const was = o.paid && o.billed ? Math.max(0, o.billed.was - o.total) : 0; // the discount on its first bill, which was cancelled: the new one says what was paid
   const lines = (o.lines || []).map((l) => ({ key: '', name: l.name + ((l.extras || []).length ? ` + ${l.extras.join(', ')}` : ''), label: l.label || '', price: l.price, qty: l.qty, note: l.note || '' }));
   if (o.deliveryFee) lines.push({ key: '', name: 'Delivery charge', label: '', price: o.deliveryFee, qty: 1, note: '' });
-  const off = [[(o.points && (o.points.value || o.points.used)) || 0, 'Pick Me points'], [(o.referral && o.referral.welcome) || 0, "Friend's welcome"], [(o.wheel && o.wheel.amount) || 0, `Santa's wheel ${o.wheel ? o.wheel.percent : ''}%`], [was, 'Discount on the first bill']].filter(([v]) => v > 0);
+  const off = [[(o.points && (o.points.value || o.points.used)) || 0, 'Pick Me points'], [(o.referral && o.referral.welcome) || 0, "Friend's welcome"], [(o.wheel && o.wheel.amount) || 0, `Santa's wheel ${o.wheel ? o.wheel.percent : ''}%`], [was, (o.billed && o.billed.reason) || 'Discount on the first bill']].filter(([v]) => v > 0);
   const subtotal = cents(lines.reduce((t, l) => t + l.price * l.qty, 0));
   const amount = cents(off.reduce((t, [v]) => t + v, 0));
   return { lines, subtotal, total: Math.max(0, cents(subtotal - amount)), discount: { kind: 'amount', value: amount, amount, reason: off.map(([, why]) => why).join(' + ') }, customer: { name: o.name || '', pan: '', phone: o.phone || '' }, table: o.type === 'dinein' && o.tableNo ? String(o.tableNo) : '', note: '', orderId: o.id };

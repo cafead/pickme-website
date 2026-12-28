@@ -46,10 +46,12 @@ function entries({ bills, orders, log, cash, expenses, deposits, handovers, spin
         facts: [['First bill', `${b.no}, ${rs(b.total)}`], ['New bill', `${next.no}, ${rs(next.total)}`], ['First printed', clock(b.at).text], ['Changed', clock(c.at).text]] });
     } else if (/^Order joined Table/.test(c.reason || '')) put({ ...base, id: `changed:${b.id}`, kind: 'changed', amount: b.total, title: `Bill ${b.no} joined another table`, text: `${what(b)}: ${c.reason}`, why: ['Two tables became one, so the first bill was closed. Its items are on the other table\'s bill.'], facts: [['Total', rs(b.total)]] });
     else {
-      const gone = /^Order deleted/.test(c.reason || ''); const paid = !b.unpaid;
-      put({ ...base, id: `cancelled:${b.id}`, kind: 'cancelled', amount: b.total, look: true, title: `Bill ${b.no} cancelled`, text: `${what(b)}, ${rs(b.total)}: ${c.reason || 'no reason written'}`,
-        why: ['Every cancelled bill is listed, because its money no longer counts.', paid ? `It was marked as paid (${b.payment}) before it was cancelled.` : 'It was not paid yet.', gone ? 'It was cancelled together with its open order.' : 'Only an owner login can cancel a bill.', b.by !== c.by ? `${person(b.by, b.byName)} made the bill.` : 'The same login made the bill.'],
-        facts: [['Reason written', c.reason || 'None'], ['Bill made', `${clock(b.at).text}, ${person(b.by, b.byName)}`], ['Cancelled', clock(c.at).text], ['Payment', paid ? b.payment : 'Not paid']] });
+      const gone = /^Order deleted/.test(c.reason || ''); const paid = !b.unpaid; const back = (c.back && c.back.how) || '';
+      const went = /^The order was cancelled$/.test(c.reason || '') ? 'It went with its online order, which was cancelled.' : /^Order cancelled, money given back$/.test(c.reason || '') ? 'It went with its cancelled online order when the money was marked as given back.' : ''; // staff logins may do both
+      const money0 = { cash: `${rs(b.total)} was given back in cash, so the drawer should hold that much less.`, online: `${rs(b.total)} was given back online.`, no: b.orderId ? 'The money was not given back: the order stays paid.' : 'The money was not given back.' }[back] || '';
+      put({ ...base, id: `cancelled:${b.id}`, kind: 'cancelled', amount: b.total, look: c.by !== 'system', title: `Bill ${b.no} cancelled`, text: `${what(b)}, ${rs(b.total)}: ${c.reason || 'no reason written'}`,
+        why: [paid && back !== 'no' ? 'Every cancelled bill is listed, because its money no longer counts.' : 'Every cancelled bill is listed.', paid ? `It was marked as paid (${b.payment}) before it was cancelled.` : 'It was not paid yet.', money0, gone ? 'It was cancelled together with its open order.' : went || 'Only an owner login can cancel a bill.', b.by !== c.by ? `${person(b.by, b.byName)} made the bill.` : 'The same login made the bill.'],
+        facts: [['Reason written', c.reason || 'None'], ['Bill made', `${clock(b.at).text}, ${person(b.by, b.byName)}`], ['Cancelled', clock(c.at).text], ['Payment', paid ? b.payment : 'Not paid'], ...(back ? [['Money back', { cash: 'In cash', online: 'Online', no: 'No' }[back]]] : [])] });
     }
   }
 
@@ -88,6 +90,11 @@ function entries({ bills, orders, log, cash, expenses, deposits, handovers, spin
       const m = /^(\d+) × (.+?) taken off (.+?): ([\s\S]*)$/.exec(r.text || ''); const big = base.amount >= R.amount;
       put({ ...base, id: `off:${hash(r.at + r.text)}`, kind: 'off', look: big, title: m ? `${m[1]} × ${m[2]} taken off` : 'Taken off a saved order', text: m ? `${m[3]}: ${m[4]}` : r.text, why: ['The order was already saved when this was taken off, so a reason had to be written.', big ? `It is ${rs(base.amount)}, and amounts from ${rs(R.amount)} are worth a look.` : ''], facts: m ? [['Order', m[3]], ['Item', `${m[1]} × ${m[2]}`], ['Worth', rs(base.amount)], ['Reason written', m[4]]] : [] });
       const k = `${day(r.at)}|${base.name}`; offDay.set(k, [...(offDay.get(k) || []), { at: r.at, amount: base.amount }]);
+    } else if (r.kind === 'refund') {
+      const m = /^Order (\S+): its money was (.+)$/.exec(r.text || ''); if (!m) continue;
+      const o = orderOf.get(m[1]) || {}; const big = base.amount >= R.amount; const cashOut = / in cash$/.test(m[2]);
+      put({ ...base, id: `refund:${m[1]}:${hash(r.at)}`, kind: 'refund', orderId: m[1], look: cashOut || big, title: `Order ${m[1]}: money ${m[2]}`, text: `${o.name ? `${o.name}, ` : ''}${rs(base.amount)} ${m[2]}`,
+        why: ['The order was paid and then cancelled or not delivered. Staff logins may do this too.', cashOut ? 'The drawer should hold that much less.' : '', big ? `It is ${rs(base.amount)}, and amounts from ${rs(R.amount)} are worth a look.` : ''], facts: [['Customer', o.name || 'No name'], ['Amount', rs(base.amount)]] });
     } else if (r.kind === 'cancel') {
       let m = /^Order of (.+) deleted \((\d+) lines\)(?:: ([\s\S]*))?$/.exec(r.text || '');
       if (m) {

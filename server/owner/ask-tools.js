@@ -9,6 +9,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const PAID = require('../paid');
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const first = (name) => String(name || '').trim().split(/\s+/)[0] || '';
@@ -81,15 +82,14 @@ module.exports = function tools(x) {
       if (want.length < 2) throw new Error('Give the item name.');
       const byItem = {}; const byDay = {}; const week = {};
       const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const billed = new Set();
       const add = (d, l) => {
         if (d < s.from || d > s.to || !String(l.name).toLowerCase().includes(want)) return;
         const k = `${l.name}${l.label ? ` (${l.label})` : ''}`; const q = Number(l.qty) || 0; const m = q * (Number(l.price) || 0);
         byItem[k] = byItem[k] || { pieces: 0, total: 0 }; byItem[k].pieces += q; byItem[k].total += m;
         byDay[d] = (byDay[d] || 0) + q; const w = names[new Date(`${d}T00:00:00Z`).getUTCDay()]; week[w] = (week[w] || 0) + q;
       };
-      for (const b of x.BILLS.book.get().bills) { if (!x.BILLS.counts(b)) continue; if (b.orderId) billed.add(b.orderId); (b.lines || []).forEach((l) => add(x.BILLS.payDay(b), l)); }
-      for (const o of x.orders.get()) if (o.status !== 'cancelled' && !billed.has(o.id)) (o.lines || []).forEach((l) => add(dayOf(o.createdAt), l));
+      for (const b of x.BILLS.book.get().bills) { if (!x.BILLS.counts(b)) continue; (b.lines || []).forEach((l) => add(x.BILLS.payDay(b), l)); }
+      for (const o of PAID.alone(x.orders.get(), x.BILLS.book.get().bills, x.BILLS.counts)) (o.lines || []).forEach((l) => add(dayOf(PAID.saleAt(o)), l));
       const days = Object.entries(byDay).sort(([p], [q]) => (p < q ? -1 : 1)).map(([day, pieces]) => ({ day, pieces }));
       return { ...s, items: Object.entries(byItem).map(([k, v]) => ({ item: k, ...v })).sort((p, q) => q.pieces - p.pieces).slice(0, 30), by_weekday: week, by_day: days.slice(-62) };
     }),

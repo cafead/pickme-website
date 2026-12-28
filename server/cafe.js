@@ -358,9 +358,9 @@ module.exports = function cafe(x) {
     const inBank = (b) => BILLS.counts(b) || Boolean(b.cancelled && !b.unpaid && b.cancelled.back && b.cancelled.back.how === 'cash');
     for (const b of bills) if (inBank(b) && BILLS.payDay(b) === d && !isCash(b.payment)) add(b.payment, b.total);
     // Website and app orders paid online that never got a counter bill.
-    const billed = new Set(bills.filter((b) => inBank(b) && b.orderId).map((b) => b.orderId));
+    const billed = new Set(bills.filter((b) => BILLS.counts(b) && b.orderId).map((b) => b.orderId));
     for (const o of orders.get()) {
-      if (!o.paid || billed.has(o.id) || (o.refund && o.refund.how === 'refunded' && o.refund.way !== 'cash')) continue;
+      if (!o.paid || billed.has(o.id) || (o.refund && o.refund.bill) || (o.refund && o.refund.how === 'refunded' && o.refund.way !== 'cash')) continue;
       const m = PAID.way(o);
       if (m && m !== 'cash' && day(PAID.paidAt(o)) === d) add(PAID.label(m, kinds), o.total);
     }
@@ -618,7 +618,7 @@ module.exports = function cafe(x) {
     if ((s.waiting || []).length) lines.push('', `Bills waiting for payment: ${s.waiting.length}, ${rs(s.waiting.reduce((n, b) => n + b.total, 0))}`, ...s.waiting.map((b) => `  ${b.no} ${rs(b.total)} ${b.payWhen === 'delivery' ? 'on delivery' : b.payWhen === 'counter' ? `at the counter${b.table ? ` (table ${b.table})` : ''}` : 'at pickup'}${b.name ? ` (${b.name})` : ''}`));
     if ((s.sum.discounts || []).length) lines.push('', `Discounts given: ${rs(s.sum.discount)}`, ...s.sum.discounts.map((v) => `  ${rs(v.amount)} ${discountName(v)} · ${v.no} · ${v.by}`));
     if (s.byStaff.length) lines.push('', 'By staff:', ...s.byStaff.map((b) => `  ${b.name}: ${b.bills} bills, ${rs(b.total)}`));
-    const kinds = { cancel: 'Cancelled', remove: 'Taken off an order', discount: 'Discounts (when they were entered)', payout: 'Cash taken out', expense: 'Expenses (who entered or changed them)', deposit: 'Deposits', handover: 'Cash handed to the owner', cash: 'Cash count', stock: 'Stock changed by staff' };
+    const kinds = { cancel: 'Cancelled', refund: 'Money given back or kept as points', remove: 'Taken off an order', discount: 'Discounts (when they were entered)', payout: 'Cash taken out', expense: 'Expenses (who entered or changed them)', deposit: 'Deposits', handover: 'Cash handed to the owner', cash: 'Cash count', stock: 'Stock changed by staff' };
     for (const [k, title] of Object.entries(kinds)) { const rows = s.log.filter((r) => r.kind === k); if (rows.length) lines.push('', `${title}:`, ...rows.map((r) => `  ${r.name || ''}: ${r.text}${r.amount ? ` (${rs(r.amount)})` : ''}`)); }
     if (s.stock.length) lines.push('', 'Stock that ran out or is low:', ...s.stock.map((v) => `  ${v.name}: ${v.left} left`));
     return lines.join('\n');

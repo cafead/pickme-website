@@ -2402,7 +2402,7 @@ function listRoutes(base, name, store, fields, guard) {
       }
     }
     if (name === 'orders' && done.includes('paid=true')) row.paidAt = row.updatedAt; // the day this sale belongs to
-    if (name === 'orders' && done.includes('paid=false')) delete row.paidAt;
+    if (name === 'orders' && done.includes('paid=false')) { delete row.paidAt; if (row.payment && row.payment.collected && row.payment.collected.atCounter) delete row.payment.collected; }
     // An online payment confirmed here pays the bill that was printed for it meanwhile.
     if (name === 'orders' && done.includes('paid=true') && row.billNo && ['esewa', 'fonepay'].includes((row.payment || {}).method) && BILLS) await BILLS.settleForOrder(row, row.payment.method, who(req), true);
     if (name === 'orders' && done.includes('paid=false') && BILLS) await BILLS.reopenForOrder(row, who(req));
@@ -2515,6 +2515,7 @@ TEAM = require('./team')({
   onPaid: (o, method, by) => (BILLS ? BILLS.settleForOrder(o, method, by) : null),
   onCashReceived: (o, by) => CUST.onCashReceived(o, by),
   onCredit: (o, by) => CUST.creditOrder(o, by),
+  deskLog: (row) => (CAFE ? CAFE.deskLog(row) : null),
   onRefunded: (o, way, req) => (BILLS ? BILLS.refundForOrder(o, way, req) : ''),
   ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
   riderOnly, RIDER_ONLY_TEXT,
