@@ -1,4 +1,24 @@
 import { Coffee } from '../../ui/icons';
-import Shop from './Shop';
+import Main from './Main';
+import Item, { EventPage } from './Item';
+import CakePage from './Cake';
+import Book from './Book';
+import Basket from './Basket';
+import Checkout from './Checkout';
+import MapPage from './Map';
+import Pay from './Pay';
+import Order from './Order';
+import CafeSpin from './Spin';
+import SignIn from './SignIn';
+import Points from './Points';
+import Addresses from './Addresses';
+import Refer from './Refer';
+import { Details, Security } from './Account';
+import { Faq, Privacy, Settings } from './Read';
+import Help from './Help';
+import School from './School';
+import Level from './Level';
+import Jobs from './ClassForm';
 
-export default { id: 'shop', name: 'What customers see', hint: 'The customers\' side, to look and order', group: 'web', icon: Coffee, screens: { main: Shop } };
+const screens = { main: Main, item: Item, event: EventPage, cake: CakePage, book: Book, basket: Basket, checkout: Checkout, map: MapPage, pay: Pay, order: Order, spin: CafeSpin, signin: SignIn, points: Points, addresses: Addresses, refer: Refer, details: Details, security: Security, faq: Faq, privacy: Privacy, settings: Settings, help: Help, school: School, level: Level, jobs: Jobs };
+export default { id: 'shop', name: 'What customers see', hint: 'The customers\' side, to look and order', group: 'web', icon: Coffee, screens };
