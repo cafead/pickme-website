@@ -1,0 +1,77 @@
+// The payment of a bill that waits, and the bill of an online order: one panel for each.
+import React, { useState } from 'react';
+import { View } from 'react-native';
+import { S } from '../../core/theme';
+import { post } from '../../core/api';
+import { newId, rs, time } from '../../core/format';
+import { useNav } from '../../nav/context';
+import { ask, Btn, Load, Sheet, toast, Txt, Icons as I } from '../../ui';
+import Pay from './Pay';
+import Paper from './Paper';
+import { again, payAt, SETUP, usePaper } from './data';
+import { billRows, cents } from './rows';
+import { refresh } from '../../core/live';
+
+export function Settle({ bill, onClose, onDone }) {
+  const paper = usePaper();
+  const { go } = useNav();
+  const pay = async (how) => {
+    try {
+      const b = await post(`/api/desk/bills/${encodeURIComponent(bill.id)}/settle`, how);
+      toast(`Bill ${b.no} is paid.`); again(b.id); onClose(); if (onDone) onDone(b);
+    } catch (e) {
+      // Items were added at the counter after the paper was printed: that order makes a new bill, so it is paid in Billing.
+      if (e.code === 'changed' && e.data && e.data.tab) { onClose(); if (await ask('This order was changed after its bill was printed', `${e.message} Open it in Billing to take the payment.`, 'Open in Billing', { bad: false, no: 'Not now' })) go('billing', 'main', { tab: e.data.tab.id }); again(bill.id); return; }
+      toast(e.message, 'bad'); again(bill.id);
+    }
+  };
+  return (
+    <Sheet open={Boolean(bill)} onClose={onClose} title="Take the payment">
+      {bill ? <><View style={{ alignItems: 'center' }}><Txt t="small" c="soft" center>{[`Bill ${bill.no}`, bill.name || (bill.customer && bill.customer.name), payAt(bill)].filter(Boolean).join(', ')}</Txt><Txt t="hero">{rs(bill.total)}</Txt></View>
+        <Load of={{ ...paper.setup, data: paper.ready ? true : null }}>{() => <Pay key={bill.id} total={bill.total} setup={paper.setup.data} content={paper.web.data} purpose="settle" billId={bill.no} doneText="Mark as paid" onPaid={pay} />}</Load></> : null}
+    </Sheet>
+  );
+}
+
+/* ---------- the bill of an online order ---------- */
+// What the server is asked to write: the order's own items and prices, with what the customer already saved online.
+export function bodyOf(o) {
+  const lines = (o.lines || []).map((l) => ({ key: '', name: l.name + ((l.extras || []).length ? ` + ${l.extras.join(', ')}` : ''), label: l.label || '', price: l.price, qty: l.qty, note: l.note || '' }));
+  if (o.deliveryFee) lines.push({ key: '', name: 'Delivery charge', label: '', price: o.deliveryFee, qty: 1, note: '' });
+  const off = [[(o.points && (o.points.value || o.points.used)) || 0, 'Pick Me points'], [(o.referral && o.referral.welcome) || 0, "Friend's welcome"], [(o.wheel && o.wheel.amount) || 0, `Santa's wheel ${o.wheel ? o.wheel.percent : ''}%`]].filter(([v]) => v > 0);
+  const subtotal = cents(lines.reduce((t, l) => t + l.price * l.qty, 0));
+  const amount = cents(off.reduce((t, [v]) => t + v, 0));
+  return { lines, subtotal, total: Math.max(0, cents(subtotal - amount)), discount: { kind: 'amount', value: amount, amount, reason: off.map(([, why]) => why).join(' + ') }, customer: { name: o.name || '', pan: '', phone: o.phone || '' }, table: o.type === 'dinein' && o.tableNo ? String(o.tableNo) : '', note: '', orderId: o.id };
+}
+const paidBy = (o) => { const p = o.payment || {}; const m = (p.collected && p.collected.method) || p.method || ''; return /esewa/i.test(m) ? 'eSewa' : /fone/i.test(m) ? 'Fonepay' : /cash|cod|later/i.test(m) ? 'Cash' : m || 'online'; };
+export const isPaid = (o) => Boolean(o.paid);
+
+export function MakeBill({ order, onClose, onMade }) {
+  const paper = usePaper();
+  return (
+    <Sheet open={Boolean(order)} onClose={onClose} title="Make the bill">
+      {order ? <Load of={{ ...paper.setup, data: paper.ready ? true : null }}>{() => <Make key={order.id} o={order} setup={paper.setup.data} content={paper.web.data} onClose={onClose} onMade={onMade} />}</Load> : null}
+    </Sheet>
+  );
+}
+function Make({ o, setup, content, onClose, onMade }) {
+  const [ref] = useState(() => newId('ipad')); // the same press sent twice stays one bill
+  const [paying, setPaying] = useState(false);
+  const { discount, total, subtotal, ...rest } = bodyOf(o);
+  const look = { ...rest, no: 'New bill', at: o.createdAt, subtotal, discount, total, payment: isPaid(o) ? paidBy(o) : '', unpaid: !isPaid(o), payWhen: o.type === 'delivery' ? 'delivery' : o.type === 'pickup' ? 'pickup' : 'counter', address: o.type === 'delivery' ? o.address || '' : '' };
+  const save = async (more) => {
+    try {
+      const b = await post('/api/desk/bills', { ref, ...rest, discount: { kind: 'amount', value: discount.value, reason: discount.reason }, ...more });
+      toast(b.unpaid ? `Bill ${b.no} is made. It waits for the payment.` : `Bill ${b.no} is made.`); again(b.id); refresh(SETUP); onClose(); if (onMade) onMade(b.id);
+    } catch (e) { toast(e.message, 'bad'); if (e.data && e.data.billNo) { again(); onClose(); if (onMade) onMade(e.data.billNo); } }
+  };
+  if (paying) return <><View style={{ alignItems: 'center' }}><Txt t="small" c="soft">{o.name || `Order ${o.id}`}</Txt><Txt t="hero">{rs(total)}</Txt></View><Pay total={total} setup={setup} content={content} purpose="bill" doneText="Mark as paid and save" onPaid={(how) => save(how)} /><Btn kind="quiet" icon={I.ChevronLeft} title="Back to the bill" onPress={() => setPaying(false)} style={{ alignSelf: 'center' }} /></>;
+  return (
+    <>
+      <Txt t="small" c="soft" center>{`Order ${o.id}, ${time(o.createdAt)}. ${isPaid(o) ? `Already paid with ${paidBy(o)}, so nothing more is taken.` : 'Not paid yet.'}`}</Txt>
+      {isPaid(o) ? <Btn kind="main" icon={I.Receipt} title="Make the bill" onPress={() => save({})} testID="make-paid" />
+        : <><Btn kind="main" icon={I.Banknote} title={`Take ${rs(total)} now`} onPress={() => setPaying(true)} testID="make-pay" /><Btn icon={I.Receipt} title={o.type === 'delivery' ? 'Make the bill, the rider takes the money' : 'Make the bill, pay later'} onPress={() => save({ payLater: true })} testID="make-later" /></>}
+      <Paper rows={billRows(look, setup, content)} setup={setup} />
+    </>
+  );
+}

@@ -1,0 +1,37 @@
+// What the pages of this part share: addresses of the lists, names of things, and asking again after a change.
+import { refresh, useLive } from '../../core/live';
+import { useContent } from '../../core/content';
+import { dayOf, plural } from '../../core/format';
+
+export const SETUP = '/api/desk/bill-setup';
+export const billPath = (id) => `/api/desk/bills/${encodeURIComponent(id)}`;
+export const useDayBills = (day) => useLive(`/api/desk/bills?date=${day}`, 20);
+// The set-up and the website's content: both are needed to draw a paper.
+export function usePaper() { const setup = useLive(SETUP, 120); const web = useContent(300); return { setup, web, ready: Boolean(setup.data && web.data) }; }
+export const again = (id) => refresh('/api/desk/bills', '/api/desk/bills-summary', '/api/desk/orders', '/api/desk/tabs', '/api/desk/cash', '/api/desk/bank', '/api/desk/summary', '/api/admin/summary', ...(id ? [billPath(id)] : []));
+
+export const isCash = (m) => /cash/i.test(m || '');
+export const isFonepay = (m) => /fone/i.test(m || '');
+const payKey = (m) => (/esewa/i.test(m) ? 'esewa' : isFonepay(m) ? 'fonepay' : '');
+// eSewa or Fonepay that is switched off on the website is not offered here either.
+export const ways = (setup, content) => (setup.payments || []).filter((m) => { const p = ((content && content.payment) || {})[payKey(m)]; return !(p && p.enabled === false); });
+export const printedQr = (m, content) => { const p = ((content && content.payment) || {})[payKey(m)]; return p && p.enabled !== false && p.qr ? p : null; };
+
+export const typeOf = (b) => b.type || (b.delivery ? 'delivery' : b.table ? 'dinein' : 'pickup');
+export const TYPE = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery', preorder: 'Pre-order' };
+export const placeOf = (b) => (typeOf(b) === 'dinein' && b.table ? `Table ${b.table}` : TYPE[typeOf(b)] || 'Pickup');
+export const payAt = (b) => (b.payWhen === 'delivery' ? 'to be paid at the door' : b.payWhen === 'counter' ? `to be paid at the counter${b.table ? `, table ${b.table}` : ''}` : 'to be paid at pickup');
+export const WAITS = { delivery: 'At the door', counter: 'At the counter', pickup: 'At pickup' };
+// 'staff:niruta' is how the server writes who did something.
+export const person = (by) => { const [kind, name] = String(by || '').split(':'); const n = name ? name[0].toUpperCase() + name.slice(1) : ''; return kind === 'driver' ? `${n || 'the rider'}, rider` : n || 'Owner'; };
+
+const hourOf = (iso) => Number(new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(11, 13));
+const PARTS = [['Evening', (h) => h >= 17], ['Afternoon', (h) => h >= 12 && h < 17], ['Morning', (h) => h < 12]];
+export const byPart = (list) => PARTS.map(([name, hit]) => ({ name, rows: list.filter((b) => hit(hourOf(b.at))).sort((a, b) => (a.at < b.at ? 1 : -1)) })).filter((g) => g.rows.length);
+export const taken = (list) => list.filter((b) => !b.cancelled && !b.unpaid).reduce((t, b) => t + b.total, 0);
+export function hits(b, q, f) {
+  if (f === 'cancelled' ? !b.cancelled : f === 'waiting' ? !(b.unpaid && !b.cancelled) : ['dinein', 'pickup', 'delivery'].includes(f) ? typeOf(b) !== f : f.startsWith('p:') ? b.payment !== f.slice(2) || b.cancelled : false) return false;
+  const words = q.trim().toLowerCase();
+  return !words || [b.no, b.customer.name, b.customer.phone, b.customer.pan, b.byName, b.table ? `table ${b.table}` : '', b.note, ...b.lines.map((l) => l.name)].some((v) => String(v || '').toLowerCase().includes(words));
+}
+export const countOf = (list) => plural(list.length, 'bill');
