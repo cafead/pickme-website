@@ -2,6 +2,7 @@
 // and templates; opening one fills the screen. The drawing page stays loaded behind both, so going back and forth is quick.
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View, useWindowDimensions } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S, useC } from '../../core/theme';
 import { Active, refresh } from '../../core/live';
@@ -12,7 +13,14 @@ import { Engine } from './Engine';
 import { Home } from './Home';
 import { Naming, Newer } from './Naming';
 import { LIB } from './files';
-import { call, tap, useLink } from './link';
+import { call, peek, tap, useLink } from './link';
+import { keeper } from '../../core/drafts';
+
+// A design that was not saved when she was signed out from another place. It opens again with the studio.
+let left = null; let showing = false;
+const KEY = 'studio:open';
+const ipad = keeper(KEY, 'Design studio', { value: () => left || (showing && peek('ready') ? call('unsaved') : null), load: (d) => { left = d; showing = false; } });
+const disk = AsyncStorage.getItem(KEY).then((t) => { if (t && !left) left = JSON.parse(t); }).catch(() => {});
 
 export default function Studio({ params }) {
   const C = useC();
@@ -39,6 +47,8 @@ export default function Studio({ params }) {
   // Another page may send a photo here. Each time once: turning the iPad must not start it again.
   const given = useRef(null);
   useEffect(() => { if (params && params.photo && given.current !== params) { given.current = params; start('photo', params.photo, params.name || ''); } }, [params, start]);
+  useEffect(() => { showing = open; }, [open]);
+  useEffect(() => { disk.then(async () => { if (!left) return; const d = left; await start('goOn', d); if (left === d) { left = null; ipad.write(null); toast('This design was not saved when you were signed out. Here it is again.'); } }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const lost = useLink('lost');
   useEffect(() => { if (!lost) return; setTool(''); setOpen(false); toast('The iPad needed the memory and closed the studio. This design was not saved yet, so it is gone.', 'bad'); }, [lost]);
   const back = async () => {

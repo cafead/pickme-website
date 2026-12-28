@@ -298,6 +298,12 @@
       await RUN.leave();
       setDoc(doc, { name: String(j.name || name || 'Design').slice(0, 120) });
     },
+    // Signed out in the middle of a design: the app keeps it (src/core/drafts.js), and it goes on where it was.
+    unsaved() {
+      if (S.editing) endEdit();
+      return S.doc && S.dirty && ((S.doc.layers || []).length || (S.doc.clips || []).length) ? { doc: S.doc, meta: S.meta } : null;
+    },
+    goOn(d) { setDoc(d.doc, d.meta); S.dirty = true; lastEditAt = Date.now(); $('#st-state').textContent = 'Not saved'; },
     async picture(dataUrl, size, o) {
       const im = await R.loadImage(dataUrl);
       if (!im) throw new Error('That picture could not be opened.');

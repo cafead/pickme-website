@@ -4,6 +4,7 @@ import { S, useLook } from '../../core/theme';
 import { useSession } from '../../core/session';
 import { refresh, useLive } from '../../core/live';
 import { post } from '../../core/api';
+import { unsaved } from '../../core/drafts';
 import { useNotes } from '../../core/notes';
 import { useOutbox } from '../../core/outbox';
 import { useUnsent } from '../chats/outbox';
@@ -16,7 +17,7 @@ export default function Settings() {
   const { name, signOut } = useSession();
   const devices = useLive('/api/admin/ipad/devices', 120);
   const unsent = useNotes().waiting + useUnsent() + useOutbox().filter((r) => r.body.kind !== 'crash').length;
-  const leave = async () => { if (await ask('Sign out of this iPad?', `${unsent ? `${unsent} not sent yet will be lost. ` : ''}To come back, the admin password is needed again.`, 'Sign out', { no: 'Stay signed in' })) await signOut(); };
+  const leave = async () => { const open = await unsaved().catch(() => []); if (await ask('Sign out of this iPad?', `${unsent ? `${unsent} not sent yet will be lost. ` : ''}${open.length ? `What you have not saved (${open.join(', ')}) stays on this iPad for you. ` : ''}To come back, the admin password is needed again.`, 'Sign out', { no: 'Stay signed in' })) await signOut(); };
   const out = async (d) => { if (await ask(`Sign out ${d.device}?`, 'That iPad shows nothing of the cafe any more until someone signs in there again.', 'Sign it out', { no: 'Leave it' })) { await act(() => post(`/api/admin/ipad/devices/${d.id}/out`), 'Signed out'); refresh('/api/admin/ipad/devices'); } };
   const [older, setOlder] = React.useState(false);
   const used = (r) => Date.now() - Date.parse(r.seen || r.at) < 30 * 864e5;

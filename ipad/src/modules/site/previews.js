@@ -35,9 +35,9 @@ export function HeroPreview({ c }) {
 export function BrandPreview({ c }) {
   const b = c.brand; const shut = closedNow(c.closure);
   return (
-    <Page c={c} style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }}>
+    <Page c={c} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.lg }}>
       {b.logo ? <Pic uri={b.logo} size={64} style={{ backgroundColor: 'transparent' }} /> : null}
-      <View style={{ flex: 1 }}><W c={c} size={20} bold>{b.name}</W><W c={c} kind="muted">{b.address}</W><W c={c} kind="muted">{b.hoursText} · {b.phone}</W></View>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180 }}><W c={c} size={20} bold>{b.name}</W><W c={c} kind="muted">{b.address}</W><W c={c} kind="muted">{b.hoursText} · {b.phone}</W></View>
       <Pill text={shut ? closedText(c.closure) : `Orders ${t12(b.open)} to ${t12(b.close)}`} tone={shut ? 'bad' : 'ok'} />
     </Page>
   );

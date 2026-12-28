@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { get } from '../../core/api';
 import { saveContent, useContent } from '../../core/content';
-import { keeper } from '../menu/forgotten';
+import { keeper } from '../../core/drafts';
 import { sure } from '../menu/sure';
 import { keepMain } from './events';
 import { carry, getAt, isObj, merge as join3, same, setAt } from './path';
@@ -20,18 +20,20 @@ const jump = (to) => (st.c && st.c !== to ? { jumps: [...st.jumps.slice(-9), { n
 let last = { tag: '', at: 0 };
 const subs = new Set();
 const set = (x) => { st = { ...st, ...x }; subs.forEach((f) => f()); };
-const ipad = keeper(KEY, () => { kept = Promise.resolve(null); last = { tag: '', at: 0 }; sms = null; smsRev = -1; set({ base: null, c: null, past: [], next: [], clash: [] }); fresh(); });
-let kept = AsyncStorage.getItem(KEY).then((t) => { if (t) ipad.found(); return t ? JSON.parse(t) : null; }).catch(() => null);
-let fresh = () => {}; // brings the website in again after the draft of another sign-in was dropped
+// Only the parts that differ from the website: { was, mine }, or null.
+function open() {
+  const keys = st.base && st.c ? Object.keys(st.c).filter((k) => !same(st.base[k], st.c[k])) : [];
+  const pick = (o) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+  return keys.length ? { was: pick(st.base), mine: pick(st.c) } : null;
+}
+const ipad = keeper(KEY, 'Edit website', { value: open, load: (d) => { kept = Promise.resolve(d); last = { tag: '', at: 0 }; sms = null; smsRev = -1; set({ base: null, c: null, past: [], next: [], clash: [], saving: false }); } });
+let kept = AsyncStorage.getItem(KEY).then((t) => (t ? JSON.parse(t) : null)).catch(() => null);
+let fresh = () => {}; // brings the newest website in after a save
 
 let timer = null;
 function keep() {
   clearTimeout(timer);
-  timer = setTimeout(() => {
-    const keys = st.base ? Object.keys(st.c).filter((k) => !same(st.base[k], st.c[k])) : [];
-    const pick = (o) => Object.fromEntries(keys.map((k) => [k, o[k]]));
-    ipad.write(keys.length ? { was: pick(st.base), mine: pick(st.c) } : null);
-  }, 500);
+  timer = setTimeout(() => ipad.write(open()), 500);
 }
 
 /* The SMS texts. /api/content answers `sms` with only true or false (is SMS switched on), which hides the settings, and a
@@ -73,7 +75,6 @@ function feed(live) {
 export function useDraft() {
   const live = useContent(60);
   const s = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => st, () => st);
-  useEffect(() => { ipad.check(); }, []);
   useEffect(() => { fresh = () => { if (live.data) feed(live.data); }; fresh(); }, [live.data]);
   return { live, c: s.c, base: s.base, dirty: isDirty(s), canUndo: s.past.length > 0, canRedo: s.next.length > 0, saving: s.saving, clash: s.clash, flags: live.data || {} };
 }
@@ -87,7 +88,7 @@ export function useAt(first) {
   return [{ ...way, at: now }, (x) => put({ ...x, n: st.n })];
 }
 const isDirty = (s) => Boolean(s.base) && s.base !== s.c && !same(s.base, s.c);
-export const useUnsaved = () => { useEffect(() => { ipad.check(); }, []); return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => isDirty(st), () => false); };
+export const useUnsaved = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => isDirty(st), () => false);
 export const changedAt = (path) => !same(getAt(st.base, path), getAt(st.c, path));
 
 // Typing in one box is one step back, not one a letter.
@@ -120,6 +121,7 @@ export async function save(note) {
   set({ saving: true });
   try {
     const { done, log } = await send(base, c, note);
+    if (!st.c) return; // signed out meanwhile
     const live = own(done);
     sms = done.sms; smsRev = -1;
     const next = merge(c, st.c, live);

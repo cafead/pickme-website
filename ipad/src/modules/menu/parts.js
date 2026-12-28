@@ -18,12 +18,12 @@ export function NumField({ value, onChange, zero, ...rest }) {
   return <Field value={text} onChangeText={put} keyboardType="number-pad" inputMode="numeric" placeholder={zero || '0'} selectTextOnFocus maxLength={7} {...rest} />;
 }
 // A bare box for tables, with no label of its own above it.
-// `lines`: a long name goes on to a second line instead of being cut.
+// `lines`: a long name goes on to a second line instead of being cut; a number says how many letters fit on one line.
 export function Cell({ value, onChange, label, number, lines, style, placeholder, testID, onFocus, onBlur }) {
   const C = useC();
   const [on, setOn] = useState(false);
   const [text, put] = useNumber(value, onChange);
-  return <TextInput accessibilityLabel={label} value={number ? text : value} multiline={Boolean(lines)} {...(lines ? { numberOfLines: String(value || '').length > 20 ? 2 : 1, scrollEnabled: false, submitBehavior: 'blurAndSubmit' } : {})} onChangeText={number ? put : lines ? (t) => onChange(t.replace(/\s*\n\s*/g, ' ')) : onChange} placeholder={placeholder || (number ? '0' : '')} placeholderTextColor={C.faint} selectionColor={C.gold} selectTextOnFocus={Boolean(number)} maxLength={number ? 7 : 80} keyboardType={number ? 'number-pad' : 'default'} keyboardAppearance={C.dark ? 'dark' : 'light'} testID={testID}
+  return <TextInput accessibilityLabel={label} value={number ? text : value} multiline={Boolean(lines)} {...(lines ? { numberOfLines: typeof lines === 'number' ? Math.min(3, Math.ceil(String(value || '').length / lines)) || 1 : String(value || '').length > 20 ? 2 : 1, scrollEnabled: false, submitBehavior: 'blurAndSubmit' } : {})} onChangeText={number ? put : lines ? (t) => onChange(t.replace(/\s*\n\s*/g, ' ')) : onChange} placeholder={placeholder || (number ? '0' : '')} placeholderTextColor={C.faint} selectionColor={C.gold} selectTextOnFocus={Boolean(number)} maxLength={number ? 7 : 80} keyboardType={number ? 'number-pad' : 'default'} keyboardAppearance={C.dark ? 'dark' : 'light'} testID={testID}
     onFocus={() => { setOn(true); if (onFocus) onFocus(); }} onBlur={() => { setOn(false); if (onBlur) onBlur(); }}
     style={[T.body, { minHeight: 44, paddingHorizontal: S.md, borderRadius: R.md, borderWidth: 1.5, borderColor: on ? C.gold : 'transparent', backgroundColor: on ? C.card : C.sunk, color: C.ink, lineHeight: undefined, outlineStyle: 'none', minWidth: 0 }, lines && { paddingVertical: S.sm + S.xxs }, number && { textAlign: 'right', fontVariant: ['tabular-nums'], fontWeight: '600' }, style]} />;
 }
@@ -91,14 +91,15 @@ export function PhotoBox({ url, crops, onChange, onAdjust, ratio = 1.6, round, h
   );
 }
 // A line she can put in order, open, and see the state of.
-export function MoveRow({ grip, image, crops, title, sub, right, onPress, last, testID, off }) {
+// `under`: signs that stand under the words when the window is narrow, so the name keeps its room.
+export function MoveRow({ grip, image, crops, title, sub, right, under, onPress, last, testID, off }) {
   const C = useC();
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.card }, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]}>
       {grip ? <View style={{ marginLeft: -S.md }}>{grip}</View> : null}
       <Press still onPress={onPress} label={[title, typeof sub === 'string' ? sub : ''].filter(Boolean).join(', ')} testID={testID} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 60, paddingVertical: S.sm }}>
         {image !== undefined ? <SitePhoto uri={image} crops={crops} w={160} style={{ width: 48, height: 48, borderRadius: 24, opacity: off ? 0.45 : 1 }} /> : null}
-        <View style={{ flex: 1, gap: S.xxs }}><Txt t="strong" c={off ? 'soft' : 'ink'} numberOfLines={2}>{title}</Txt>{sub ? <Txt t="small" c="soft" numberOfLines={2}>{sub}</Txt> : null}</View>
+        <View style={{ flex: 1, gap: S.xxs }}><Txt t="strong" c={off ? 'soft' : 'ink'} numberOfLines={2}>{title}</Txt>{sub ? <Txt t="small" c="soft" numberOfLines={2}>{sub}</Txt> : null}{under}</View>
         {right}
         {onPress ? <I.ChevronRight size={18} color={C.faint} /> : null}
       </Press>

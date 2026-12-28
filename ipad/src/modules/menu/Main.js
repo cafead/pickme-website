@@ -18,9 +18,10 @@ const REST = [['look', 'How it looks', I.Eye, 'The three looks, and the words ab
 const FILTERS = [['photo', 'No photo', (x) => !x.image], ['price', 'No price', (x) => !(x.prices || []).some((p) => Number(p.price) > 0)], ['off', 'Not available', (x) => x.available === false], ['hidden', 'Hidden', (x) => x.hidden]];
 
 const ItemRow = memo(function ItemRow({ x, cat, crops, grip, open, sold, last, where }) {
-  const h = hoursOf(x, null);
+  const h = hoursOf(x, null); const narrow = useNav().width < 560;
   const signs = [x.hidden ? ['Hidden', 'plain'] : null, x.available === false ? ['Not available', 'warn'] : sold ? ['Sold out today', 'warn'] : null, x.badge ? [x.badge, 'gold'] : null].filter(Boolean);
-  return <MoveRow grip={grip} image={x.image || ''} crops={crops} title={x.name || 'Without a name'} sub={[where ? cat.name : '', priceLine(x), h ? `served ${hoursText(h)}` : ''].filter(Boolean).join(' · ')} off={x.hidden || x.available === false} right={signs.length ? <View style={{ alignItems: 'flex-end', gap: S.xs, flexShrink: 0, maxWidth: 130 }}>{signs.slice(0, 2).map(([t, tone]) => <Pill key={t} text={t} tone={tone} />)}</View> : null} onPress={() => open(x.id)} last={last} testID={`item-${x.id}`} />;
+  const pills = signs.slice(0, 2).map(([t, tone]) => <Pill key={t} text={t} tone={tone} />);
+  return <MoveRow grip={grip} image={x.image || ''} crops={crops} title={x.name || 'Without a name'} sub={[where ? cat.name : '', priceLine(x), h ? `served ${hoursText(h)}` : ''].filter(Boolean).join(' · ')} off={x.hidden || x.available === false} right={signs.length && !narrow ? <View style={{ alignItems: 'flex-end', gap: S.xs, flexShrink: 0, maxWidth: 130 }}>{pills}</View> : null} under={signs.length && narrow ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.xs, paddingTop: S.xxs }}>{pills}</View> : null} onPress={() => open(x.id)} last={last} testID={`item-${x.id}`} />;
 });
 
 function Sections({ list, at, setAt, onAdd }) {

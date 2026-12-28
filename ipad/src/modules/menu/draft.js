@@ -9,7 +9,7 @@ import { done } from '../../core/haptic';
 import { changesOf } from './changes';
 import { cats, tidy } from './items';
 import { merge, mergeMenu, same, share } from './merge';
-import { keeper } from './forgotten';
+import { keeper } from '../../core/drafts';
 import { sure } from './sure';
 
 const PARTS = ['menu', 'cake', 'gallery', 'extras', 'upsell', 'crops'];
@@ -24,11 +24,12 @@ const mergeAll = (b, m, t, log) => Object.fromEntries(PARTS.map((k) => [k, k ===
 export const changed = (s) => Boolean(s.base) && s.now !== s.base && !same(s.base, s.now);
 function keep() { // a moment after the last touch, not at every letter
   clearTimeout(timer);
-  timer = setTimeout(() => ipad.write(changed(st) ? { base: st.base, now: st.now, at: st.at } : null), 400);
+  timer = setTimeout(() => ipad.write(open()), 400);
 }
-const ipad = keeper(KEEP, () => { lastKey = ''; set(NONE); });
+const open = () => (changed(st) ? { base: st.base, now: st.now, at: st.at } : null);
+const ipad = keeper(KEEP, 'Menu and photos', { value: open, load: (d) => { lastKey = ''; latest = null; set({ ...NONE, ...d }); } });
 function set(x) { st = { ...st, ...x }; subs.forEach((f) => f()); keep(); }
-AsyncStorage.getItem(KEEP).then((raw) => { if (raw && !st.base) { const d = JSON.parse(raw); if (changed(d)) { ipad.found(); set({ ...d, saving: false }); } } }).catch(() => {});
+AsyncStorage.getItem(KEEP).then((raw) => { if (raw && !st.base) { const d = JSON.parse(raw); if (changed(d)) set({ ...d, saving: false }); } }).catch(() => {});
 
 // Somebody else saved the website meanwhile: her changes, and every step back, are put on top of the newest version, so she sees
 // theirs too and a step back never takes it away.
@@ -67,6 +68,7 @@ export async function save() {
   try {
     let fresh = null; let log = [];
     await sure((e) => saveContent(e, `iPad: ${[...new Set(list.map((x) => x.title))].join(', ')}`.slice(0, 80)), (c) => { log = []; fresh = mergeAll(base, now, pick(c), log); Object.assign(c, fresh); });
+    if (!st.saving) return true; // signed out meanwhile
     // Whatever she typed while it was being sent stays as a new unsaved change.
     const clash = [...st.clash, ...log];
     if (st.now === now) set({ ...NONE, clash }); else set({ clash, base: fresh, now: mergeAll(now, st.now, fresh), past: [], next: [], saving: false });
@@ -82,7 +84,7 @@ export async function saveNow(fn, note) {
   return next;
 }
 const read = () => st;
-export const useDraftState = () => { useEffect(() => { ipad.check(); }, []); return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, read, read); };
+export const useDraftState = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, read, read);
 // { c = the website's content with her changes in it (null while loading), live, dirty, changes, canUndo, canRedo, saving, at }
 export function useDraft() {
   const live = useContent();

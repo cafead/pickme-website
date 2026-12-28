@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useSyncExternalStore
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as api from './api';
+import { isAway } from './drafts';
 
 export const Active = createContext(true); // false while a part of the app is behind another one
 const KEEP = 'live:';
@@ -100,8 +101,8 @@ export const whenForgotten = (fn) => { alsoForget.add(fn); };
 export async function forgetAll() {
   alsoForget.forEach((f) => f());
   all.forEach((e) => { e.turn += 1; e.text = ''; e.last = 0; set(e, EMPTY); });
-  // Everything kept on the iPad goes, but her look and what is known about money that already came in.
+  // Everything kept on the iPad goes, but her look, what is known about money that already came in, and what drafts.js put away.
   const stay = ['look', 'pm.bills.paidin', 'billing:sides'];
-  const keys = (await AsyncStorage.getAllKeys()).filter((k) => !stay.includes(k));
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => !stay.includes(k) && !isAway(k));
   await AsyncStorage.multiRemove(keys);
 }

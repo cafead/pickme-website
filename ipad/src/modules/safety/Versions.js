@@ -11,9 +11,11 @@ import { act, ask, Btn, Columns, Empty, Icons as I, Line, Load, Pill, Row, Scree
 import { HISTORY, short, stamp, useWho } from './data';
 import { DAY } from './words';
 
-const nice = (s) => String(s || '').replace(/ › /g, ', ').replace(DAY, (_, d) => adLabel(d)).replace(/^./, (c) => c.toUpperCase());
+const nice = (s) => String(s || '').replace(/ › /g, ', ').replace(DAY, (_, d) => adLabel(d)).replace(/^(?!iPad\b)./, (c) => c.toUpperCase());
 // The server writes raw values: true, "07:00". She reads On and 7:00 AM.
-const value = (s) => s.split(' → ').map((x) => (x === 'true' ? 'On' : x === 'false' ? 'Off' : /^"\d\d:\d\d"$/.test(x) ? t12(x.slice(1, -1)) : x === '""' ? 'Empty' : x.replace(/^"(.*)"$/s, '$1'))).join(' → ');
+// A long text is cut by the server: when both beginnings are the same, the arrow would say nothing.
+const value = (s) => { const [a, b, more] = s.split(' → '); return more === undefined && a === b && a.endsWith('..."') ? `The text was changed further on: ${a.slice(1, -1)}` : told(s); };
+const told = (s) => s.split(' → ').map((x) => (x === 'true' ? 'On' : x === 'false' ? 'Off' : /^"\d\d:\d\d"$/.test(x) ? t12(x.slice(1, -1)) : x === '""' ? 'Empty' : x.replace(/^"(.*)"$/s, '$1'))).join(' → ');
 // A version's own note, else its first change in words.
 const titleOf = (v) => nice(v.note) || (v.changes.length ? nice(v.changes[0].split(': ')[0]) + (v.changes.length > 1 ? ` and ${v.changes.length - 1} more` : '') : 'Saved without a change');
 

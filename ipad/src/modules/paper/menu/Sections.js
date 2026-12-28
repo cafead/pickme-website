@@ -43,7 +43,9 @@ export function SectionsPanel({ d, open }) {
 export function SectionPanel({ d, at, back, open }) {
   const [order, setOrder] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [room, setRoom] = useState(0); // how wide this column is: a name that cannot be read beside its prices stands above them
   const s = sectionOf(d, at.id);
+  const above = room > 0 && room - 44 - s.cols.length * (PRICE + S.sm) < 150;
   const put = (fn, key) => edit((x) => fn(sectionOf(x, s.id), x), key);
   const drop = async () => { if (await ask(`Take the section "${s.title}" off the paper menu?`, 'The website menu is not changed. Undo brings it back.', 'Take it off')) { back(); edit((x) => { x.printMenu.sections = x.printMenu.sections.filter((y) => y.id !== s.id); }); } };
   const newItem = (gid) => { setAsking(false); const id = edit((x) => { const r = addItem(x, sectionOf(x, s.id), gid); return r && r.id; }); if (id) open({ p: 'line', id: s.id, row: id }); };
@@ -54,21 +56,27 @@ export function SectionPanel({ d, at, back, open }) {
     <>
       <PanelTop title={sectionTitle(s)} onBack={back} />
       <Section title="Items" action={order ? 'Done' : 'Change the order'} onAction={() => setOrder(!order)} gap={S.sm}>
+        <View onLayout={(e) => setRoom(e.nativeEvent.layout.width)} style={{ gap: above && !order ? S.md : S.sm }}>
         {!order && s.cols.some((c) => c.label) ? <View style={{ flexDirection: 'row', gap: S.sm, paddingRight: 44 }}><View style={{ flex: 1 }} />{s.cols.map((c, j) => <Txt key={j} t="tiny" c="faint" center style={{ width: PRICE }}>{c.label || `Price ${j + 1}`}</Txt>)}</View> : null}
         {s.rows.map((r, i) => {
           const name = rowName(d, r);
+          const box = <Cell lines={above ? false : 14} style={above ? undefined : { flex: 1 }} label={`Name of line ${i + 1}`} value={name} onChange={(v) => edit((x) => setWords(x, `r:${r.id}:n`, v), `w:r:${r.id}:n`)} testID={`line-${i}`} />;
           return (
-            <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, opacity: r.hide ? 0.5 : 1 }}>
+            <View key={r.id} style={{ gap: S.xs, opacity: r.hide ? 0.5 : 1 }}>
+              {above && !order ? box : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
               {order ? <><Txt style={{ flex: 1 }} numberOfLines={1}>{name}</Txt><Arrows i={i} n={s.rows.length} name={name} onMove={(by) => put((x) => move(x.rows, i, by))} /></> : (
                 <>
-                  <Cell lines style={{ flex: 1 }} label={`Name of line ${i + 1}`} value={name} onChange={(v) => edit((x) => setWords(x, `r:${r.id}:n`, v), `w:r:${r.id}:n`)} testID={`line-${i}`} />
+                  {above ? <View style={{ flex: 1 }} /> : box}
                   {s.cols.map((c, j) => <Field key={j} style={{ width: PRICE }} accessibilityLabel={`${name}, ${c.label || 'price'}`} value={priceText(d, r, s, j)} placeholder="–" keyboardType={r.item ? 'number-pad' : 'default'} onChangeText={(v) => edit((x) => setWords(x, `r:${r.id}:p${j}`, v), `w:r:${r.id}:p${j}`)} testID={`price-${i}-${j}`} />)}
                   <IconBtn icon={r.hide ? I.EyeOff : I.Ellipsis} label={`More about ${name}`} onPress={() => open({ p: 'line', id: s.id, row: r.id })} style={{ marginHorizontal: -S.xs }} testID={`more-${i}`} />
                 </>
               )}
+              </View>
             </View>);
         })}
         {s.rows.length ? null : <Txt t="small" c="faint">No items yet.</Txt>}
+        </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
           {s.groups.length ? <Btn small icon={I.Plus} title="Add an item" onPress={() => (s.groups.length > 1 ? setAsking(!asking) : newItem(s.groups[0]))} testID="add-item" /> : null}
           <Btn small icon={I.Plus} title="Add a line, paper only" onPress={newPaper} testID="add-line" />

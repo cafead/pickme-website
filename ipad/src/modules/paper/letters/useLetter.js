@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { get, put } from '../../../core/api';
 import { change, refresh, useLive } from '../../../core/live';
+import { signInNow } from '../../../core/drafts';
 import { ask, toast } from '../../../ui';
 import { LIST, OPTS, pathOf } from './model';
 
@@ -27,14 +28,16 @@ export function useLetter(id) {
   const [l, setL] = useState(null);
   const [state, setState] = useState('saved'); // saved | waiting | offline | fault
   const [round, setRound] = useState(0); // goes up when the words came from elsewhere, so the text boxes take them
-  const me = useRef({ mine: { doc: {}, opts: null }, base: '', busy: null, timer: null, l: null, on: true, asking: false }).current;
+  const me = useRef({ mine: { doc: {}, opts: null }, base: '', busy: null, timer: null, l: null, on: true, asking: false, signIn: signInNow() }).current;
   const show = useCallback((x) => { me.l = x; if (me.on) setL(x); }, [me]);
-  const keep = () => (none(me.mine) ? AsyncStorage.removeItem(KEEP + id) : AsyncStorage.setItem(KEEP + id, JSON.stringify({ ...me.mine, opts: me.mine.opts || undefined, base: me.base }))).catch(() => {});
+  // Signed out meanwhile: what was not sent is put away for who wrote it (core/drafts.js), and nothing is written or sent any more.
+  const over = () => me.signIn !== signInNow();
+  const keep = () => !over() && (none(me.mine) ? AsyncStorage.removeItem(KEEP + id) : AsyncStorage.setItem(KEEP + id, JSON.stringify({ ...me.mine, opts: me.mine.opts || undefined, base: me.base }))).catch(() => {});
 
   const save = useCallback(async (force = false) => {
     clearTimeout(me.timer);
     if (me.busy) await me.busy;
-    if (none(me.mine) || me.asking) return;
+    if (none(me.mine) || me.asking || over()) return;
     const sent = me.mine;
     me.mine = { doc: {}, opts: null };
     me.busy = (async () => {

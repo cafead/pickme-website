@@ -5,16 +5,18 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { S, useC } from '../../core/theme';
 import { BASE, getToken } from '../../core/api';
+import { isOffline } from '../../core/live';
 import { report } from '../../core/crash';
 import { Empty, Txt, ask, toast, Icons as I } from '../../ui';
 import { ENGINE_HTML } from './enginePage';
 import { answer, attach, call, on, open, put, receive, tap, useLink } from './link';
 import { piece } from './files';
 
+const NO_NET = 'No internet connection. Try again when it is back.';
 async function start() {
   try {
     open(await call('init', getToken()));
-  } catch (e) { put('fault', e.message || 'The studio did not open.'); }
+  } catch (e) { put('fault', isOffline() || /fetch|load failed|network|connection/i.test(e.message || '') ? NO_NET : e.message || 'The studio did not open.'); }
 }
 let lastOpen = null; // the design to show again when iPadOS closed the page to save memory
 on('ready', start);
@@ -31,7 +33,7 @@ function Frame({ again }) {
   useEffect(() => { attach((m) => web.current && web.current.injectJavaScript(`window.PM_IN(${JSON.stringify(m).replace(/\u2028|\u2029/g, ' ')}); true;`)); }, []);
   return (
     <WebView ref={web} source={{ html: ENGINE_HTML, baseUrl: `${BASE}/` }} style={{ flex: 1, backgroundColor: 'transparent' }} originWhitelist={['https://*', 'http://*', 'about:*', 'blob:*', 'data:*']}
-      onMessage={(e) => receive(JSON.parse(e.nativeEvent.data))} onContentProcessDidTerminate={again} onError={() => put('fault', 'The studio did not open.')}
+      onMessage={(e) => receive(JSON.parse(e.nativeEvent.data))} onContentProcessDidTerminate={again} onError={() => put('fault', isOffline() ? NO_NET : 'The studio did not open.')}
       allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} sharedCookiesEnabled bounces={false} scrollEnabled={false} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} hideKeyboardAccessoryView keyboardDisplayRequiresUserAction={false} allowsBackForwardNavigationGestures={false} allowsLinkPreview={false} textInteractionEnabled webviewDebuggingEnabled={/^http:/.test(BASE)} testID="studio-canvas" />
   );
 }

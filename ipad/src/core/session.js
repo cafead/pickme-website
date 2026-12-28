@@ -5,6 +5,7 @@ import * as Device from 'expo-device';
 import * as api from './api';
 import * as secret from './secret';
 import { forgetAll } from './live';
+import { bringBack, putAway } from './drafts';
 import { forgetNotes } from './notes';
 import { forgetOutbox } from './outbox';
 import { VERSION } from './version';
@@ -43,13 +44,17 @@ async function tellLeft() {
 setInterval(tellLeft, 30000);
 // iPadOS calls every iPad just "iPad", so the model stands behind its name.
 const device = () => { const [name, model] = [Device.deviceName || '', Device.modelName || '']; return !name ? model || 'iPad' : model && !name.includes(model) ? `${name}, ${model}` : name; };
+// Whose unsaved changes these are (drafts.js).
+const owner = (r, review) => `${review ? 'review ' : ''}${r.second ? `owner ${r.name}` : 'main'}`;
 export function SessionProvider({ children }) {
   const [state, setState] = useState({ ready: false, in: false, name: '', second: false, why: '', turn: 0 });
   const out = useCallback(async (why) => {
     api.setToken('');
+    let n = 0;
+    try { const [who, where] = await Promise.all([secret.read(WHO), secret.read(WHERE)]); if (who) n = await putAway(owner(JSON.parse(who), where === 'review')); } catch (e) { /* signs out anyway */ }
     api.goTo(false);
     await Promise.all([secret.drop(KEY), secret.drop(WHO), secret.drop(WHERE), forgetAll(), forgetNotes(), forgetOutbox()]).catch(() => {});
-    setState({ ready: true, in: false, name: '', second: false, why: why || '', turn: 0 });
+    setState({ ready: true, in: false, name: '', second: false, why: [why, why && n ? 'What you had not saved is kept on this iPad and comes back when you sign in.' : ''].filter(Boolean).join(' '), turn: 0 });
   }, []);
   // `turn` moves with every new sign-in, so what belongs to a sign-in (the notices) is set up again.
   const keep = useCallback(async (r, at = 0) => {
@@ -76,6 +81,7 @@ export function SessionProvider({ children }) {
       try {
         const r = await api.post('/api/ipad/login', { username: review ? '' : username, password, device: device(), version: VERSION });
         if (review) await secret.write(WHERE, 'review');
+        await bringBack(owner(r, review));
         await keep(r, Date.now());
       } catch (e) { api.goTo(false); throw e; }
     },

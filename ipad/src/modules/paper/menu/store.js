@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveContent, useContent } from '../../../core/content';
 import { clone, merge, sync } from './model';
-import { keeper } from '../../menu/forgotten';
+import { keeper } from '../../../core/drafts';
 import { sure } from '../../menu/sure';
 import { rs } from '../../../core/format';
 
@@ -19,11 +19,11 @@ function set(next) {
   if (st.base && st.draft) st.dirty = st.draft !== st.base && !same(st.draft, st.base);
   subs.forEach((f) => f());
   clearTimeout(writing);
-  writing = setTimeout(() => ipad.write(st.dirty ? { base: st.base, draft: st.draft } : null), 700);
+  writing = setTimeout(() => ipad.write(open()), 700);
 }
-const ipad = keeper(KEY, () => { step.key = ''; set({ base: null, draft: null, undo: [], redo: [], dirty: false }); if (newest) start(newest); });
-let newest = null;
-const kept = AsyncStorage.getItem(KEY).then((t) => { if (t && !st.draft) { const o = JSON.parse(t); if (o.base && o.draft) { ipad.found(); set(o); } } }).catch(() => {});
+const open = () => (st.dirty ? { base: st.base, draft: st.draft } : null);
+const ipad = keeper(KEY, 'Print menu', { value: open, load: (d) => { step.key = ''; set({ base: null, draft: null, undo: [], redo: [], dirty: false, ...d }); } });
+const kept = AsyncStorage.getItem(KEY).then((t) => { if (t && !st.draft) { const o = JSON.parse(t); if (o.base && o.draft) set(o); } }).catch(() => {});
 const from = (c) => ({ ...sync(clone({ menu: c.menu, printMenu: c.printMenu })), raw: JSON.stringify(c.printMenu) });
 
 // The newest content from the server becomes the starting point, but never over changes that are not saved.
@@ -46,6 +46,7 @@ export async function save(force = false) {
   if (!st.dirty) return;
   const { base } = st;
   const c = await sure((e) => saveContent(e, 'Paper menu'), (x) => { merge(x, base, sent, force); });
+  if (!st.draft) return; // signed out meanwhile
   const b = from(c);
   if (st.draft === sent) set({ base: b, draft: b }); else set({ base: b }); // she went on typing meanwhile
   step.key = '';
@@ -53,8 +54,7 @@ export async function save(force = false) {
 export function useDraft() {
   const live = useContent();
   const s = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => st, () => st);
-  useEffect(() => { ipad.check(); }, []);
-  useEffect(() => { newest = live.data; if (live.data) kept.then(() => start(live.data)); }, [live.data]);
+  useEffect(() => { if (live.data) kept.then(() => start(live.data)); }, [live.data]);
   return { live, d: s.draft, dirty: s.dirty, canUndo: s.undo.length > 0, canRedo: s.redo.length > 0 };
 }
 // Website prices this save would take away or change a lot. A touch on the paper is enough to empty one, and an item without a price

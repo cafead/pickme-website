@@ -38,7 +38,7 @@ function Hero({ c, open, setTab, push }) {
   const h = c.hero || {}; const b = c.brand || {}; const k = h.card || {};
   return (
     <View style={{ gap: S.md }}>
-      <Photo uri={h.image} px={1280} style={{ width: '100%', height: phone ? 230 : Math.min(400, w * 0.42), alignItems: 'stretch', justifyContent: 'flex-end' }}>
+      <Photo uri={h.image} px={1280} style={{ width: '100%', height: phone ? 230 : Math.max(230, Math.min(400, w * 0.42)), alignItems: 'stretch', justifyContent: 'flex-end' }}>
         <LinearGradient colors={['transparent', 'rgba(20,14,8,0.72)']} style={{ padding: phone ? S.lg : S.xl, paddingTop: S.xxxl, gap: S.xs }}>
           {h.script ? <Txt t="body" c="#F3E6C6">{h.script}</Txt> : null}
           <Txt t="title" c="#FFFFFF" style={{ fontFamily: SERIF }}>{h.title || b.name}</Txt>
