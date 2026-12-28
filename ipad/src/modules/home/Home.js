@@ -118,7 +118,7 @@ function Needs({ needs }) {
 }
 
 /* ---------- live orders ---------- */
-function Steps({ n, tone }) { const C = useC(); return <View style={{ flexDirection: 'row', gap: 3 }}>{[1, 2, 3, 4].map((i) => <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i <= n ? C[tone] : C.sunk, transitionProperty: 'backgroundColor' }} />)}</View>; }
+function Steps({ n, tone }) { const C = useC(); return <View style={{ flexDirection: 'row', gap: 3 }}>{[1, 2, 3, 4].map((i) => <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i <= n ? C[tone] : C.line, transitionProperty: 'backgroundColor' }} />)}</View>; }
 function LiveOrders({ live, list }) {
   const C = useC();
   const { go } = useNav();
@@ -128,7 +128,7 @@ function LiveOrders({ live, list }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: S.lg, gap: S.md }}>
           {list.slice(0, 12).map((o) => { const [name, tone, n] = STEP[o.status]; const stage = o.delivery && o.delivery.stage && o.delivery.stage.text; return (
             <Animated.View key={o.id} layout={settle} exiting={vanish}>
-              <Press onPress={() => go('orders', 'order', { id: o.id })} label={`${o.name || o.id}, ${name}, ${rs(o.total)}`} style={{ width: 236, gap: S.sm, padding: S.md, borderRadius: R.md, backgroundColor: C.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line }}>
+              <Press onPress={() => go('orders', 'order', { id: o.id })} label={`${o.name || o.id}, ${name}, ${rs(o.total)}`} style={{ width: 236, gap: S.sm, padding: S.md, borderRadius: R.md, backgroundColor: C.dark ? C.sunk : C.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><Txt t="strong" numberOfLines={1} style={{ flex: 1 }}>{o.tableNo ? `Table ${o.tableNo}` : o.name || 'Guest'}</Txt><Pill text={name} tone={tone} /></View>
                 <Steps n={n} tone={tone} />
                 <Txt t="small" c="soft" numberOfLines={2} style={{ minHeight: 38 }}>{lines(o.lines)}</Txt>

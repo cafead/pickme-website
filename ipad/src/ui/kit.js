@@ -365,7 +365,7 @@ function Wash({ uri }) {
   const C = useC();
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 300, overflow: 'hidden' }}>
-      <Photo source={{ uri: imageUrl(uri, 320) }} blurRadius={60} contentFit="cover" transition={600} style={{ position: 'absolute', top: -40, left: -40, right: -40, bottom: -40, opacity: 0.34 }} accessibilityElementsHidden />
+      <Photo source={{ uri: imageUrl(uri, 320) }} blurRadius={60} contentFit="cover" transition={600} style={{ position: 'absolute', top: -40, left: -40, right: -40, bottom: -40, opacity: 0.55 }} accessibilityElementsHidden />
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none"><Defs><LinearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={C.bg} stopOpacity={0.25} /><Stop offset="1" stopColor={C.bg} stopOpacity={1} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#wash)" /></Svg>
     </View>
   );

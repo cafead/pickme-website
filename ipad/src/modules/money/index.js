@@ -7,4 +7,4 @@ import History from './History';
 import Log from './Log';
 import { useCount } from './data';
 
-export default { id: 'money', name: 'Money and Fonepay', hint: 'Cash drawer, bank, deposits, expenses', group: 'money', icon: Wallet, useCount, screens: { main: Money, bank: Bank, fonepay: Fonepay, day: Day, history: History, log: Log } };
+export default { id: 'money', name: 'Money', hint: 'Cash drawer, bank, deposits, expenses', group: 'money', icon: Wallet, useCount, screens: { main: Money, bank: Bank, fonepay: Fonepay, day: Day, history: History, log: Log } };

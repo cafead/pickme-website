@@ -92,3 +92,6 @@ sh tests/ipad/build.sh 4000 3111                builds the app for a browser and
 node tests/ipad/look.js /tmp/shots orders orders/order?{"id":"…"} --full [--dark] [--size=820x1180] [--do=script.js]
 ```
 `look.js` prints every console error and refused request; the goal is "no errors". A browser is not an iPad: haptics, Face ID / Touch ID, camera, AirPrint and the 3D pages are checked in the simulator and on the iPad.
+
+## The dark version (the post Dipendra chose, 28 Dec 2026)
+Black with a dark green tint; what is closer is lighter (page, card, box in a card, panel over the page); the side list darker than the page; soft green and red; words at about 90% white and one step thinner; photos a little dimmer; a thin light upper edge on cards; the colour of the day's photo behind the homepage's heading. All of it lives in `core/theme.js` and `ui/kit.js`: a part only uses `C.*`, `<Txt>` and `<Words>`.

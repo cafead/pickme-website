@@ -1,7 +1,7 @@
 // Draws the boxes of a panel from its definition (f.js). Every kind of box is one line in KIND.
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { addDays } from '../../core/format';
+import { addDays, numOf } from '../../core/format';
 import { S, R, useC } from '../../core/theme';
 import { Chips, Field, Section, Toggle, Txt } from '../../ui';
 import { edit, editAll } from './draft';
