@@ -6,6 +6,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Sharing from 'expo-sharing';
 import { File, Paths, UploadTask } from 'expo-file-system';
 import { BASE, authHeader } from '../../core/api';
+import { settled } from '../../core/layer';
 
 const web = Platform.OS === 'web';
 export const LIB = '/api/admin/studio';
@@ -15,17 +16,17 @@ const kindOf = (a) => a.mimeType || a.type || '';
 
 /* ---------- choosing ---------- */
 export async function fromPhotos(what = ['images', 'videos'], many = true) {
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: what, quality: 1, allowsMultipleSelection: many, selectionLimit: many ? 20 : 1, orderedSelection: many, preferredAssetRepresentationMode: 'compatible' });
+  await settled(); const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: what, quality: 1, allowsMultipleSelection: many, selectionLimit: many ? 20 : 1, orderedSelection: many, preferredAssetRepresentationMode: 'compatible' });
   return r.canceled ? [] : r.assets.map((a) => ({ uri: a.uri, name: a.fileName || (a.type === 'video' ? 'Video' : 'Photo'), type: kindOf(a), w: a.width, h: a.height, dur: (a.duration || 0) / 1000, size: a.fileSize || 0 }));
 }
 export async function fromCamera() {
   const ok = await ImagePicker.requestCameraPermissionsAsync();
   if (!ok.granted) throw new Error('Pick Me Owner may not use the camera yet. Open the iPad\'s Settings, then Apps, Pick Me Owner, and allow Camera.');
-  const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
+  await settled(); const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
   return r.canceled ? [] : r.assets.map((a) => ({ uri: a.uri, name: 'Photo', type: kindOf(a) || 'image/jpeg', w: a.width, h: a.height, dur: 0, size: a.fileSize || 0 }));
 }
 export async function fromFiles(type, multiple = true) {
-  const r = await DocumentPicker.getDocumentAsync({ type, multiple, copyToCacheDirectory: true, base64: false });
+  await settled(); const r = await DocumentPicker.getDocumentAsync({ type, multiple, copyToCacheDirectory: true, base64: false });
   return r.canceled ? [] : r.assets.map((a) => ({ uri: a.uri, name: a.name, type: a.mimeType || '', w: 0, h: 0, dur: 0, size: a.size || 0 }));
 }
 // iPhone photos (HEIC) and other kinds the studio cannot draw become a JPG first; a PNG keeps its see-through parts.
@@ -62,7 +63,6 @@ export async function addToLibrary(file, onPart) {
 export async function textOf(f) { return web ? (await fetch(f.uri)).text() : new File(f.uri).text(); }
 
 /* ---------- out ---------- */
-const TYPES = { png: ['image/png', 'public.png'], jpg: ['image/jpeg', 'public.jpeg'], pdf: ['application/pdf', 'com.adobe.pdf'], mp4: ['video/mp4', 'public.mpeg-4'], webm: ['video/webm', undefined], json: ['application/json', 'public.json'] };
 const at = (name) => new File(Paths.cache, name.replace(/[^\w .-]+/g, ' ').trim());
 // The page sends a finished file in pieces; each is added to a file on the iPad before the next one is asked for.
 export async function piece({ name, i, b64 }) {
@@ -74,6 +74,6 @@ export async function piece({ name, i, b64 }) {
 // iPadOS's own window: Save Image, Save Video, Save to Files, AirDrop, Instagram, WhatsApp, Mail.
 export async function hand(name) {
   if (web) return undefined; // the browser copy has already saved it
-  const [mimeType, UTI] = TYPES[name.split('.').pop()] || [];
-  return Sharing.shareAsync(at(name).uri, { mimeType, UTI });
+  await settled();
+  return Sharing.shareAsync(at(name).uri); // the name's own ending says what it is; a type told as well makes "name.jpg.jpeg"
 }

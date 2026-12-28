@@ -2,6 +2,7 @@
 import * as Picker from 'expo-document-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { choosePhoto } from '../../core/photo';
+import { settled } from '../../core/layer';
 
 const KINDS = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/plain', 'text/csv', 'image/*'];
 export const MAX_PHOTOS = 10;
@@ -11,7 +12,7 @@ export async function pickPhotos(room) { return ((await choosePhoto({ many: room
 export async function takePhoto() { const p = await choosePhoto({ camera: true }); return p ? [pic(p)] : []; }
 // { pics } for a picture chosen in Files (made into a JPEG: the server does not take Apple's HEIC), { file } for the rest.
 export async function pickFile() {
-  const r = await Picker.getDocumentAsync({ type: KINDS, copyToCacheDirectory: true });
+  await settled(); const r = await Picker.getDocumentAsync({ type: KINDS, copyToCacheDirectory: true });
   const a = !r.canceled && r.assets && r.assets[0];
   if (!a) return null;
   if (/^image\//.test(a.mimeType || '') || /\.(heic|jpe?g|png|webp|gif)$/i.test(a.name)) {

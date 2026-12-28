@@ -14,6 +14,7 @@ import { usePush } from '../modules/notices/push';
 import { From, Nav } from './context';
 
 const FULL = 244, SLIM = 72;
+const SMALL = 560; // a window narrower than this has the parts along the bottom, so the page keeps the whole width
 const refs = {};
 
 const Stack = createNativeStackNavigator();
@@ -105,6 +106,20 @@ function Rail({ at, go, onOpen }) {
     </SafeAreaView>
   );
 }
+// A small window (Slide Over, a third of the screen, a window pulled small): four parts and the whole list along the bottom.
+function Bar({ at, go, onOpen }) {
+  const C = useC();
+  const few = MOST.slice(0, 4); const other = few.some((m) => m.id === at) ? null : MODULES.find((m) => m.id === at);
+  return (
+    <SafeAreaView edges={['left', 'right', 'bottom']} style={{ backgroundColor: C.side, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line }}>
+      <View style={{ flexDirection: 'row', paddingHorizontal: S.xs, paddingVertical: S.xs, gap: S.xxs }}>
+        {few.map((m) => <View key={m.id} style={{ flex: 1 }}><PartTab mod={m} on={at === m.id} onPress={() => go(m.id)} /></View>)}
+        {other ? <View key={other.id} style={{ flex: 1 }}><PartTab mod={other} on onPress={() => go(other.id)} /></View> : null}
+        <View style={{ flex: 1 }}><AllTab onPress={onOpen} /></View>
+      </View>
+    </SafeAreaView>
+  );
+}
 function Side({ at, go, onToggle }) {
   const C = useC();
   // The part she is in stays in sight, also when a link or a card on the homepage opened it.
@@ -137,7 +152,7 @@ export default function Shell() {
   const C = useC();
   const { width } = useWindowDimensions();
   const inset = useSafeAreaInsets();
-  const roomy = width >= 1000;
+  const roomy = width >= 1000; const small = width < SMALL;
   const [slimPick, setSlimPick] = useState(null); // her own choice, for wide windows
   const [over, setOver] = useState(false); // the full list laid over a narrow window
   const [at, setAt] = useState('home');
@@ -166,13 +181,15 @@ export default function Shell() {
   }, []);
   usePush(go); // notifications while the app is closed, and what a tap on one opens
   const slim = roomy ? slimPick === true : true;
-  const pane = width - (bare ? 0 : slim ? SLIM : FULL) - inset.right;
+  const pane = width - (bare || small ? 0 : slim ? SLIM : FULL) - inset.right;
   const nav = useMemo(() => ({ go, moved, at, width: pane, setBare, slim }), [moved, go, at, pane, slim]);
+  // Made wide again with the list open: the list has its own place there.
+  useEffect(() => { if (roomy) setOver(false); }, [roomy]);
   useEffect(() => { if (typeof window !== 'undefined' && window.document) window.PM_GO = go; }, [go]); // for the tests in a browser
   return (
     <Nav.Provider value={nav}>
-      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: C.bg }}>
-        {bare ? null : slim ? <Rail at={at} go={go} onOpen={() => (roomy ? setSlimPick(false) : setOver(true))} /> : <Side at={at} go={go} onToggle={() => setSlimPick(true)} />}
+      <View style={{ flex: 1, flexDirection: small ? 'column' : 'row', backgroundColor: C.bg }}>
+        {bare || small ? null : slim ? <Rail at={at} go={go} onOpen={() => (roomy ? setSlimPick(false) : setOver(true))} /> : <Side at={at} go={go} onToggle={() => setSlimPick(true)} />}
         <View style={{ flex: 1, paddingTop: bare ? 0 : inset.top, paddingRight: bare ? 0 : inset.right }}>
           {MODULES.filter((m) => opened[m.id]).map((m) => (
             <View key={m.id} style={[{ flex: 1 }, at !== m.id && { display: 'none' }]} accessibilityElementsHidden={at !== m.id} importantForAccessibility={at === m.id ? 'auto' : 'no-hide-descendants'}>
@@ -181,6 +198,7 @@ export default function Shell() {
           ))}
           <ToastHost />
         </View>
+        {small && !bare ? <Bar at={at} go={go} onOpen={() => setOver(true)} /> : null}
         {over && !bare ? (
           <View style={StyleSheet.absoluteFill}>
             <Pressable accessibilityLabel="Close the list" onPress={() => setOver(false)} style={[StyleSheet.absoluteFill, { backgroundColor: C.shade }]} />

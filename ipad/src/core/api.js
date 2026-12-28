@@ -1,13 +1,21 @@
 // Talks to the Pick Me website server with the iPad's own sign-in (server/ipad.js). In a browser (for checking on a computer)
 // it uses the page's own address; a test build uses EXPO_PUBLIC_PM_SERVER.
+import Constants from 'expo-constants';
+
 const TEST = process.env.EXPO_PUBLIC_PM_SERVER || '';
-export const BASE = typeof window !== 'undefined' && window.location && /^https?:$/.test(window.location.protocol) ? window.location.origin : (TEST || 'https://pickmecafe.com.np');
+export let BASE = typeof window !== 'undefined' && window.location && /^https?:$/.test(window.location.protocol) ? window.location.origin : (TEST || 'https://pickmecafe.com.np');
+// Apple's reviewer signs in with the ID "review" and gets a cafe with made-up data (tools/review-cafe.sh) at the address in
+// app.config.js, extra.reviewServer. Empty = there is no such cafe, and "review" is an ID like any other.
+export const HOME = BASE;
+export const REVIEW = ((Constants.expoConfig && Constants.expoConfig.extra) || {}).reviewServer || '';
+export const isReview = (id) => Boolean(REVIEW) && String(id || '').trim().toLowerCase() === 'review';
+export const goTo = (review) => { BASE = review && REVIEW ? REVIEW.replace(/\/+$/, '') : HOME; }; // everyone who uses BASE follows
 let token = '';
 let onOut = () => {};
 export const setToken = (t) => { token = t || ''; };
 export const getToken = () => token;
 export const whenSignedOut = (fn) => { onOut = fn; };
-export const imageUrl = (u, w) => (!u ? '' : /^(https?:|data:|file:|blob:)/.test(u) ? u : `${BASE}${u.startsWith('/') ? '' : '/'}${u}${w && /^\/uploads\//.test(u) ? `?w=${w}` : ''}`);
+export const imageUrl = (u, w) => (!u ? '' : /^(https?:|data:|file:|blob:)/.test(u) ? u : `${BASE}${u.startsWith('/') ? '' : '/'}${u}${w && /^\/uploads\//.test(u) ? `${u.includes('?') ? '&' : '?'}w=${w}` : ''}`);
 export const authHeader = () => (token ? { 'X-PM-Auth': token } : {});
 
 // One press, one time (server/once.js): a change that got no answer keeps its id for ten minutes, so pressing the same thing

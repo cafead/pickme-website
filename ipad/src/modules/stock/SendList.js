@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { post } from '../../core/api';
+import { useAside } from '../../core/layer';
 import { refresh } from '../../core/live';
 import { adLabel, bsLabel, plural, today, weekday } from '../../core/format';
 import { printHtml, shareText, whatsapp } from '../../core/out';
@@ -25,7 +26,7 @@ export function listHtml(rows, how) {
 
 export function SendList({ open, rows, onClose }) {
   const C = useC();
-  const [off, setOff] = useState([]); const [how, setHow] = useState({}); const [sent, setSent] = useState(false); const [busy, setBusy] = useState(false);
+  const [off, setOff] = useState([]); const [how, setHow] = useState({}); const [sent, setSent] = useState(false); const [away, aside] = useAside(); const [busy, setBusy] = useState(false);
   useEffect(() => { if (open) { setOff([]); setSent(false); setBusy(false); setHow(Object.fromEntries(rows.map((r) => [r.key, much(r)]))); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = rows.filter((r) => !off.includes(r.key));
   const go = (run, ok) => async () => { if (await act(run, ok)) setSent(true); };
@@ -33,7 +34,7 @@ export function SendList({ open, rows, onClose }) {
   const ordered = async () => { setBusy(true); for (const r of list) if (!await mark(r, 'ordered')) break; setBusy(false); onClose(); };
   const none = !list.length;
   return (
-    <Sheet open={open} onClose={onClose} title="Send the shopping list">
+    <Sheet open={open && !away} onClose={onClose} title="Send the shopping list">
       <View>
         {rows.map((r, k) => { const on = !off.includes(r.key); return (
           <View key={r.key} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 56, borderBottomWidth: k === rows.length - 1 ? 0 : 1, borderBottomColor: C.line }}>
@@ -45,7 +46,7 @@ export function SendList({ open, rows, onClose }) {
       <Grid min={200} gap={S.sm}>
         <Btn kind="main" icon={I.MessageCircle} title="WhatsApp" disabled={none} onPress={go(() => whatsapp('', text()))} testID="send-whatsapp" />
         <Btn icon={I.Share} title="Another app" disabled={none} onPress={go(() => shareText(text()))} testID="send-share" />
-        <Btn icon={I.Printer} title="Print it" disabled={none} onPress={go(() => printHtml(listHtml(list, how)))} testID="send-print" />
+        <Btn icon={I.Printer} title="Print it" disabled={none} onPress={go(() => aside(() => printHtml(listHtml(list, how))))} testID="send-print" />
         <Btn icon={I.Users} title="Send to the team chat" disabled={none} onPress={go(async () => { await post('/api/team/chat', { text: text() }); refresh('/api/team/chat'); }, 'Sent to everyone in the team chat')} testID="send-team" />
       </Grid>
       {sent && list.length ? <View style={{ gap: S.sm }}><Txt t="small" c="soft">When it has gone out, mark what is on it, so nobody orders it twice.</Txt><Btn icon={I.Check} title={`Mark ${plural(list.length, 'thing')} as ordered`} onPress={ordered} busy={busy} style={{ alignSelf: 'flex-start' }} testID="mark-all" /></View> : null}

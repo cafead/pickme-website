@@ -86,7 +86,7 @@ function Now({ i, done, onNext, onSkip, last }) {
         {Round({ icon: I.Plus, by: 1, label: 'One more' })}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, width: 312, maxWidth: '100%', alignSelf: 'center' }}>
-        {KEYS.map((k) => (k === '.' && whole ? <View key={k} style={{ width: 98 }} /> : <Press key={k} onPress={() => press(k)} label={k === 'x' ? 'Take the last figure off' : k === '.' ? 'Point' : k} testID={`key-${k}`} style={{ width: 98, height: 54, borderRadius: R.md, backgroundColor: C.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}>{k === 'x' ? <Delete size={22} color={C.soft} /> : <Txt style={[T.figure, { color: C.ink }]} maxFontSizeMultiplier={1.2}>{k}</Txt>}</Press>))}
+        {KEYS.map((k) => (k === '.' && whole ? <View key={k} style={{ width: '31%' }} /> : <Press key={k} onPress={() => press(k)} label={k === 'x' ? 'Take the last figure off' : k === '.' ? 'Point' : k} testID={`key-${k}`} style={{ width: '31%', height: 54, borderRadius: R.md, backgroundColor: C.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}>{k === 'x' ? <Delete size={22} color={C.soft} /> : <Txt style={[T.figure, { color: C.ink }]} maxFontSizeMultiplier={1.2}>{k}</Txt>}</Press>))}
       </View>
       <View style={{ flexDirection: 'row', gap: S.md }}>
         <Btn title="Skip" onPress={calm(onSkip)} style={{ flex: 1, minHeight: 56 }} testID="skip" />

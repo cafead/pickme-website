@@ -4,6 +4,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { upload } from './api';
+import { settled } from './layer';
 
 const HELP = 'Pick Me Owner may not use the camera yet. Open the iPad\'s Settings, then Apps, Pick Me Owner, and allow Camera.';
 
@@ -18,7 +19,7 @@ async function smaller(a, side, quality) {
 export async function choosePhoto({ camera = false, many = 0, side = 1600, quality = 0.82, edit = false } = {}) {
   if (camera) { const p = await ImagePicker.requestCameraPermissionsAsync(); if (!p.granted) throw new Error(HELP); }
   const opt = { mediaTypes: ['images'], quality: 1, allowsEditing: edit, ...(many ? { allowsMultipleSelection: true, selectionLimit: many, orderedSelection: true } : {}) };
-  const r = await (camera ? ImagePicker.launchCameraAsync(opt) : ImagePicker.launchImageLibraryAsync(opt));
+  await settled(); const r = await (camera ? ImagePicker.launchCameraAsync(opt) : ImagePicker.launchImageLibraryAsync(opt));
   if (r.canceled || !r.assets || !r.assets.length) return null;
   const list = [];
   for (const a of r.assets) list.push(await smaller(a, side, quality)); // one after another: big photos fill the memory

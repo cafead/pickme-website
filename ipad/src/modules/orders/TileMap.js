@@ -14,7 +14,7 @@ const toLng = (x, z) => (x / (T0 * 2 ** z)) * 360 - 180;
 const toLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / (T0 * 2 ** z); return (180 / Math.PI) * Math.atan(Math.sinh(n)); };
 export const kmBetween = (a, b) => { const r = Math.PI / 180; const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
 // OpenStreetMap asks every app to say who it is.
-const from = (uri) => (Platform.OS === 'web' ? { uri } : { uri, headers: { 'User-Agent': 'PickMeOwner-iPad/1.0 (pickmecafe.com.np)' } });
+export const from = (uri) => (Platform.OS === 'web' ? { uri } : { uri, headers: { 'User-Agent': 'PickMeOwner-iPad/1.0 (pickmecafe.com.np)' } });
 
 // The closest look that still shows every mark.
 function fit(marks, w, h) {

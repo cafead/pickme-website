@@ -5,6 +5,7 @@ import { Image, Linking, PanResponder, View } from 'react-native';
 import { Btn, IconBtn, Icons as I, Press, SearchBox, Txt, act } from '../../ui';
 import { R, S, useC } from '../../core/theme';
 import { rs } from '../../core/format';
+import { from } from '../orders/TileMap';
 import { ask } from './client';
 import { areaOf, feeFor, kmApart } from './sums';
 import { set } from './store';
@@ -33,7 +34,7 @@ function Tiles({ at, zoom, onMove, cafe, children }) {
   if (box.w) for (let x = Math.floor(left / T); x * T < left + box.w; x += 1) for (let y = Math.floor(top / T); y * T < top + box.h; y += 1) pictures.push({ x, y });
   return (
     <View {...pan.panHandlers} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessibilityLabel="Map. Move it until the pin stands on the door." style={{ flex: 1, backgroundColor: C.sunk, borderRadius: R.lg, overflow: 'hidden' }}>
-      {pictures.map((p) => <Image key={`${zoom}/${p.x}/${p.y}`} source={{ uri: `https://tile.openstreetmap.org/${zoom}/${p.x}/${p.y}.png` }} style={{ position: 'absolute', width: T, height: T, left: p.x * T - left, top: p.y * T - top }} />)}
+      {pictures.map((p) => <Image key={`${zoom}/${p.x}/${p.y}`} source={from(`https://tile.openstreetmap.org/${zoom}/${p.x}/${p.y}.png`)} style={{ position: 'absolute', width: T, height: T, left: p.x * T - left, top: p.y * T - top }} />)}
       {cafe ? <View pointerEvents="none" style={{ position: 'absolute', left: toX(cafe.lng, zoom) - left - 16, top: toY(cafe.lat, zoom) - top - 16, width: 32, height: 32, borderRadius: 16, backgroundColor: C.card, borderWidth: 2, borderColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><I.Coffee size={16} color={C.goldText} /></View> : null}
       <View pointerEvents="none" style={{ position: 'absolute', left: box.w / 2 - 20, top: box.h / 2 - 38 }}><I.MapPin size={40} color={C.bad} fill={C.card} strokeWidth={2.4} /></View>
       {children}

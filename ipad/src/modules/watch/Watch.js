@@ -57,8 +57,8 @@ function Body({ d, path, q, view, push }) {
     <TwoPane rightRef={right} right={chosen ? <Entry e={chosen} path={path} /> : null} left={(
       <>
         <Card style={{ gap: S.sm }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-            <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.md }}>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 240 }}>
               <Txt t="figure">{news ? `${news} new to look at` : unseen ? 'Nothing new' : 'You have seen everything'}</Txt>
               <Txt t="small" c="soft">{!news && unseen ? `${plural(unseen, 'older one is', 'older ones are')} not marked as seen. ` : ''}{plural(d.total, 'entry', 'entries')}. In the same days {plural(d.bills, 'bill was', 'bills were')} made, {rs(d.sales)}. It shows what was written down, not who is right or wrong.</Txt>
             </View>

@@ -13,6 +13,7 @@ import { checkOrders, now, set, useShop } from './store';
 import { Notice, Page, useStage } from './Stage';
 import { Bubble, plain } from './Bubble';
 import { useRecorder } from './record';
+import { settled } from '../../core/layer';
 
 const FILES = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/plain', 'text/csv'];
 export default function Help({ params, push, back }) {
@@ -57,7 +58,7 @@ function Talk({ c, chat, order, push }) {
     const x = await say({ photos: all, text: text.trim() }); setText(''); setReply(null); return x;
   }); };
   const paper = () => { setPlus(false); run(async () => {
-    const r = await DocumentPicker.getDocumentAsync({ type: FILES, copyToCacheDirectory: true }); if (r.canceled) return null;
+    await settled(); const r = await DocumentPicker.getDocumentAsync({ type: FILES, copyToCacheDirectory: true }); if (r.canceled) return null;
     const a = r.assets[0]; if (a.size > 10e6) throw new Error('This file is bigger than 10 MB. Choose a smaller one.');
     const u = await file(await blobOf(a), a.name, a.mimeType || 'application/octet-stream');
     return say({ file: { url: u.url, name: a.name, size: a.size, mime: a.mimeType || '' } });

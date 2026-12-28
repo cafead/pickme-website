@@ -6,6 +6,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { R, S, useC } from '../../core/theme';
 import { get } from '../../core/api';
 import { Btn, IconBtn, Icons as I, Row, SearchBox, Sheet, Txt, toast } from '../../ui';
+import { from } from '../orders/TileMap';
 import { cash, fees } from './rules';
 
 const T = 256; const LOW = 11; const HIGH = 18;
@@ -20,7 +21,7 @@ function Tiles({ mid, zoom, size }) {
   const left = c.x - size.w / 2; const top = c.y - size.h / 2;
   const out = [];
   for (let x = Math.floor(left / T); x * T < left + size.w; x += 1) for (let y = Math.floor(top / T); y * T < top + size.h; y += 1) out.push({ x, y });
-  return out.map(({ x, y }) => <Image key={`${zoom}/${x}/${y}`} source={{ uri: `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png` }} style={{ position: 'absolute', left: Math.round(x * T - left), top: Math.round(y * T - top), width: T, height: T, backgroundColor: C.sunk }} accessibilityIgnoresInvertColors />);
+  return out.map(({ x, y }) => <Image key={`${zoom}/${x}/${y}`} source={from(`https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`)} style={{ position: 'absolute', left: Math.round(x * T - left), top: Math.round(y * T - top), width: T, height: T, backgroundColor: C.sunk }} accessibilityIgnoresInvertColors />);
 }
 function Mark({ p, mid, zoom, size, children }) {
   const c = toXY(mid, zoom); const m = toXY(p, zoom);

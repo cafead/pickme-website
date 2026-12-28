@@ -2,16 +2,12 @@
 //   const why = await choose({ title: 'Why?', options: ['Tapped by mistake'], other: 'Another reason' });   null = she closed it
 // Every page of Billing has one <ChoiceHost/>; the page in front asks.
 import React, { useEffect, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { Btn, Field, Sheet, Txt } from '../../ui';
 
 let hosts = [];
-let closedAt = 0;
 export async function choose(q) {
-  // iPadOS does not open a panel while another one is still sliding away.
-  const wait = Platform.OS === 'web' ? 0 : 600 - (Date.now() - closedAt);
-  if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
   const show = hosts[hosts.length - 1];
   return show ? new Promise((done) => show({ ...q, done })) : null;
 }
@@ -25,7 +21,7 @@ export function ChoiceHost() {
     hosts = [...hosts, show];
     return () => { hosts = hosts.filter((h) => h !== show); };
   }, []);
-  const answer = (v) => { hosts.forEach((h) => { h.open = false; }); closedAt = Date.now(); setQ(null); q.done(v); };
+  const answer = (v) => { hosts.forEach((h) => { h.open = false; }); setQ(null); q.done(v); };
   return (
     <Sheet open={q} onClose={() => answer(null)} title={q ? q.title : ''}>
       {q ? (

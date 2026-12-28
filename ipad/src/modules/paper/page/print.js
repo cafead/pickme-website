@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import * as Print from 'expo-print';
 import { File, Paths } from 'expo-file-system';
 import { BASE, authHeader } from '../../../core/api';
+import { settled } from '../../../core/layer';
 import { sharePdf } from '../../../core/out';
 
 const web = Platform.OS === 'web';
@@ -10,6 +11,7 @@ const A4 = { width: 595.28, height: 841.89, margins: { top: 0, right: 0, bottom:
 const quiet = (e) => /did not complete|cancel/i.test(String(e && e.message)); // she closed the print window
 
 async function start(uri) {
+  await settled();
   try { await Print.printAsync({ uri }); } catch (e) { if (!quiet(e)) throw new Error('The iPad could not print this. Check that the printer is on and on the same Wi-Fi.'); }
 }
 export async function printPaper(html) {

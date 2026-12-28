@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { LockCover } from '../../core/lock';
-import { Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Layer from '../../core/layer';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDecay, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -18,9 +19,9 @@ const MOST = 5;
 // to the side shows the next one and a swipe down closes it.
 export default function Viewer({ open, onClose, rows, at, onStep }) {
   return (
-    <Modal visible={open} animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']}>
+    <Layer open={open} animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']}>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: DARK }}>{open && rows[at] ? <Look r={rows[at]} rows={rows} at={at} onClose={onClose} onStep={onStep} /> : null}<LockCover /></GestureHandlerRootView>
-    </Modal>
+    </Layer>
   );
 }
 function Look({ r, rows, at, onClose, onStep }) {
@@ -36,6 +37,7 @@ function Look({ r, rows, at, onClose, onStep }) {
   const to = (v, n, speed) => { 'worklet'; v.value = still ? withTiming(n, { duration: 0 }) : withSpring(n, { ...SPRING, velocity: speed || 0 }); };
   const settle = (s) => { 'worklet'; const mx = most(w, width, s); const my = most(h, height, s); to(x, Math.min(mx, Math.max(-mx, x.value))); to(y, Math.min(my, Math.max(-my, y.value))); };
 
+  const count = rows.length; // not the rows themselves: they would be copied to the touch thread at every drawing
   const pinch = Gesture.Pinch()
     .onStart(() => { from.value = scale.value; fx.value = x.value; fy.value = y.value; })
     .onUpdate((e) => {
@@ -57,7 +59,7 @@ function Look({ r, rows, at, onClose, onStep }) {
       const side = Math.abs(e.translationX) > Math.abs(e.translationY);
       if (!side && (e.translationY > 120 || e.velocityY > 900)) { scheduleOnRN(onClose); return; }
       const n = side && (Math.abs(e.translationX) > 90 || Math.abs(e.velocityX) > 700) ? (e.translationX < 0 ? 1 : -1) : 0;
-      if (n && at + n >= 0 && at + n < rows.length) { scheduleOnRN(onStep, n); return; }
+      if (n && at + n >= 0 && at + n < count) { scheduleOnRN(onStep, n); return; }
       to(x, 0, e.velocityX); to(y, 0, e.velocityY);
     });
   const twice = Gesture.Tap().numberOfTaps(2).maxDuration(260).onEnd((e) => {

@@ -12,6 +12,7 @@ import { OUT, appear, enter } from '../core/motion';
 import { imageUrl } from '../core/api';
 import { useOffline } from '../core/live';
 import { ago } from '../core/format';
+import Layer, { useUp } from '../core/layer';
 import { From, Nav, useNav } from '../nav/context';
 import * as I from './icons';
 
@@ -187,16 +188,19 @@ export function Pic({ uri, size = 44, round, style, icon: Icon = I.Image }) {
 }
 
 /* ---------- typing and choosing ---------- */
-export const Field = React.forwardRef(function Field({ label, hint, error, style, box, multiline, onBlur, onFocus, right, onChangeText, ...rest }, ref) {
+export const Field = React.forwardRef(function Field({ label, hint, error, style, box, multiline, onBlur, onFocus, right, onChangeText, autoFocus, ...rest }, ref) {
   const s = useField();
   const typed = React.useContext(Typed);
   const C = useC();
   const [on, setOn] = useState(false);
+  const up = useUp(); const here = useRef(null); // the first box of a panel gets the keyboard once the panel has slid in
+  React.useEffect(() => { if (autoFocus && up && here.current) here.current.focus(); }, [up]); // eslint-disable-line react-hooks/exhaustive-deps
+  const both = useCallback((r) => { here.current = r; if (typeof ref === 'function') ref(r); else if (ref) ref.current = r; }, [ref]);
   return (
     <View style={[{ gap: S.sm }, style]}>
       {label ? <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{label}</Txt> : null}
       <View style={[s.box, on && s.on, error && s.err, box]}>
-        <TextInput ref={ref} accessibilityLabel={label} placeholderTextColor={C.faint} selectionColor={C.gold} multiline={multiline} style={[T.body, s.input, multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: S.md }]} keyboardAppearance={C.dark ? 'dark' : 'light'} onChangeText={(t) => { if (typed) typed(); if (onChangeText) onChangeText(t); }} onFocus={(e) => { setOn(true); if (onFocus) onFocus(e); }} onBlur={(e) => { setOn(false); if (onBlur) onBlur(e); }} {...rest} />
+        <TextInput ref={both} accessibilityLabel={label} placeholderTextColor={C.faint} selectionColor={C.gold} multiline={multiline} style={[T.body, s.input, multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: S.md }]} keyboardAppearance={C.dark ? 'dark' : 'light'} onChangeText={(t) => { if (typed) typed(); if (onChangeText) onChangeText(t); }} onFocus={(e) => { setOn(true); if (onFocus) onFocus(e); }} onBlur={(e) => { setOn(false); if (onBlur) onBlur(e); }} {...rest} />
         {right}
       </View>
       {error ? <Txt t="small" c="bad" accessibilityLiveRegion="polite">{error}</Txt> : hint ? <Txt t="small" c="faint">{hint}</Txt> : null}
@@ -216,7 +220,7 @@ export function SearchBox({ value, onChange, placeholder = 'Search', style }) {
 export function Seg({ options, value, onChange, style, small }) {
   const C = useC();
   return (
-    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', backgroundColor: C.sunk, borderRadius: R.md, padding: S.xs, alignSelf: 'flex-start', maxWidth: '100%' }, style]}>
+    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: C.sunk, borderRadius: R.md, padding: S.xs, alignSelf: 'flex-start', maxWidth: '100%' }, style]}>
       {options.map((o) => { const [v, t, n] = Array.isArray(o) ? o : [o, o]; const on = v === value; return (
         <Pressable key={String(v)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t} onPress={() => onChange(v)} hitSlop={small ? S.sm : S.xs} style={{ flexDirection: 'row', gap: S.sm, minHeight: small ? 32 : 36, paddingHorizontal: small ? S.md : S.lg, borderRadius: R.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : 'transparent', ...(on && !C.dark ? { boxShadow: '0 1px 3px rgba(33,26,19,0.14)' } : on ? { backgroundColor: C.line } : {}) }}>
           <Words style={[T.small, { fontWeight: on ? '600' : '500', color: on ? C.ink : C.soft }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{t}</Words>{n ? <Badge n={n} /> : null}
@@ -324,7 +328,7 @@ function Panel({ open, onClose, title, action, onAction, actionOff, busy, childr
   const Body = scroll ? ScrollView : View;
   const fit = Platform.OS === 'web' && scroll ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }; // in a browser a short job makes a short panel
   return (
-    <Modal visible={Boolean(open)} transparent={Platform.OS === 'web'} animationType="slide" presentationStyle={Platform.OS === 'web' ? undefined : wide ? 'pageSheet' : 'formSheet'} onRequestClose={close}>
+    <Layer open={open} transparent={Platform.OS === 'web'} animationType="slide" presentationStyle={Platform.OS === 'web' ? undefined : wide ? 'pageSheet' : 'formSheet'} onRequestClose={close}>
       <GestureHandlerRootView style={[{ flex: 1 }, Platform.OS === 'web' && { backgroundColor: C.shade, alignItems: 'center', justifyContent: 'center' }]}>
         <View accessibilityViewIsModal style={[{ backgroundColor: C.bg }, Platform.OS === 'web' ? { width: wide ? 760 : 560, maxWidth: '94%', ...(scroll ? { maxHeight: '86%' } : { height: '86%' }), borderRadius: R.lg, overflow: 'hidden' } : { flex: 1 }]}>
           <SheetTop title={title} onClose={close} action={action} onAction={onAction} actionOff={actionOff} busy={busy} />
@@ -335,16 +339,16 @@ function Panel({ open, onClose, title, action, onAction, actionOff, busy, childr
           <LockCover />
         </View>
       </GestureHandlerRootView>
-    </Modal>
+    </Layer>
   );
 }
 function SheetTop({ title, onClose, action, onAction, actionOff, busy }) {
-  const C = useC();
+  const C = useC(); const side = useWindowDimensions().width < 480 ? 72 : 112;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: S.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, backgroundColor: C.card }}>
-      <View style={{ minWidth: 112, alignItems: 'flex-start' }}><Btn kind="quiet" title={action ? 'Cancel' : 'Close'} onPress={onClose} testID="sheet-close" /></View>
-      <Txt t="head" center numberOfLines={1} style={{ flex: 1 }} accessibilityRole="header">{title}</Txt>
-      <View style={{ minWidth: 112, alignItems: 'flex-end' }}>{action ? <Btn kind="main" title={action} onPress={onAction} disabled={actionOff} busy={busy} testID="sheet-action" /> : null}</View>
+      <View style={{ minWidth: side, alignItems: 'flex-start' }}><Btn kind="quiet" title={action ? 'Cancel' : 'Close'} onPress={onClose} testID="sheet-close" /></View>
+      <Txt t="head" center numberOfLines={side < 112 ? 2 : 1} style={{ flex: 1 }} accessibilityRole="header">{title}</Txt>
+      <View style={{ minWidth: side, alignItems: 'flex-end' }}>{action ? <Btn kind="main" title={action} onPress={onAction} disabled={actionOff} busy={busy} testID="sheet-action" /> : null}</View>
     </View>
   );
 }
@@ -456,7 +460,7 @@ const LETTER = T.title.fontSize * 0.45; // about how wide a letter of the title 
 // `narrow`: a page that is one form or one list of facts, so that a label and its value stand near each other.
 export function Screen({ title, note, back, actions, children, scroll = true, live, wide, narrow, head, padded = true, testID, scrollRef, onScroll, wash }) {
   const C = useC();
-  const offline = useOffline(); const { width: room } = useNav();
+  const offline = useOffline(); const { width: room } = useNav(); const edge = room < 480 ? S.lg : S.xl; // the space at the sides
   const lives = (Array.isArray(live) ? live : live ? [live] : []);
   const at = lives.map((l) => l.at).filter(Boolean).sort()[0];
   const [pull, setPull] = useState(false);
@@ -473,16 +477,16 @@ export function Screen({ title, note, back, actions, children, scroll = true, li
           <Txt t="title" accessibilityRole="header" numberOfLines={2}>{title}</Txt>
           {gone ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn" style={{ flexShrink: 1 }}>No internet. This is how it was {ago(new Date(at).toISOString())}.</Txt></View> : note ? <Txt t="small" c="soft">{note}</Txt> : null}
         </View>
-        {actions ? <Head.Provider value><View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}>{fold(actions, room)}</View></Head.Provider> : null}
+        {actions ? <Head.Provider value><View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap', maxWidth: '100%' }}>{fold(actions, room)}</View></Head.Provider> : null}
       </View>
     </View>
   );
-  const width = narrow ? { width: '100%', maxWidth: 760 + S.xl * 2, alignSelf: 'flex-start' } : { width: '100%', maxWidth: wide ? undefined : 1180, alignSelf: 'center' };
-  if (!scroll) return <View testID={testID} style={{ flex: 1, backgroundColor: C.bg, paddingHorizontal: padded ? S.xl : 0, paddingTop: S.lg }}><View style={padded ? null : { paddingHorizontal: S.xl }}>{top}{head}</View>{children}</View>;
+  const width = narrow ? { width: '100%', maxWidth: 760 + edge * 2, alignSelf: 'flex-start' } : { width: '100%', maxWidth: wide ? undefined : 1180, alignSelf: 'center' };
+  if (!scroll) return <View testID={testID} style={{ flex: 1, backgroundColor: C.bg, paddingHorizontal: padded ? edge : 0, paddingTop: S.lg }}><View style={padded ? null : { paddingHorizontal: edge }}>{top}{head}</View>{children}</View>;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {wash && C.dark ? <Wash uri={wash} /> : null}
-      <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} testID={testID} style={{ flex: 1 }} contentContainerStyle={[{ paddingHorizontal: S.xl, paddingTop: S.lg, paddingBottom: S.xxxl, gap: S.lg }, width]} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
+      <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} testID={testID} style={{ flex: 1 }} contentContainerStyle={[{ paddingHorizontal: edge, paddingTop: S.lg, paddingBottom: S.xxxl, gap: S.lg }, width]} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
         refreshControl={lives.length && Platform.OS !== 'web' ? <RefreshControl refreshing={pull} tintColor={C.gold} onRefresh={async () => { setPull(true); await Promise.all(lives.map((l) => l.reload())).catch(() => {}); setPull(false); }} /> : undefined}>
         <View>{top}{head}</View>
         {children}

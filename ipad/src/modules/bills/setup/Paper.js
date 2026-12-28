@@ -12,12 +12,13 @@ import { billRows, paperAddress, paperPhone, testBill, THANKS } from '../rows';
 import { printRows } from '../print';
 import PrinterView from './PrinterView';
 import { edit } from './draft';
+import { settled } from '../../../core/layer';
 
 // The server keeps the first six lines and sixty letters of each.
 export const tooLong = (text) => { const l = String(text || '').split('\n').filter((v) => v.trim()); const n = l.findIndex((v) => v.trim().length > 60); return l.length > 6 ? `Only the first 6 lines are printed, these are ${l.length}.` : n >= 0 ? `Line ${n + 1} has ${l[n].trim().length} letters. Only 60 fit, shorten it or use two lines.` : ''; };
 // A logo keeps its see-through background, so it is sent as a PNG.
 async function chooseLogo() {
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+  await settled(); const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
   if (r.canceled || !r.assets || !r.assets.length) return '';
   const a = r.assets[0]; const m = ImageManipulator.manipulate(a.uri);
   if (Math.max(a.width, a.height) > 1200) m.resize(a.width >= a.height ? { width: 1200 } : { height: 1200 });

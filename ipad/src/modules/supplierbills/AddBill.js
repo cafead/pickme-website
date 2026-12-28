@@ -10,6 +10,7 @@ import { useSwitchOn } from '../../core/session';
 import { Notice, ask, Btn, Card, Row, Sheet, toast, Txt, Icons as I } from '../../ui';
 import { P, billPath, refreshAll } from './data';
 import { Thumb } from './Viewer';
+import { settled } from '../../core/layer';
 
 const MAX = 8;
 const Way = ({ text, last, ...rest }) => <Row {...rest} sub={text} last={last} />;
@@ -27,7 +28,7 @@ export default function AddBill({ open, onClose, claude, onOpen }) {
   const pick = async (how) => {
     try {
       if (how === 'pdf') {
-        const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+        await settled(); const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
         if (!r.canceled && r.assets) { if (r.assets[0].size > 12e6) toast('This PDF is too big (over 12 MB). Take photos of it instead.', 'bad'); else add(r.assets.map((a) => ({ uri: a.uri, type: 'application/pdf', name: a.name }))); }
       } else { const r = await choosePhoto(how === 'camera' ? { camera: true, side: 2000, quality: 0.85 } : { many: MAX, side: 2000, quality: 0.85 }); if (r) add([].concat(r)); }
     } catch (e) { toast(e.message, 'bad'); }

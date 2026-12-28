@@ -8,6 +8,7 @@ import * as Clipboard from 'expo-clipboard';
 import { R, S } from '../../core/theme';
 import { get } from '../../core/api';
 import { saveContent, useContent } from '../../core/content';
+import { useAside } from '../../core/layer';
 import { useLive } from '../../core/live';
 import { openUrl, printHtml, shareText } from '../../core/out';
 import { plural } from '../../core/format';
@@ -81,11 +82,11 @@ function Change({ open, onClose, r }) {
 
 // The code guests scan. The printed card is the same as on the website's table sheet.
 function Code({ open, onClose, link, name }) {
-  const [svg, setSvg] = useState('');
+  const [svg, setSvg] = useState(''); const [away, aside] = useAside();
   useEffect(() => { if (!open || !link) return undefined; let on = true; act(async () => { const a = await get(`/api/admin/qr?text=${encodeURIComponent(link)}`); if (on) setSvg(String(a.text || '')); }); return () => { on = false; }; }, [open, link]);
-  const print = () => act(() => printHtml(`<html><head><style>@page{size:A6;margin:0}body{font-family:Georgia,serif;color:#2B2118;text-align:center;margin:0;padding:12mm 10mm}h1{font-size:22pt;margin:0 0 2mm}p{font-size:12pt;margin:0 0 6mm}svg{width:62mm;height:62mm}b{display:block;margin-top:5mm;font-size:12pt;color:#8E6512}</style></head><body><h1>Enjoyed your visit?</h1><p>Scan to review us on Google</p>${svg}<b>${esc(name)}</b></body></html>`));
+  const print = () => act(() => aside(() => printHtml(`<html><head><style>@page{size:A6;margin:0}body{font-family:Georgia,serif;color:#2B2118;text-align:center;margin:0;padding:12mm 10mm}h1{font-size:22pt;margin:0 0 2mm}p{font-size:12pt;margin:0 0 6mm}svg{width:62mm;height:62mm}b{display:block;margin-top:5mm;font-size:12pt;color:#8E6512}</style></head><body><h1>Enjoyed your visit?</h1><p>Scan to review us on Google</p>${svg}<b>${esc(name)}</b></body></html>`, false, { width: 298, height: 420 }))); // A6
   return (
-    <Sheet open={open} onClose={onClose} title="Review us on Google" action="Print the card" onAction={print} actionOff={!svg}>
+    <Sheet open={open && !away} onClose={onClose} title="Review us on Google" action="Print the card" onAction={print} actionOff={!svg}>
       <Txt center c="soft">Hold the iPad to the guest. Their phone's camera opens the page for a review.</Txt>
       <View style={{ alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: R.lg, padding: S.lg }} accessible accessibilityLabel="Code to scan for a Google review">{svg ? <SvgXml xml={svg} width={280} height={280} /> : <Bone w={280} h={280} />}</View>
     </Sheet>

@@ -13,12 +13,12 @@ import Recorder from './Recorder';
 
 const web = Platform.OS === 'web';
 const QUICK = ['On it!', 'Your order is being made now.', 'It leaves the cafe in a few minutes.', 'Our rider is on the way.', 'Sorry for the wait, it is almost ready.', 'Thank you!'];
-const SHORTCUTS = 150; // with a keyboard attached iPadOS shows only its bar of shortcuts, never this tall
+const SHORTCUTS = 150; // with a keyboard attached iPadOS shows only its bar of shortcuts, never taller than this
 
 export default function Composer({ room, names, reply, editing, tray, setTray, onDrop, onAttach, onSend, onVoice }) {
   const C = useC(); const s = useS(); const input = useRef(null); const plus = useRef(null);
   const [text, setText] = useState(() => draftOf(room));
-  const glass = useKeyboardState((k) => k.isVisible && k.height > SHORTCUTS);
+  const hard = useKeyboardState((k) => k.isVisible && k.height > 0 && k.height <= SHORTCUTS); // the small floating keyboard tells no height
   const quiet = useRef(0); // the microphone takes the place of Send at once: a double tap must not start it
   const before = useRef(null); // what was being typed when an edit began
   useEffect(() => {
@@ -52,7 +52,7 @@ export default function Composer({ room, names, reply, editing, tray, setTray, o
       <View style={s.row}>
         {editing ? null : <View ref={plus} collapsable={false}><IconBtn icon={I.Plus} size={24} label="Add photos, a file or a place" testID="attach" onPress={() => plus.current.measureInWindow((x, y, width, height) => onAttach({ x, y, width, height }))} /></View>}
         <Recorder quiet={quiet} idle={!ready && !editing} onVoice={onVoice}>
-          <TextInput ref={input} value={text} onChangeText={type} multiline onKeyPress={key} submitBehavior={glass || web ? 'newline' : 'submit'} onSubmitEditing={web ? undefined : send} testID="say"
+          <TextInput ref={input} value={text} onChangeText={type} multiline onKeyPress={key} submitBehavior={hard && !web ? 'submit' : 'newline'} onSubmitEditing={web ? undefined : send} testID="say"
             rows={web ? Math.min(6, text.split('\n').length) : undefined} placeholder={attached ? 'Add some words' : 'Message'} accessibilityLabel="Message" placeholderTextColor={C.faint} selectionColor={C.gold} keyboardAppearance={C.dark ? 'dark' : 'light'} maxFontSizeMultiplier={1.6} style={[T.body, s.input]} />
         </Recorder>
         {ready || editing ? <Press label={editing ? 'Save the change' : 'Send'} disabled={!ready} onPress={send} testID="send" style={s.send}>{editing ? <I.Check size={22} color={C.onGold} strokeWidth={2.4} /> : <I.ArrowUp size={22} color={C.onGold} strokeWidth={2.4} />}</Press> : null}

@@ -3,7 +3,9 @@
 const test = /^http:\/\//.test(process.env.EXPO_PUBLIC_PM_SERVER || '');
 module.exports = ({ config = {} } = {}) => ({
   expo: {
-    extra: { ...config.extra }, // the Expo project's id, from app.json
+    // The Expo project's id comes from app.json. reviewServer: the https address of the made-up cafe for Apple's reviewer
+    // (tools/review-cafe.sh, sign-in ID "review"); empty = there is none and nothing in the app differs.
+    extra: { ...config.extra, reviewServer: process.env.PM_REVIEW_SERVER || '' },
     name: 'Pick Me Owner',
     slug: 'pickmecafe-owner',
     owner: 'pick-me-cafe',

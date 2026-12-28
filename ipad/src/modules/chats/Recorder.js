@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { act, IconBtn, Press, toast, Txt, Icons as I } from '../../ui';
 import { R, S, styles, useC } from '../../core/theme';
 import { done as buzz } from '../../core/haptic';
@@ -32,6 +32,7 @@ export default function Recorder({ children, onVoice, idle, quiet }) {
     const long = Math.min(LONGEST, (Date.now() - r.began) / 1000);
     r.on = false; r.began = 0; setMode('');
     await rec.stop().catch(() => {});
+    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {}); // else every other sound stays on the recording route
     if (!keep) return;
     if (!rec.uri) { toast('The recording did not work. Try it once more.', 'bad'); return; }
     onVoice({ uri: rec.uri, dur: Math.max(1, Math.round(long)), name: 'voice.m4a', type: 'audio/mp4' });

@@ -7,6 +7,7 @@ import { R, S, useC } from '../../core/theme';
 import { useLive, useOffline } from '../../core/live';
 import { call } from '../../core/out';
 import { DESK, TEAM, closeChat, mute } from './rooms';
+import { useNav } from '../../nav/context';
 import { useDrafts } from './outbox';
 import { short, when } from './words';
 import { ArchiveRestore, BellOff } from './icons';
@@ -23,7 +24,7 @@ export function teamRow(t) {
 }
 
 export default function List({ side, setSide, chosen, onOpen }) {
-  const C = useC(); const offline = useOffline();
+  const C = useC(); const slim = useNav().width < 360; const offline = useOffline();
   const [past, setPast] = useState(false); const [find, setFind] = useState(''); const q = useDeferredValue(find.trim().toLowerCase());
   const [menu, setMenu] = useState(null); const [fresh, setFresh] = useState(false); const box = useRef(null);
   const desk = useLive(DESK, 15); const team = useLive(TEAM, 12); const old = useLive(side === 'cust' && (past || q) ? `${DESK}?past=1` : null, 30);
@@ -42,7 +43,7 @@ export default function List({ side, setSide, chosen, onOpen }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: S.sm }}>
           {past ? <IconBtn icon={I.ChevronLeft} size={26} label="Back to the open chats" onPress={() => setPast(false)} style={{ marginLeft: -12 }} testID="past-back" /> : null}
           <Txt t="title" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>{past ? 'Closed' : 'Chats'}</Txt>
-          {side === 'cust' && !past ? <Btn title="Closed" label="Closed chats of the last two weeks" icon={I.Archive} onPress={() => setPast(true)} testID="past" /> : null}
+          {side === 'cust' && !past ? (slim ? <IconBtn icon={I.Archive} label="Closed chats of the last two weeks" onPress={() => setPast(true)} testID="past" /> : <Btn title="Closed" label="Closed chats of the last two weeks" icon={I.Archive} onPress={() => setPast(true)} testID="past" />) : null}
           {past ? null : <Btn kind="main" icon={I.Plus} title="New" label="New message" onPress={() => setFresh(true)} testID="new" />}
         </View>
         {offline && live.at ? <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn">No internet. Shown as it was at {when(new Date(live.at).toISOString())}.</Txt></View> : null}

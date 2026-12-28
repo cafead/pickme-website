@@ -14,5 +14,6 @@ export async function asData(url) {
   const blob = await (await fetch(url)).blob();
   const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
   kept.set(url, data);
+  if (kept.size > 3) kept.delete(kept.keys().next().value); // guest photos are large: only the last ones stay in memory
   return data;
 }
