@@ -31,7 +31,7 @@ function Panel({ id, state, join, onJoinEnd }) {
   if (id === 'join') return state.clips[join] && join > 0 ? <Join i={join} onClose={onJoinEnd} /> : null;
   if (id === 'set') return <View key={props.key} style={{ gap: S.md }}><Nodes list={props.nodes} src="props" /></View>;
   if (panel.tab !== id) return null;
-  return id === 'music' ? <Music /> : <Nodes list={panel.nodes} src="panel" />;
+  return id === 'music' ? <Music /> : <Nodes list={panel.nodes.filter((n, i) => i || n.text !== TITLES[id])} src="panel" />;
 }
 // The few things done all the time to what is chosen, right above the picture's lower edge.
 function Quick({ state }) {
@@ -52,7 +52,7 @@ function Quick({ state }) {
 function Bubble({ children }) { const C = useC(); return <View style={{ position: 'absolute', bottom: S.md, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: R.lg, borderWidth: 1, borderColor: C.line, boxShadow: '0 4px 16px rgba(0,0,0,0.14)' }}>{children}</View>; }
 function Tool({ id, name, icon: Icon, on, onPress, flat }) {
   const C = useC();
-  return <Press onPress={onPress} label={name} state={{ selected: on }} testID={`tool-${id}`} style={{ width: flat ? 76 : 72, minHeight: 58, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: on ? C.goldSoft : 'transparent' }}><Icon size={21} color={on ? C.goldText : C.soft} strokeWidth={1.8} /><Txt t="tiny" c={on ? 'goldText' : 'soft'} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontWeight: on ? '600' : '500' }}>{name}</Txt></Press>;
+  return <Press onPress={onPress} label={name} state={{ selected: on }} testID={`tool-${id}`} style={{ width: flat || 72, minHeight: 58, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: on ? C.goldSoft : 'transparent' }}><Icon size={21} color={on ? C.goldText : C.soft} strokeWidth={1.8} /><Txt t="tiny" c={on ? 'goldText' : 'soft'} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontWeight: on ? '600' : '500' }}>{name}</Txt></Press>;
 }
 function Name({ state }) {
   const C = useC();
@@ -88,7 +88,8 @@ export function Editor({ state, sizes, width, height, tool, setTool, onBack, onB
   useEffect(() => { if (!key) return; setSide((s) => (s === 'join' ? 'set' : s)); if (!wide) setTool((t) => (t === '' || t === 'join' ? 'set' : t)); }, [key, wide, setTool]);
   const openJoin = (i) => { setJoin(i); if (wide) setSide('join'); else setTool('join'); };
   const tools = TOOLS.filter((t) => !t[3] || state.reel);
-  const rail = tools.map(([id, name, icon]) => <Tool key={id} id={id} name={name} icon={icon} on={tool === id} onPress={() => go(id)} flat={!wide} />);
+  const flat = wide ? 0 : Math.max(62, Math.min(76, (width - S.lg) / (tools.length + 2))); // all of them in sight on a narrow screen
+  const rail = tools.map(([id, name, icon]) => <Tool key={id} id={id} name={name} icon={icon} on={tool === id} onPress={() => go(id)} flat={flat} />);
   const body = (id) => (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView key={id === 'set' ? `set${key}` : id} style={{ flex: 1 }} contentContainerStyle={{ padding: S.lg, paddingTop: S.sm, gap: S.md, paddingBottom: S.xxl + inset.bottom }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" testID={`panel-${id}`}><Panel id={id} state={state} join={join} onJoinEnd={() => (wide ? setSide('set') : setTool(''))} /></ScrollView>
@@ -128,7 +129,7 @@ export function Editor({ state, sizes, width, height, tool, setTool, onBack, onB
           {tool ? box({ left: 0, right: 0, bottom: 66 + inset.bottom, height: panelHeight(height), borderTopWidth: 1, borderTopColor: C.line }, <>{heading(tool)}{body(tool)}</>) : null}
           {box({ left: 0, right: 0, bottom: 0, height: 66 + inset.bottom, borderTopWidth: 1, borderTopColor: C.line }, (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: S.sm, alignItems: 'flex-start', paddingTop: 3, flexGrow: 1, justifyContent: 'center' }}>
-              <Tool id="set" name="Settings" icon={I.SlidersHorizontal} on={tool === 'set'} onPress={() => go('set')} flat /><Tool id="layers" name="Layers" icon={I.Layers} on={tool === 'layers'} onPress={() => go('layers')} flat />{rail}
+              <Tool id="set" name="Settings" icon={I.SlidersHorizontal} on={tool === 'set'} onPress={() => go('set')} flat={flat} /><Tool id="layers" name="Layers" icon={I.Layers} on={tool === 'layers'} onPress={() => go('layers')} flat={flat} />{rail}
             </ScrollView>
           ))}
         </>

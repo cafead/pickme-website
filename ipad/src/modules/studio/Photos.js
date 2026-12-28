@@ -77,9 +77,9 @@ export function Photos({ onUse }) {
       </View>
       <Adding now={now} />
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Seg small options={[['image', 'Photos'], ['video', 'Videos'], ['site', 'Website']]} value={kind} onChange={(v) => { setKind(v); setTidy(false); setShow(60); }} />
+        <Seg small options={[['image', 'Photos'], ['video', 'Videos'], ['site', 'Website']]} style={{ flexShrink: 1 }} value={kind} onChange={(v) => { setKind(v); setTidy(false); setShow(60); }} />
         <View style={{ flex: 1 }} />
-        {kind !== 'site' && list.length ? <Btn small kind="quiet" title={tidy ? 'Done' : 'Delete'} label={tidy ? 'Done deleting' : 'Delete photos'} onPress={() => { setTidy(!tidy); }} /> : null}
+        {kind !== 'site' && list.length ? <IconBtn icon={tidy ? I.Check : I.Trash2} size={18} on={tidy} label={tidy ? 'Done deleting' : 'Choose files to delete'} onPress={() => setTidy(!tidy)} testID="tidy" /> : null}
       </View>
       <Load of={live} rows={3}>{() => (list.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>

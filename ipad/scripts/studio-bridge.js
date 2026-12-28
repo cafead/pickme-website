@@ -145,7 +145,9 @@
   /* ---------- fingers: two to zoom and move the page, two taps to type ---------- */
   function fingers() {
     const wrap = $('#st-stage-wrap'), on = new Map();
-    let pinch = null, tap = null, frame = 0;
+    // Typing on the picture starts and ends with its text box; the app shows Done meanwhile.
+    wrap.addEventListener('focusin', later); wrap.addEventListener('focusout', () => setTimeout(later, 0));
+    let pinch = null, tap = null, frame = 0, doubled = 0;
     const mid = () => { const [a, b] = [...on.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; };
     // Zooms to z and keeps the design's point (px, py) under the screen's point (x, y).
     const zoomTo = (z, px, py, x, y) => {
@@ -175,9 +177,11 @@
       if (pinch) { if (!on.size) { pinch = null; later(); } tap = null; return; }
       if (!was || e.pointerType === 'mouse' || e.type !== 'pointerup' || e.target.closest('.st-hd, .st-edit') || !e.target.closest('#st-stage')) return;
       const now = Date.now();
-      if (tap && now - tap.at < 350 && Math.hypot(tap.x - e.clientX, tap.y - e.clientY) < 24) { tap = null; onDbl(e); } else tap = { at: now, x: e.clientX, y: e.clientY };
+      if (tap && now - tap.at < 350 && Math.hypot(tap.x - e.clientX, tap.y - e.clientY) < 24) { tap = null; doubled = now; if (!S.editing) onDbl(e); } else tap = { at: now, x: e.clientX, y: e.clientY };
     };
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    // iPadOS may say "double click" for the same two taps: once is enough.
+    wrap.addEventListener('dblclick', (e) => { if (Date.now() - doubled < 700) e.stopPropagation(); }, true);
     // A trackpad's pinch comes as a wheel with Ctrl.
     wrap.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault(); const p = docPoint(e); zoomTo(S.zoom * Math.exp(-e.deltaY / 200), p.x, p.y, e.clientX, e.clientY); later(); }, { passive: false });
     // A tap beside the page lets go of what is chosen.
@@ -294,7 +298,7 @@
       else if (type === 'check') { el.checked = value; el.dispatchEvent(new Event('change')); }
       else if (type === 'search') { el.value = value; el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); }
       else { el.value = value; el.dispatchEvent(new Event(type)); }
-      if (type === 'click' && src === 'panel') PM.panelSoon();
+      if (type === 'click' && src === 'panel') { PM.panelSoon(); renderProps(); } // colours chosen there show in the settings too
       later();
     },
     select: (id) => select(id), block(gid) { selectSet((gid === 'frame' ? S.doc.layers.filter((l) => l.part === 'frame') : members(gid)).map((m) => m.id)); },
@@ -365,6 +369,8 @@
     check() {
       const d = S.doc, out = [];
       if (d.layers.some((l) => l.type === 'image' && !l.hidden && !resolve(l.src))) out.push('A photo place is still empty.');
+      const light = (c) => { const m = /^#(..)(..)(..)/.exec(hexOf(c)); return m ? (0.3 * parseInt(m[1], 16) + 0.59 * parseInt(m[2], 16) + 0.11 * parseInt(m[3], 16)) / 255 : 0; };
+      if (d.layers.some((l) => l.type === 'qr' && !l.hidden && light(l.light || '#ffffff') - light(l.dark || '@ink') < 0.4)) out.push('A QR code has light dots, so phones may not read it. Choose it and give its dots a dark colour.');
       if (!isReel()) return out;
       const len = reelLen();
       if (len > 60) out.push(`The reel is ${round(len, 1)} seconds. Most reels work best under 30.`);

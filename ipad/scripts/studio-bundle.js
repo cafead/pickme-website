@@ -35,6 +35,7 @@ swap('claude: panelAssistant }[S.tab];', 'claude: panelAssistant, look: panelLoo
 swap('mine: panelMine, ', '');
 swap('brand: panelBrand, ', 'brand: panelHeads, ');
 swap('const fn = { templates: panelTemplates, photos: panelPhotos, ', 'const fn = { ');
+swap('wrap.clientWidth < 700 ? 12 : 48', '48');
 swap('  function stepsSoon() {\n', "  function stepsSoon() {\n    PM.panelSoon();\n");
 swap('if (viewSteps()) stepsSoon(); });\n    a.src', 'stepsSoon(); });\n    a.src');
 swap('        scope,\n        hint,', '        onChips([l]),\n        hint,');

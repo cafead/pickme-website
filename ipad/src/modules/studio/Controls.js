@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Switch, TextInput, View } from 'react-native';
 import { R, S, T, useC } from '../../core/theme';
-import { Btn, Field, IconBtn, Line, Pill, Press, Row, Sheet, Txt, Icons as I } from '../../ui';
+import { Btn, Field, IconBtn, Line, Pill, Press, Txt, Icons as I } from '../../ui';
 import { Color } from './Color';
 import { Slider } from './Slider';
 import { Thumb } from './Thumb';
@@ -25,6 +25,7 @@ function Group({ n, src }) {
     </View>
   );
 }
+// The list opens under its box, so the design stays in sight while she tries one after the other.
 function Choose({ n, send }) {
   const C = useC();
   const [open, setOpen] = useState(false);
@@ -32,12 +33,10 @@ function Choose({ n, send }) {
   return (
     <View style={{ gap: S.xs }}>
       {n.label ? <Txt t="small" c="soft">{n.label}</Txt> : null}
-      <Press still onPress={() => setOpen(true)} label={`${n.label}: ${now ? now[1] : ''}. Change it`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, borderRadius: R.md, backgroundColor: C.sunk, paddingHorizontal: S.md, gap: S.sm }}>
-        <Txt numberOfLines={1} style={{ flex: 1 }}>{now ? now[1] : 'Choose'}</Txt><I.ChevronDown size={18} color={C.faint} />
+      <Press still onPress={() => setOpen(!open)} label={`${n.label}: ${now ? now[1] : ''}. Change it`} state={{ expanded: open }} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, borderRadius: R.md, backgroundColor: C.sunk, paddingHorizontal: S.md, gap: S.sm }}>
+        <Txt numberOfLines={1} style={{ flex: 1 }}>{now ? now[1] : 'Choose'}</Txt>{open ? <I.ChevronUp size={18} color={C.faint} /> : <I.ChevronDown size={18} color={C.faint} />}
       </Press>
-      <Sheet open={open} onClose={() => setOpen(false)} title={n.label || 'Choose'}>
-        <View>{n.opts.map((o, i) => <Row key={o[0]} title={o[1]} last={i === n.opts.length - 1} right={o[0] === n.value ? <I.Check size={20} color={C.goldText} /> : <View style={{ width: 20 }} />} onPress={() => { setOpen(false); send('change', o[0]); }} />)}</View>
-      </Sheet>
+      {open ? n.opts.map((o) => { const on = o[0] === n.value; return <Press key={o[0]} still onPress={() => send('change', o[0])} label={o[1]} state={{ selected: on }} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: S.md, borderRadius: R.md, backgroundColor: on ? C.goldSoft : 'transparent' }}><Txt t="small" c={on ? 'goldText' : 'ink'} style={{ flex: 1, fontWeight: on ? '600' : '400' }}>{o[1]}</Txt>{on ? <I.Check size={18} color={C.goldText} /> : null}</Press>; }) : null}
     </View>
   );
 }

@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { R, S, useC } from '../../core/theme';
 import { ago, plural } from '../../core/format';
 import { change, refresh, useLive } from '../../core/live';
-import { del, get, post } from '../../core/api';
+import { BASE, authHeader, del, get, post, upload } from '../../core/api';
 import { shareFromServer } from '../../core/out';
 import { Bone, Chips, Empty, IconBtn, Load, Pill, Press, Row, Screen, SearchBox, Section, Seg, Sheet, Txt, act, ask, toast, Icons as I } from '../../ui';
 import { LIB, fromFiles, sendFile, textOf } from './files';
@@ -38,10 +38,11 @@ function Tiles({ children, min = 168 }) {
   return <View onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.lg }}>{w ? React.Children.map(children, (c) => <View style={{ width: each }}>{c}</View>) : null}</View>;
 }
 function Tile({ uri, name, sub, reel, ar = 0.8, onPress, onMore, testID }) {
+  const C = useC();
   return (
     <View>
       <Press onPress={onPress} label={`Open ${name}`} testID={testID} style={{ gap: S.sm }}>
-        <Thumb uri={uri} icon={reel ? I.Video : I.Image} fit="contain" style={{ width: '100%', aspectRatio: Math.max(0.8, Math.min(1.2, ar)), borderRadius: R.md }} />
+        <Thumb uri={uri} icon={reel ? I.Video : I.Image} fit="contain" style={{ width: '100%', aspectRatio: Math.max(0.8, Math.min(1.2, ar)), borderRadius: R.md, borderWidth: 1, borderColor: C.line }} />
         <View style={{ paddingRight: onMore ? 40 : 0 }}><Txt t="small" numberOfLines={1} style={{ fontWeight: '600' }}>{name}</Txt><Txt t="tiny" c="faint" numberOfLines={1}>{sub}</Txt></View>
       </Press>
       {reel ? <Pill text="Reel" icon={I.Play} style={{ position: 'absolute', left: S.sm, top: S.sm }} /> : null}
@@ -49,6 +50,7 @@ function Tile({ uri, name, sub, reel, ar = 0.8, onPress, onMore, testID }) {
     </View>
   );
 }
+const copyThumb = async (from, to) => upload(to, await (await fetch(BASE + from, { headers: authHeader() })).blob(), 'image/jpeg');
 export function Home({ start }) {
   const live = useLive(LIB, 60);
   const lists = useLink('lists'), thumbs = useLink('thumbs');
@@ -71,7 +73,7 @@ export function Home({ start }) {
   };
   const copy = async (x) => {
     setMore(null);
-    await act(async () => { const v = await get(`${LIB}/${x.store}/${x.id}`); await post(`${LIB}/designs`, { name: `${v.name} (copy)`, kind: v.kind, cat: v.cat, from: v.from, doc: v.doc }); }, 'A copy is in My designs.');
+    await act(async () => { const v = await get(`${LIB}/${x.store}/${x.id}`); const made = await post(`${LIB}/designs`, { name: `${v.name} (copy)`, kind: v.kind, cat: v.cat, from: v.from, doc: v.doc }); if (x.thumb) await copyThumb(x.thumb, `${LIB}/designs/${made.id}/thumb`).catch(() => {}); }, 'A copy is in My designs.');
     refresh(LIB); tap('reload');
   };
   const file = async () => {
