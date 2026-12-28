@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLive } from '../../core/live';
 import { useContent } from '../../core/content';
 import { Btn, Icons as I, Screen, Seg } from '../../ui';
@@ -9,6 +9,7 @@ import Reviews from './Reviews';
 
 export default function Offers({ params, push }) {
   const [tab, setTab] = useState(params.tab || 'offers');
+  useEffect(() => { if (params.tab) setTab(params.tab); }, [params]); // opened on one tab from another part
   const offers = useLive(tab === 'offers' ? OFFERS : null, 60); const wheel = useLive(SPIN, 60); const asks = useLive(tab === 'reviews' ? ASKS : null, 120); const content = useContent();
   const owed = wheel.data ? wheel.data.rows.filter((r) => r.owed && !r.reversed).length : 0;
   const live = { offers: [offers, content], wheel: [wheel], reviews: [asks, content] }[tab];

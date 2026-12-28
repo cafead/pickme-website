@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Btn, Icons as I, Screen, Seg } from '../../ui';
 import { comingBirthdays, FRIENDS, LEDGER, usePeople } from './data';
 import { useLive } from '../../core/live';
@@ -11,6 +11,7 @@ import Referrals from './Referrals';
 // The part opens on the people; points, birthdays and referrals are one tap beside them.
 export default function Customers({ params, push }) {
   const [tab, setTab] = useState(params.tab || 'people'); const [look, setLook] = useState(false);
+  useEffect(() => { if (params.tab) setTab(params.tab); }, [params]); // opened on one tab from another part
   const live = usePeople();
   const ledger = useLive(tab === 'points' ? LEDGER : null, 60); const friends = useLive(tab === 'referrals' ? FRIENDS : null, 60);
   const soon = live.data ? comingBirthdays(live.data.customers, 6).length : 0;

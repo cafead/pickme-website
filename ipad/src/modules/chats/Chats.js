@@ -36,7 +36,7 @@ export function Chats({ params, push, navigation }) {
   // Beside the list there is a chat from the start: the newest one she has read. A new message is never opened by itself:
   // that would take its number away from the staff's phones too.
   const rowsOf = (s) => (s === 'cust' ? (desk ? desk.rows.map(custRow) : []) : team ? [teamRow(team), ...team.dms.rows.map(dmRow)] : []);
-  const readOf = (s) => { const read = rowsOf(s).filter((r) => !r.unread); return (read.find((r) => r.key === kept[s]) || read[0] || {}).key || ''; };
+  const readOf = (s) => { const all = rowsOf(s); const some = all.filter((r) => r.at); const read = some.length ? some.filter((r) => !r.unread) : all; return (read.find((r) => r.key === kept[s]) || read[0] || {}).key || ''; };
   const last = readOf(side);
   useEffect(() => { if (both && last && !asked && !open.key && navigation.isFocused()) choose(last); }, [both, last, asked, open.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // The other list: beside it stands a chat of that list, never one of the list before.

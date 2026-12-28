@@ -56,7 +56,7 @@ export default function NewBooking({ what, onClose, onSaved }) {
       kept.current = ''; onClose(); onSaved(r.id, f.day);
     } catch (x) {
       // Somebody else changed it while this panel was open: it says what stands there now, and saving again is her answer.
-      if (x.code === 'newer') { setF((o) => ({ ...o, seen: x.data.seen })); setBad({ newer: x.message }); toast(x.message, 'bad'); refresh(BOOKINGS); return; }
+      if (x.code === 'newer') { setF((o) => ({ ...o, seen: x.data.seen })); setBad({ newer: x.message }); toast('Not saved yet. Read the note at the top', 'bad'); refresh(BOOKINGS); return; }
       toast(x.message, 'bad'); if (!x.offline) setBad({ [boxOf(x.message)]: x.message }); } finally { setBusy(false); }
   };
   return (
