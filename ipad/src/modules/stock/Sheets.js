@@ -5,7 +5,7 @@ import { S, T, useC } from '../../core/theme';
 import { rs } from '../../core/format';
 import { done } from '../../core/haptic';
 import { Chips, Field, Line, Press, Row, Sheet, toast, Txt, Icons as I } from '../../ui';
-import { amount, arrived, askFor, counted, leftText, n2, saveItem, setCount, toNum, units, usedOne } from './data';
+import { amount, arrived, askFor, counted, leftText, n2, saveItem, setCount, toNum, toRs, units, usedOne } from './data';
 import { groupIcon, groupsOf } from './groups';
 import { Jar } from './Jar';
 
@@ -24,7 +24,7 @@ export function AmountSheet({ job, onClose }) {
   const then = n === null ? null : kind === 'use' ? Math.max(0, now - n) : kind === 'set' ? n : now + n;
   const quick = kind === 'use' ? [0.5, 1, 2, 5] : kind === 'arrived' ? [...new Set([1, item.buy, item.buy && item.buy * 2, 5, 10].filter(Boolean))].slice(0, 5) : [];
   const save = async () => {
-    const cash = paid.trim() ? toNum(paid) : 0;
+    const cash = paid.trim() ? toRs(paid) : 0;
     if (n === null || (kind !== 'set' && n <= 0)) { setBad({ v: kind === 'set' ? 'Type how much is left, 0 when it is finished.' : 'Type an amount above 0.' }); return; }
     if (cash === null) { setBad({ paid: 'Type the money as a number, or leave it empty.' }); return; }
     setBusy(true);
@@ -43,7 +43,7 @@ export function AmountSheet({ job, onClose }) {
       <Field label={`${K.label} (${units(item.unit)})`} value={v} onChangeText={(t) => { setV(t); setBad({}); }} error={bad.v} keyboardType="decimal-pad" autoFocus selectTextOnFocus onSubmitEditing={save} testID="amount" style={{ maxWidth: 280 }} />
       {quick.length ? <Chips options={quick.map((q) => [n2(q), amount(q, item.unit)])} value={v} onChange={(t) => { setV(t); setBad({}); }} /> : null}
       {then !== null && kind !== 'set' ? <Txt c="soft">Then there {then > 0 && then <= 1 ? 'is' : 'are'} <Txt style={[T.strong, { color: C.ink }]}>{then > 0 ? amount(then, item.unit) : 'none left'}</Txt>{then > 0 ? ' in the cafe.' : '.'}</Txt> : null}
-      {kind === 'arrived' ? <><Line /><Field label="Paid with cash from the drawer (Rs, if any)" value={paid} onChangeText={(t) => { setPaid(t); setBad({}); }} error={bad.paid} keyboardType="number-pad" hint={toNum(paid) ? `${rs(toNum(paid))} is written as an expense and taken off the drawer.` : 'Leave it empty when it was paid online or later. An online payment is written in Money.'} testID="paid" style={{ maxWidth: 420 }} /></> : null}
+      {kind === 'arrived' ? <><Line /><Field label="Paid with cash from the drawer (Rs, if any)" value={paid} onChangeText={(t) => { setPaid(t); setBad({}); }} error={bad.paid} keyboardType="number-pad" hint={toRs(paid) ? `${rs(toRs(paid))} is written as an expense and taken off the drawer.` : 'Leave it empty when it was paid online or later. An online payment is written in Money.'} testID="paid" style={{ maxWidth: 420 }} /></> : null}
     </Sheet>
   );
 }
@@ -52,7 +52,7 @@ const BLANK = { name: '', unit: 'piece', group: '', left: '', low: '', buy: '', 
 // job: { item } to change it, { item: null, name? } for a new one, or null
 export function EditSheet({ job, data, onClose, onAdded }) {
   const [f, setF] = useState(BLANK); const [bad, setBad] = useState({}); const [busy, setBusy] = useState(false); const [own, setOwn] = useState(false);
-  useEffect(() => { if (job) { const i = job.item; const t = (n) => (Number.isFinite(n) ? n2(n) : ''); setF(i ? { name: i.name, unit: i.unit, group: i.group, low: t(i.low), buy: t(i.buy), where: i.where || '', note: i.note || '', left: '' } : { ...BLANK, name: job.name || '' }); setBad({}); setOwn(false); setBusy(false); } }, [job]);
+  useEffect(() => { if (job) { const i = job.item; const t = (n) => (Number.isFinite(n) ? n2(n) : ''); setF(i ? { name: i.name, unit: i.unit, group: i.group, low: t(i.low), buy: t(i.buy), where: i.where || '', note: i.note || '', left: '' } : { ...BLANK, name: job.name || '', note: job.note || '' }); setBad({}); setOwn(false); setBusy(false); } }, [job]);
   if (!job || !data) return <Sheet open={false} onClose={onClose} title="" />;
   const put = (k) => (v) => { setF((o) => ({ ...o, [k]: v })); setBad({}); };
   const groups = groupsOf(data.items).map((g) => g.name); const places = [...new Set(data.items.map((i) => i.where).filter(Boolean))].slice(0, 8);

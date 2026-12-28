@@ -18,8 +18,10 @@ export const n2 = (n) => String(Math.round(Number(n) * 100) / 100);
 const MANY = { kg: 'kg', box: 'boxes', bunch: 'bunches', loaf: 'loaves' };
 export const units = (unit, n = 2) => (n > 0 && n <= 1 ? unit : MANY[unit] || `${unit}s`);
 export const amount = (n, unit) => `${n2(n)} ${units(unit, n)}`;
-// What she types: a comma counts as a point; empty or not a number gives null.
-export const toNum = (t) => { const s = String(t === undefined || t === null ? '' : t).trim().replace(',', '.'); const n = Number(s); return s && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
+// What she types. "1,250" is a thousand, "2,5" is two and a half; empty or not a number gives null.
+export const toNum = (t) => { const s = String(t === undefined || t === null ? '' : t).trim().replace(/^([1-9]\d{0,2})((?:,\d{3})+)(?=\.|$)/, (m) => m.replace(/,/g, '')).replace(',', '.'); const n = Number(s); return s && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
+// Money: commas only part the thousands ("1,25,000" too).
+export const toRs = (t) => toNum(String(t || '').replace(/[,\s]/g, ''));
 export const counted = (i) => Number.isFinite(i.left);
 export const stateOf = (i) => (!counted(i) ? 'unknown' : i.left <= 0 ? 'out' : i.low && i.left <= i.low ? 'low' : 'ok');
 export const TONE = { out: 'bad', low: 'warn', ok: 'ok', unknown: 'plain' };
@@ -62,19 +64,40 @@ export function shopping(d) {
 }
 // Changes go one after another, and only the answer to the last one is shown, so quick taps never jump back.
 let line = Promise.resolve(); let queued = 0;
+const newest = {}; // item id: the server's time of its last change we know of
 function send(run) {
   queued += 1;
-  const p = line.catch(() => {}).then(run).then((r) => { queued -= 1; if (!queued && r && r.items) change(SUP, () => r); return r; }, (e) => { queued -= 1; if (!queued) refresh(SUP); throw e; });
+  const p = line.catch(() => {}).then(run).then((r) => { if (r && r.items) r.items.forEach((x) => { newest[x.id] = x.at || ''; }); queued -= 1; if (!queued && r && r.items) change(SUP, () => r); return r; }, (e) => { queued -= 1; if (!queued) refresh(SUP); throw e; });
   line = p;
   return p;
+}
+// "Used" and "arrived" add up, so a second press after a lost answer would add twice (and write the cash twice). When no
+// answer came, the item's own history says whether the first press was saved.
+const doubt = {};
+async function addUp(i, kind, body) {
+  const key = `${i.id}/${kind}`; const path = `${SUP}/${i.id}`;
+  const landed = async (d) => (await get(`${path}/history`)).rows.some((r) => r.kind === kind && r.qty === d.qty && r.at > d.since && /^owner/.test(r.by || ''));
+  const old = doubt[key];
+  if (old && Date.now() - old.tried < 1800e3 && await landed(old)) {
+    delete doubt[key];
+    if (old.qty === body.qty && old.paid === body.paid) return get(SUP);
+    refresh(SUP); throw new Error(`The first try was saved after all: ${amount(old.qty, i.unit)}${old.paid ? ` and Rs ${old.paid}` : ''}. Look at the number before you add more.`);
+  }
+  const d = { ...body, tried: Date.now(), since: [newest[i.id] || '', i.at || ''].sort()[1] };
+  try { const r = await post(`${path}/${kind}`, body); delete doubt[key]; return r; } catch (e) {
+    if (!e.offline && !(e.status >= 500)) throw e;
+    doubt[key] = d;
+    if (!await landed(d).catch(() => false)) throw e;
+    delete doubt[key]; return get(SUP);
+  }
 }
 const after = (id) => (r) => { if (id) refresh(`${SUP}/${id}/history`); return r; };
 export function usedOne(i, qty = 1) {
   tick();
   change(SUP, (d) => ({ ...d, items: d.items.map((x) => (x.id === i.id && counted(x) ? { ...over(x, Math.max(0, Math.round((x.left - qty) * 100) / 100)), waiting: false } : x)) }));
-  return act(() => send(() => post(`${SUP}/${i.id}/use`, { qty })).then(after(i.id)));
+  return act(() => send(() => addUp(i, 'use', { qty })).then(after(i.id)));
 }
-export const arrived = (i, qty, paid) => act(() => send(() => post(`${SUP}/${i.id}/arrived`, { qty, ...(paid ? { paid } : {}) })).then(after(i.id)).then((r) => { if (paid) refresh('/api/desk/expenses', '/api/desk/cash', '/api/desk/duties'); return r; }), `${amount(qty, i.unit)} of ${i.name} added`);
+export const arrived = (i, qty, paid) => act(() => send(() => addUp(i, 'arrived', { qty, ...(paid ? { paid } : {}) })).then(after(i.id)).then((r) => { if (paid) refresh('/api/desk/expenses', '/api/desk/cash', '/api/desk/duties'); return r; }), `${amount(qty, i.unit)} of ${i.name} added`);
 export const saveItem = (id, body) => act(() => send(() => (id ? patch(`${SUP}/${id}`, body) : post(SUP, body))).then(after(id)), id ? 'Saved' : `${body.name} is on the list`);
 export const dropItem = (i) => act(() => send(() => del(`${SUP}/${i.id}`)), `${i.name} is off the list`);
 export const askFor = (body) => act(() => send(() => post(`${SUP}-need`, body)).then(after(body.itemId)), 'It is on the shopping list');

@@ -39,7 +39,7 @@ export function MenuCount({ live }) {
     <Load of={live} rows={5}>{(d) => (
       <>
         <Section title={d.counted.length ? `${plural(d.counted.length, 'item')} counted` : 'Counted items'} note="Every bill and every online order takes them off. At 0 the website and the app show them as sold out." gap={S.sm}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}><Btn icon={I.Plus} title="Count another item" onPress={() => setAdd(true)} testID="count-another" /><Btn icon={I.SlidersHorizontal} title="Low number and sections" onPress={() => setRules(true)} testID="rules" /></View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>{d.counted.length ? <Btn icon={I.Plus} title="Count another item" onPress={() => setAdd(true)} testID="count-another" /> : null}<Btn icon={I.SlidersHorizontal} title="Low number and sections" onPress={() => setRules(true)} testID="rules" /></View>
         </Section>
         {d.counted.length ? <Grid min={250} gap={S.md}>{d.counted.slice().sort((a, b) => a.left - b.left || (a.name < b.name ? -1 : 1)).map((x) => <Piece key={x.key} x={x} low={d.low} onType={setType} />)}</Grid>
           : <Card><Empty icon={I.Cake} title="No menu item is counted yet" text="Write how many slices of a cake there are this morning. Customers then never order the slice that is gone." action="Count an item" onAction={() => setAdd(true)} /></Card>}

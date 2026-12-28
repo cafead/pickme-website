@@ -41,7 +41,7 @@ export default function Shopping({ back, push }) {
   const places = [...new Set(s.buy.map((r) => r.where).filter(Boolean))].sort();
   const here = place === 'all' || !(places.includes(place) || place === NONE) ? 'all' : place;
   const buy = s.buy.filter((r) => here === 'all' || (r.where || NONE) === here);
-  const act = { push, onArrived: (item) => setJob({ kind: 'arrived', item }), onAdd: (r) => setAdd({ item: null, name: r.name, need: r }) };
+  const act = { push, onArrived: (item) => setJob({ kind: 'arrived', item }), onAdd: (r) => setAdd({ item: null, name: r.name, note: r.need.note, need: r }) };
   return (
     <Screen title="Shopping list" back={back} live={live} testID="shopping" note={live.data ? (s.all.length ? [s.buy.length ? `${plural(s.buy.length, 'thing')} to buy` : 'Everything is ordered', s.ordered.length ? `${s.ordered.length} on the way` : ''].filter(Boolean).join(', ') : 'Nothing to buy right now') : undefined}
       actions={<><Btn icon={I.Plus} title="Add a thing" onPress={() => setNeed({ item: null })} testID="add-need" />{s.buy.length ? <Btn kind="main" icon={I.Send} title="Send the list" onPress={() => setSend(true)} testID="send-list" /> : null}</>}>

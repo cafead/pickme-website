@@ -20,6 +20,8 @@ function line(r, unit, person) {
 }
 const SIGN = { use: I.Minus, set: I.ListChecks, arrived: I.Truck, new: I.Plus, edit: I.Pencil, need: I.Megaphone, ordered: I.Check, 'need-done': I.CircleCheck, 'need-open': I.Undo2 };
 
+// an average is a guess: whole numbers from 10 on, one decimal below
+const rough = (n) => String(n >= 10 ? Math.round(n) : Math.round(n * 10) / 10);
 export function ItemPanel({ id, data, onGone }) {
   const C = useC();
   const live = useLive(`${SUP}/${id}/history`, 60); const person = usePerson();
@@ -64,7 +66,7 @@ export function ItemPanel({ id, data, onGone }) {
         </View>
       </Section>
 
-      <Section title="How fast it goes" note={s ? `About ${n2(s.perDay * 7 >= 1 ? s.perDay * 7 : s.perDay * 30)} ${units(item.unit)} a ${s.perDay * 7 >= 1 ? 'week' : 'month'}. ${live.data.used7 ? `${amount(live.data.used7, item.unit)} written as used in the last 7 days.` : ''}` : undefined}>
+      <Section title="How fast it goes" note={s ? `About ${rough(s.perDay * 7 >= 1 ? s.perDay * 7 : s.perDay * 30)} ${units(item.unit)} a ${s.perDay * 7 >= 1 ? 'week' : 'month'}. ${live.data.used7 ? `${amount(live.data.used7, item.unit)} written as used in the last 7 days.` : ''}` : undefined}>
         {!live.data ? (live.error ? <Txt t="small" c="soft">The history needs the internet. {live.error}</Txt> : <Bones rows={2} />)
           : used ? <Bars rows={Object.keys(days).map((d) => ({ key: d, value: days[d], label: weekday(d).slice(0, 2), name: d === today() ? 'Today' : `${weekday(d)}, ${adLabel(d)}`, what: 'Used' }))} height={130} format={(v) => (v ? amount(v, item.unit) : 'Nothing')} name={`${item.name} used, the last 14 days`} />
             : <Txt t="small" c="soft">Nothing was used in the last 14 days, or nobody wrote it down. Press "Used 1 {item.unit}" each time, or count again now and then: the app sees the difference itself.</Txt>}
