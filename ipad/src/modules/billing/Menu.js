@@ -77,7 +77,7 @@ export default function Menu({ shop, lines, onInfo, onNew, bottom = 0, searchHer
   const across = Math.max(1, Math.floor((w - 2 * S.xl - 44 - 150) / (CELL + GAP)));
   const info = useCallback((i) => onInfo(i), [onInfo]);
   const pick = (id) => { setQ(''); setAt(id); if (list.current) list.current.scrollToOffset({ offset: 0, animated: false }); };
-  const more = <Btn icon={I.Plus} title="Add an item that is not on the list" onPress={() => onNew(q.trim(), now.id === OFTEN || q.trim() ? '' : now.name)} style={{ marginTop: S.lg, alignSelf: 'flex-start' }} testID="new-item" />;
+  const more = <Btn icon={I.Plus} title={w < 380 ? 'Add an item not on the list' : 'Add an item that is not on the list'} onPress={() => onNew(q.trim(), now.id === OFTEN || q.trim() ? '' : now.name)} style={{ marginTop: S.lg, alignSelf: 'flex-start', maxWidth: '100%' }} testID="new-item" />;
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={{ paddingHorizontal: S.xl, paddingBottom: S.sm }}><SearchBox value={q} onChange={setQ} placeholder="Search the whole menu" style={searchHere} /></View>

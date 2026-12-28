@@ -1,6 +1,6 @@
 // The bill itself: what is on it, who it is for, what is taken off, the total, and what happens next.
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S, useC } from '../../core/theme';
 import { plural } from '../../core/format';
@@ -39,6 +39,7 @@ export default function Cart({ shop, order, act, onHide }) {
   const C = useC();
   const t = totals(b);
   const { bottom } = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const printed = printedOf(b, shop.tabs); const good = printedFresh(b, shop.tabs);
   const loyalty = (shop.content && shop.content.loyalty) || {};
   const pointsOn = ((shop.content && shop.content.features) || {}).points !== false;
@@ -54,7 +55,7 @@ export default function Cart({ shop, order, act, onHide }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingLeft: S.lg, paddingRight: S.sm, minHeight: 56 }}>
         <Txt t="head" style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">{titleOf(b)}</Txt>
         <BillState b={b} />
-        {onHide ? <Btn kind="quiet" small title="Back to the menu" onPress={onHide} testID="cart-hide" /> : null}
+        {onHide ? <Btn kind="quiet" small title={width < 360 ? 'Menu' : 'Back to the menu'} label="Back to the menu" onPress={onHide} testID="cart-hide" /> : null}
       </View>
       <Line />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: S.lg, paddingBottom: S.lg, gap: S.md }} keyboardShouldPersistTaps="handled">
@@ -108,7 +109,7 @@ export default function Cart({ shop, order, act, onHide }) {
   );
 }
 
-const Two = ({ children }) => <View style={{ flexDirection: 'row', gap: S.sm }}>{React.Children.map(children, (c) => (c ? <View style={{ flex: 1 }}>{c}</View> : null))}</View>;
+const Two = ({ children }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>{React.Children.map(children, (c) => (c ? <View style={{ flexGrow: 1, flexBasis: 150 }}>{c}</View> : null))}</View>;
 function Actions({ b, any, isDelivery, good, order, rider, act }) {
   const pay = (kind) => <Btn kind={kind} icon={I.Banknote} title="Take payment" disabled={!any} onPress={act.pay} testID="pay" />;
   const print = (kind) => <Btn kind={kind} icon={I.Printer} title={good ? 'Print again' : 'Print the bill'} disabled={!any} onPress={act.print} testID="print-bill" />;

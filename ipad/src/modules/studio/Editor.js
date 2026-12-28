@@ -81,6 +81,7 @@ export function Editor({ state, sizes, width, height, tool, setTool, onBack, onB
   const [out, setOut] = useState(false);
   const save = async () => { setSaving(true); await act(() => call('save', false), 'Saved'); setSaving(false); };
   const wide = width >= WIDE;
+  const small = width < 560; // a small window: the rarer buttons are behind the dots
   const at = room({ width, height, inset, tool, reel: state.reel, bars });
   const go = (id) => { const next = tool === id && !state.mode ? '' : id; setTool(next); tap('tab', ['set', 'layers', 'join', ''].includes(next) ? 'none' : next); };
   // The studio itself opens a list sometimes ("Choose a photo", adding a video to a picture design).
@@ -108,10 +109,10 @@ export function Editor({ state, sizes, width, height, tool, setTool, onBack, onB
             <View style={{ flex: 1, minWidth: 60 }}><Name state={state} /><Txt t="tiny" c={state.saved === 'Not saved' ? 'warn' : 'faint'} numberOfLines={1} testID="saved">{state.saved || (state.reel ? 'Reel' : `${state.w} × ${state.h}`)}</Txt></View>
             <IconBtn icon={I.Undo2} label="Undo" disabled={!state.undo} onPress={() => tap('undo')} testID="undo" />
             <IconBtn icon={I.Redo2} label="Put it back" disabled={!state.redo} onPress={() => tap('redo')} />
-            {width > 700 ? <><IconBtn icon={I.Minus} size={17} label="Smaller on the screen" onPress={() => tap('zoom', 1 / 1.25)} /><Press onPress={() => tap('zoom', 0)} label={`${state.zoom} percent. Fit the design to the screen`} hitSlop={8} style={{ minWidth: 44, minHeight: 36, justifyContent: 'center' }}><Txt t="tiny" c="soft" center>{state.zoom}%</Txt></Press><IconBtn icon={I.Plus} size={17} label="Larger on the screen" onPress={() => tap('zoom', 1.25)} /></> : <IconBtn icon={I.ScanLine} size={18} label="Fit the design to the screen" onPress={() => tap('zoom', 0)} />}
-            {wide ? <Btn small icon={I.Save} title="Save" busy={saving} onPress={save} testID="studio-save" /> : <IconBtn icon={I.Save} label="Save" disabled={saving} onPress={save} testID="studio-save" />}
-            <MoreBtn testID="studio-keep" label="Save a copy or a template" items={[{ title: 'Save a copy', icon: I.Copy, onPress: () => act(() => call('save', true), 'Copy saved. You are in the copy now.'), testID: 'save-copy' }, { title: 'Save as my template', icon: I.Star, onPress: () => setTimeout(() => tap('template_save'), 400), testID: 'save-template' }]} />
-            <Btn small kind="main" icon={I.Share} title="Share" onPress={() => { setOut(true); }} testID="studio-share" style={{ marginLeft: S.xs }} />
+            {width > 700 ? <><IconBtn icon={I.Minus} size={17} label="Smaller on the screen" onPress={() => tap('zoom', 1 / 1.25)} /><Press onPress={() => tap('zoom', 0)} label={`${state.zoom} percent. Fit the design to the screen`} hitSlop={8} style={{ minWidth: 44, minHeight: 36, justifyContent: 'center' }}><Txt t="tiny" c="soft" center>{state.zoom}%</Txt></Press><IconBtn icon={I.Plus} size={17} label="Larger on the screen" onPress={() => tap('zoom', 1.25)} /></> : small ? null : <IconBtn icon={I.ScanLine} size={18} label="Fit the design to the screen" onPress={() => tap('zoom', 0)} />}
+            {wide ? <Btn small icon={I.Save} title="Save" busy={saving} onPress={save} testID="studio-save" /> : small ? null : <IconBtn icon={I.Save} label="Save" disabled={saving} onPress={save} testID="studio-save" />}
+            <MoreBtn testID="studio-keep" label={small ? 'More: save, fit, a copy, a template' : 'Save a copy or a template'} items={[...(small ? [{ title: 'Save', icon: I.Save, onPress: save, testID: 'studio-save' }, { title: 'Fit to the screen', icon: I.ScanLine, onPress: () => tap('zoom', 0) }] : []), { title: 'Save a copy', icon: I.Copy, onPress: () => act(() => call('save', true), 'Copy saved. You are in the copy now.'), testID: 'save-copy' }, { title: 'Save as my template', icon: I.Star, onPress: () => setTimeout(() => tap('template_save'), 400), testID: 'save-template' }]} />
+            {small ? <IconBtn icon={I.Share} label="Share" onPress={() => setOut(true)} testID="studio-share" /> : <Btn small kind="main" icon={I.Share} title="Share" onPress={() => { setOut(true); }} testID="studio-share" style={{ marginLeft: S.xs }} />}
           </View>
           <Line />
         </>
