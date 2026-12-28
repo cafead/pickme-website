@@ -7,6 +7,7 @@ import { S } from '../../core/theme';
 import { addDays, adLabel, dayName, npNow, t12, today } from '../../core/format';
 import { shareText, whatsapp } from '../../core/out';
 import { Btn, Chips, Field, Icons as I, Sheet, Txt, act } from '../../ui';
+import { digits } from './rules';
 
 const Label = ({ children }) => <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{children}</Txt>;
 const two = (n) => String(n).padStart(2, '0');
@@ -27,20 +28,26 @@ function readTime(text) {
   return h < 24 && min < 60 ? `${two(h)}:${two(min)}` : '';
 }
 
+// A number that cannot be called; '' when it is fine or empty. While typing, only a number that is long enough is judged.
+const badPhone = (p, typing) => { const n = digits(p).length; return !p.trim() || (n >= 10 && n <= 13) || (typing && n < 7) ? '' : 'A phone number has 10 digits.'; };
+
 export function LaterSheet({ open, shop, onClose, onStart }) { return <Sheet open={open} onClose={onClose} title="Takeaway for later">{open ? <Later brand={(shop.content && shop.content.brand) || {}} onStart={onStart} /> : null}</Sheet>; }
 function Later({ brand, onStart }) {
   const [name, setName] = useState(''); const [phone, setPhone] = useState('');
   const [date, setDate] = useState(times(today(), brand).length ? today() : addDays(today(), 1));
   const [time, setTime] = useState(''); const [own, setOwn] = useState('');
   const at = own ? readTime(own) : time;
+  const d = npNow(); const passed = Boolean(own && at && date === today() && minutes(at) <= d.getUTCHours() * 60 + d.getUTCMinutes());
+  const shut = own && at && !passed && (minutes(at) < minutes(brand.open, '07:00') || minutes(at) > minutes(brand.close, '20:00'));
+  const wrong = badPhone(phone, true);
   return (
     <>
       <Field label="Customer's name" value={name} onChangeText={setName} maxLength={80} autoFocus autoCapitalize="words" testID="later-name" />
-      <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" testID="later-phone" />
+      <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" error={wrong} testID="later-phone" />
       <View style={{ gap: S.sm }}><Label>Day</Label><Chips value={date} onChange={(d) => { setDate(d); setTime(''); }} options={Array.from({ length: 14 }, (_, i) => addDays(today(), i)).map((d, i) => [d, i < 2 ? dayName(d) : adLabel(d)])} /></View>
       <View style={{ gap: S.sm }}><Label>Time</Label><Chips value={own ? '' : time} onChange={(t) => { setTime(t); setOwn(''); }} options={times(date, brand).map((t) => [t, t12(t)])} /></View>
-      <Field label="Or another time" value={own} onChangeText={setOwn} placeholder="4:45 pm" error={own.length > 2 && !at ? 'Write it like 4:45 pm.' : ''} hint={own && at ? t12(at) : undefined} testID="later-time" />
-      <Btn kind="main" title="Choose the items" disabled={!name.trim() || !at} onPress={() => onStart({ name, phone, date, time: at })} testID="later-go" />
+      <Field label="Or another time" value={own} onChangeText={setOwn} placeholder="4:45 pm" error={own.length > 2 && !at ? 'Write it like 4:45 pm.' : passed ? 'That time has passed today. Choose a later one or another day.' : ''} hint={shut ? `${t12(at)}: the cafe is closed then. Make sure somebody is there.` : own && at ? t12(at) : undefined} testID="later-time" />
+      <Btn kind="main" title="Choose the items" disabled={!name.trim() || !at || passed || Boolean(badPhone(phone))} onPress={() => onStart({ name, phone, date, time: at })} testID="later-go" />
     </>
   );
 }
@@ -52,9 +59,9 @@ function Delivery({ onStart, off }) {
     <>
       {off ? <Txt c="warn">Delivery is switched off right now, or the rider is on leave. The order can be written, but not sent to the rider until it is on again.</Txt> : null}
       <Field label="Customer's name" value={name} onChangeText={setName} maxLength={80} autoFocus autoCapitalize="words" testID="del-name" />
-      <Field label="Phone, the rider calls it" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" testID="del-phone" />
+      <Field label="Phone, the rider calls it" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" error={badPhone(phone, true)} testID="del-phone" />
       <Field label="Address" value={address} onChangeText={setAddress} maxLength={200} placeholder="Tole, landmark, ward" hint="You can also pin it on the map in the next step." testID="del-address" />
-      <Btn kind="main" title="Choose the items" disabled={!name.trim() || !phone.trim()} onPress={() => onStart({ name, phone, address })} testID="del-go" />
+      <Btn kind="main" title="Choose the items" disabled={!name.trim() || !phone.trim() || Boolean(badPhone(phone))} onPress={() => onStart({ name, phone, address })} testID="del-go" />
     </>
   );
 }

@@ -105,6 +105,28 @@ module.exports = function cafe(x) {
     res.json({ item, items });
   });
 
+  // One counter-only item changed or taken off by the owner, so an item added at the counter in the same moment stays.
+  const oneItem = async (req, res, make) => {
+    const cur = BILLS.setup.get(); const items = (BILLS.SETUP().items || []).slice();
+    const at = items.findIndex((it) => it.id === req.params.id);
+    if (at < 0) return res.status(404).json({ error: 'Someone removed this item meanwhile.' });
+    const next = make(items[at]);
+    if (typeof next === 'string') return bad(res, next);
+    items.splice(at, 1, ...(next ? [next] : []));
+    await BILLS.setup.set(Object.assign({}, cur, { items }));
+    audit(who(req), next ? 'counter-item-changed' : 'counter-item-removed', `${(next || { name: req.params.id }).name}`);
+    res.json(BILLS.SETUP());
+  };
+  app.patch('/api/admin/items/:id', allow('admin'), json, (req, res) => oneItem(req, res, (it) => {
+    const b = req.body || {}; const next = Object.assign({}, it);
+    if (b.name !== undefined) next.name = str(b.name, 80);
+    if (b.group !== undefined) next.group = str(b.group, 40) || 'Other';
+    if (b.price !== undefined) next.price = money(b.price);
+    if (!next.name) return 'Type the name of the item.';
+    return next.price >= 0 && next.price <= 1e6 ? next : 'Type the price.';
+  }));
+  app.delete('/api/admin/items/:id', allow('admin'), (req, res) => oneItem(req, res, () => null));
+
   /* ---------- the cash drawer ---------- */
   const isCash = (p) => /cash/i.test(p || '');
   function expected(s, until) {
@@ -411,9 +433,11 @@ module.exports = function cafe(x) {
     }
     const amount = money(req.body.amount);
     if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type the right amount.');
-    const was = row.amount;
+    // got: true = only what she really received is corrected (the iPad); the amount written at the counter stays beside it.
+    const onlyGot = req.body.got === true && row.got;
+    const was = onlyGot ? row.got.amount : row.amount;
     row.edits = [...(row.edits || []), { at: now(), by: nameOf(req), was, reason }];
-    row.amount = amount;
+    if (!onlyGot) row.amount = amount;
     if (row.got) row.got.amount = amount;
     await handovers.set(d);
     await deskLog({ kind: 'handover', by: who(req), name: nameOf(req), text: `Cash handed to the owner changed from ${rs(was)} to ${rs(amount)}: ${reason}`, amount });
@@ -919,7 +943,12 @@ module.exports = function cafe(x) {
     const text = it ? it.name : str(b.text, 80);
     if (!text) return bad(res, 'Write what is needed.');
     const twin = d.needs.find((n) => n.status !== 'done' && (it ? n.itemId === it.id : n.text.toLowerCase() === text.toLowerCase()));
-    if (twin) return res.json(supView());
+    if (twin) {
+      // Asked for again with other words ("the big jar"): they are added to the line that is there.
+      const more = str(b.note, 160);
+      if (more && !String(twin.note || '').toLowerCase().includes(more.toLowerCase())) { twin.note = str(twin.note ? `${twin.note}. ${more}` : more, 160); await supplies.set(d); }
+      return res.json(supView());
+    }
     const nd = { id: 'nd_' + crypto.randomBytes(5).toString('hex'), itemId: it ? it.id : '', text, note: str(b.note, 160), at: now(), by: who(req), byName: nameOf(req), status: 'open' };
     d.needs.push(nd);
     d.needs = d.needs.slice(-300);

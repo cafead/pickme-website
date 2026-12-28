@@ -36,7 +36,7 @@ function dateRows(rows, iso, setup) {
 // typed by staff stays off the paper.
 export function discountName(b) {
   const d = b.discount || {};
-  if (/^(Santa's wheel|Pick Me points|Friend's welcome)/.test(d.reason || '')) return d.reason;
+  if (/^(Santa's wheel|Pick Me points|Friend's welcome)/.test(d.reason || '')) return d.reason.split(': ')[0];
   return `Discount${d.kind === 'percent' ? ` ${d.value}%` : ''}`;
 }
 export function billRows(b, setup, content, { copy = false, photo = false } = {}) {

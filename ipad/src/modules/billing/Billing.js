@@ -4,9 +4,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { R, S, styles, useC } from '../../core/theme';
 import { ago, dayName, lines, plural, today } from '../../core/format';
+import { useNav } from '../../nav/context';
 import { Btn, Card, Columns, Empty, Grid, IconBtn, Icons as I, Load, Pill, Press, Screen, Section, Txt, toast } from '../../ui';
-import { TYPE, cash, isOld, sumOf, tabName, titleOf, totals } from './rules';
-import { clear, useBill } from './store';
+import { TYPE, cash, isOld, tabName, titleOf, totals } from './rules';
+import { asBill, clear, comesTo, lookSides, useBill } from './store';
 import { billFirst, collected, deliveryBill, laterBill, openOrders, openTab, startNew, startTable, toPay } from './actions';
 import { useShop } from './useShop';
 import { ChoiceHost } from './Choice';
@@ -25,6 +26,8 @@ export default function Billing({ params, push, navigation }) {
   const { bill: b } = useBill();
   const [sheet, setSheet] = useState('');
   const till = () => push('till');
+  // A QR that was left before the customer paid: asked now and then whether the money came after all.
+  useEffect(() => { lookSides(); const n = setInterval(lookSides, 20000); return () => clearInterval(n); }, []);
   const start = async (run) => { if (await run) till(); };
   // Asked for from another part of the app: opened once the list of open orders is here.
   const wish = useRef('');
@@ -46,7 +49,7 @@ export default function Billing({ params, push, navigation }) {
   const t = totals(b);
   const going = !b.tabId && !b.orderId && b.lines.length;
   const waiting = openOrders(shop.orders);
-  const due = (shop.tabs || []).filter((v) => !v.paid).reduce((n, v) => n + sumOf(v.lines), 0);
+  const due = (shop.tabs || []).filter((v) => !v.paid).reduce((n, v) => n + comesTo(v), 0);
   const tabs = (shop.tabs || []).slice().sort((x, y) => String(x.openedAt).localeCompare(String(y.openedAt)));
 
   return (
@@ -70,16 +73,18 @@ export default function Billing({ params, push, navigation }) {
 
 function Tables({ shop, onTable, onLater, onDelivery }) {
   const s = useS();
+  const { width } = useNav();
+  const wide = width < 640 ? 150 : 100; // five tables beside each other, or rows of two or three: never one alone in a row
   const n = Number(shop.setup.tables) || 5;
   return (
     <Section title="Tables">
-      <Grid min={124} gap={S.md}>
+      <Grid min={wide} gap={S.md}>
         {Array.from({ length: n }, (_, i) => i + 1).map((no) => {
           const t = (shop.tabs || []).find((v) => v.kind === 'table' && v.table === no); const old = t && isOld(t);
           return (
-            <Press key={no} onPress={() => onTable(no)} label={t ? `Table ${no}, ${cash(sumOf(t.lines))}, opened ${ago(t.openedAt || t.at)}` : `Table ${no}, free`} testID={`table-${no}`} style={[s.tile, t && s.busy, old && s.old]}>
+            <Press key={no} onPress={() => onTable(no)} label={t ? `Table ${no}, ${cash(comesTo(t))}, opened ${ago(t.openedAt || t.at)}` : `Table ${no}, free`} testID={`table-${no}`} style={[s.tile, t && s.busy, old && s.old]}>
               <Txt t="head">Table {no}</Txt>
-              {t ? <View><Txt t="strong" c={old ? 'bad' : 'goldText'}>{cash(sumOf(t.lines))}</Txt><Txt t="tiny" c={old ? 'bad' : 'soft'} numberOfLines={1}>{t.bill && !t.bill.stale ? 'Bill printed' : ago(t.openedAt || t.at)}</Txt></View> : <Txt t="small" c="faint">Free</Txt>}
+              {t ? <View><Txt t="strong" c={old ? 'bad' : 'goldText'}>{cash(comesTo(t))}</Txt><Txt t="tiny" c={old ? 'bad' : 'soft'} numberOfLines={1}>{t.bill && !t.bill.stale ? 'Bill printed' : ago(t.openedAt || t.at)}</Txt></View> : <Txt t="small" c="faint">Free</Txt>}
             </Press>
           );
         })}
@@ -92,15 +97,16 @@ function Tables({ shop, onTable, onLater, onDelivery }) {
 function OpenRow({ t, last, onOpen, onPrint }) {
   const s = useS();
   const old = isOld(t);
+  const known = asBill(t);
   const when = t.kind === 'later' && t.schedule && t.schedule.date !== today() ? dayName(t.schedule.date) : '';
   return (
     <View style={[s.row, last && { borderBottomWidth: 0 }]}>
       <Press still onPress={onOpen} label={`Open ${tabName(t)}`} testID={`tab-${t.id}`} style={{ flex: 1, minHeight: 48, justifyContent: 'center', gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}><Txt t="strong">{tabName(t)}</Txt>{t.paid ? <Pill text="Paid" tone="ok" /> : t.bill ? <Pill text={t.bill.stale ? 'Changed after its bill' : 'Bill printed'} tone={t.bill.stale ? 'warn' : 'gold'} /> : null}{old ? <Pill text="Open over 3 hours" tone="bad" /> : null}</View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}><Txt t="strong">{tabName(t)}</Txt>{t.paid ? <Pill text="Paid" tone="ok" /> : known.paidRef ? <Pill text="Paid with Fonepay, save the bill" tone="ok" /> : known.sent ? <Pill text="Is the bill saved? Open it" tone="warn" /> : t.bill ? <Pill text={t.bill.stale ? 'Changed after its bill' : 'Bill printed'} tone={t.bill.stale ? 'warn' : 'gold'} /> : null}{old ? <Pill text="Open over 3 hours" tone="bad" /> : null}</View>
         <Txt t="small" c="soft" numberOfLines={2}>{lines(t.lines)}</Txt>
         <Txt t="tiny" c="faint">{[when, t.kind !== 'later' && t.kind !== 'delivery' ? t.name : t.phone, t.byName, ago(t.openedAt || t.at)].filter(Boolean).join(', ')}</Txt>
       </Press>
-      <Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{cash(sumOf(t.lines) + (t.kind === 'delivery' ? Number(t.fee) || 0 : 0))}</Txt>
+      <Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{cash(comesTo(t))}</Txt>
       {t.paid ? <Btn small title="Collected" onPress={() => collected(t)} testID={`collected-${t.id}`} /> : t.kind === 'delivery' || !t.lines.length ? <View style={{ width: 44 }} /> : <IconBtn icon={I.Printer} label={`Print the bill of ${tabName(t)}`} onPress={onPrint} testID={`print-${t.id}`} />}
     </View>
   );

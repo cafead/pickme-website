@@ -9,12 +9,13 @@ import { tick } from '../../core/haptic';
 import { useNav } from '../../nav/context';
 import { Btn, Card, Columns, Empty, Icons as I, Load, Press, Screen, Toggle, Txt, toast } from '../../ui';
 import { cash, cents, isCash, isFonepay, payTypes, qrOf, quickCash, titleOf, totals, wantsQr } from './rules';
-import { change as keepPayment, hands, useBill } from './store';
-import { makeBill, settle, stillSame } from './actions';
-import { dropPaid, keepPaid, usePaidIn } from '../bills/paidIn';
+import { bill as billNow, change as keepPayment, hands, lookQrs, noteQr, useBill } from './store';
+import { bodyOf, evenOut, lookSent, makeBill, settle, stillSame } from './actions';
+import { askPaid, dropPaid, keepPaid, lookQrsOf, noteQrOf, usePaidIn } from '../bills/paidIn';
 import { useShop } from './useShop';
-import { ChoiceHost } from './Choice';
+import { ChoiceHost, choose } from './Choice';
 import FonepayQr from './FonepayQr';
+import { Delete } from './icons';
 
 export default function Pay({ params, navigation }) {
   const shop = useShop();
@@ -37,33 +38,62 @@ export default function Pay({ params, navigation }) {
   const { rows: paidIn } = usePaidIn();
   const oneIn = one && paidIn[`bill:${one.id}`];
   const orderIn = !one && b.orderId && paidIn[`order:${b.orderId}`]; // the same place the Bills part looks in
-  const kept = useRef(''); if (b.lines.length) kept.current = b.paidRef && b.paidRef.total === total ? b.paidRef.ref : orderIn && orderIn.amount === total ? orderIn.ref : '';
-  const owed = one ? (oneIn && oneIn.amount === total ? oneIn.ref : '') : kept.current;
+  const money = useRef(null);
+  if (b.lines.length) money.current = b.paidRef || (orderIn ? { ref: orderIn.ref, total: orderIn.amount } : null);
+  // { ref, total, body }: what Fonepay confirmed, and the bill it was for. The order may come to something else by now.
+  const owed = one ? (oneIn ? { ref: oneIn.ref, total: oneIn.amount } : null) : money.current;
+  const place = one ? `bill:${one.id}` : b.orderId ? `order:${b.orderId}` : ''; // where Bills looks for it too
+  const [no, setNo] = useState(''); // why the server refused the bill of a paid QR
 
   useEffect(() => { hands.paying = true; return () => { hands.paying = false; }; }, []);
-  // Behind this page: is the order still as this iPad shows it? If not, she sees the bill again first.
-  useEffect(() => { if (!one) stillSame().then((ok) => { if (!ok) navigation.goBack(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Behind this page: is the order still as this iPad shows it, is it saved already, and was an earlier QR paid after all?
+  useEffect(() => {
+    (async () => {
+      if (!one && billNow().sent) { const v = await lookSent(); if (v && v.id) { show(v); return; } }
+      if (!one && !(await stillSame())) { navigation.goBack(); return; }
+      if (place) lookQrsOf(place); else lookQrs();
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const waits = !one && Boolean(b.sent);
+  useEffect(() => {
+    if (!waits) return undefined;
+    const t = setInterval(async () => { if (saving.current) return; const v = await lookSent(); if (v && v.id) show(v); }, 5000);
+    return () => clearInterval(t);
+  }, [waits]); // eslint-disable-line react-hooks/exhaustive-deps
   const withAmount = !owed && isFonepay(m) && shop.setup && shop.setup.fonepayQr === true && !printed;
   const qr = qrOf(m, shop.content);
   const showing = !owed && (withAmount || Boolean(qr));
   // The QR gets the whole screen: the list of parts steps aside while a customer scans.
   useEffect(() => { setBare(showing); return () => setBare(false); }, [showing, setBare]);
 
-  const finish = async (fonepayRef = '') => {
+  const show = (r) => { if (place) dropPaid(place); if (r.unpaid) { navigation.goBack(); return; } navigation.popToTop(); navigation.push('receipt', { id: r.id, bill: r }); };
+  const finish = async (fonepayRef = '', body) => {
     if (saving.current) return;
     saving.current = true;
-    const way = m || types.find(isFonepay);
+    let ref = fonepayRef;
+    // Closed with the printed QR or cash: was a QR shown before paid after all? Then that is how it was paid.
+    if (!ref) { const q = await askPaid(one || b.orderId ? shown.current : b.qrs); if (q && isFonepay(m)) ref = q.ref; else if (q) { saving.current = false; hold(q.ref); toast('The customer has paid with Fonepay already. No other money is needed.'); return; } }
+    if (ref) hold(ref); // first of all: whatever happens now, nobody is asked to pay twice
+    const way = ref ? types.find(isFonepay) || m : m;
     if (orderIn && orderIn.billRef !== b.ref) keepPayment({ ref: orderIn.billRef }, false);
-    const how = { payment: way, received: isCash(m) ? got : 0, fonepayRef };
-    const r = one ? await settle(one, how) : await makeBill({ ...how, keepPaid: keep && b.kind === 'later' });
+    const how = { payment: way, received: isCash(m) && !ref ? got : 0, fonepayRef: ref };
+    const r = one ? await settle(one, how) : await makeBill({ ...how, keepPaid: keep && b.kind === 'later', body });
     saving.current = false;
-    if (r && r.id) {
-      dropPaid(one ? `bill:${one.id}` : `order:${b.orderId}`);
-      navigation.popToTop(); navigation.push('receipt', { id: r.id, bill: r });
-      return;
-    }
+    if (r && r.id) { show(r); return; }
+    if (r && r.no) { setNo(r.no); return; }
     // Changed or closed on another device meanwhile: back to the order, which shows how it is now.
-    if (r) navigation.goBack(); else if (fonepayRef) { if (one) keepPaid(`bill:${one.id}`, { ref: fonepayRef, amount: total }); else if (b.orderId) keepPaid(`order:${b.orderId}`, { ref: fonepayRef, amount: total, billRef: b.ref }); else keepPayment({ paidRef: { ref: fonepayRef, total } }, false); }
+    if (r) { if (place && one) dropPaid(place); navigation.goBack(); }
+  };
+  const shown = useRef([]); // the QRs shown on this page for a printed bill or an online order
+  const noted = (ref) => { shown.current = [...shown.current, { ref }].slice(-3); if (place) noteQrOf(place, { ref, amount: total, billRef: b.ref }); else noteQr({ ref, total, body: bodyOf(billNow()) }); };
+  const hold = (ref) => {
+    if (owed && owed.ref === ref) return;
+    if (place) keepPaid(place, { ref, amount: total, billRef: b.ref }); else keepPayment({ paidRef: b.qrs.find((q) => q.ref === ref) || { ref, total, body: bodyOf(billNow()) }, qrs: [] }, false);
+  };
+  const giveBack = async () => {
+    const yes = 'I gave it back';
+    if (await choose({ title: `Give ${cash(owed.total)} back?`, text: 'Send it back to the customer in the Fonepay business app first. This order is then not paid and the payment is taken again.', options: [yes], bad: yes }) !== yes) return;
+    setNo(''); if (place) dropPaid(place); keepPayment({ paidRef: null, qrs: [] }, false); money.current = null;
   };
   // The order was closed or emptied while paying: nothing is left to pay here.
   useEffect(() => { if (!one && shop.setup && !b.lines.length && !saving.current) { const t = setTimeout(() => { if (!saving.current) navigation.popToTop(); }, 400); return () => clearTimeout(t); } return undefined; }, [b.lines.length, one, shop.setup, navigation]);
@@ -74,12 +104,17 @@ export default function Pay({ params, navigation }) {
   const paidBtn = (title) => <Btn kind="main" icon={I.Check} title={title} disabled={isCash(m) && short} onPress={() => finish()} testID="paid" />;
   const size = Math.max(240, Math.min(440, width * 0.42));
 
+  const asPaid = owed && !one ? evenOut(owed.body || bodyOf(b), owed.total) : null;
+  const same = owed && owed.total === total;
   const right = owed ? (
     <Card style={{ gap: S.lg, alignItems: 'center' }}>
       <I.CircleCheck size={72} color={C.ok} strokeWidth={1.6} />
-      <Txt t="title" center>Paid with Fonepay</Txt>
-      <Txt c="soft" center>The bill is not saved yet. Do not ask the customer to pay again: save it when the internet is back.</Txt>
-      <Btn kind="main" title="Save the bill" onPress={() => finish(owed)} testID="save-paid" />
+      <Txt t="title" center>{same ? 'Paid with Fonepay' : `${cash(owed.total)} paid with Fonepay`}</Txt>
+      {no ? <Txt c="bad" center accessibilityRole="alert">The bill was not saved: {no}</Txt> : null}
+      <Txt c="soft" center>{no ? 'The money is in. Save the bill for exactly this amount, or give the money back.' : same ? 'The bill is not saved yet. Do not ask the customer to pay again.' : `The order comes to ${cash(total)} now. Save the bill as it was paid; what was added after it stays open.`}</Txt>
+      {no ? null : <Btn kind="main" title={same ? 'Save the bill' : 'Save it as it was paid'} onPress={() => finish(owed.ref, same ? undefined : owed.body)} testID="save-paid" />}
+      {no && asPaid ? <Btn kind="main" title={`Save it for ${cash(owed.total)}`} onPress={() => finish(owed.ref, asPaid)} testID="save-even" /> : null}
+      <Btn kind="quiet" title="Give the money back" onPress={giveBack} testID="give-back" />
     </Card>
   ) : !m ? <Card><Empty icon={I.Wallet} title="How does the customer pay?" text="Choose it on this page. Cash goes in the drawer, everything else goes to the bank." /></Card>
     : isCash(m) ? (
@@ -88,11 +123,11 @@ export default function Pay({ params, navigation }) {
           <Amount label="Received" value={got ? cash(got) : '…'} />
           <Amount label={short ? 'Still missing' : 'Change to give'} value={!got ? '…' : cash(Math.abs(change))} c={short ? 'bad' : got && change > 0 ? 'ok' : 'ink'} id="pay-change" />
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>{quickCash(total).map((v) => <Btn key={v} title={v === total ? 'Exact' : v.toLocaleString('en-IN')} onPress={() => setGot(String(v))} style={{ flexGrow: 1, minHeight: 50 }} testID={`cash-${v === total ? 'exact' : v}`} />)}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>{quickCash(total).map((v) => <Btn key={v} title={v === total ? 'Exact' : v.toLocaleString('en-IN')} onPress={() => setGot(String(v))} style={{ flexGrow: 1, minHeight: 48 }} testID={`cash-${v === total ? 'exact' : v}`} />)}</View>
         <Pad value={got} onChange={setGot} />
         {paidBtn('Paid, close the bill')}
       </Card>
-    ) : withAmount ? <Card style={{ gap: S.lg }}><Awake /><FonepayQr key={m} amount={total} purpose={one ? 'settle' : 'bill'} billNo={one ? one.no : ''} size={size} onPaid={finish} onFail={(why) => { toast(`${why || 'Fonepay is not answering.'}${qr ? ' Here is the printed QR.' : ''}`, 'bad'); setPrinted(why || 'Fonepay is not answering.'); }} onPrinted={() => setPrinted('own')} /></Card>
+    ) : withAmount ? <Card style={{ gap: S.lg }}><Awake /><FonepayQr key={m} amount={total} purpose={one ? 'settle' : 'bill'} billNo={one ? one.no : ''} size={size} onPaid={(ref) => finish(ref)} onQr={noted} onFail={(why) => { toast(`${why || 'Fonepay is not answering.'}${qr ? ' Here is the printed QR.' : ''}`, 'bad'); setPrinted(why || 'Fonepay is not answering.'); }} onPrinted={() => setPrinted('own')} /></Card>
       : qr ? <PrintedQr m={m} p={qr} total={total} size={Math.max(260, Math.min(540, width * 0.46))}>{paidBtn('The customer paid, close the bill')}</PrintedQr>
         : (
           <Card style={{ gap: S.lg }}>
@@ -105,7 +140,8 @@ export default function Pay({ params, navigation }) {
   const left = (
     <Card style={{ gap: S.lg }}>
       <View><Txt c="soft">{one ? `Bill ${one.no}${one.customer && one.customer.name ? `, ${one.customer.name}` : ''}` : titleOf(b)}</Txt><Txt t="hero" testID="pay-total">{cash(total)}</Txt></View>
-      <View accessibilityRole="radiogroup" style={{ gap: S.sm }}>{(owed ? [] : types).map((x) => <Way key={x} name={x} on={m === x} onPress={() => { setM(x); setPrinted(''); }} />)}</View>
+      {narrow && m && !owed ? <Btn title={`${m}: pay another way`} onPress={() => { setM(''); setGot(''); }} testID="other-way" /> : null}
+      <View accessibilityRole="radiogroup" style={{ gap: S.sm }}>{(owed || (narrow && m) ? [] : types).map((x) => <Way key={x} name={x} on={m === x} onPress={() => { setM(x); setPrinted(''); }} />)}</View>
       {!one && b.kind === 'later' ? <Toggle last title="Collected later" note="It stays in the list as paid until the customer comes." value={keep} onChange={setKeep} /> : null}
     </Card>
   );
@@ -127,7 +163,7 @@ function Way({ name, on, onPress }) {
   const C = useC();
   const Icon = isCash(name) ? I.Banknote : wantsQr(name) ? I.QrCode : I.CreditCard;
   return (
-    <Press onPress={onPress} role="radio" label={name} state={{ checked: on }} testID={`way-${name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 60, paddingHorizontal: S.lg, borderRadius: R.md, borderWidth: 1.5, borderColor: on ? C.gold : C.line, backgroundColor: on ? C.goldSoft : C.card }}>
+    <Press onPress={onPress} role="radio" label={name} state={{ checked: on }} testID={`way-${name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 64, paddingHorizontal: S.lg, borderRadius: R.md, borderWidth: 1.5, borderColor: on ? C.gold : C.line, backgroundColor: on ? C.goldSoft : C.card }}>
       <Icon size={22} color={on ? C.goldText : C.soft} /><View style={{ flex: 1 }}><Txt t="strong" c={on ? 'goldText' : 'ink'}>{name}</Txt><Txt t="tiny" c="soft">{isCash(name) ? 'Goes in the drawer' : 'Goes to the bank'}</Txt></View>{on ? <I.CircleCheck size={20} color={C.goldText} /> : null}
     </Press>
   );
@@ -137,7 +173,7 @@ function Pad({ value, onChange }) {
   const press = (k) => { tick(); if (k === 'back') onChange(value.slice(0, -1)); else if (k === '.' ? !value.includes('.') : !/\.\d\d$/.test(value) && value.length < 8) onChange((value === '0' && k !== '.' ? '' : value) + (k === '.' && !value ? '0.' : k)); };
   return (
     <View style={{ gap: S.sm }}>{[['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['.', '0', 'back']].map((r) => <View key={r[0]} style={{ flexDirection: 'row', gap: S.sm }}>{r.map((k) => (
-      <Pressable key={k} onPress={() => press(k)} accessibilityRole="button" accessibilityLabel={k === 'back' ? 'Delete the last number' : k === '.' ? 'Point' : k} testID={`key-${k}`} style={({ pressed }) => ({ flex: 1, minHeight: 58, borderRadius: R.md, backgroundColor: pressed ? C.goldSoft : C.sunk, alignItems: 'center', justifyContent: 'center' })}>{k === 'back' ? <I.ChevronLeft size={24} color={C.ink} /> : <Txt t="figure" style={{ fontWeight: '500' }}>{k}</Txt>}</Pressable>))}</View>)}
+      <Pressable key={k} onPress={() => press(k)} accessibilityRole="button" accessibilityLabel={k === 'back' ? 'Delete the last number' : k === '.' ? 'Point' : k} testID={`key-${k}`} style={({ pressed }) => ({ flex: 1, minHeight: 56, borderRadius: R.md, backgroundColor: pressed ? C.goldSoft : C.sunk, alignItems: 'center', justifyContent: 'center' })}>{k === 'back' ? <Delete size={24} color={C.ink} /> : <Txt t="figure" style={{ fontWeight: '500' }}>{k}</Txt>}</Pressable>))}</View>)}
     </View>
   );
 }

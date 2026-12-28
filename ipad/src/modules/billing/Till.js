@@ -7,9 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S, useC } from '../../core/theme';
 import { useNav } from '../../nav/context';
 import { IconBtn, Icons as I, Load, Press, Txt, act as run, toast } from '../../ui';
-import { badPan, cash, titleOf, totals } from './rules';
-import { change, lastBill, useBill } from './store';
-import { billFirst, cancelOrder, collected, deleteTab, leave, moveTo, oneBill, orderLink, printedFresh, saveTab, sendDelivery } from './actions';
+import { cash, titleOf, totals } from './rules';
+import { change, hands, lastBill, useBill } from './store';
+import { billFirst, cancelOrder, collected, deleteTab, fault, leave, lookSent, moveTo, oneBill, orderLink, printedFresh, saveTab, sendDelivery } from './actions';
 import { useShop } from './useShop';
 import { ChoiceHost } from './Choice';
 import { CustomerSheet, DiscountSheet, ItemSheet, LineSheet, MoveSheet, NewItemSheet } from './panels';
@@ -39,19 +39,28 @@ export default function Till({ navigation }) {
   // Swiping back at the screen's edge keeps the order too.
   useEffect(() => navigation.addListener('beforeRemove', (e) => { if (['GO_BACK', 'POP'].includes(e.data.action.type)) leave(); }), [navigation]);
   const receipt = (bill, more) => { navigation.popToTop(); navigation.push('receipt', { id: bill.id, bill, ...more }); };
+  // A save that got no answer: asked again until the cafe says whether the bill is there.
+  const waits = Boolean(b.sent);
+  useEffect(() => {
+    if (!waits) return undefined;
+    const ask = async () => { if (hands.paying) return; const v = await lookSent(); if (v && v.id) receipt(v); };
+    ask(); const n = setInterval(ask, 5000);
+    return () => clearInterval(n);
+  }, [waits]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = {
     editLine: setLine,
     customer: () => setPanel('customer'), discount: () => setPanel('discount'), move: () => setPanel('move'), pin: () => setPanel('pin'),
     repeat: () => change({ lines: lastBill().map((l) => ({ ...l })) }),
     save: async () => { if ((await saveTab()) === true) toast(`${titleOf(b)} is saved.`); },
     pay: async () => {
-      if (badPan(b)) { toast('A PAN number has 9 digits. Check it, or leave it empty.', 'bad'); setPanel('customer'); return; }
+      const why = await fault();
+      if (why) { toast(why, 'bad'); setPanel('customer'); return; }
       // Its bill is printed already: that bill is paid, not a second one.
       const p = printedFresh(b, shop.tabs);
       if (p) { const bill = await run(() => oneBill(p.id)); if (bill) navigation.push('pay', { bill }); return; }
       navigation.push('pay');
     },
-    print: async () => { const bill = await billFirst(shop.tabs, order); if (bill && bill.id) receipt(bill, { print: true }); },
+    print: async () => { const why = await fault(); if (why) { toast(why, 'bad'); setPanel('customer'); return; } const bill = await billFirst(shop.tabs, order); if (bill && bill.id) receipt(bill, { print: true }); },
     send: async () => { const sent = await sendDelivery(); if (sent) setLink(sent); },
     remove: async () => { const tab = (shop.tabs || []).find((v) => v.id === b.tabId); if (tab && await deleteTab(tab)) navigation.popToTop(); },
     collected: async () => { if (await collected({ id: b.tabId, title: titleOf(b) })) navigation.popToTop(); },

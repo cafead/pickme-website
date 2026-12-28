@@ -419,11 +419,13 @@ module.exports = function billing(x) {
     const typeOf = (bl) => { if (bl.delivery) return 'delivery'; const o = bl.orderId && orders.get().find((v) => v.id === bl.orderId); return o ? o.type : bl.table ? 'dinein' : 'pickup'; };
     const list = book.get().bills.filter((b) => day(b.at) === d).reverse().map((bl) => Object.assign({}, bl, { type: typeOf(bl) }));
     const good = book.get().bills.filter((b) => counts(b) && payDay(b) === d);
+    // Paid on this day but made on another: in the day's money, so the iPad lists them beside the day's own bills.
+    const older = good.filter((b) => day(b.at) !== d).map((bl) => Object.assign({}, bl, { type: typeOf(bl) }));
     const byPay = {};
     good.forEach((b) => { byPay[b.payment] = money((byPay[b.payment] || 0) + b.total); });
     // 10 Dec 2026 (owner): that day's website / app orders that have no bill yet, so their bill can be printed any day.
     const noBill = orders.get().filter((o) => !o.billNo && day(o.createdAt) === d).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    res.json({ date: d, bills: list, orders: noBill, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), deliveryFees: money(good.reduce((n, b) => n + feeOfBill(b), 0)), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
+    res.json({ date: d, bills: list, older, orders: noBill, summary: { count: good.length, total: money(good.reduce((n, b) => n + b.total, 0)), discount: money(good.reduce((n, b) => n + b.discount.amount, 0)), byPayment: byPay, waiting: waiting(), cancelled: list.filter((b) => b.cancelled).length, cancelledTotal: money(list.filter((b) => b.cancelled).reduce((n, b) => n + b.total, 0)), pointsUsed: good.reduce((n, b) => n + ((b.points && b.points.used) || 0), 0), deliveryFees: money(good.reduce((n, b) => n + feeOfBill(b), 0)), first: list.length ? list[list.length - 1].no : '', last: list.length ? list[0].no : '' } });
   });
   // Totals between two days (version 14): today, this week, this month or any dates; cash apart from online.
   app.get('/api/desk/bills-summary', desk, (req, res) => {
@@ -447,7 +449,8 @@ module.exports = function billing(x) {
     res.json({ from, to, sum, days: Object.values(days).sort((x, y) => (x.day < y.day ? 1 : -1)) });
   });
   app.get('/api/desk/bills/:id', desk, (req, res) => {
-    const b = book.get().bills.find((v) => v.id === req.params.id || v.no === req.params.id);
+    // By its id, its number, or the ref it was sent with (after a lost answer the iPad asks whether that bill was made).
+    const b = book.get().bills.find((v) => v.id === req.params.id || v.no === req.params.id || (v.ref && v.ref === req.params.id));
     if (!b) return res.sendStatus(404);
     res.json(b);
   });
@@ -495,7 +498,10 @@ module.exports = function billing(x) {
     let used = 0;
     if (L && phone && Number(b.usePoints) > 0) {
       used = Math.floor(Number(b.usePoints));
-      const have = loyalty.balance(phone);
+      // The points on this order's printed bill come back when this bill takes its place, so they count as there.
+      const oldTab = b.tabId && tabs.get().find((t) => t.id === b.tabId);
+      const old = oldTab && oldTab.bill && book.get().bills.find((v) => v.id === oldTab.bill.id && v.unpaid && !v.cancelled);
+      const have = loyalty.balance(phone) + (old && old.points && old.points.phone === phone ? Number(old.points.used) || 0 : 0);
       if (used > have) return bad(res, `This number has only ${have} points.`);
       if (used < Number(L.minSpend)) return bad(res, `Points can be used from ${L.minSpend} points.`);
       used = Math.min(used, Math.floor((subtotal - dAmount) / (Number(L.rupeesPerPoint) || 1)));
@@ -600,7 +606,7 @@ module.exports = function billing(x) {
     if (tabId && later === 'counter' && !orderId) {
       // The order stays open with its bill: Take payment pays this bill (unless the order changes again).
       const tl = tabs.get().slice(); const t = tl.find((v) => v.id === tabId);
-      if (t) { t.bill = { id: bill.id, no: bill.no, total: bill.total, at: bill.at, discount: { kind: dKind, value: dValue, reason: bill.discount.reason }, usePoints: used }; await tabs.set(tl); }
+      if (t) { t.bill = { id: bill.id, no: bill.no, total: bill.total, at: bill.at, discount: { kind: dKind, value: dValue, reason: bill.discount.reason }, usePoints: used, phone }; await tabs.set(tl); }
     } else if (tabId) {
       const t = tabs.get().find((v) => v.id === tabId);
       if (t) await finishTab(t, bill, req);
@@ -645,10 +651,10 @@ module.exports = function billing(x) {
     const from = ok(req.query.from) ? req.query.from : today;
     const to = ok(req.query.to) ? req.query.to : today;
     const q = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-    const rows = [['Bill no', 'Date', 'Time', 'Customer', 'PAN', 'Phone', 'Items', 'Subtotal', 'Discount', 'Delivery fee', 'Total', 'Payment', 'By', 'Cancelled', 'Reason']];
+    const rows = [['Bill no', 'Date', 'Time', 'Customer', 'PAN', 'Phone', 'Items', 'Subtotal', 'Discount', 'Delivery fee', 'Total', 'Payment', 'By', 'Cancelled', 'Reason', 'Paid on', 'Not paid']];
     book.get().bills.filter((b) => day(b.at) >= from && day(b.at) <= to).forEach((b) => {
       const t = new Date(Date.parse(b.at) + NP_OFFSET).toISOString();
-      rows.push([b.no, t.slice(0, 10), t.slice(11, 16), b.customer.name, b.customer.pan, b.customer.phone, b.lines.map((l) => `${l.qty} x ${l.name}${l.label ? ` (${l.label})` : ''}`).join('; '), b.subtotal, b.discount.amount, feeOfBill(b), b.total, b.payment, b.by, b.cancelled ? 'yes' : '', b.cancelled ? b.cancelled.reason : '']);
+      rows.push([b.no, t.slice(0, 10), t.slice(11, 16), b.customer.name, b.customer.pan, b.customer.phone, b.lines.map((l) => `${l.qty} x ${l.name}${l.label ? ` (${l.label})` : ''}`).join('; '), b.subtotal, b.discount.amount, feeOfBill(b), b.total, b.payment, b.by, b.cancelled ? 'yes' : '', b.cancelled ? b.cancelled.reason : '', counts(b) ? payDay(b) : '', b.unpaid && !b.cancelled ? 'yes' : '']);
     });
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', `attachment; filename="pick-me-bills-${from}-to-${to}.csv"`);

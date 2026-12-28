@@ -4,8 +4,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S, useC } from '../../core/theme';
 import { plural } from '../../core/format';
-import { Btn, Empty, Icons as I, Line, Pill, Press, Row, Stepper, Txt } from '../../ui';
-import { cash, earns, lineKey, setQty, titleOf, totals } from './rules';
+import { Btn, Empty, Icons as I, Line, Notice, Pill, Press, Row, Stepper, Txt } from '../../ui';
+import { cash, earns, lineKey, pointsFault, setQty, titleOf, totals } from './rules';
 import { change, clear, useBill } from './store';
 import { printedFresh, printedOf } from './actions';
 import DeliveryBox from './DeliveryBox';
@@ -15,9 +15,9 @@ const nums = { fontVariant: ['tabular-nums'] };
 function BillLine({ l, i, onEdit }) {
   const C = useC();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs, minHeight: 58, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs, minHeight: 56, paddingVertical: S.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }}>
       <Press still onPress={() => onEdit(i)} label={`${l.name}${l.label ? `, ${l.label}` : ''}: note, extras or remove`} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt t="small" style={{ fontWeight: '600', flexShrink: 1 }} numberOfLines={3}>{l.name}</Txt><I.Pencil size={12} color={C.faint} /></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs }}><Txt t="small" style={{ fontWeight: '600', flexShrink: 1 }} numberOfLines={3}>{l.name}</Txt><I.Pencil size={12} color={C.faint} /></View>
         {l.label ? <Txt t="tiny" c="soft">{l.label}, {l.price.toLocaleString('en-IN')} each</Txt> : l.qty > 1 ? <Txt t="tiny" c="soft">{l.price.toLocaleString('en-IN')} each</Txt> : null}
         {l.note ? <Txt t="tiny" c="goldText">{l.note}</Txt> : null}
       </Press>
@@ -27,12 +27,6 @@ function BillLine({ l, i, onEdit }) {
   );
 }
 const Sum = ({ k, v, c }) => <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Txt t="small" c="soft">{k}</Txt><Txt t="small" c={c || 'ink'} style={nums}>{v}</Txt></View>;
-
-function Notice({ tone, icon: Icon, children }) {
-  const C = useC();
-  const [bg, fg] = { ok: [C.okSoft, C.ok], warn: [C.warnSoft, C.warn], gold: [C.goldSoft, C.goldText] }[tone];
-  return <View style={{ flexDirection: 'row', gap: S.sm, backgroundColor: bg, borderRadius: 12, padding: S.md }}><Icon size={17} color={fg} style={{ marginTop: 1 }} /><Txt t="small" style={{ flex: 1, color: fg }}>{children}</Txt></View>;
-}
 
 export function BillState({ b }) {
   const saved = b.saved && !b.dirty;
@@ -64,13 +58,15 @@ export default function Cart({ shop, order, act, onHide }) {
       </View>
       <Line />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: S.lg, paddingBottom: S.lg, gap: S.md }} keyboardShouldPersistTaps="handled">
-        {b.paid || printed || order ? (
+        {b.paid || printed || order || b.sent || b.paidRef ? (
           <View style={{ gap: S.sm, paddingTop: S.md }}>
-            {b.paid ? <Notice tone="ok" icon={I.CircleCheck}>Paid with bill {b.paid}. It stays in the list until it is collected.</Notice> : null}
-            {printed && good ? <Notice tone="gold" icon={I.Receipt}>Bill {printed.no} is printed and waits for the payment.</Notice> : null}
-            {printed && !good ? <Notice tone="warn" icon={I.TriangleAlert}>Bill {printed.no} was printed before this change. Print it again or take the payment: a new bill replaces it.</Notice> : null}
-            {rider ? <Notice tone="gold" icon={I.Bike}>Paid at the door: the rider takes the money. Print the bill for him to carry. Take the payment here only if the customer pays you.</Notice> : order && !order.paid ? <Notice tone="gold" icon={I.Info}>Taking the payment marks the order paid.</Notice> : null}
-            {order && order.paid ? <Notice tone="ok" icon={I.CircleCheck}>The customer has paid. Its bill says how, nothing is taken twice.</Notice> : null}
+            {b.paid ? <Notice tone="ok" text={`Paid with bill ${b.paid}. It stays in the list until it is collected.`} /> : null}
+            {b.sent ? <Notice tone="warn" text="The cafe did not answer when this bill was saved. It is asked again now: wait a moment before you change anything." /> : null}
+            {b.paidRef ? <Notice tone="ok" text={`${cash(b.paidRef.total)} is paid with Fonepay and the bill is not saved yet. Press Take payment and save it: nobody pays again.`} /> : null}
+            {printed && good ? <Notice tone="gold" text={`Bill ${printed.no} is printed and waits for the payment.`} /> : null}
+            {printed && !good ? <Notice tone="warn" text={`Bill ${printed.no} was printed before this change. Print it again or take the payment: a new bill replaces it.`} /> : null}
+            {rider ? <Notice tone="gold" text="Paid at the door: the rider takes the money. Print the bill for him to carry. Take the payment here only if the customer pays you." /> : order && !order.paid ? <Notice tone="gold" text="Taking the payment marks the order paid." /> : null}
+            {order && order.paid ? <Notice tone="ok" text="The customer has paid. Its bill says how, nothing is taken twice." /> : null}
           </View>
         ) : null}
         {any ? <View>{b.lines.map((l, i) => <BillLine key={`${lineKey(l)}${i}`} l={l} i={i} onEdit={act.editLine} />)}</View> : (
@@ -95,9 +91,11 @@ export default function Cart({ shop, order, act, onHide }) {
       </ScrollView>
       <Line />
       <View style={{ padding: S.lg, paddingBottom: Math.max(S.lg, bottom), gap: S.sm }}>
-        {t.discount || t.points || t.fee ? <Sum k="Items" v={cash(t.subtotal)} /> : null}
+        {t.own || t.discount || t.points || t.fee ? <Sum k="Items" v={cash(t.subtotal)} /> : null}
+        {t.own ? <Sum k={b.ownWhy} v={`− ${cash(t.own)}`} c="ok" /> : null}
         {t.discount ? <Sum k="Discount" v={`− ${cash(t.discount)}`} c="ok" /> : null}
         {t.points ? <Sum k="Points used" v={`− ${cash(t.points)}`} c="ok" /> : null}
+        {pointsFault(b) ? <Txt t="small" c="bad" accessibilityRole="alert" testID="points-fault">{pointsFault(b)} No points are used.</Txt> : null}
         {isDelivery ? <Sum k="Delivery fee" v={t.fee ? cash(t.fee) : 'Free'} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
           <View><Txt t="head">Total</Txt>{plus ? <Txt t="tiny" c="faint">Earns {plural(plus, 'point')}</Txt> : null}</View>

@@ -7,7 +7,7 @@ import { refresh } from '../../core/live';
 import { blobOf, choosePhoto } from '../../core/photo';
 import { plural } from '../../core/format';
 import { Btn, Chips, Field, Grid, Icons as I, Pic, Seg, Sheet, Toggle, Txt, act, toast } from '../../ui';
-import { addOne, badPan, cash, sumOf, totals } from './rules';
+import { addOne, badPan, cash, getTerms, pointsFault, pointsOf, sumOf, totals } from './rules';
 import { lineParts, withExtras } from './shelf';
 import { bill, change, useBill } from './store';
 import { OFTEN, SETUP } from './actions';
@@ -38,22 +38,22 @@ function LineForm({ l, at, shop, onClose }) {
 /* ---------- the customer: points, name, PAN, a note on the bill ---------- */
 export function CustomerSheet({ open, shop, onClose }) {
   const { bill: b, points } = useBill();
-  const L = (shop.content && shop.content.loyalty) || {};
   const on = ((shop.content && shop.content.features) || {}).points !== false;
-  const t = totals(b);
-  const most = points ? Math.min(points.balance, Math.floor(t.subtotal - t.discount)) : 0;
-  const least = Number(L.minSpend) || 50;
+  const { rate, least } = getTerms();
+  const t = totals({ ...b, usePoints: '' });
+  const have = pointsOf(b) === null ? (points ? points.balance : 0) : pointsOf(b);
+  const most = points ? Math.min(have, Math.floor((t.total - t.fee) / rate)) : 0;
   const used = Number(b.usePoints) || 0;
-  const wrong = used && used < least ? `Points can be used from ${least}.` : used > (points ? points.balance : 0) ? `This customer has ${points ? points.balance : 0} points.` : '';
+  const wrong = pointsFault(b);
   return (
     <Sheet open={open} onClose={onClose} title="Customer">
       <Field label="Phone" value={b.phone} onChangeText={(v) => change({ phone: v })} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" hint={on ? 'With a phone number the bill earns Pick Me points.' : undefined} testID="phone" />
       {on && points ? (
         <View style={{ gap: S.sm }}>
-          <Txt>{points.name ? `${points.name} has ` : 'This number has '}<Txt t="strong" c="goldText">{plural(points.balance, 'point')}</Txt>.{b.orderId ? ' Points of an online order are used in the order itself.' : ''}</Txt>
-          {!b.orderId && points.balance >= least ? (
+          <Txt>{points.name ? `${points.name} has ` : 'This number has '}<Txt t="strong" c="goldText">{plural(have, 'point')}</Txt>.{b.orderId ? ' Points of an online order are used in the order itself.' : ''}</Txt>
+          {!b.orderId && (have >= least || used) ? (
             <>
-              <Field label={`Points to use, 1 point is ${cash(Number(L.rupeesPerPoint) || 1)}`} value={String(b.usePoints)} onChangeText={(v) => change({ usePoints: v.replace(/\D/g, '') })} keyboardType="number-pad" placeholder="0" error={wrong} testID="use-points" />
+              <Field label={`Points to use, 1 point is ${cash(rate)}`} value={String(b.usePoints)} onChangeText={(v) => change({ usePoints: v.replace(/\D/g, '') })} keyboardType="number-pad" placeholder="0" error={wrong} testID="use-points" />
               <View style={{ flexDirection: 'row', gap: S.sm }}>{most >= least ? <Btn small title={`Use ${most}`} onPress={() => change({ usePoints: String(most) })} testID="use-all" /> : null}{used ? <Btn small kind="quiet" title="Use none" onPress={() => change({ usePoints: '' })} /> : null}</View>
             </>
           ) : b.orderId ? null : <Txt t="small" c="faint">Points can be used from {least}.</Txt>}
@@ -62,7 +62,7 @@ export function CustomerSheet({ open, shop, onClose }) {
       <Field label="Name" value={b.name} onChangeText={(v) => change({ name: v })} maxLength={80} autoCapitalize="words" testID="name" />
       <Field label="PAN number, for a bill to a company" value={b.pan} onChangeText={(v) => change({ pan: v.replace(/\D/g, '') })} keyboardType="number-pad" maxLength={9} placeholder="9 digits" error={b.pan.length > 0 && badPan(b) ? 'A PAN number has 9 digits.' : ''} testID="pan" />
       <Field label="Note printed on the bill" value={b.note} onChangeText={(v) => change({ note: v })} maxLength={200} testID="bill-note" />
-      <Btn kind="main" title="Done" onPress={onClose} testID="customer-done" />
+      <Btn kind="main" title="Done" disabled={Boolean(wrong) || badPan(b)} onPress={onClose} testID="customer-done" />
     </Sheet>
   );
 }

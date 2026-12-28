@@ -3,8 +3,8 @@
 import { del, get, post, put } from '../../core/api';
 import { change as show, refresh } from '../../core/live';
 import { toast } from '../../ui';
-import { addLines, badPan, cents, copyLines, fees, fresh, fromTab, joinTab, kindOf, newHere, tabId, takeTab, titleOf } from './rules';
-import { bill, change, clear, hands, open, remember, dropSide } from './store';
+import { addLines, badPan, cash, cents, copyLines, discountOf, fees, fresh, fromTab, joinTab, kindOf, newHere, notOn, pointsFault, sameAsPrinted, tabId, takeTab, titleOf, totals } from './rules';
+import { bill, change, clear, hands, lookPoints, open, remember, dropSide } from './store';
 import { asking, choose } from './Choice';
 
 export const TABS = '/api/desk/tabs';
@@ -20,16 +20,23 @@ export async function loadOrders() { const list = await get(ORDERS); show(ORDERS
 /* ---------- following other devices ---------- */
 // The list of open orders was read again. When the order on this screen was changed, paid or deleted elsewhere, it follows.
 export async function follow(list) {
-  const same = () => { const b = bill(); return b.tabId && b.saved && !b.dirty && !hands.busy && !hands.paying && !asking() ? b : null; };
+  const same = () => { const b = bill(); return b.tabId && b.saved && !b.dirty && !b.sent && !hands.busy && !hands.paying && !asking() ? b : null; };
   const b = same();
   if (!b || !list) return;
   const t = list.find((v) => v.id === b.tabId);
-  if (t && t.at === b.tabAt) return;
+  const billOf = (v) => (v && v.bill && !v.bill.stale ? v.bill.id : '');
+  if (t && t.at === b.tabAt && billOf(t) === billOf({ bill: b.printed })) return;
   // The list may be older than what was just saved here, so it is asked once more before anything changes.
   let now; try { now = await loadTabs(); } catch (e) { return; }
   if (same() !== b) return;
   const n = now.find((v) => v.id === b.tabId);
-  if (n) { if (n.at !== b.tabAt) change(takeTab(b, n), false); return; }
+  if (n) {
+    // Its bill was printed on another device: that bill's discount and points are the order's now.
+    const { dKind, dValue, dReason, dWheel, usePoints } = fromTab(n);
+    const other = billOf(n) && billOf(n) !== billOf({ bill: b.printed }) ? { dKind, dValue, dReason, dWheel, usePoints } : {};
+    change({ ...takeTab(b, n), ...other }, false);
+    return;
+  }
   clear();
   toast(`${titleOf(b)} was closed on another device.`);
 }
@@ -49,7 +56,7 @@ async function closedElsewhere(e) {
   const v = await choose({ title: 'This order was closed', text: `${e.message} Added here and not saved: ${add.map((l) => `${l.qty} × ${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ')}.`, options: [join, drop], bad: drop });
   if (!v) return null;
   if (v === drop) { clear(); return true; }
-  if (other) { const o = fromTab(other); open({ ...o, lines: addLines(o.lines, add), dirty: true }); } else open({ ...fresh(), ...b, ref: fresh().ref, lines: add, base: [], tabId: tabId(), tabAt: '', saved: false, dirty: true, paid: '', dValue: '', dReason: '', dWheel: false, usePoints: '' });
+  if (other) { const o = fromTab(other); open({ ...o, lines: addLines(o.lines, add), dirty: true }); } else open({ ...fresh(), ...b, ref: fresh().ref, lines: add, base: [], tabId: tabId(), tabAt: '', saved: false, dirty: true, paid: '', paidRef: null, sent: null, qrs: [], printed: null, dValue: '', dReason: '', dWheel: false, usePoints: '' });
   const ok = await saveTab();
   if (ok === true) toast(`${titleOf(bill())}: saved with the added items.`);
   return ok ? 'moved' : ok;
@@ -61,6 +68,7 @@ const fewer = (b) => { const n = {}; const id = (l) => l.key || l.name; b.lines.
 export async function saveTab(reason) {
   const b = bill();
   if (!b.tabId) return false;
+  if (b.sent) { const v = await lookSent(); if (v) return v === 'unknown' ? false : 'moved'; }
   if (!b.lines.length) { toast('Add at least one item first.', 'bad'); return false; }
   hands.busy = true;
   try {
@@ -97,6 +105,15 @@ const keepTakeaway = () => { const hm = new Date(Date.now() + 345 * 60e3).toISOS
 export async function leave({ next } = {}) {
   const b = bill();
   if (!b.lines.length && !(b.saved && b.dirty)) return true;
+  while (bill().sent) {
+    const v = await lookSent(); // eslint-disable-line no-await-in-loop
+    if (v && v !== 'unknown') return true;
+    if (!v) break;
+    const again = 'Try again'; const out = 'Leave it';
+    const say = await choose({ title: 'Is the bill saved?', text: `The cafe did not answer when the bill of ${cash(b.sent.total)} was saved, so it may be saved already. ${b.tabId || b.orderId ? 'It is asked again when this order is opened.' : 'Look in Bills before you make it again.'}`, options: [again, out], bad: out }); // eslint-disable-line no-await-in-loop
+    if (!say) return false;
+    if (say === out) { clear(); return true; }
+  }
   if (!b.tabId) { if (!next || b.orderId) return true; keepTakeaway(); }
   if (!bill().dirty || b.paid) return true;
   for (;;) {
@@ -157,37 +174,103 @@ export async function collected(t) {
 
 /* ---------- making the bill ---------- */
 export const printedOf = (b, tabs) => { const t = b.tabId && (tabs || []).find((v) => v.id === b.tabId); return t && t.bill ? t.bill : null; };
-export const printedFresh = (b, tabs) => { const p = printedOf(b, tabs); return p && !p.stale && !b.dirty ? p : null; };
+// The printed bill, when it is still right: the same items and the same total. A discount or points given after printing make a
+// new bill, which replaces it.
+export const printedFresh = (b, tabs) => { const p = printedOf(b, tabs); return p && !p.stale && !b.dirty && sameAsPrinted(b, p) ? p : null; };
 export const oneBill = (id) => get(`${BILLS}/${encodeURIComponent(id)}`);
 const after = () => refresh(ORDERS, BILLS, SETUP, OFTEN, TABS);
+const plain = (lines) => lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note }));
 
-// Saves the bill. payLater: printed now, paid later. keepPaid: a takeaway paid now and collected later stays in the list.
-// The answer is the saved bill; null when it was not made (a note says why); { stop } when another device was first.
-export async function makeBill({ payLater, keepPaid, payment = '', received = 0, fonepayRef = '' } = {}) {
+// What stands in the way of a payment or a printed bill; '' when nothing does. Points are counted once more first.
+export async function fault() {
+  if (badPan(bill())) return 'A PAN number has 9 digits. Check it, or leave it empty.';
+  if (bill().orderId || !Number(bill().usePoints)) return '';
+  await lookPoints(true);
+  if (bill().have === null && !pointsFault(bill())) return 'The points could not be checked just now. Try again, or use none.';
+  return pointsFault(bill());
+}
+
+// The bill as the server gets it. It is kept as it was when a QR was shown for it or a save got no answer.
+export function bodyOf(b, { payLater, keepPaid } = {}) {
+  return {
+    ref: b.ref, lines: plain(b.lines), discount: discountOf(b), customer: { name: b.name, pan: b.pan.trim(), phone: b.phone }, table: b.table, note: b.note, orderId: b.orderId, tabId: keepPaid ? '' : b.tabId,
+    ...(b.tabId && b.tabAt && !keepPaid ? { tabAt: b.tabAt } : {}), usePoints: totals(b).usePoints,
+    ...(b.kind === 'delivery' && !b.orderId ? { delivery: { fee: cents(b.fee), address: b.address } } : {}),
+    ...(payLater ? { payLater: true } : {}),
+  };
+}
+const costs = (body) => cents(body.lines.reduce((n, l) => n + l.price * l.qty, 0) + ((body.delivery && body.delivery.fee) || 0));
+// The same bill for exactly the money that came in: the difference is a discount and no points are used.
+export const evenOut = (body, paid) => (costs(body) >= paid ? { ...body, usePoints: 0, discount: { kind: 'amount', value: cents(costs(body) - paid), reason: 'Paid with Fonepay' } } : null);
+
+// The bill is on the server. What is on the screen and not on that bill stays open as an order of its own.
+async function made(b, body, saved, keepPaid) {
+  // An earlier try may have been the one that was saved: then the bill itself says what is on it.
+  const same = saved.lines.length === body.lines.length && saved.lines.every((l, i) => l.name === body.lines[i].name && l.qty === body.lines[i].qty);
+  const has = { lines: same ? body.lines : saved.lines };
+  const more = notOn(bill(), has);
+  if (keepPaid && b.tabId) { change({ paid: saved.no, dirty: false, sent: null }, false); await saveTab(); }
+  if (!b.orderId) remember(body.lines);
+  dropSide(b);
+  const list = b.tabId ? await loadTabs().catch(() => []) : [];
+  const t = !keepPaid && list.find((v) => v.id === b.tabId);
+  if (t) {
+    const o = fromTab(t);
+    open(more.length ? { ...o, lines: joinTab({ ...bill(), saved: true, lines: more, base: notOn({ lines: b.base }, has) }, t).lines, dirty: true } : o);
+  } else if (more.length && !b.orderId) {
+    open({ ...fresh(), kind: b.kind, tableNo: b.tableNo, table: b.table, tabTitle: b.tabTitle, schedule: b.schedule, name: b.name, phone: b.phone, lines: more, ...(b.tabId ? { tabId: tabId(), dirty: true } : {}) });
+    toast(`Bill ${saved.no} of ${cash(saved.total)} is saved. What was added after it is still open here.`);
+  } else clear();
+  if (saved.total !== undefined && !same) toast(`Bill ${saved.no} was saved before the last change: it is ${cash(saved.total)}.`, 'bad');
+  after();
+  return saved;
+}
+// A save that got no answer: did the server make the bill? The saved bill; null = it did not, so it can be sent; 'unknown' =
+// nobody can say yet.
+export async function lookSent() {
   const b = bill();
-  if (hands.busy) return null;
-  if (badPan(b)) { toast('A PAN number has 9 digits. Check it, or leave it empty.', 'bad'); return null; }
+  if (!b.sent) return null;
+  if (hands.busy) return 'unknown';
   hands.busy = true;
   try {
-    const lines = b.lines.map(({ key, name, label, price, qty, note }) => ({ key, name, label, price, qty, note }));
-    const saved = await post(BILLS, {
-      ref: b.ref, lines, discount: { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason, ...(b.dWheel ? { wheel: true } : {}) },
-      customer: { name: b.name, pan: b.pan.trim(), phone: b.phone }, table: b.table, note: b.note, payment, received: Number(received) || 0, orderId: b.orderId, tabId: keepPaid ? '' : b.tabId,
-      ...(b.tabId && b.tabAt && !keepPaid ? { tabAt: b.tabAt } : {}), usePoints: Math.floor(Number(b.usePoints) || 0),
-      ...(b.kind === 'delivery' && !b.orderId ? { delivery: { fee: cents(b.fee), address: b.address } } : {}),
-      ...(payLater ? { payLater: true } : {}), ...(!payLater && fonepayRef ? { fonepayRef } : {}),
-    });
-    if (keepPaid && b.tabId) { change({ paid: saved.no, dirty: false }, false); await saveTab(); }
-    if (!b.orderId) remember(lines);
-    dropSide(b);
-    clear();
-    if (saved.unpaid && saved.tabId) { const t = (await loadTabs().catch(() => [])).find((v) => v.id === saved.tabId); if (t) open(fromTab(t)); }
-    after();
-    return saved;
+    let saved;
+    try { saved = await oneBill(b.sent.body.ref); } catch (e) {
+      if (e.status !== 404) return 'unknown';
+      if (bill().ref === b.ref) change({ sent: null }, false);
+      return null;
+    }
+    if (bill().ref !== b.ref) return null;
+    return await made(b, b.sent.body, saved, b.sent.keepPaid);
+  } finally { hands.busy = false; }
+}
+
+// Saves the bill. payLater: printed now, paid later. keepPaid: a takeaway paid now and collected later stays in the list.
+// body: the bill as it was when its QR was shown. The answer is the saved bill; null when it was not made (a note says why);
+// { stop } when another device was first.
+export async function makeBill({ payLater, keepPaid, payment = '', received = 0, fonepayRef = '', body } = {}) {
+  if (bill().sent) {
+    const v = await lookSent();
+    if (v === 'unknown') { toast('No answer from the cafe yet, so nobody can say if the bill is saved. Press again, it will not be saved twice.', 'bad'); return null; }
+    // It was a printed bill that got no answer, and now it is paid.
+    if (v && v.unpaid && !payLater) { if (!bill().lines.length || printedFresh(bill(), await loadTabs().catch(() => []))) return settle(v, { payment, received, fonepayRef }); } else if (v) return v;
+  }
+  const b = bill();
+  if (hands.busy) return null;
+  hands.busy = true;
+  const send = body || bodyOf(b, { payLater, keepPaid });
+  try {
+    const saved = await post(BILLS, { ...send, payment, received: Number(received) || 0, ...(!payLater && fonepayRef ? { fonepayRef } : {}) });
+    return await made(b, send, saved, keepPaid);
   } catch (e) {
     hands.busy = false;
+    if (!e.status) {
+      if (bill().ref === b.ref) change({ sent: { body: send, total: totals(b).total, keepPaid: Boolean(keepPaid) } }, false);
+      toast('No answer from the cafe. Press again, it will not be saved twice.', 'bad');
+      return null;
+    }
     if (e.code === 'gone' || e.code === 'changed') { await clash(e, fonepayRef); return { stop: true }; }
     if (b.orderId) refresh(ORDERS); // paid or billed elsewhere: the page then shows it
+    if (fonepayRef) return { no: e.message };
     toast(e.message, 'bad');
     return null;
   } finally { hands.busy = false; }
@@ -206,10 +289,13 @@ async function clash(e, paid) {
 // The customer's bill before the payment: one tap makes it, the order stays open until it is paid.
 // An order that is paid already gets its bill with the way it was paid.
 export async function billFirst(tabs, order) {
+  if (bill().sent) { const v = await lookSent(); if (v) { if (v === 'unknown') toast('No answer from the cafe yet. Press again, it will not be saved twice.', 'bad'); return v === 'unknown' ? null : v; } }
   const b = bill();
   if (!b.lines.length) return null;
   const p = printedFresh(b, tabs);
   if (p) { try { return await oneBill(p.id); } catch (e) { toast(e.message, 'bad'); return null; } }
+  const why = await fault();
+  if (why) { toast(why, 'bad'); return null; }
   if (b.orderId) return makeBill({ payLater: !(order && order.paid) });
   if (!b.tabId) keepTakeaway();
   if ((bill().dirty || !bill().saved) && (await saveTab()) !== true) return null;
@@ -218,7 +304,7 @@ export async function billFirst(tabs, order) {
 // The payment page is open: is the order still as this iPad shows it?
 export async function stillSame() {
   const b = bill();
-  if (!b.tabId || !b.saved || b.dirty) return true;
+  if (!b.tabId || !b.saved || b.dirty || b.sent) return true;
   let list; try { list = await loadTabs(); } catch (e) { return true; }
   if (bill() !== b || hands.busy) return true;
   const t = list.find((v) => v.id === b.tabId);
@@ -229,16 +315,26 @@ export async function stillSame() {
   return false;
 }
 // Paying a bill that was printed before.
+const tried = new Set();
 export async function settle(one, { payment, received = 0, fonepayRef = '' }) {
   if (hands.busy) return null;
   hands.busy = true;
   try {
-    const paid = await post(`${BILLS}/${encodeURIComponent(one.id)}/settle`, { payment, received: Number(received) || 0, ...(fonepayRef ? { fonepayRef } : {}) });
+    let paid;
+    try { paid = await post(`${BILLS}/${encodeURIComponent(one.id)}/settle`, { payment, received: Number(received) || 0, ...(fonepayRef ? { fonepayRef } : {}) }); } catch (e) {
+      // No answer now or a moment ago: the payment may be on the bill already.
+      if (!e.status) tried.add(one.id); else if (!tried.has(one.id)) throw e;
+      const now = await oneBill(one.id).catch(() => null);
+      if (!now || now.unpaid || now.cancelled) throw e.status ? e : new Error('No answer from the cafe. Press again, it will not be paid twice.');
+      paid = now;
+    }
+    tried.delete(one.id);
     if (paid.tabId && bill().tabId === paid.tabId) clear();
     await loadTabs().catch(() => {});
     after();
     return paid;
   } catch (e) {
+    if (e.status && !e.code && fonepayRef && !/already paid/.test(e.message)) return { no: e.message };
     toast(e.message, 'bad');
     if (e.code === 'changed' && e.data && e.data.tab && bill().tabId === e.data.tab.id) change(joinTab(bill(), e.data.tab), false);
     if (e.code || /already paid/.test(e.message)) { await loadTabs().catch(() => {}); return { stop: true }; }

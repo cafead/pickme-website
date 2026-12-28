@@ -3,19 +3,22 @@ import { t12, newId } from '../../core/format';
 
 export const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
 // Bills may have paisa (a % discount), so they are shown to the paisa when there are any.
-export const cash = (n) => { const v = cents(n); return `Rs ${v.toLocaleString('en-IN', v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {})}`; };
+export const cash = (n) => { const v = cents(n); return `${v < 0 ? '-' : ''}Rs\u00a0${Math.abs(v).toLocaleString('en-IN', v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {})}`; };
 export const digits = (p) => String(p || '').replace(/\D/g, '');
 export const phone10 = (p) => { const d = digits(p); return d.length >= 10 ? d.slice(-10) : ''; };
 const rid = () => newId('').slice(0, 30);
 export const tabId = () => `t_${rid().slice(0, 28)}`;
 
 /* ---------- one bill ---------- */
+// own: what the online order itself took off already (points, welcome, wheel). have: the customer's points, null = not known.
+// printed: the order's printed bill. sent, paidRef, qrs: a save without an answer, Fonepay money without a bill, QRs shown.
 // kind: takeaway (paid now) | table | later | delivery | tab (an order kept open under a name). `ref` stops a double save.
 export const fresh = (over) => ({
   ref: rid(), kind: 'takeaway', tableNo: 0, schedule: null, lines: [], dKind: 'amount', dValue: '', dReason: '', dWheel: false,
   name: '', pan: '', phone: '', table: '', note: '', payment: '', received: '', usePoints: '', orderId: '', orderType: '',
   tabId: '', tabTitle: '', tabAt: '', base: [], saved: false, dirty: false, paid: '', openedAt: '', byName: '',
-  fee: 0, feeTyped: false, address: '', loc: null, km: null, payBefore: false, ...over,
+  fee: 0, feeTyped: false, address: '', loc: null, km: null, payBefore: false,
+  own: 0, ownWhy: '', have: null, printed: null, sent: null, paidRef: null, qrs: [], ...over,
 });
 const KINDS = ['table', 'later', 'delivery'];
 export const kindOf = (k) => (KINDS.includes(k) ? k : 'tab');
@@ -26,8 +29,8 @@ export function fromTab(t) {
   return fresh({
     kind: kindOf(t.kind), tableNo: t.table || 0, table: t.kind === 'table' ? String(t.table) : '', schedule: t.schedule || null, paid: t.paid || '', saved: true,
     lines: copyLines(t.lines), base: copyLines(t.lines), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '',
-    tabId: t.id, tabTitle: t.title, tabAt: t.at, openedAt: t.openedAt || t.at, byName: t.byName || '', billAt: (t.bill && t.bill.at) || '',
-    fee: t.kind === 'delivery' ? Number(t.fee) || 0 : 0, address: t.address || '', loc: t.loc || null, km: t.km == null ? null : t.km, payBefore: Boolean(t.payBefore), feeTyped: Boolean(t.feeTyped),
+    tabId: t.id, tabTitle: t.title, tabAt: t.at, openedAt: t.openedAt || t.at, byName: t.byName || '', 
+    fee: t.kind === 'delivery' ? Number(t.fee) || 0 : 0, address: t.address || '', loc: t.loc || null, km: t.km == null ? null : t.km, payBefore: Boolean(t.payBefore), feeTyped: Boolean(t.feeTyped), printed: t.bill || null,
     ...(d && d.value ? { dKind: d.kind || 'amount', dValue: String(d.value), dReason: d.reason || '', dWheel: /^Santa's wheel/.test(d.reason || '') } : {}),
     ...(t.bill && t.bill.usePoints ? { usePoints: String(t.bill.usePoints) } : {}),
   });
@@ -42,20 +45,51 @@ export function fromOrder(o) {
   const off = used + welcome + wheel;
   return fresh({
     lines, orderId: o.id, orderType: o.type, name: o.name || '', phone: o.phone || '', table: o.tableNo ? String(o.tableNo) : '',
-    ...(off ? { dValue: String(off), dReason: [used && 'Pick Me points', welcome && "Friend's welcome", wheel && `Santa's wheel ${o.wheel.percent}%`].filter(Boolean).join(' + ') } : {}),
+    ...(off ? { own: cents(off), ownWhy: [used && 'Pick Me points', welcome && "Friend's welcome", wheel && `Santa's wheel ${o.wheel.percent}%`].filter(Boolean).join(' + ') } : {}),
   });
 }
 
+// The rules for spending points, as the website's settings say (useShop.js hands them over).
+let terms = { rate: 1, least: 50 };
+export const setTerms = (L) => { terms = { rate: Number(L && L.rupeesPerPoint) || 1, least: L && L.minSpend !== undefined ? Number(L.minSpend) || 0 : 50 }; };
+export const getTerms = () => terms;
+// The points a printed, unpaid bill of this order took come back when a new bill replaces it.
+export const pointsOf = (b) => (b.have === null ? null : b.have + (b.printed && b.printed.usePoints && (!b.printed.phone || b.printed.phone === phone10(b.phone)) ? b.printed.usePoints : 0));
+const asked = (b) => Math.max(0, Math.floor(Number(b.usePoints) || 0));
+// Why the points typed cannot be used; '' when they can.
+export function pointsFault(b) {
+  const n = asked(b); const have = pointsOf(b);
+  if (!n || b.orderId) return '';
+  if (n < terms.least) return `Points can be used from ${terms.least}.`;
+  if (!phone10(b.phone)) return 'Points need the customer\'s phone number.';
+  return have !== null && n > have ? `This customer has ${have} ${have === 1 ? 'point' : 'points'}.` : '';
+}
+const isFee = (l) => l.name === 'Delivery charge' && !l.key;
+// The same sums as the server's. A discount in % is for the food, never for the delivery; points that cannot be used count as none.
 export function totals(b) {
   const subtotal = cents(b.lines.reduce((n, l) => n + l.price * l.qty, 0));
+  const ride = b.orderId ? cents(b.lines.filter(isFee).reduce((n, l) => n + l.price * l.qty, 0)) : 0;
+  const own = Math.min(subtotal, cents(b.own));
   const v = Math.max(0, Number(b.dValue) || 0);
-  const discount = Math.min(subtotal, cents(b.dKind === 'percent' ? (subtotal * Math.min(v, 100)) / 100 : v));
-  const points = Math.min(Math.max(0, Math.floor(Number(b.usePoints) || 0)), Math.floor(subtotal - discount));
+  const discount = Math.min(cents(subtotal - own), cents(b.dKind === 'percent' ? ((subtotal - ride) * Math.min(v, 100)) / 100 : v));
+  const rest = subtotal - own - discount;
+  const usePoints = b.orderId || pointsFault(b) ? 0 : Math.min(asked(b), Math.floor(rest / terms.rate));
+  const points = cents(usePoints * terms.rate);
   const fee = b.kind === 'delivery' ? Math.max(0, cents(b.fee)) : 0; // never discounted, earns no points
-  return { subtotal, discount, points, fee, total: cents(subtotal - discount - points + fee), count: b.lines.reduce((n, l) => n + l.qty, 0) };
+  return { subtotal, own, discount, usePoints, points, fee, total: cents(rest - points + fee), count: b.lines.reduce((n, l) => n + l.qty, 0) };
 }
+// The one discount a bill has for the server. An online order's own deductions and hers go together, each with its name; what
+// she typed comes after the colon and stays off the customer's paper (bills/rows.js).
+export function discountOf(b) {
+  if (!b.orderId) return { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason, ...(b.dWheel ? { wheel: true } : {}) };
+  const t = totals(b); const why = b.dReason.trim();
+  const mine = t.discount ? `Discount${b.dKind === 'percent' ? ` ${Number(b.dValue)}%` : ''}` : '';
+  return { kind: 'amount', value: cents(t.own + t.discount), reason: [[t.own ? b.ownWhy : '', mine].filter(Boolean).join(' + '), mine && why].filter(Boolean).join(': ').slice(0, 80) };
+}
+// Is the printed bill still what the order comes to? A discount or points given after printing make it old, like changed items.
+export function sameAsPrinted(b, p) { const t = totals(b); return cents(p.total) === t.total && (Number(p.usePoints) || 0) === t.usePoints; }
 export const sumOf = (lines) => cents((lines || []).reduce((n, l) => n + l.price * l.qty, 0));
-export const earns = (t, percent) => Math.floor(((t.total - t.fee) * Number(percent || 0)) / 100);
+export const earns = (t, percent) => Math.floor(((t.total - t.fee) * Number(percent || 0)) / 100 / terms.rate);
 
 export function titleOf(b) {
   if (b.kind === 'table') return `Table ${b.tableNo}`;
@@ -65,7 +99,7 @@ export function titleOf(b) {
   return b.tabId ? b.tabTitle : 'Takeaway';
 }
 export const TYPE = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery' };
-export const tabName = (t) => (t.kind === 'table' ? `Table ${t.table}` : t.kind === 'delivery' ? `Delivery${t.name ? `, ${t.name}` : ''}` : t.kind === 'later' && t.schedule ? `Takeaway at ${t12(t.schedule.time)}` : t.title);
+export const tabName = (t) => (t.kind === 'table' ? `Table ${t.table}` : t.kind === 'delivery' ? `Delivery${t.name ? `, ${t.name}` : ''}` : t.kind === 'later' && t.schedule ? `${t.name ? `${t.name}, takeaway` : 'Takeaway'} at ${t12(t.schedule.time)}` : t.title);
 // Open for more than three hours (a takeaway for later: three hours after its time).
 export const isOld = (t) => Boolean(t.stale) || (t.lines.length > 0 && !(t.kind === 'later' && t.paid) && Date.now() - Date.parse(t.kind === 'later' && t.schedule ? `${t.schedule.date}T${t.schedule.time}:00+05:45` : (t.openedAt || t.at)) > 3 * 3600e3);
 
@@ -98,7 +132,7 @@ export function newHere(b) {
   return out;
 }
 const flat = (list) => JSON.stringify(list.map((l) => [lineKey(l), l.qty]).sort());
-export const takeTab = (b, t) => ({ ...b, paid: t.paid || '', lines: copyLines(t.lines), base: copyLines(t.lines), tabAt: t.at, dirty: false, saved: true, ...(t.kind === 'table' ? { kind: 'table', tableNo: t.table, table: String(t.table), tabTitle: t.title } : {}) });
+export const takeTab = (b, t) => ({ ...b, paid: t.paid || '', lines: copyLines(t.lines), base: copyLines(t.lines), tabAt: t.at, printed: t.bill || null, dirty: false, saved: true, ...(t.kind === 'table' ? { kind: 'table', tableNo: t.table, table: String(t.table), tabTitle: t.title } : {}) });
 // Another device saved this order first: its version, plus what was added here, less what was taken off here.
 export function joinTab(b, t) {
   const add = newHere(b);
@@ -109,6 +143,12 @@ export function joinTab(b, t) {
   const kept = next.lines.map((l) => { const k = lineKey(l); const n = Math.min(l.qty, less.get(k) || 0); less.set(k, (less.get(k) || 0) - n); return { ...l, qty: l.qty - n }; }).filter((l) => l.qty > 0);
   const lines = addLines(kept, add);
   return { ...next, lines, dirty: flat(lines) !== flat(next.base) };
+}
+
+// A bill is saved already and the order got more after it: what is not on that bill.
+export function notOn(b, saved) {
+  const gone = new Map(); saved.lines.forEach((l) => gone.set(lineKey(l), (gone.get(lineKey(l)) || 0) + l.qty));
+  return b.lines.map((l) => { const k = lineKey(l); const n = Math.min(l.qty, gone.get(k) || 0); gone.set(k, (gone.get(k) || 0) - n); return { ...l, qty: l.qty - n }; }).filter((l) => l.qty > 0);
 }
 
 /* ---------- payment types ---------- */
