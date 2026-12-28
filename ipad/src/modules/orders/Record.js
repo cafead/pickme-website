@@ -20,7 +20,7 @@ export function Record({ riders }) {
       <Load of={live} rows={3}>{({ sum, days }) => {
         if (!days.length) return <Txt t="small" c="soft">No delivery was finished in these days.</Txt>;
         const by = Object.fromEntries(days.map((d) => [d.day, d])); const rows = [];
-        for (let d = from; d <= to; d = addDays(d, 1)) rows.push({ key: d, value: by[d] ? by[d].count : 0, label: span === 'week' ? weekday(d).slice(0, 2) : String(Number(d.slice(8))), name: `${weekday(d)}, ${adLabel(d)}` });
+        for (let d = from; d <= to; d = addDays(d, 1)) rows.push({ key: d, value: by[d] ? by[d].count : 0, label: span === 'week' ? weekday(d).slice(0, 2) : String(Number(d.slice(8))), name: `${weekday(d)}, ${adLabel(d)}`, what: 'Deliveries' });
         const list = all ? days : days.slice(0, 7);
         return (
           <View style={{ gap: S.lg }}>

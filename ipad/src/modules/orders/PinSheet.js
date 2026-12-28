@@ -1,6 +1,7 @@
 // Where the customer lives: found by a name, or by moving the map under the pin. The way and the fee are asked from the server.
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { S } from '../../core/theme';
 import { get } from '../../core/api';
 import { rs } from '../../core/format';
 import { Btn, Field, Row, Sheet, Txt, Icons as I } from '../../ui';
@@ -30,11 +31,14 @@ export function PinSheet({ open, onClose, start, cafe, onSave }) {
   const save = async () => { setSaving(true); let w = way; if (!w) w = await quote(spot).catch(() => null); setSaving(false); onSave({ lat: spot.lat, lng: spot.lng }, w); };
   const moved = spot && !(cafe && spot.lat === cafe.lat && spot.lng === cafe.lng);
   return (
-    <Sheet open={open} onClose={onClose} title="Pin the house" action="Use this spot" actionOff={!moved} busy={saving} onAction={save} wide>
+    <Sheet open={open} onClose={onClose} title="Pin the house" action="Use this spot" actionOff={!moved} busy={saving} onAction={save} wide scroll={false}>
+      {/* No scrolling around the map: one finger moves the map only. */}
+      <View style={{ flex: 1, padding: S.xl, gap: S.md }}>
       <Field label="Find a place" value={q} onChangeText={(t) => { setQ(t); setBad(''); }} placeholder="Road, school, temple or area" returnKeyType="search" onSubmitEditing={search} error={bad} testID="geo-q" right={<Btn title="Search" busy={busy} onPress={search} testID="geo-search" />} />
-      {found && found.length ? <View>{found.slice(0, 6).map((p, i) => <Row key={`${p.lat}${p.lng}`} icon={I.MapPin} title={p.name} sub={`${p.km} km from the cafe`} last={i === Math.min(found.length, 6) - 1} onPress={() => choose(p)} testID={`place-${i}`} />)}</View> : null}
-      <TileMap at={at} height={400} marks={cafe ? [{ kind: 'cafe', label: 'The cafe', ...cafe }] : []} onMove={setSpot} />
+      {found && found.length ? <View>{found.slice(0, 4).map((p, i) => <Row key={`${p.lat}${p.lng}`} icon={I.MapPin} title={p.name} sub={`${p.km} km from the cafe`} last={i === Math.min(found.length, 4) - 1} onPress={() => choose(p)} testID={`place-${i}`} />)}</View> : null}
+      <TileMap at={at} height={undefined} style={{ flex: 1, minHeight: 200 }} marks={cafe ? [{ kind: 'cafe', label: 'The cafe', ...cafe }] : []} onMove={setSpot} />
       <Txt t="small" c={way && way.out ? 'bad' : 'soft'}>{!moved ? 'Move the map until the pin stands on the house.' : !way ? 'Working out the way.' : `${wayText(way)}. Fee ${rs(way.fee)}.${way.out ? ' This is outside the area you deliver to. You can still send the rider.' : ''}`}</Txt>
+      </View>
     </Sheet>
   );
 }
