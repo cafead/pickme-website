@@ -11,7 +11,7 @@ import { Proof } from './Proof';
 const Money = ({ name, value, c, strong }) => <View style={{ flexDirection: 'row', gap: S.md }}><Txt t={strong ? 'strong' : 'small'} c={strong ? 'ink' : 'soft'} style={{ flex: 1 }}>{name}</Txt><Txt t={strong ? 'figure' : 'small'} c={c} style={{ fontVariant: ['tabular-nums'] }}>{value}</Txt></View>;
 export function Items({ o }) {
   const p = o.payment || {}; const pts = o.points && o.points.used ? o.points.value || o.points.used : 0; const col = p.collected;
-  const off = [['Points used', pts], ['Friend\'s welcome discount', o.referral && o.referral.welcome], [`Santa's wheel${o.wheel ? ` ${o.wheel.percent}%` : ''}`, o.wheel && o.wheel.amount]].filter((x) => x[1]);
+  const off = [['Points used', pts], ['Friend\'s welcome discount', o.referral && o.referral.welcome], [`Santa's wheel${o.wheel ? ` ${o.wheel.percent}%` : ''}`, o.wheel && o.wheel.amount], ['Discount on the bill', o.billed && Math.max(0, o.billed.was - o.total)]].filter((x) => x[1]);
   return (
     <Section title="Order" gap={S.md} testID="items">
       {(o.lines || []).map((l, i) => (
