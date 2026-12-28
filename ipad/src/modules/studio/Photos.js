@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { R, S, useC } from '../../core/theme';
 import { change, refresh, useLive } from '../../core/live';
 import { del } from '../../core/api';
-import { Btn, Empty, IconBtn, Load, Press, Seg, Txt, act, ask, toast, Icons as I } from '../../ui';
+import { Btn, Chips, Empty, IconBtn, Load, Press, Txt, act, ask, toast, Icons as I } from '../../ui';
 import { LIB, addToLibrary, fromCamera, fromFiles, fromPhotos } from './files';
 import { Thumb } from './Thumb';
 import { call, tap, useLink } from './link';
@@ -82,8 +82,7 @@ export function Photos({ onUse }) {
       </View>
       <Adding now={now} />
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Seg small options={[['image', 'Photos'], ['video', 'Videos'], ['site', 'Website'], ...(made.length ? [['made', 'Made']] : [])]} style={{ flexShrink: 1 }} value={kind} onChange={(v) => { setKind(v); setTidy(false); setShow(60); }} />
-        <View style={{ flex: 1 }} />
+        <Chips options={[['image', 'Photos'], ['video', 'Videos'], ['site', 'Website'], ...(made.length ? [['made', 'Made']] : [])]} style={{ flex: 1 }} value={kind} onChange={(v) => { setKind(v); setTidy(false); setShow(60); }} />
         {kind !== 'site' && kind !== 'made' && list.length ? <IconBtn icon={tidy ? I.Check : I.Trash2} size={18} on={tidy} label={tidy ? 'Done deleting' : 'Choose files to delete'} onPress={() => setTidy(!tidy)} testID="tidy" /> : null}
       </View>
       <Load of={live} rows={3}>{() => (list.length ? (

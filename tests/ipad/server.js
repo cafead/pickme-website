@@ -25,6 +25,11 @@ const call = async (m, p, body, token) => { const r = await fetch(base + p, { me
     const other = (await call('POST', '/api/ipad/login', { password: pass, device: 'Third iPad' })).d.token;
     await put(a.token, { at: at(0), text: 'one' }); await put(a.token, { at: at(1000), text: 'from A', base: at(0) }); const r = (await put(other, { at: at(2000), text: 'from B', base: at(0) })).d.rows.filter((x) => x.id.startsWith(two));
     ok('two iPads change one note: both texts stay', r.length === 2 && r.some((x) => x.text === 'from A') && r.some((x) => x.text === 'from B')); }
+  { const [x, y] = await Promise.all([1, 2].map(() => call('POST', '/api/admin/letters', { doc: { ref: '2083/50', subject: 'Test' } }, a.token)));
+    ok('two letters never get one number', x.d.ref && y.d.ref && x.d.ref !== y.d.ref); for (const l of [x, y]) await call('DELETE', `/api/admin/letters/${l.d.id}`, null, a.token); }
+  { const { merge } = await import(`data:text/javascript,${encodeURIComponent(require('fs').readFileSync(`${__dirname}/../../ipad/src/modules/menu/merge.js`, 'utf8'))}`);
+    const P = (one, two) => [{ label: 'Single', price: one }, { label: 'Double', price: two }];
+    ok('two owners change two prices of one item: both stay', JSON.stringify(merge(P(140, 200), P(111, 200), P(140, 222))) === JSON.stringify(P(111, 222))); }
   n = (await call('POST', '/api/admin/ipad/notes', { changes: [{ id, at: new Date(t + 5000).toISOString(), deleted: true }] }, a.token)).d; ok('deleted stays deleted', n.rows.find((r) => r.id === id).deleted);
   const rep = { kind: 'crash', text: `undefined is not a function ${t} 9800000123 a@b.com`, stack: 'at Foo (main.js:10:2)\nat Bar' };
   const c1 = (await call('POST', '/api/admin/ipad/reports', rep, a.token)).d.row; const c2 = (await call('POST', '/api/admin/ipad/reports', rep, a.token)).d.row;
@@ -45,5 +50,9 @@ const call = async (m, p, body, token) => { const r = await fetch(base + p, { me
   ok('declined on one device', (await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'declined', from: 'confirmed' }, a.token)).s === 200);
   const late = await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'seated', from: 'confirmed' }, a.token); ok('the other device is told, not obeyed', late.s === 409 && /already declined/.test(late.d.error));
   ok('old pages without "from" go on', (await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'confirmed' }, a.token)).s === 200);
+  { const D = '/api/admin/studio/designs'; const doc = { v: 1, kind: 'photo', w: 1080, h: 1080, layers: [] }; const put = (o) => call('POST', D, { name: 'Two devices', doc, ...o }, a.token);
+    const d0 = (await put({ dev: 'aaaa' })).d; const d1 = await put({ id: d0.id, base: d0.updatedAt, dev: 'bbbb' }); const no = await put({ id: d0.id, base: d0.updatedAt, dev: 'aaaa' });
+    ok('a design changed on another device is not written over', d1.s === 200 && no.s === 409 && no.d.code === 'newer');
+    ok('keep mine goes, and so does a page without base', (await put({ id: d0.id, base: no.d.updatedAt, dev: 'aaaa' })).s === 200 && (await put({ id: d0.id })).s === 200); await call('DELETE', `${D}/${d0.id}`, null, a.token); }
   console.log(bad ? `${bad} FAILED` : 'All passed'); process.exit(bad ? 1 : 0);
 })();

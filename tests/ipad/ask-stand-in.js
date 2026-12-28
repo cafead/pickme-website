@@ -28,6 +28,7 @@ const PLANS = [
   [/caption/i, () => 'Here are two:\n\n1. Your Sunday, one slice at a time.\n2. आजको मिठो पल, हाम्रो क्याफेमा।'],
   [/photo|what is this/i, () => 'I see a small gold picture. It could be a card for the counter.'],
   [/everything/i, () => ['cafe_now', 'stock', 'menu', 'customers', 'website', 'notes'].map((n) => use(n)).concat([use('sales', { from: day(-40), to: day() }), use('bills', { date: day() }), use('orders', { only_open: true }), use('bookings', { from: day(-1), to: day(7) }), use('money', { from: day(-7), to: day() }), use('item_sales', { item: 'latte', from: day(-7), to: day() }), use('feedback', { kind: 'chats' }), use('feedback', { kind: 'messages' }), use('profit', { from: day(), to: day() })]), () => 'I looked at everything.'],
+  [/what did we earn/i, () => [use('profit', { from: day(-6), to: day() })], () => 'That is what is left.'],
   [/forever/i, (r, n) => [use('sales', { from: day(-n), to: day() })]],
   [/refuse/i, () => ({ stop: 'refusal' })],
   [/only thinking/i, () => ({ stop: 'max_tokens' })],

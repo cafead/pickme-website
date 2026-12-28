@@ -122,6 +122,9 @@ const menuItem = async (w) => (await call('GET', '/api/content')).d.menu.categor
   ok('a photo goes along', ai.seen.at(-1).messages.at(-1).content[0].type === 'image' && c.msgs[0].photo === ph.url);
   ok('the photo is the owner\'s only', (await fetch(base + ph.url)).status === 401); ok('not a photo: refused', (await call('POST', `${A}/photo`, Buffer.from('<html>hello there'))).s === 400);
 
+  // profit comes from the profit page's own sums
+  await call('POST', '/api/admin/profit/costs', { kind: 'rent', amount: 30000, from: new Date(Date.now() - 6e9).toISOString().slice(0, 10) });
+  c = await asks('What did we earn?'); const gain = JSON.stringify(ai.seen.at(-1).messages.at(-1)); ok('profit is asked from the profit page', c.last.state === 'done' && /wages_rent_and_such\W+[1-9]/.test(gain) && !/not set up|is_error\W+true/.test(gain), gain);
   // limits and faults
   const s0 = ai.seen.length; c = await asks('Look forever'); ok('stops looking after 8 rounds', ai.seen.length - s0 === 8 && c.last.state === 'done', [ai.seen.length - s0, c.last]);
   c = await asks('Please refuse'); ok('a refusal is said plainly', c.last.state === 'failed' && /another way/.test(c.last.error));
@@ -145,6 +148,10 @@ const menuItem = async (w) => (await call('GET', '/api/content')).d.menu.categor
   ok('in the full backup', zip.includes('ask-chats.json'), zip.length);
   const lost = (await call('GET', A)).d.chats[0]; await call('DELETE', `${A}/chats/${lost.id}`);
   r = await call('POST', '/api/admin/restore', zip); ok('a restore brings a lost conversation back', r.s === 200 && (await call('GET', `${A}/chats/${lost.id}`)).s === 200, r);
+  // many at once near the monthly limit: what runs counts too, so they cannot pass it together
+  await boot({ ...on, OWNER_CLAUDE_MONTHLY_USD: '0.45' }); const spent = async () => (await call('GET', A)).d.claude.usd; const u0 = await spent(); ai.slow = 700; const s1 = ai.seen.length;
+  const many = await Promise.all([1, 2, 3, 4, 5, 6].map(async () => done((await call('POST', `${A}/chats`, { text: 'Hello' })).d))); ai.slow = 0;
+  ok('six at once near the limit: some wait, the limit holds', many.some((v) => v.last.state === 'done') && many.some((v) => v.last.state === 'failed' && ['busy', 'limit'].includes(v.last.code)) && ai.seen.length - s1 < 6 && (await spent()) <= 0.45, [u0, await spent(), ai.seen.length - s1, many.map((v) => v.last.code || v.last.state)]);
   await boot({}); r = await call('POST', `${A}/chats`, { text: 'Hello' }); ok('no key: said plainly', r.s === 503 && r.d.code === 'off' && (await call('GET', A)).d.claude.on === false, r);
   ok('conversations survive a restart', (await call('GET', A)).d.chats.length > 5);
   await boot({ ...on, OWNER_CLAUDE_MONTHLY_USD: '0' }); r = await call('POST', `${A}/chats`, { text: 'Hello' }); ok('limit used up: said plainly', r.s === 429 && r.d.code === 'limit', r);
