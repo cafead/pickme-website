@@ -8,7 +8,8 @@ APP_PATH="$1"; shift
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$ROOT/tests/ipad"
 OUT_ALL="${OUT:-$ROOT/out}"; mkdir -p "$OUT_ALL"
-CAFE=http://localhost:3111
+PORT=${PM_PORT:-3111} # the app built by the workflow asks 3111
+CAFE=http://localhost:$PORT
 export PATH="$PATH:$HOME/.maestro/bin"
 export MAESTRO_CLI_NO_ANALYTICS=1
 export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
@@ -23,7 +24,7 @@ for NAME in "$@"; do
   OUT="$OUT_ALL/ipad-$SAFE"; mkdir -p "$OUT"; touch "$OUT/.start"
   echo "##### $NAME ($UDID) $(date +%T)"
   # a new test cafe with a day's orders for each iPad, and the made-up 3D page in both 3D places
-  ( cd "$ROOT" && sh tests/ipad/start.sh 3111 ) > "$OUT/cafe-start.txt" 2>&1; tail -1 "$OUT/cafe-start.txt"
+  ( cd "$ROOT" && sh tests/ipad/start.sh $PORT ) > "$OUT/cafe-start.txt" 2>&1; tail -1 "$OUT/cafe-start.txt"
   curl -sf "$CAFE/api/content" > /dev/null || { echo "the test cafe did not start"; cat "$OUT/cafe-start.txt"; exit 1; }
   node "$HERE/fake-3d.js" "$CAFE" test-pass-123 | tee "$OUT/fake-3d.txt"
   plain_keyboard "$UDID"
@@ -66,8 +67,8 @@ for NAME in "$@"; do
   for f in "$OUT"/*lying*.png; do [ -f "$f" ] || continue; w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); h=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}'); [ "${w:-1}" -lt "${h:-0}" ] && echo "$(basename "$f") ${w}x$h" >> "$OUT/NOT-TURNED.txt"; done
   xcrun simctl spawn "$UDID" log show --last 90m --predicate 'process == "PickMeOwner" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS "javascript")' 2>/dev/null | tail -200 > "$OUT/device-log.txt"
   cp "$HOME"/Library/Logs/DiagnosticReports/PickMeOwner* "$OUT/" 2>/dev/null && echo "The app closed by itself: see the PickMeOwner reports"
-  cp /tmp/pm-3111.log "$OUT/server-log.txt" 2>/dev/null
-  stop_pid /tmp/pm-sim-helper.pid; stop_pid /tmp/pm-3111.pid
+  cp /tmp/pm-$PORT.log "$OUT/server-log.txt" 2>/dev/null
+  stop_pid /tmp/pm-sim-helper.pid; stop_pid /tmp/pm-$PORT.pid
   xcrun simctl shutdown "$UDID" 2>/dev/null
   rm -f "$OUT/.start"; echo "$(ls "$OUT"/*.png 2>/dev/null | wc -l | tr -d ' ') pictures"
 done

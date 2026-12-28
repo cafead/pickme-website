@@ -1,0 +1,52 @@
+# Owner's iPad app "Pick Me Owner" (folder ipad/): builds on EAS (cloud) and sends the build to App Store Connect / TestFlight.
+# Runs on a push to the branch "owner-ios-build" only. It NEVER releases anything on the App Store: that is done by hand
+# in App Store Connect.
+# It works only after the FIRST build was made once on the owner's Mac (tools/build-owner-ipad.command), because that run
+# makes the Expo project, Apple's signing papers and the App Store Connect entry, which need a person to sign in. After it:
+#   1. ipad/app.json (with the project id the Mac run made) is in git,
+#   2. ipad/eas.json has "ascAppId" (Apple's number of the app) under submit > production > ios,
+#   3. on expo.dev the app has an App Store Connect API key (project > Credentials > iOS; the account's own key can be chosen).
+# To send again a build that is finished: put its id in .github/owner-ios-build-id. Empty or missing = a new build.
+name: Owner iPad build (EAS)
+on:
+  push:
+    branches: [owner-ios-build]
+permissions:
+  contents: read
+concurrency:
+  group: owner-ios-build
+  cancel-in-progress: false
+jobs:
+  ios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: ipad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ipad/package-lock.json
+      - run: npm ci
+      - name: Is the first build on the Mac done?
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          [ -n "$EXPO_TOKEN" ] || stop "The repository secret EXPO_TOKEN is missing."
+          npx expo config --json --type public > /tmp/config.json
+          node -e "const c=JSON.parse(require('fs').readFileSync('/tmp/config.json','utf8'));process.exit(c.extra&&c.extra.eas&&c.extra.eas.projectId?0:1)" || stop "The app has no Expo project id. Run tools/build-owner-ipad.command once on the Mac and put the ipad/app.json it makes into git."
+          node -e "const s=require('./eas.json').submit.production.ios;process.exit(/^[0-9]+$/.test(s.ascAppId||'')?0:1)" || stop "ipad/eas.json has no ascAppId (Apple's number of the app, in App Store Connect > the app > App Information > Apple ID)."
+      - name: Build for the iPad on EAS and send it to App Store Connect
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: 1
+          EAS_NO_VCS: 1
+        run: |
+          BID=$(cat ../.github/owner-ios-build-id 2>/dev/null || true)
+          if [ -n "$BID" ]; then npx --yes eas-cli@latest submit -p ios --profile production --id "$BID" --non-interactive --wait
+          else npx --yes eas-cli@latest build -p ios --profile production --non-interactive --auto-submit --wait; fi
