@@ -217,7 +217,7 @@ export function Seg({ options, value, onChange, style, small }) {
   return (
     <View accessibilityRole="tablist" style={[{ flexDirection: 'row', backgroundColor: C.sunk, borderRadius: R.md, padding: S.xs, alignSelf: 'flex-start', maxWidth: '100%' }, style]}>
       {options.map((o) => { const [v, t, n] = Array.isArray(o) ? o : [o, o]; const on = v === value; return (
-        <Pressable key={String(v)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t} onPress={() => onChange(v)} hitSlop={small ? 6 : S.xs} style={{ flexDirection: 'row', gap: S.sm, minHeight: small ? 32 : 36, paddingHorizontal: small ? S.md : S.lg, borderRadius: R.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : 'transparent', ...(on && !C.dark ? { boxShadow: '0 1px 3px rgba(33,26,19,0.14)' } : on ? { backgroundColor: C.line } : {}) }}>
+        <Pressable key={String(v)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t} onPress={() => onChange(v)} hitSlop={small ? S.sm : S.xs} style={{ flexDirection: 'row', gap: S.sm, minHeight: small ? 32 : 36, paddingHorizontal: small ? S.md : S.lg, borderRadius: R.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : 'transparent', ...(on && !C.dark ? { boxShadow: '0 1px 3px rgba(33,26,19,0.14)' } : on ? { backgroundColor: C.line } : {}) }}>
           <Words style={[T.small, { fontWeight: on ? '600' : '500', color: on ? C.ink : C.soft }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{t}</Words>{n ? <Badge n={n} /> : null}
         </Pressable>); })}
     </View>
