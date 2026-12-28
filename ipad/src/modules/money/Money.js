@@ -48,14 +48,14 @@ function Figure({ s, isToday, left, changed }) {
     </View>
   );
 }
-function Drawer({ s, online, isToday, early, due, left, changed, onDo }) {
+function Drawer({ s, earlier, online, isToday, early, due, left, changed, onDo }) {
   return (
     <Card style={{ gap: S.lg }} testID="drawer">
       <View style={{ flexDirection: 'row', gap: S.md, flexWrap: 'wrap' }}>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260 }}><Figure s={s} isToday={isToday} left={left} changed={changed} /></View>
         {isToday ? (
           <View style={{ flexDirection: 'row', gap: S.sm, flexWrap: 'wrap', alignSelf: 'flex-start' }}>
-            {s.closedAt ? <Btn icon={I.Banknote} title="Open the drawer again" onPress={() => onDo('open')} testID="do-open" /> : <Btn kind={due ? 'main' : 'plain'} icon={I.Lock} title="Count and close" onPress={() => onDo('close')} testID="do-close" />}
+            {s.closedAt && earlier ? null : s.closedAt ? <Btn icon={I.Banknote} title="Open the drawer again" onPress={() => onDo('open')} testID="do-open" /> : <Btn kind={due ? 'main' : 'plain'} icon={I.Lock} title="Count and close" onPress={() => onDo('close')} testID="do-close" />}
           </View>) : null}
       </View>
       <Flow drawer={s} online={online} isToday={isToday} />
@@ -95,7 +95,7 @@ export default function Money({ params = {}, push }) {
   const moves = sum.data ? movesOf(sum.data) : [];
   const due = Boolean(du.data && (du.data.closeCash || du.data.staleCash));
   const look = pays ? pays.rows.filter(payAsk).length : 0;
-  const drawerCard = () => (shown ? <Drawer s={shown} online={bank.data && bank.data.rows} isToday={isToday} early={early} due={due} left={which ? null : sum.data.left} changed={changedAfter(shown, sum.data)} onDo={setDoing} /> : <NoDrawer isToday={isToday} online={bank.data && bank.data.rows} cash={sum.data.sum.cash} carry={cash.data && cash.data.carry} onDo={setDoing} />);
+  const drawerCard = () => (shown ? <Drawer s={shown} earlier={which > 0} online={bank.data && bank.data.rows} isToday={isToday} early={early} due={due} left={which ? null : sum.data.left} changed={changedAfter(shown, sum.data)} onDo={setDoing} /> : <NoDrawer isToday={isToday} online={bank.data && bank.data.rows} cash={sum.data.sum.cash} carry={cash.data && cash.data.carry} onDo={setDoing} />);
   return (
     <Screen title="Money" note={isToday ? 'Every rupee in and out of the cafe, and where it should be' : 'An earlier day'} live={[sum, cash, bank, du]} actions={<><DayPick day={day} onChange={setDay} />{isToday ? <>{slim ? <IconBtn icon={I.Ellipsis} label="More" onPress={() => setMore(true)} testID="do-more" /> : <Btn title="More" icon={I.Ellipsis} onPress={() => setMore(true)} testID="do-more" />}<Btn kind={shown && !due ? 'main' : 'plain'} icon={I.ShoppingBasket} title={slim ? 'Expense' : 'Add an expense'} label="Add an expense" onPress={() => setDoing('exp')} testID="do-exp" /></> : null}</>} testID="money">
       {isToday ? <Waiting onCount={setDoing} onOther={(row) => setMove({ ...movesOf({ handovers: [row] })[0], mode: 'other' })} onPay={(ref) => push('fonepay', { ref })} /> : null}
