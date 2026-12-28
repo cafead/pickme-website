@@ -1,3 +1,4 @@
+import { match } from '../menu/merge';
 // Reading and changing one spot of the website's content without touching the rest. A path is 'hero.title' or
 // 'events.items.@christmas-week.title': '@x' is the entry with the id x (its place in the list may change while she works).
 export const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -24,4 +25,17 @@ export function same(a, b) {
 }
 // What she changed (was -> mine), put on top of what is on the server now: the same way as in Menu and photos.
 export { merge } from '../menu/merge';
+// The way to an entry after somebody else's change came in: an entry without an id is known by its place, and that may be another
+// one now. An entry that was deleted there gives 'gone', which leads nowhere.
+export function carry(from, to, at) {
+  let a = ''; let b = ''; let same0 = true;
+  const out = at.map((step) => {
+    const l = getAt(from, join(a, step.k)); const m = getAt(to, join(b, step.k)); let { s } = step;
+    if (!s.startsWith('@') && Array.isArray(l) && Array.isArray(m)) { const i = match(l, m).indexOf(Number(s)); s = i < 0 ? 'gone' : segment(m, i); }
+    a = join(a, step.k, step.s); b = join(b, step.k, s);
+    if (s === step.s) return step;
+    same0 = false; return { ...step, s };
+  });
+  return same0 ? at : out;
+}
 export const join = (...p) => p.filter((x) => x !== '' && x !== undefined).join('.');

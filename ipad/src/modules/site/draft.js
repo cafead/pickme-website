@@ -1,22 +1,26 @@
 // The open draft of the website. Every panel writes here; nothing goes live until Save. The draft stays on the iPad (also
 // when the app is closed), and a change made elsewhere meanwhile is taken in without losing hers.
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { get } from '../../core/api';
 import { saveContent, useContent } from '../../core/content';
 import { keeper } from '../menu/forgotten';
 import { sure } from '../menu/sure';
 import { keepMain } from './events';
-import { getAt, isObj, merge, same, setAt } from './path';
+import { carry, getAt, isObj, merge as join3, same, setAt } from './path';
+import { freeNumbers } from './certs';
 
 const KEY = 'site-draft';
 const EXTRA = ['soldOut', 'deliveryOff', 'tables', 'schoolHidden', 'ownerView', '_rev', 'fixes', 'printMenu']; // the server's own
 const own = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => !EXTRA.includes(k)));
-let st = { base: null, c: null, past: [], next: [], saving: false };
+let st = { base: null, c: null, past: [], next: [], saving: false, clash: [], jumps: [], n: 0 };
+const merge = (base, mine, theirs, log) => freeNumbers(base, mine, theirs, join3(base, mine, theirs, log), log);
+// A newer version of the website under the open draft: open pages of entries without an id follow their entry (useAt).
+const jump = (to) => (st.c && st.c !== to ? { jumps: [...st.jumps.slice(-9), { n: st.n + 1, from: st.c, to }], n: st.n + 1 } : {});
 let last = { tag: '', at: 0 };
 const subs = new Set();
 const set = (x) => { st = { ...st, ...x }; subs.forEach((f) => f()); };
-const ipad = keeper(KEY, () => { kept = Promise.resolve(null); last = { tag: '', at: 0 }; sms = null; smsRev = -1; set({ base: null, c: null, past: [], next: [] }); fresh(); });
+const ipad = keeper(KEY, () => { kept = Promise.resolve(null); last = { tag: '', at: 0 }; sms = null; smsRev = -1; set({ base: null, c: null, past: [], next: [], clash: [] }); fresh(); });
 let kept = AsyncStorage.getItem(KEY).then((t) => { if (t) ipad.found(); return t ? JSON.parse(t) : null; }).catch(() => null);
 let fresh = () => {}; // brings the website in again after the draft of another sign-in was dropped
 
@@ -52,7 +56,7 @@ async function smsOf(live) {
 }
 
 // The draft and its steps back, put on a newer version of the website: a step back never takes away what somebody else changed.
-const onto = (now) => ({ base: now, c: merge(st.base, st.c, now), past: st.past.map((p) => merge(st.base, p, now)), next: st.next.map((p) => merge(st.base, p, now)) });
+const onto = (now) => { const log = []; const c = merge(st.base, st.c, now, log); return { ...jump(c), clash: [...st.clash, ...log], base: now, c, past: st.past.map((p) => merge(st.base, p, now)), next: st.next.map((p) => merge(st.base, p, now)) }; };
 let feeding = Promise.resolve();
 function feed(live) {
   feeding = feeding.then(async () => {
@@ -60,7 +64,8 @@ function feed(live) {
     if (!now.sms) { delete now.sms; if (st.base && st.base.sms) now.sms = st.base.sms; }
     if (st.base) { if (!same(st.base, now)) set(onto(now)); return; }
     const k = await kept;
-    set({ base: now, c: k ? merge({ ...now, ...k.was }, { ...now, ...k.mine }, now) : now });
+    const log = [];
+    set({ base: now, c: k ? merge({ ...now, ...k.was }, { ...now, ...k.mine }, now, log) : now, clash: log });
   }).catch(() => {});
 }
 
@@ -69,7 +74,16 @@ export function useDraft() {
   const s = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => st, () => st);
   useEffect(() => { ipad.check(); }, []);
   useEffect(() => { fresh = () => { if (live.data) feed(live.data); }; fresh(); }, [live.data]);
-  return { live, c: s.c, base: s.base, dirty: isDirty(s), canUndo: s.past.length > 0, canRedo: s.next.length > 0, saving: s.saving, flags: live.data || {} };
+  return { live, c: s.c, base: s.base, dirty: isDirty(s), canUndo: s.past.length > 0, canRedo: s.next.length > 0, saving: s.saving, clash: s.clash, flags: live.data || {} };
+}
+export const clashRead = () => set({ clash: [] });
+// The way into a panel ({ id, at, focus }), kept on the same entry when the website changes under it.
+export function useAt(first) {
+  const n = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => st.n, () => 0);
+  const [way, put] = useState(() => ({ ...first, n: st.n }));
+  const now = useMemo(() => st.jumps.filter((j) => j.n > way.n).reduce((at, j) => carry(j.from, j.to, at), way.at), [way, n]);
+  useEffect(() => { if (way.n !== n) put((w) => (w === way ? { ...w, at: now, n } : w)); }, [n]);
+  return [{ ...way, at: now }, (x) => put({ ...x, n: st.n })];
 }
 const isDirty = (s) => Boolean(s.base) && s.base !== s.c && !same(s.base, s.c);
 export const useUnsaved = () => { useEffect(() => { ipad.check(); }, []); return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => isDirty(st), () => false); };
@@ -93,19 +107,22 @@ export function dropAll() { editAll(() => st.base); }
 
 // Only what changed is put on the newest version of the website.
 async function send(was, mine, note) {
+  let log = [];
   const live = await get('/api/content');
   const texts = await smsOf(live);
-  const put = (c) => { const n = { ...c, sms: isObj(c.sms) ? c.sms : texts }; return merge({ ...n, ...was }, { ...n, ...mine }, n); };
-  return sure((edit) => saveContent(edit, note.slice(0, 80)), put);
+  const put = (c) => { const n = { ...c, sms: isObj(c.sms) ? c.sms : texts }; log = []; return merge({ ...n, ...was }, { ...n, ...mine }, n, log); };
+  const done = await sure((edit) => saveContent(edit, note.slice(0, 80)), put);
+  return { done, log };
 }
 export async function save(note) {
   const { base, c } = st;
   set({ saving: true });
   try {
-    const done = await send(base, c, note);
+    const { done, log } = await send(base, c, note);
     const live = own(done);
     sms = done.sms; smsRev = -1;
-    set({ base: live, c: merge(c, st.c, live), saving: false, past: [], next: [] }); // what was before is in History now
+    const next = merge(c, st.c, live);
+    set({ ...jump(next), clash: [...st.clash, ...log], base: live, c: next, saving: false, past: [], next: [] }); // what was before is in History now
     keep();
   } catch (e) { set({ saving: false }); throw e; }
 }
@@ -113,8 +130,8 @@ export async function save(note) {
 export async function saveNow(fn, note) {
   const was = st.base;
   const mine = fn(was);
-  const done = await send(was, mine, note);
+  const { done, log } = await send(was, mine, note);
   sms = done.sms; smsRev = -1;
-  set(onto(own(done)));
+  const next = onto(own(done)); set({ ...next, clash: [...next.clash, ...log] });
   keep();
 }

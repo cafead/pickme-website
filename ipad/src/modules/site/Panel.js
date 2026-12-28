@@ -24,14 +24,24 @@ export function resolve(id, at, c) {
   }
   return { def, path, list, trail, title: trail[trail.length - 1] };
 }
+// The name on the screen of a box the merge names by its keys: ['school', 'faq', { x: the entry }, 'a'].
+export function nameAt(way) {
+  const seek = (def, at) => {
+    const cut = at.findIndex((s) => typeof s === 'object'); const keys = (cut < 0 ? at : at.slice(0, cut)).join('.');
+    const f = fieldsOf(def).find((x) => x.k && (x.k === keys || x.to === keys || (cut < 0 && keys.startsWith(`${x.k}.`))));
+    return !f ? '' : cut < 0 ? f.l || def.name || '' : seek(f, at.slice(cut + 1));
+  };
+  for (const p of PANELS) { const l = seek(p, way); if (l) return l.charAt(0).toLowerCase() + l.slice(1); }
+  return '';
+}
 const touched = (f) => (f.type === 'part' ? changedAt(`sections.@${f.id}`) : Boolean(f.k) && (changedAt(f.k) || Boolean(f.to && changedAt(f.to))));
 export const changedPanels = () => PANELS.filter((p) => fieldsOf(p).some(touched) || (p.keys || []).some(changedAt));
 export const seeSite = (path = '/') => act(() => openUrl(BASE + path));
 
-export default function Panel({ id, at, focus, c, open, up, heading = true }) {
+export default function Panel({ id, at, focus, c, open, moved, up, heading = true }) {
   const p = panelOf(id);
   const here = resolve(id, at, c);
-  if (!here) return <Empty title="This is not on the website any more" text="It was taken out, maybe by your last step back." action={`Back to ${p.name}`} onAction={() => open(id, [])} />;
+  if (!here) return <Empty title="This is not on the website any more" text="It was deleted on another device, or by your last step back." action={`Back to ${p.name}`} onAction={() => open(id, [])} />;
   const { def, path, list, trail, title } = here;
   const Top = def.top;
   const deep = at.length > 0;
@@ -43,7 +53,7 @@ export default function Panel({ id, at, focus, c, open, up, heading = true }) {
     edit(list, now(list).filter((x, n) => n !== i));
   };
   // An entry without an id is found by its place, so its page follows it when it moves.
-  const shift = (to) => { moveIn(list, i, to); if (!at[at.length - 1].s.startsWith('@')) open(id, [...at.slice(0, -1), { ...at[at.length - 1], s: String(to) }]); };
+  const shift = (to) => { moveIn(list, i, to); if (!at[at.length - 1].s.startsWith('@')) moved([...at.slice(0, -1), { ...at[at.length - 1], s: String(to) }]); };
   return (
     <View style={{ gap: S.lg }} key={`${id}/${path}`}>
       {heading || deep ? (

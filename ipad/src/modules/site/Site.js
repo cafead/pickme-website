@@ -6,10 +6,11 @@ import { Active } from '../../core/live';
 import { S, R, useC } from '../../core/theme';
 import { useNav } from '../../nav/context';
 import { act, ask, Btn, Empty, IconBtn, Load, Press, Row, Screen, SearchBox, Section, toast, Txt, Icons as I } from '../../ui';
-import { dropAll, redo, save, undo, useDraft } from './draft';
+import Clash from '../menu/Clash';
+import { clashRead, dropAll, redo, save, undo, useAt, useDraft } from './draft';
 import { Seek } from './fields';
 import { find } from './find';
-import Panel, { changedPanels, resolve, seeSite } from './Panel';
+import Panel, { changedPanels, nameAt, resolve, seeSite } from './Panel';
 import { GROUPS, panelOf } from './panels';
 import Start from './Start';
 
@@ -39,6 +40,7 @@ function Bar({ draft, see = '/', title = 'See the website' }) {
 }
 function Unsaved({ draft }) {
   const C = useC();
+  if (draft.clash.length) return <View style={{ gap: S.sm }}><Clash list={draft.clash} onClose={clashRead} find={nameAt} />{draft.dirty ? <Unsaved draft={{ ...draft, clash: [] }} /> : null}</View>;
   if (!draft.dirty) return null;
   const names = changedPanels().map((p) => p.name);
   const drop = async () => { if (await ask('Take back all your changes?', 'The website stays as customers see it now. Undo brings your changes back.', 'Take back')) dropAll(); };
@@ -86,7 +88,7 @@ export default function Site({ params, push }) {
   const { go, width } = useNav();
   const wide = width >= 880;
   const C = useC();
-  const [at, setAt] = useState({ id: '', at: [], focus: '' });
+  const [at, setAt] = useAt({ id: '', at: [], focus: '' });
   const [q, setQ] = useState('');
   const pane = useSeek(); const side = useSeek(); const spot = useRef(null);
   // The chosen row is always in sight in the list, also when a door from another part opened its panel.
@@ -127,7 +129,7 @@ export default function Site({ params, push }) {
         </View>
         <Seek.Provider value={pane.seek}>
           <ScrollView ref={pane.scroll} onScroll={pane.onScroll} scrollEventThrottle={16} style={{ flex: 1 }} contentContainerStyle={{ gap: S.lg, paddingBottom: S.xxxl, maxWidth: 820 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
-            {at.id ? <Panel id={at.id} at={at.at} focus={at.focus} c={c} open={open} up={up} /> : <Start base={draft.base} draft={draft} open={open} />}
+            {at.id ? <Panel id={at.id} at={at.at} focus={at.focus} c={c} open={open} moved={(steps) => setAt({ id: at.id, at: steps, focus: '' })} up={up} /> : <Start base={draft.base} draft={draft} open={open} />}
           </ScrollView>
         </Seek.Provider>
       </View>
@@ -139,12 +141,13 @@ export default function Site({ params, push }) {
 export function PanelPage({ params, push, back }) {
   const draft = useDraft();
   const pane = useSeek();
-  const { id, at = [], focus } = params;
+  const { id, focus } = params;
+  const [{ at }, setAt] = useAt({ at: params.at || [] });
   if (!draft.c) return <Screen title="Edit website" back={back} live={draft.live}><Section><Load of={{ ...draft.live, data: null }} rows={6}>{() => null}</Load></Section></Screen>;
   const here = resolve(id, at, draft.c);
   return (
     <Screen title={here ? here.title : panelOf(id).name} back={back} live={draft.live} actions={<Bar draft={draft} see={panelOf(id).see} title="See it" />} head={<Unsaved draft={draft} />} scrollRef={pane.scroll} onScroll={pane.onScroll}>
-      <Seek.Provider value={pane.seek}><Panel id={id} at={at} focus={focus} c={draft.c} heading={false} open={(i, steps, f = '') => push('panel', { id: i, at: steps, focus: f })} up={back} /></Seek.Provider>
+      <Seek.Provider value={pane.seek}><Panel id={id} at={at} focus={focus} c={draft.c} heading={false} moved={(steps) => setAt({ at: steps })} open={(i, steps, f = '') => push('panel', { id: i, at: steps, focus: f })} up={back} /></Seek.Provider>
     </Screen>
   );
 }

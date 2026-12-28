@@ -1,11 +1,10 @@
 import { ChefHat, Layers, Coffee, FileText, ShieldCheck, User } from '../../../ui/icons';
+import { nextNo } from '../certs';
 import { area, block, lines, list, num, part, photo, pick, slide, text, uid, yes } from '../f';
 
 const see = '/school';
 const pct = (k, l) => slide(k, l, { min: 0, max: 100, step: 5, say: (v) => `${v} of 100` });
 const cards = (k, l, add, fields, x) => list(k, l, { add, thumb: 'image', blank: () => ({ title: 'New', text: '', image: '' }), fields, ...x });
-// The next number after the highest one given so far: PMBS-0007 gives PMBS-0008.
-const nextNo = (c) => { const n = (c.school.certificates || []).map((x) => /^(.*?)(\d+)$/.exec(x.no || '')).filter(Boolean).sort((a, b) => Number(b[2]) - Number(a[2]))[0]; return n ? `${n[1]}${String(Number(n[2]) + 1).padStart(n[2].length, '0')}` : 'PMBS-0001'; };
 const level = [
   block('The level', [text('name', 'Name', { half: true }), text('level', 'Label', { half: true, ph: 'Level 1' }), text('tag', 'For whom', { half: true, ph: 'Beginner' }), text('length', 'Length', { half: true, ph: '10 days' }), text('headline', 'Big headline on its page'), area('text', 'Short text'), photo('image', 'Big photo', { ratio: 1.6 }), text('tags', 'Skills', { hint: 'With commas between' })]),
   block('Bars in the comparison', [pct('bars.hands', 'Hands-on'), pct('bars.career', 'Career boost'), pct('bars.difficulty', 'Difficulty')]),
@@ -48,7 +47,7 @@ export default [
     block('Ask box', [text('school.askTitle', 'Title'), area('school.askText', 'Text')]),
   ] },
   { id: 'certificates', name: 'School certificates', icon: ShieldCheck, see, words: 'certificate number student name private list', say: (c) => `${(c.school.certificates || []).length} given`, note: 'This list is private. Visitors type a number on the school page and see the name, class and date when it is real.', blocks: [
-    block('', [list('school.certificates', '', { first: true, add: 'Add a certificate', empty: 'No certificates given yet.', title: (x) => x.name || 'No name yet', sub: (x) => [x.no, x.course, x.date].filter(Boolean).join(' · '), blank: (c) => ({ no: nextNo(c), name: '', course: 'Barista class', date: '' }), fields: [text('name', 'Student'), text('no', 'Certificate number', { half: true, input: { autoCapitalize: 'characters', autoCorrect: false } }), text('date', 'Date', { half: true, ph: '15 Poush 2083' }), text('course', 'Class')] })]),
+    block('', [list('school.certificates', '', { first: true, add: 'Add a certificate', empty: 'No certificates given yet.', title: (x) => x.name || 'No name yet', sub: (x) => [x.no, x.course, x.date].filter(Boolean).join(' · '), blank: (c) => ({ no: nextNo(c.school.certificates), name: '', course: 'Barista class', date: '' }), fields: [text('name', 'Student'), text('no', 'Certificate number', { half: true, input: { autoCapitalize: 'characters', autoCorrect: false } }), text('date', 'Date', { half: true, ph: '15 Poush 2083' }), text('course', 'Class')] })]),
   ] },
   { id: 'jobs', name: 'Work at Pick Me', icon: User, words: 'jobs hiring staff apply vacancy waiter roles', say: (c) => (c.jobs.show === false ? 'Hidden' : c.jobs.hiring === false ? 'Not hiring' : 'Hiring now'), note: 'A form for people who want to work here. It shows together with the Barista School. Applications arrive in Bookings and guests, marked "Job".', blocks: [
     block('', [yes('jobs.show', 'Show "Work at Pick Me"'), yes('jobs.hiring', 'We are hiring now', { hint: 'Off: the other text shows, the form stays' })]),

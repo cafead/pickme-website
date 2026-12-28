@@ -9,7 +9,8 @@ import { appear } from '../../core/motion';
 import { useNav } from '../../nav/context';
 import { ago, plural } from '../../core/format';
 import { ask, Btn, IconBtn, Load, Press, Row, Screen, Sheet, Txt, Icons as I } from '../../ui';
-import { redo, save, throwAway, undo, useDraft } from './draft';
+import Clash from './Clash';
+import { clashRead, redo, save, throwAway, undo, useDraft } from './draft';
 import { ScrollCtx } from './Sort';
 
 export function useScroller() {
@@ -59,13 +60,13 @@ export function Split({ left, right }) {
   return <View style={{ flex: 1, flexDirection: 'row', gap: S.lg }}><Scroll style={{ flex: 1.45 }}>{left}</Scroll><Scroll style={{ flex: 1 }}>{right}</Scroll></View>;
 }
 // children(c, d): c = the content with her changes in it. `fixed`: the page scrolls its own columns.
-export function Page({ children, fixed, ...rest }) {
+export function Page({ children, fixed, head, ...rest }) {
   const d = useDraft();
   const s = useScroller();
   const body = <Load of={{ ...d.live, data: d.c }} rows={6}>{(c) => children(c, d)}</Load>;
   return (
     <View style={{ flex: 1 }}>
-      <ScrollCtx.Provider value={s.ctx}><Screen live={d.live} {...(fixed ? { scroll: false } : { scrollRef: s.ref, onScroll: s.onScroll })} {...rest}>{body}</Screen></ScrollCtx.Provider>
+      <ScrollCtx.Provider value={s.ctx}><Screen live={d.live} head={d.clash.length ? <><Clash list={d.clash} onClose={clashRead} />{head}</> : head} {...(fixed ? { scroll: false } : { scrollRef: s.ref, onScroll: s.onScroll })} {...rest}>{body}</Screen></ScrollCtx.Provider>
       <SaveBar d={d} />
     </View>
   );
