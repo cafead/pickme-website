@@ -29,7 +29,7 @@ export default function Refer({ push, back }) {
           <Txt t="hero" selectable>{r.code}</Txt>
           <View style={{ flexDirection: 'row', gap: S.sm }}><Btn kind="main" icon={I.Share} title="Share the link" onPress={() => act(() => shareText(`Use my code ${r.code} at Pick Me Cafe`, r.link))} /><Btn icon={I.Copy} title="Copy the code" onPress={() => act(() => Clipboard.setStringAsync(r.code), 'Copied')} /></View>
           <Txt t="small" c="soft">{r.friendsLeft > 0 ? `${r.friendsLeft} more ${r.friendsLeft === 1 ? 'friend' : 'friends'} can bring points, ${r.left} points left to earn.` : 'The most points from friends are reached.'}</Txt>
-          {r.referredBy ? <Txt t="small" c="soft">Came with the code of {r.referredBy.name}. {rs(r.welcome)} {r.referredBy.welcome === 'used' ? 'came' : 'comes'} off the first order.</Txt> : null}
+          {r.referredBy ? <Txt t="small" c="soft">Came with the code of {r.referredBy.name.replace(/\.$/, '')}. {rs(r.welcome)} {r.referredBy.welcome === 'used' ? 'came' : 'comes'} off the first order.</Txt> : null}
         </Card>
         {r.canEnter ? <Card style={{ gap: S.md }}><Field label="Has a friend given you a code?" value={code} onChangeText={(v) => setCode(v.toUpperCase())} autoCapitalize="characters" maxLength={12} hint="It can be added until the first order." testID="ref-code" /><Btn title="Use the code" disabled={!code.trim()} onPress={use} testID="ref-use" /></Card> : null}
         {err ? <Notice tone="bad" text={err} /> : null}

@@ -59,8 +59,8 @@ export function XmasSnow() {
   if (!x || !x.snow || still) return null;
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={(e) => setBox(e.nativeEvent.layout)} style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-      {box ? flakes.map((f, i) => (
-        <Animated.View key={i} style={{ position: 'absolute', top: -10, left: `${f.left}%`, width: f.r * 2, height: f.r * 2, borderRadius: f.r, backgroundColor: SNOW, borderWidth: C.dark ? 0 : 0.5, borderColor: SNOW_EDGE, opacity: 0.85,
+      {box ? flakes.slice(0, box.width < 480 ? 6 : 12).map((f, i) => (
+        <Animated.View key={i} style={{ position: 'absolute', top: -10, left: `${f.left}%`, width: f.r * 2, height: f.r * 2, borderRadius: f.r, backgroundColor: SNOW, borderWidth: C.dark ? 0 : 0.5, borderColor: SNOW_EDGE, opacity: 0.7,
           animationName: { from: { transform: [{ translateY: 0 }, { translateX: 0 }] }, to: { transform: [{ translateY: box.height + 20 }, { translateX: f.sway }] } }, animationDuration: `${f.sec}s`, animationDelay: `${f.wait}s`, animationIterationCount: 'infinite', animationTimingFunction: 'linear' }} />
       )) : null}
     </View>

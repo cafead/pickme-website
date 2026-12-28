@@ -1,16 +1,17 @@
 // The customer's points: the total, every line, and how points work.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Btn, Card, Empty, Field, Icons as I, Row, Txt } from '../../ui';
 import { S } from '../../core/theme';
 import { adLabel, dayOf, rs } from '../../core/format';
 import { post } from './client';
-import { useShop } from './store';
+import { loadAccount, useShop } from './store';
 import { pointsRules } from './rules';
 import { Head, Notice, Page, site } from './Stage';
 import { Ticks } from './parts';
 
 export default function Points({ push, back }) {
+  useEffect(() => { loadAccount(); }, []);
   const { account } = useShop();
   return (
     <Page title="Pick Me points" back={back} push={push}>
@@ -32,7 +33,7 @@ function Mine({ c, account, push }) {
     <>
       <Card style={{ gap: S.xs }}>
         <Txt t="hero">{p.balance} points</Txt><Txt c="soft">Worth {rs(p.balance * one)} off a later order.</Txt>
-        {p.next && p.balance ? <Txt t="small" c="soft">{p.next.amount} of them end on {adLabel(dayOf(p.next.exp))}.</Txt> : null}
+        {p.next && p.balance ? <Txt t="small" c="soft">{p.next.amount} of them end on {adLabel(dayOf(p.next.exp))} {dayOf(p.next.exp).slice(0, 4)}.</Txt> : null}
         {account.canSpend ? null : <Txt t="small" c="warn">Staff have to confirm this phone number once at the counter before the points can be spent.</Txt>}
       </Card>
       {list.length ? <Card>{(all ? list : list.slice(0, 8)).map((l, n, shown) => <Row key={`${l.at}${n}`} title={l.what} sub={[l.order, adLabel(dayOf(l.at)), l.note].filter(Boolean).join(', ')} value={`${l.amount > 0 ? '+' : ''}${l.amount}`} last={n === shown.length - 1} />)}{list.length > 8 && !all ? <Btn kind="quiet" title={`Show all ${list.length}`} onPress={() => setAll(true)} /> : null}</Card> : null}

@@ -44,7 +44,7 @@ function Form({ c, push, navigation }) {
   // The spot chosen on the map page.
   useEffect(() => { if (s.picked && s.picked.for === 'checkout') { setPin(s.picked.pin); set({ picked: null }); } }, [s.picked]);
   useEffect(() => { if (wheel && wheel.open && !wheel.open.used) setSpin(wheel.open); }, [wheel]);
-  useEffect(() => { ask('/api/pay/fonepay/available').then((r) => setFonepay(Boolean(r.customers))).catch(() => {}); }, []);
+  useEffect(() => { loadAccount(); ask('/api/pay/fonepay/available').then((r) => setFonepay(Boolean(r.customers))).catch(() => {}); }, []);
   // Delivery right now: off, or every rider busy.
   useEffect(() => { if (f.type === 'delivery') ask(`/api/delivery/estimate${pin ? `?lat=${pin.lat}&lng=${pin.lng}` : ''}`).then(setEst).catch(() => {}); }, [f.type, pin]);
 

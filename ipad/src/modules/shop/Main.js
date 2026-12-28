@@ -30,7 +30,7 @@ function Tabs({ value, onChange }) {
   const open = orders.filter((o) => !finished(o)).length;
   if (!phone) return <Seg options={TABS.map(([id, t]) => [id, id === 'orders' && open ? `${t} (${open})` : t])} value={value} onChange={onChange} />;
   return (
-    <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card, paddingBottom: S.sm }}>
+    <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card, paddingBottom: S.sm, paddingHorizontal: S.xs }}>
       {TABS.map(([id, t, Icon]) => <Press key={id} onPress={() => onChange(id)} label={open && id === 'orders' ? `${t}, ${open} open` : t} role="tab" state={{ selected: value === id }} style={{ flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: S.xxs }}><Icon size={21} color={value === id ? C.goldText : C.faint} /><Txt t="tiny" c={value === id ? 'goldText' : 'faint'} numberOfLines={1}>{t}</Txt>{id === 'orders' && open ? <View style={{ position: 'absolute', top: 2, right: 8 }}><Badge n={open} /></View> : null}</Press>)}
     </View>
   );

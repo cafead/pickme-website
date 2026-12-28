@@ -14,7 +14,7 @@ export default function Me({ c, push, setTab }) {
   const { account, cfg } = useShop();
   const me = account && account.me; const p = account && account.points;
   const L = c.loyalty || {}; const R = c.referral || {};
-  const sub = { points: me && p ? `${p.balance} points, ${rs(p.balance * (Number(L.rupeesPerPoint) || 1))} off` : 'Check them by phone number', refer: `Friends get ${rs(R.welcome || 100)} off, you get points`, security: 'Password, phone and deleting the account', help: 'The cafe usually replies in a few minutes' };
+  const sub = { points: me && p ? `${p.balance} points, ${rs(p.balance * (Number(L.rupeesPerPoint) || 1))} off` : me ? 'See them and how they work' : 'Check them by phone number', refer: `Friends get ${rs(R.welcome || 100)} off, you get points`, security: 'Password, phone and deleting the account', help: 'The cafe usually replies in a few minutes' };
   const hidden = { points: cfg && !cfg.points, refer: R.on === false, faq: !faqOf(c).length };
   const rows = meRows(c, Boolean(me)).filter((r) => !hidden[r.id]);
   const out = async () => { if (await ask('Sign this customer out?', 'You stay signed in to Pick Me Owner. The basket and the orders made here stay on this iPad.', 'Sign out', { no: 'Stay' })) signOut(); };

@@ -33,7 +33,7 @@ export default function Item({ params, push, back }) {
     <Page title={it.name} back={back} push={push} foot={
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
         <Stepper value={qty} min={1} max={50} onChange={(n) => { tick(); setQty(n); }} label={it.name} />
-        <View style={{ flex: 1 }}><Btn kind="main" icon={I.ShoppingBasket} disabled={off} title={off ? 'Cannot be ordered today' : `Add to the basket, ${rs(line.price * qty)}`} onPress={() => { addToCart(line); toast(`${qty} × ${it.name} added`); back(); }} testID="add" /></View>
+        <View style={{ flex: 1 }}><Btn kind="main" icon={I.ShoppingBasket} disabled={off} title={off ? 'Cannot be ordered today' : `Add for ${rs(line.price * qty)}`} onPress={() => { addToCart(line); toast(`${qty} × ${it.name} added`); back(); }} testID="add" /></View>
       </View>}>
       <Columns share={1} at={700}
         left={<Photo uri={it.image} px={960} style={{ width: '100%', aspectRatio: 4 / 3 }} />}

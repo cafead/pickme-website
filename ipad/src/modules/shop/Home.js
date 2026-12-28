@@ -22,7 +22,7 @@ export default function Home({ c, push, setTab }) {
     <>
       {open.notice ? <Notice tone="bad" title={open.notice} text={open.text} /> : null}
       <Hero c={c} open={open} setTab={setTab} push={push} />
-      {wheel && wheel.on && wheel.rules === 'discount' ? <Card pad={S.md}><Row last icon={I.Gift} title="Spin at the cafe" sub="Santa's magical wheel: every spin wins a discount on the bill. Spin before you pay." onPress={() => push('spin')} testID="cafe-spin" /></Card> : null}
+      {wheel && wheel.on && wheel.rules === 'discount' ? <Card pad={S.md}><Row last icon={I.Gift} title="Spin at the cafe" sub="Every spin wins a discount on the bill" onPress={() => push('spin')} testID="cafe-spin" /></Card> : null}
       {usual ? <Card pad={S.md}><Row last icon={I.RefreshCw} title="Order my usual" sub={itemsText(usual)} value={rs(lineSum(usual))} onPress={() => { usual.forEach(addToCart); push('checkout'); }} testID="usual" /></Card> : null}
       {shows('events') ? <Events c={c} push={push} /> : null}
       <Favourites c={c} push={push} />
@@ -53,7 +53,7 @@ function Hero({ c, open, setTab, push }) {
       </View>
       <Grid min={phone ? 100 : 200} gap={S.md}>
         <Way icon={I.Utensils} title="Menu" onPress={() => setTab('menu')} />
-        <Way icon={I.Cake} title="Order a cake" onPress={() => setTab('cakes')} />
+        <Way icon={I.Cake} title="Cakes" onPress={() => setTab('cakes')} />
         <Way icon={I.CalendarDays} title="Book a table" onPress={() => push('book')} />
       </Grid>
       {k.show !== false && k.title ? <Card pad={S.md} onPress={() => setTab('cakes')} label={k.title} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}><Photo uri={k.image} px={160} style={{ width: 72, height: 72 }} /><View style={{ flex: 1 }}><Txt t="tiny" c="goldText">{k.label}</Txt><Txt t="strong">{k.title}</Txt><Txt t="small" c="soft">{k.text}</Txt></View><I.ChevronRight size={18} color={C.faint} /></Card> : null}

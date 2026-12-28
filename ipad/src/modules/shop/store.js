@@ -64,12 +64,12 @@ export async function signedIn(answer) {
   keepToken(answer.token);
   await loadAccount();
   const me = state.account && state.account.me;
-  if (me) set({ profile: { ...state.profile, name: state.profile.name || me.name || '', phone: state.profile.phone || me.phone || '', address: state.profile.address || me.address || '' } });
+  if (me) set({ profile: { ...state.profile, name: me.name || state.profile.name, phone: me.phone || state.profile.phone, address: state.profile.address || me.address || '' } });
 }
 export async function signOut() {
   await api.post('/api/account/logout', {}, { always: true }).catch(() => {});
   keepToken('');
-  set({ account: null });
+  set({ account: null, profile: { ...state.profile, name: '', phone: '' } });
 }
 export function setMe(me) { if (me) set({ account: { ...state.account, me } }); }
 export async function saveMe(body) { const r = await api.patch('/api/account/me', { ...body, device: state.device }); if (r.token) keepToken(r.token); setMe(r.me); return r; }
