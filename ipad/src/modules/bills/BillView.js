@@ -89,7 +89,7 @@ function Cancel({ b, open, onClose }) {
   // Cash that lies in the drawer that is open now simply comes off again; every other paid bill needs the answer.
   const points = Boolean(b.asPoints); // its order was cancelled and the money became points: nothing can go back a second time
   const plain = b.unpaid || points || (!b.orderId && isCash(b.payment) && drawer && (b.paidAt || b.at) >= drawer.openedAt);
-  const save = async () => { setBusy(true); try { await post(`/api/admin/bills/${encodeURIComponent(b.id)}/cancel`, { reason: why.trim(), ...(points ? { back: 'no' } : plain ? {} : { back }) }); toast(`Bill ${b.no} is cancelled.`); again(b.id); onClose(); } catch (e) { toast(e.message, 'bad'); } setBusy(false); };
+  const save = async () => { setBusy(true); try { await post(`/api/admin/bills/${encodeURIComponent(b.id)}/cancel`, { reason: why.trim(), ...(points ? { back: 'no' } : plain ? {} : { back }) }); toast(`Bill ${b.no} is cancelled.`); again(b.id, b.no); onClose(); } catch (e) { toast(e.message, 'bad'); } setBusy(false); };
   const then = plain || !back ? '' : back === 'no' ? (b.orderId ? 'Only this bill goes. The order stays paid and can get a new bill.' : 'Nothing comes off the drawer.') : `${back === 'cash' ? `${rs(b.total)} comes off the cash that should be in the drawer.` : `${rs(b.total)} comes off the money paid online.`}${b.orderId ? ' The order is not paid any more, and can get a new bill.' : ''}`;
   return (
     <Sheet open={open} onClose={onClose} title={`Cancel bill ${b.no}`}>

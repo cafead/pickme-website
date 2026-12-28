@@ -12,7 +12,7 @@ export const billPath = (id) => `/api/desk/bills/${encodeURIComponent(id)}`;
 export const useDayBills = (day) => useLive(`/api/desk/bills?date=${day}`, 20);
 // The set-up and the website's content: both are needed to draw a paper.
 export function usePaper() { const setup = useLive(SETUP, 120); const web = useContent(300); return { setup, web, ready: Boolean(setup.data && web.data) }; }
-export const again = (id) => refresh('/api/desk/bills', '/api/desk/bills-summary', '/api/desk/orders', '/api/desk/tabs', '/api/desk/cash', '/api/desk/bank', '/api/desk/summary', '/api/admin/summary', ...(id ? [billPath(id)] : []));
+export const again = (...ids) => refresh('/api/desk/bills', '/api/desk/bills-summary', '/api/desk/orders', '/api/desk/tabs', '/api/desk/cash', '/api/desk/bank', '/api/desk/summary', '/api/admin/summary', ...ids.filter(Boolean).map(billPath)); // a bill page may be open by its id or its number
 
 export const isCash = (m) => /cash/i.test(m || '');
 export const isFonepay = (m) => /fone/i.test(m || '');
