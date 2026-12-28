@@ -13,7 +13,7 @@ import { Num } from './LineEdit';
 import Beside from './Beside';
 
 // Why a line is not in the stock, as long as its question is open.
-const notIn = (l, c) => (l.skip ? '' : c && c.per ? `Not added to the stock: how many ${manyOf(l.supplyUnit)} are in one ${l.unit || 'of these'} is not written` : !l.supplyId && c && c.maybe ? `Not added to the stock: is it ${c.maybe.supplyName}?` : '');
+const notIn = (l, c) => (l.skip ? '' : c && c.per ? `Not added to the stock: how many ${manyOf(l.supplyUnit)} are in one ${l.unit || 'of these'} is not written.` : !l.supplyId && c && c.maybe ? `Not added to the stock: is it ${c.maybe.supplyName}?` : '');
 const HOW = { cash: 'Cash of the cafe', online: 'Online' };
 export default function Saved({ b, push, reload, onAddPhoto }) {
   const [pay, setPay] = useState(false); const [due, setDue] = useState(false); const c = (b.checks || {}).lines || {};

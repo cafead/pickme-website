@@ -72,7 +72,7 @@ module.exports = function watch(x) {
     res.json({
       from, to, today, bills: bills.length, sales: Math.round(bills.filter((b) => !b.cancelled).reduce((n, b) => n + b.total, 0)), kinds: tally(mine), usual, per100: Object.fromEntries(KINDS.map((k) => [k, by100(mine.filter((e) => e.kind === k).length, bills.length)])),
       people: [...people.values()].map((p) => ({ ...p, sales: Math.round(p.sales), off: Math.round(p.off), per100: p.bills >= 10 ? by100(p.n, p.bills) : null, usual: (oldBy[p.name] || 0) >= 30 ? by100(old.filter((e) => e.name === p.name).length, oldBy[p.name]) : null })).sort((a, b) => b.look - a.look || b.n - a.n || b.bills - a.bills),
-      days, isNew: list.filter((e) => e.isNew).length, total: mine.length, rows: mine.slice(0, 600), rules: rules(), staffLimit: Number(BILLS.SETUP().maxDiscount) || 0,
+      days, isNew: list.filter((e) => e.isNew).length, total: mine.length, rows: req.query.all === '1' ? mine : mine.slice(0, 600), rules: rules(), staffLimit: Number(BILLS.SETUP().maxDiscount) || 0,
     });
   });
   app.get('/api/admin/watch/count', admin, (req, res) => res.json({ count: all(true).filter((e) => e.isNew).length }));

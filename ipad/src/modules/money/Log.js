@@ -12,7 +12,7 @@ const KIND = {
   cancel: ['Cancelled', I.CircleX, 'bad'], remove: ['Taken off', I.Minus, 'warn'], discount: ['Discounts', I.Percent, 'gold'], cash: ['Cash counts', I.Banknote, 'gold'],
   expense: ['Expenses', I.ShoppingBasket, 'gold'], payout: ['Expenses', I.ShoppingBasket, 'gold'], deposit: ['Deposits', I.Landmark, 'blue'], handover: ['Cash to you', I.HandCoins, 'ok'], stock: ['Stock', I.Package, 'gold'],
 };
-const plain = (t) => String(t || '').replace(/,? supplier bill SB-\d+-\d+/g, ', supplier bill'); // the server's own numbers mean nothing to her
+const plain = (t) => String(t || '').replace(/:? SB-\d+-\d+( Supplier bill)?/gi, '').replace(/,? supplier bill SB-\d+-\d+/g, ', supplier bill'); // the server's own numbers mean nothing to her
 const look = (k) => KIND[k] || ['Other', I.Info, 'gold'];
 export default function Log({ params = {}, back }) {
   const [day, setDay] = useDay(params.day); const [kind, setKind] = useState('money');

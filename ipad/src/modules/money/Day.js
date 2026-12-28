@@ -10,6 +10,7 @@ import { adLabel, bsLabel, dayName, plural, rs, time, today, weekday } from '../
 import { act, Btn, Card, Columns, Empty, IconBtn, Line, Load, Pill, Row, Screen, Section, Split, Txt } from '../../ui';
 import I from './icons';
 import { NUM, apart, changedAfter, dayPath, exact, movesOf, over, startName, useDay } from './data';
+import { payColours } from '../bills/data';
 import DayPick from './DayPick';
 import EntrySheet from './Entry';
 import Moves from './Moves';
@@ -22,7 +23,7 @@ function Sales({ d }) {
   return (
     <Section title="Sales">
       <View><Txt t="hero">{rs(sum.total)}</Txt><Txt c="soft">{plural(sum.bills, 'paid bill')}{kinds.length ? `: ${kinds.map(([k, w]) => `${sum.byType[k]} ${w.toLowerCase()}`).join(', ')}` : ''}</Txt></View>
-      <Split parts={Object.entries(sum.byPayment).map(([name, value]) => ({ name, value }))} />
+      <Split parts={Object.entries(sum.byPayment).map(([name, value]) => ({ name, value }))} order={payColours(Object.keys(sum.byPayment))} />
       {sum.discount || sum.deliveryFees || sum.cancelled ? <Line /> : null}
       {sum.discount ? <Fact name="Discounts given" value={rs(sum.discount)} /> : null}
       {sum.deliveryFees ? <Fact name="Delivery fees, inside the sales" value={rs(sum.deliveryFees)} /> : null}

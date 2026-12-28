@@ -1,6 +1,6 @@
 // Quick counting: one thing at a time, big enough to use while walking with the iPad in one hand. Every number is saved as
 // she goes on to the next; without internet it waits on the iPad.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Delete from 'lucide-react-native/icons/delete';
 import { S, R, T, useC } from '../../core/theme';
