@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
@@ -8,7 +8,7 @@ import { useFonts } from 'expo-font';
 import { Image } from 'expo-image';
 import { CormorantGaramond_600SemiBold } from '@expo-google-fonts/cormorant-garamond/600SemiBold';
 import { CormorantGaramond_500Medium_Italic } from '@expo-google-fonts/cormorant-garamond/500Medium_Italic';
-import { SERIF, S, ThemeProvider, useC } from './src/core/theme';
+import { S, ThemeProvider, useC } from './src/core/theme';
 import { SessionProvider, useSession } from './src/core/session';
 import { CoverProvider, useLock } from './src/core/lock';
 import { appear } from './src/core/motion';
@@ -19,7 +19,8 @@ import Shell from './src/nav';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 watch();
 
-const Mark = ({ size }) => <Image source={require('./assets/logo.png')} style={{ width: size, height: size }} contentFit="contain" accessibilityLabel="Pick Me" />;
+// In the button's gold: two golds side by side look like a mistake.
+const Mark = ({ size }) => { const C = useC(); return <Image source={require('./assets/logo.png')} tintColor={C.goldFill} style={{ width: size, height: size }} contentFit="contain" accessibilityLabel="Pick Me" />; };
 
 function SignIn() {
   const C = useC();
@@ -38,7 +39,7 @@ function SignIn() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: S.xl, gap: S.xl }} keyboardShouldPersistTaps="handled">
-        <View style={{ alignItems: 'center', gap: S.md }}><Mark size={120} /><Text accessibilityRole="header" style={{ fontFamily: SERIF, fontSize: 40, color: C.ink, textAlign: 'center' }}>Welcome to your cafe</Text><Txt c="soft" center>Sign in once. After that, only your finger opens it.</Txt></View>
+        <View style={{ alignItems: 'center', gap: S.md }}><Mark size={120} /><Txt t="title" accessibilityRole="header" center>Welcome to your cafe</Txt><Txt c="soft" center>Sign in once. After that, only your finger opens it.</Txt></View>
         <Card pad={S.xl} style={{ width: 440, maxWidth: '100%', gap: S.lg }}>
           {why ? <Txt t="small" c="warn">{why}</Txt> : null}
           <Field label="Login ID" hint="Leave it empty for Arpana's own login" value={id} onChangeText={setId} autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username" returnKeyType="next" onSubmitEditing={() => second.current && second.current.focus()} testID="login-id" />
@@ -55,7 +56,7 @@ function Cover({ lock }) {
   return (
     <Animated.View entering={appear} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: S.lg }}>
       <Mark size={150} />
-      {lock.locked ? <><Text style={{ fontFamily: SERIF, fontSize: 32, color: C.ink }}>Your cafe is waiting</Text><Btn kind="main" icon={I.FingerprintPattern} title="Open" onPress={lock.open} testID="unlock" />{lock.note ? <Txt t="small" c="soft">{lock.note}</Txt> : null}</> : null}
+      {lock.locked ? <><Txt t="title" center>Your cafe is waiting</Txt><Btn kind="main" icon={I.FingerprintPattern} title="Open" onPress={lock.open} testID="unlock" />{lock.note ? <Txt t="small" c="soft">{lock.note}</Txt> : null}</> : null}
     </Animated.View>
   );
 }

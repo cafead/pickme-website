@@ -10,7 +10,7 @@ const LIGHT = {
   ink: '#211A13', soft: '#5E5448', faint: '#7D7264',
   gold: '#A87A1E', goldText: '#80590F', goldSoft: '#F7EED9', onGold: '#FFFFFF', goldFill: '#8E6512',
   ok: '#22724A', okSoft: '#E4F3EA', bad: '#B23A26', badSoft: '#FBE9E4', warn: '#8F5B08', warnSoft: '#FBEFD6', blue: '#2B5FA8', blueSoft: '#E6EEF9',
-  shade: 'rgba(33,26,19,0.38)', edge: '#EAE4D8', photo: 1,
+  shade: 'rgba(33,26,19,0.38)', edge: '#EAE4D8', photo: 1, paper: 1,
   knob: '#FFFFFF', onInk: '#FFFFFF', okOnInk: '#9AD8B4', badOnInk: '#F0A08F', bar: '#E3CD9C',
   series: ['#A87A1E', '#128463', '#7A5AA6', '#C2583B'], before: '#B9B0A2', grid: '#EFEAE0',
 };
@@ -24,7 +24,7 @@ const DARK = {
   ink: '#E6E8E3', soft: '#B1BAB2', faint: '#8A968E',
   gold: '#CDA557', goldText: '#DDBD7C', goldSoft: '#2C2A19', onGold: '#17150C', goldFill: '#CDA557',
   ok: '#86BF9F', okSoft: '#1A3428', bad: '#DD9382', badSoft: '#3A2520', warn: '#DDB26C', warnSoft: '#342C19', blue: '#9BB9DA', blueSoft: '#1B2C39',
-  shade: 'rgba(3,8,6,0.62)', photo: 0.88,
+  shade: 'rgba(3,8,6,0.62)', photo: 0.88, paper: 0.72,
   knob: '#FFFFFF', onInk: '#FFFFFF', okOnInk: '#9AD8B4', badOnInk: '#F0A08F', bar: '#5A4A2C',
   series: ['#B98A2A', '#3A9C80', '#9374C9', '#D06A4A'], before: '#64716A', grid: '#1E2B25',
 };
@@ -41,11 +41,16 @@ export const T = {
   title: { fontFamily: SERIF, fontSize: 36, lineHeight: 42 },
   hero: { fontSize: 44, lineHeight: 52, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -1 },
   figure: { fontSize: 24, lineHeight: 30, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.4 },
+  figureSmall: { fontSize: 20, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.2 }, // several beside each other
+  name: { fontFamily: SERIF, fontSize: 28, lineHeight: 34 }, // the app's own name, an idea's name
+  quote: { fontFamily: SERIF_ITALIC, fontSize: 25, lineHeight: 32 },
+  lead: { fontSize: 18, lineHeight: 26 }, // the first words of something to read
   head: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   body: { fontSize: 16, lineHeight: 22 },
   strong: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
   small: { fontSize: 14, lineHeight: 19 },
   tiny: { fontSize: 12, lineHeight: 16 },
+  side: { fontSize: 15, lineHeight: 20 }, tab: { fontSize: 11, lineHeight: 14 }, // the list at the left, wide and narrow
 };
 
 const Ctx = createContext(null);

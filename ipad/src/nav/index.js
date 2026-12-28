@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, View, useWindowDimensions, Pressable, Platform 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, NavigationIndependentTree, StackActions, CommonActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { S, R, T, SERIF, useC } from '../core/theme';
+import { S, R, T, useC } from '../core/theme';
 import { Active, useLive } from '../core/live';
 import { Guard, setWhere } from '../core/crash';
 import { Badge, Empty, IconBtn, ToastHost, Words, Icons as I } from '../ui';
@@ -69,7 +69,7 @@ function Item({ mod, on, onPress }) {
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={n ? `${mod.name}, ${n} waiting` : mod.name} accessibilityState={{ selected: on }} testID={`nav-${mod.id}`}
       style={({ pressed, hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 44, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: on ? C.goldSoft : pressed || hovered ? C.sunk : 'transparent' })}>
       <Icon size={20} color={on ? C.goldText : C.soft} strokeWidth={1.9} />
-      <Words style={[T.body, { flex: 1, fontSize: 15, fontWeight: on ? '600' : '500', color: on ? C.goldText : C.ink }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{mod.name}</Words><Badge n={n} tone={red ? 'bad' : 'gold'} />
+      <Words style={[T.side, { flex: 1, fontWeight: on ? '600' : '500', color: on ? C.goldText : C.ink }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{mod.name}</Words><Badge n={n} tone={red ? 'bad' : 'gold'} />
     </Pressable>
   );
 }
@@ -77,18 +77,19 @@ function Item({ mod, on, onPress }) {
 // it is another one, and "All" for the whole list.
 const MOST = ['home', 'orders', 'billing', 'chats', 'money'].map((id) => MODULES.find((m) => m.id === id));
 const REST = MODULES.filter((m) => !MOST.includes(m) && !m.hidden);
-const NAMES = { notices: 'Alerts', orders: 'Orders' };
+// Short names, where the first word of a part's name would not say which one it is.
+const NAMES = { notices: 'Alerts', ask: 'Claude', requests: 'Requests', ideas: 'Ideas', shop: 'Guest view', photos: 'Photos', studio: 'Studio', site: 'Website', paper: 'Paper', supplierbills: 'Suppliers', walk: '3D cafe', newcafe: 'New cafe' };
 function Tab({ name, label, icon: Icon, on, n, red, onPress, testID }) {
   const C = useC();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={n ? `${label || name}, ${typeof n === 'number' ? `${n} waiting` : 'something waits'}` : label || name} accessibilityState={{ selected: on }} testID={testID}
       style={({ pressed, hovered }) => ({ alignItems: 'center', justifyContent: 'center', gap: S.xs, minHeight: 56, paddingVertical: S.xs, borderRadius: R.md, backgroundColor: on ? C.goldSoft : pressed || hovered ? C.sunk : 'transparent' })}>
       <View><Icon size={22} color={on ? C.goldText : C.soft} strokeWidth={1.9} />{n ? <View style={{ position: 'absolute', top: -S.xs, right: -S.xs, width: 10, height: 10, borderRadius: R.pill, backgroundColor: red ? C.bad : C.gold, borderWidth: 2, borderColor: on ? C.goldSoft : C.side }} /> : null}</View>
-      <Words style={[T.tiny, { fontSize: 11, lineHeight: 14, fontWeight: on ? '600' : '500', color: on ? C.goldText : C.soft, textAlign: 'center' }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{name}</Words>
+      <Words style={[T.tab, { fontWeight: on ? '600' : '500', color: on ? C.goldText : C.soft, textAlign: 'center' }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{name}</Words>
     </Pressable>
   );
 }
-function PartTab({ mod, on, onPress }) { const n = useCount(mod); const red = useRed(mod); return <Tab name={NAMES[mod.id] || mod.name.split(' ')[0]} label={mod.name} icon={mod.icon} n={n} red={red} on={on} onPress={onPress} testID={`nav-${mod.id}`} />; }
+function PartTab({ mod, on, onPress }) { const n = useCount(mod); const red = useRed(mod); return <Tab name={NAMES[mod.id] || mod.short || mod.name.split(' ')[0]} label={mod.name} icon={mod.icon} n={n} red={red} on={on} onPress={onPress} testID={`nav-${mod.id}`} />; }
 function AllTab({ onPress }) { let any = false; for (const m of REST) if (useCount(m)) any = true; return <Tab name="All" label="Show every part of the app" icon={I.PanelLeft} n={any} onPress={onPress} testID="side-toggle" />; } // eslint-disable-line react-hooks/rules-of-hooks
 function Rail({ at, go, onOpen }) {
   const C = useC();
@@ -106,17 +107,26 @@ function Rail({ at, go, onOpen }) {
 }
 function Side({ at, go, onToggle }) {
   const C = useC();
+  // The part she is in stays in sight, also when a link or a card on the homepage opened it.
+  const scroll = useRef(null); const places = useRef({}); const box = useRef({ y: 0, h: 0 }); const shown = useRef('');
+  const show = () => {
+    const mod = MODULES.find((m) => m.id === at); const p = places.current; const b = box.current;
+    if (shown.current === at || !mod || !b.h || p[mod.group] === undefined || p[at] === undefined) return;
+    shown.current = at; const y = p[mod.group] + p[at];
+    if (y < b.y || y + 44 > b.y + b.h) scroll.current.scrollTo({ y: Math.max(0, y - b.h / 2), animated: false });
+  };
+  useEffect(show, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <SafeAreaView edges={['top', 'left', 'bottom']} style={{ width: FULL, backgroundColor: C.side, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: C.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', height: 64, paddingLeft: S.xl - S.xs, paddingRight: S.md }}>
-        <Words style={{ flex: 1, fontFamily: SERIF, fontSize: 28, color: C.goldText }} numberOfLines={1} maxFontSizeMultiplier={1.2}>Pick Me</Words>
+        <Words style={[T.name, { flex: 1, color: C.goldText }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>Pick Me</Words>
         <IconBtn icon={I.PanelLeft} label="Make the list narrow" onPress={onToggle} testID="side-toggle" />
       </View>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: S.sm, paddingBottom: S.xl, gap: S.xxs }}>
+      <ScrollView ref={scroll} onLayout={(e) => { box.current.h = e.nativeEvent.layout.height; show(); }} onScroll={(e) => { box.current.y = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: S.sm, paddingBottom: S.xl, gap: S.xxs }}>
         {GROUPS.map((grp) => {
           const list = MODULES.filter((m) => m.group === grp.id && !m.hidden);
           if (!list.length) return null;
-          return <View key={grp.id} style={{ gap: S.xxs, marginTop: grp.name ? S.lg : 0 }}>{grp.name ? <Words accessibilityRole="header" style={[T.tiny, { color: C.faint, fontWeight: '600', paddingHorizontal: S.md, paddingBottom: S.xs }]}>{grp.name}</Words> : null}{list.map((m) => <Item key={m.id} mod={m} on={at === m.id} onPress={() => go(m.id)} />)}</View>;
+          return <View key={grp.id} onLayout={(e) => { places.current[grp.id] = e.nativeEvent.layout.y; show(); }} style={{ gap: S.xxs, marginTop: grp.name ? S.lg : 0 }}>{grp.name ? <Words accessibilityRole="header" style={[T.tiny, { color: C.faint, fontWeight: '600', paddingHorizontal: S.md, paddingBottom: S.xs }]}>{grp.name}</Words> : null}{list.map((m) => <View key={m.id} onLayout={(e) => { places.current[m.id] = e.nativeEvent.layout.y; show(); }}><Item mod={m} on={at === m.id} onPress={() => go(m.id)} /></View>)}</View>;
         })}
       </ScrollView>
     </SafeAreaView>

@@ -2,6 +2,8 @@ import { BS } from './bs';
 
 const NP = 345 * 60e3; // Nepal is UTC+5:45, wherever the iPad is
 export const rs = (n) => { const v = Math.round(Number(n) || 0); return `${v < 0 ? '-' : ''}Rs\u00a0${Math.abs(v).toLocaleString('en-IN')}`; };
+// To the paisa when there are some (Rs 160.75), so that parts and their sum agree on one page.
+export const exact = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; if (Number.isInteger(v)) return rs(v); return `${v < 0 ? '-' : ''}Rs\u00a0${Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };
 // A typed number: commas only part the thousands ("1,250", "1,25,000"). Not a number gives NaN, an empty box too.
 export const numOf = (t) => { const s = String(t ?? '').replace(/[,\s]/g, ''); return s ? Number(s) : NaN; };
 export const num = (n) => Math.round(Number(n) || 0).toLocaleString('en-IN');

@@ -1,6 +1,6 @@
 // The app's own building blocks. Every screen is made of these, so the whole app looks and behaves as one (DESIGN.md).
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image as RNImage, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActionSheetIOS, ActivityIndicator, Alert, Image as RNImage, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View, findNodeHandle } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Image as Photo } from 'expo-image';
@@ -12,7 +12,7 @@ import { OUT, appear, enter } from '../core/motion';
 import { imageUrl } from '../core/api';
 import { useOffline } from '../core/live';
 import { ago } from '../core/format';
-import { From, Nav } from '../nav/context';
+import { From, Nav, useNav } from '../nav/context';
 import * as I from './icons';
 
 /* ---------- words ---------- */
@@ -223,6 +223,22 @@ export function Seg({ options, value, onChange, style, small }) {
     </View>
   );
 }
+// The one row over a long list: the search, and a button that opens a panel with what is changed rarely (a gold dot when
+// something is chosen there). <Filters value={q} onChange={setQ} set={kind !== 'all'} onClear={…}><FilterGroup label="Kind"><Chips … /></FilterGroup></Filters>
+export function Filters({ value, onChange, placeholder, set, onClear, title = 'What to show', children, style, testID = 'filter' }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: S.sm }, style]}>
+      {onChange ? <SearchBox value={value} onChange={onChange} placeholder={placeholder} style={{ flex: 1 }} /> : null}
+      <IconBtn icon={I.SlidersHorizontal} label={set ? 'Filter, something is chosen' : 'Filter'} on={Boolean(set)} dot={Boolean(set)} onPress={() => setOpen(true)} testID={testID} />
+      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
+        {children}
+        {set && onClear ? <Btn title="Show everything" onPress={() => { onClear(); setOpen(false); }} style={{ alignSelf: 'flex-start' }} testID={`${testID}-clear`} /> : null}
+      </Sheet>
+    </View>
+  );
+}
+export const FilterGroup = ({ label, children }) => <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>{label}</Txt>{children}</View>;
 // Filter chips that wrap to more lines.
 export function Chips({ options, value, onChange, style, many }) {
   const C = useC();
@@ -247,6 +263,43 @@ export function Toggle({ title, note, value, onChange, last, disabled }) {
 }
 export function Stepper({ value, onChange, min = 0, max = 9999, label }) {
   return <View style={{ flexDirection: 'row', alignItems: 'center' }}><IconBtn icon={I.Minus} label={`Less ${label || ''}`} disabled={value <= min} onPress={() => onChange(Math.max(min, value - 1))} /><Txt t="strong" center style={{ minWidth: 34, fontVariant: ['tabular-nums'] }}>{value}</Txt><IconBtn icon={I.Plus} label={`More ${label || ''}`} disabled={value >= max} onPress={() => onChange(Math.min(max, value + 1))} /></View>;
+}
+
+// "More": things that are done rarely, in the iPad's own small menu beside the button. items: [{ title, onPress, icon, bad, disabled }]
+export function MoreBtn({ items, label = 'More', icon = I.Ellipsis, style, testID = 'more' }) {
+  const C = useC();
+  const here = useRef(null); const [at, setAt] = useState(null);
+  const list = items.filter(Boolean); if (!list.length) return null;
+  const open = () => {
+    if (Platform.OS !== 'ios') { here.current.measureInWindow((x, y, w, h) => setAt({ x: x + w, y: y + h })); return; }
+    ActionSheetIOS.showActionSheetWithOptions({
+      options: [...list.map((i) => i.title), 'Cancel'], cancelButtonIndex: list.length, anchor: findNodeHandle(here.current), userInterfaceStyle: C.dark ? 'dark' : 'light',
+      destructiveButtonIndex: list.map((i, n) => (i.bad ? n : -1)).filter((n) => n >= 0), disabledButtonIndices: list.map((i, n) => (i.disabled ? n : -1)).filter((n) => n >= 0),
+    }, (n) => { if (list[n]) list[n].onPress(); });
+  };
+  return (
+    <View ref={here} collapsable={false} style={style}>
+      <IconBtn icon={icon} label={label} onPress={open} testID={testID} />
+      {at ? (
+        <Modal transparent visible onRequestClose={() => setAt(null)}><Raised>
+          <Pressable accessibilityLabel="Close the menu" onPress={() => setAt(null)} style={StyleSheet.absoluteFill} />
+          <MenuBox at={at}>{list.map((i, n) => <Row key={i.title} icon={i.icon} tone={i.bad ? 'bad' : undefined} title={i.title} last={n === list.length - 1} testID={i.testID} onPress={i.disabled ? undefined : () => { setAt(null); i.onPress(); }} />)}</MenuBox>
+        </Raised></Modal>) : null}
+    </View>
+  );
+}
+const MenuBox = ({ at, children }) => { const C = useC(); return <View style={{ position: 'absolute', top: at.y + S.xs, left: Math.max(S.sm, at.x - 280), width: 280, paddingHorizontal: S.lg, borderRadius: R.md, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, boxShadow: '0 6px 18px rgba(33,26,19,0.12)' }}>{children}</View>; };
+// Under every photo that can be changed: the same buttons with the same words. `has`: there is a photo. Leave out what is not possible.
+export function PhotoButtons({ has, name = 'the photo', busy, onChoose, onCamera, onMove, moving, onLink, onRemove }) {
+  const off = async () => { if (await ask('Take the photo off?', 'The place stays without a photo until you choose another one.', 'Take it off')) onRemove(); };
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}>
+      <Btn small icon={I.Image} title={has ? 'Change the photo' : 'Choose a photo'} label={`${has ? 'Change' : 'Choose'}: ${name}`} busy={busy} onPress={onChoose} testID="photo-choose" />
+      {onCamera ? <Btn small icon={I.Camera} title="Take a photo" disabled={busy} onPress={onCamera} /> : null}
+      {has && onMove ? <Btn small icon={I.Move} title={moving ? 'Done moving' : 'Move and zoom'} onPress={onMove} testID="photo-adjust" /> : null}
+      <MoreBtn label={`More for ${name}`} testID="photo-more" items={[onLink && { title: 'Use a web link', icon: I.Link, onPress: onLink, testID: 'photo-link' }, has && onRemove && { title: 'Take the photo off', icon: I.Trash2, bad: true, onPress: off, testID: 'photo-remove' }]} />
+    </View>
+  );
 }
 
 /* ---------- a panel over the screen ---------- */
@@ -303,7 +356,7 @@ export function toast(text, tone = 'ok') { last = { text, tone, at: Date.now() }
 // At the top, so it never lies over the buttons she wants to press next; in a sheet under its title.
 export function ToastHost({ under = 0 }) {
   const C = useC();
-  const [m, setM] = useState(null); const { width } = useWindowDimensions();
+  const [m, setM] = useState(null);
   React.useEffect(() => {
     say = [...say, setM];
     return () => { const top = say[say.length - 1] === setM; say = say.filter((f) => f !== setM); if (top && last && Date.now() - last.at < LASTS[last.tone] - 800 && say.length) say[say.length - 1](last); };
@@ -312,7 +365,7 @@ export function ToastHost({ under = 0 }) {
   if (!m) return null;
   const Icon = m.tone === 'bad' ? I.TriangleAlert : I.CircleCheck;
   return (
-    <SafeAreaView edges={under ? [] : ['top']} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: under + S.md, alignItems: !under && width >= 1000 ? 'flex-start' : 'center' }} /* beside a side column, whose title and sum stay readable */>
+    <SafeAreaView edges={under ? [] : ['top']} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: under + S.md, alignItems: 'center' }} /* never over Back at the left */>
       <Animated.View key={m.at} entering={appear}>
         <Pressable onPress={() => { last = null; setM(null); }} accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, maxWidth: 520, marginHorizontal: S.lg, backgroundColor: C.dark ? C.edge : C.ink, borderRadius: R.md, paddingHorizontal: S.lg, paddingVertical: S.md }}>
           <Icon size={18} color={m.tone === 'bad' ? C.badOnInk : C.okOnInk} /><Words style={[T.small, { color: C.onInk, fontWeight: '500', flexShrink: 1 }]}>{m.text}</Words>
@@ -325,14 +378,15 @@ export function ToastHost({ under = 0 }) {
 export async function act(run, ok) { try { const r = await run(); if (ok) toast(ok); return r === undefined || r === null ? true : r; } catch (e) { toast(e.message, 'bad'); return null; } }
 
 /* ---------- nothing yet, waiting, not working ---------- */
-export function Empty({ icon: Icon = I.Coffee, title, text, action, onAction, style }) {
+// `quiet`: the page's header already has this button, so it is not shown a second time here.
+export function Empty({ icon: Icon = I.Coffee, title, text, action, onAction, quiet, style }) {
   const C = useC();
   return (
     <View style={[{ alignItems: 'center', gap: S.sm, paddingVertical: S.xxl, paddingHorizontal: S.lg }, style]}>
-      <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center', marginBottom: S.xs }}><Icon size={26} color={C.goldText} strokeWidth={1.7} /></View>
+      <View style={{ marginBottom: S.xs }}><Icon size={28} color={C.faint} strokeWidth={1.6} /></View>
       <Txt t="head" center>{title}</Txt>
       {text ? <Txt t="small" c="soft" center style={{ maxWidth: 380 }}>{text}</Txt> : null}
-      {action ? <Btn title={action} onPress={onAction} style={{ marginTop: S.sm }} /> : null}
+      {action && !quiet ? <Btn title={action} onPress={onAction} style={{ marginTop: S.sm }} /> : null}
     </View>
   );
 }
@@ -363,17 +417,28 @@ export function Notice({ title, text, tone = 'warn', icon, action, onAction, chi
     </View>
   );
 }
-// White paper and design previews: a little dimmer in the dark version, with a thin edge so they stand on the page.
+// White paper and previews of white pages: clearly dimmer in the dark version, with a thin edge so they stand on the page.
 export function Dim({ children, style }) {
   const C = useC();
-  return <View style={[{ borderRadius: R.sm, overflow: 'hidden', borderWidth: C.dark ? 1 : StyleSheet.hairlineWidth, borderColor: C.edge }, C.dark && { opacity: C.photo }, style]}>{children}</View>;
+  return <View style={[{ borderRadius: R.sm, overflow: 'hidden', borderWidth: C.dark ? 1 : StyleSheet.hairlineWidth, borderColor: C.edge }, C.dark && { opacity: C.paper }, style]}>{children}</View>;
 }
 
 /* ---------- a whole screen ---------- */
+// At most two buttons with words stand in a heading under 900 points; the others go into one "More" by themselves.
+const flat = (x) => React.Children.toArray(x).flatMap((c) => (c && c.type === React.Fragment ? flat(c.props.children) : [c]));
+function fold(actions, room) {
+  if (room >= 900) return actions;
+  const all = flat(actions); const words = all.filter((c) => c.type === Btn);
+  if (words.length < 3) return actions;
+  const keep = [...words].sort((a, b) => (b.props.kind === 'main') - (a.props.kind === 'main')).slice(0, 2);
+  const rest = words.filter((c) => !keep.includes(c));
+  return <>{all.filter((c) => !rest.includes(c)).map((c, i) => React.cloneElement(c, { key: c.key || i }))}<MoreBtn items={rest.map(({ props: p }) => ({ title: p.title, icon: p.icon, bad: p.kind === 'bad', disabled: p.disabled || p.busy, onPress: p.onPress, testID: p.testID }))} /></>;
+}
 // Title at the top left (serif), a line under it, actions at the right. `back` shows the way back. Its content scrolls.
-export function Screen({ title, note, back, actions, children, scroll = true, live, wide, head, padded = true, testID, scrollRef, onScroll, wash }) {
+// `narrow`: a page that is one form or one list of facts, so that a label and its value stand near each other.
+export function Screen({ title, note, back, actions, children, scroll = true, live, wide, narrow, head, padded = true, testID, scrollRef, onScroll, wash }) {
   const C = useC();
-  const offline = useOffline();
+  const offline = useOffline(); const { width: room } = useNav();
   const lives = (Array.isArray(live) ? live : live ? [live] : []);
   const at = lives.map((l) => l.at).filter(Boolean).sort()[0];
   const [pull, setPull] = useState(false);
@@ -390,11 +455,11 @@ export function Screen({ title, note, back, actions, children, scroll = true, li
           <Txt t="title" accessibilityRole="header" numberOfLines={2}>{title}</Txt>
           {gone ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn" style={{ flexShrink: 1 }}>No internet. This is how it was {ago(new Date(at).toISOString())}.</Txt></View> : note ? <Txt t="small" c="soft">{note}</Txt> : null}
         </View>
-        {actions ? <Head.Provider value><View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}>{actions}</View></Head.Provider> : null}
+        {actions ? <Head.Provider value><View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}>{fold(actions, room)}</View></Head.Provider> : null}
       </View>
     </View>
   );
-  const width = { width: '100%', maxWidth: wide ? undefined : 1180, alignSelf: 'center' };
+  const width = narrow ? { width: '100%', maxWidth: 760 + S.xl * 2, alignSelf: 'flex-start' } : { width: '100%', maxWidth: wide ? undefined : 1180, alignSelf: 'center' };
   if (!scroll) return <View testID={testID} style={{ flex: 1, backgroundColor: C.bg, paddingHorizontal: padded ? S.xl : 0, paddingTop: S.lg }}><View style={padded ? null : { paddingHorizontal: S.xl }}>{top}{head}</View>{children}</View>;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

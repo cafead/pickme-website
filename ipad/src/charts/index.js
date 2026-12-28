@@ -8,7 +8,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Circle, Defs, Line as SLine, LinearGradient, Path, Stop } from 'react-native-svg';
 import { S, R, T, thin, useC } from '../core/theme';
 import { OUT } from '../core/motion';
-import { adLabel, h12, num, rs, rsShort, weekday } from '../core/format';
+import { adLabel, exact, h12, num, rs, rsShort, weekday } from '../core/format';
 
 const APath = Animated.createAnimatedComponent(Path);
 const useWidth = () => { const [w, setW] = useState(0); return [w, (e) => setW(Math.round(e.nativeEvent.layout.width))]; };
@@ -88,8 +88,8 @@ const BEAT = { from: { transform: [{ scale: 0.6 }], opacity: 0.5 }, to: { transf
 function Beat({ x, y, color, ring, still }) {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: x - 7, top: y - 7, width: 14, height: 14 }}>
-      {still ? null : <Animated.View style={{ position: 'absolute', width: 14, height: 14, borderRadius: 7, backgroundColor: color, animationName: BEAT, animationDuration: '2000ms', animationIterationCount: 'infinite', animationTimingFunction: 'ease-out' }} />}
-      <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: color, borderWidth: 2.5, borderColor: ring }} />
+      {still ? null : <Animated.View style={{ position: 'absolute', width: 14, height: 14, borderRadius: R.pill, backgroundColor: color, animationName: BEAT, animationDuration: '2000ms', animationIterationCount: 'infinite', animationTimingFunction: 'ease-out' }} />}
+      <View style={{ width: 14, height: 14, borderRadius: R.pill, backgroundColor: color, borderWidth: 2.5, borderColor: ring }} />
     </View>
   );
 }
@@ -98,7 +98,7 @@ function Tip({ x, w, title, rows }) {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: Math.max(0, Math.min(w - W, x > w / 2 ? x - W - 12 : x + 12)), width: W, padding: S.md, gap: S.xs, borderRadius: R.sm, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, boxShadow: '0 6px 18px rgba(33,26,19,0.12)' }}>
       <Text style={[T.tiny, { color: C.soft }]}>{title}</Text>
-      {rows.map(([c, n, v]) => <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 3, borderRadius: 2, backgroundColor: c }} /><Text style={[T.tiny, { color: C.soft, flex: 1 }]} numberOfLines={1}>{n}</Text><Text style={[T.tiny, { color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{v}</Text></View>)}
+      {rows.map(([c, n, v]) => <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 3, borderRadius: R.pill, backgroundColor: c }} /><Text style={[T.tiny, { color: C.soft, flex: 1 }]} numberOfLines={1}>{n}</Text><Text style={[T.tiny, { color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{v}</Text></View>)}
     </View>
   );
 }
@@ -119,7 +119,7 @@ export function Bars({ rows, height = 150, format = rs, on, onPick, name }) {
         {w ? rows.map((r, n) => (
           <Pressable key={r.key} accessibilityRole={onPick ? 'button' : 'text'} accessibilityLabel={`${r.name || r.label}: ${format(r.value)}`} onPress={() => { setTip(r.key); if (onPick) onPick(r.key); }} onHoverIn={() => setTip(r.key)} onHoverOut={() => setTip(null)} style={{ width: each, height, alignItems: 'center', justifyContent: 'flex-end' }}>
             <Grow h={Math.max(r.value > 0 ? 4 : 2, (r.value / max) * (height - 34))} w={bar} n={n} color={r.value <= 0 ? C.line : r.key === strong ? C.gold : tip === r.key ? C.goldText : C.bar} />
-            <Text style={[T.tiny, { color: r.key === strong ? C.ink : C.faint, fontWeight: r.key === strong ? '700' : '400', height: 20, marginTop: 4, width: each * every, textAlign: 'center' }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{(rows.length - 1 - n) % every === 0 ? r.label : ' '}</Text>
+            <Text style={[T.tiny, { color: r.key === strong ? C.ink : C.faint, fontWeight: r.key === strong ? '700' : '400', height: 20, marginTop: S.xs, width: each * every, textAlign: 'center' }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{(rows.length - 1 - n) % every === 0 ? r.label : ' '}</Text>
           </Pressable>
         )) : null}
       </View>
@@ -131,7 +131,7 @@ export function Bars({ rows, height = 150, format = rs, on, onPick, name }) {
 const GROW = { from: { transform: [{ scaleY: 0.02 }] }, to: { transform: [{ scaleY: 1 }] } };
 const Grow = React.memo(function Grow({ h, w, n, color }) {
   const reduced = useReducedMotion();
-  return <Animated.View style={{ width: w, height: h, borderTopLeftRadius: Math.min(5, w / 2), borderTopRightRadius: Math.min(5, w / 2), backgroundColor: color, transformOrigin: 'bottom', ...(reduced ? {} : { animationName: GROW, animationDuration: '520ms', animationDelay: `${Math.min(n, 20) * 22}ms`, animationFillMode: 'backwards', animationTimingFunction: 'ease-out' }) }} />;
+  return <Animated.View style={{ width: w, height: h, borderTopLeftRadius: Math.min(R.xs, w / 2), borderTopRightRadius: Math.min(R.xs, w / 2), backgroundColor: color, transformOrigin: 'bottom', ...(reduced ? {} : { animationName: GROW, animationDuration: '520ms', animationDelay: `${Math.min(n, 20) * 22}ms`, animationFillMode: 'backwards', animationTimingFunction: 'ease-out' }) }} />;
 });
 // days: { '2026-12-28': { total, orders } }
 export function DayBars({ days, height, onPick, on }) {
@@ -150,15 +150,15 @@ export function Spark({ values, w = 84, h = 28, color }) {
 // Parts of a whole: one bar and its list. parts: [{ name, value }] ; keeps the colour of a name through `order`.
 // Ways to pay keep their colour everywhere, whatever their order in the set-up.
 const WAYS = ['Cash', 'Fonepay', 'Card', 'eSewa'];
-export function Split({ parts, format = rs, order }) {
+export function Split({ parts, format = exact, order }) {
   const C = useC();
   const list = parts.filter((p) => p.value > 0); const all = list.reduce((t, p) => t + p.value, 0);
   const given = parts.map((p) => p.name); const names = order || (given.some((n) => WAYS.includes(n)) ? [...WAYS, ...given.filter((n) => !WAYS.includes(n))] : given); const color = (n) => (n === 'Fonepay' ? C.blue : C.series[names.indexOf(n)] || C.before); // online money is blue everywhere
   if (!all) return null;
   return (
     <View style={{ gap: S.md }}>
-      <View style={{ flexDirection: 'row', gap: S.xxs, height: 12 }}>{list.map((p) => <Animated.View key={p.name} style={{ flexGrow: p.value, flexBasis: 0, minWidth: 4, borderRadius: 4, backgroundColor: color(p.name) }} />)}</View>
-      <View style={{ gap: S.sm }}>{list.map((p) => <View key={p.name} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: color(p.name) }} /><Text style={[T.small, { color: C.soft, flex: 1 }]} numberOfLines={1}>{p.name}</Text><Text style={[T.small, { color: C.faint, fontVariant: ['tabular-nums'] }]}>{Math.round((p.value / all) * 100)}%</Text><Text style={[T.small, { color: C.ink, fontWeight: '600', minWidth: 74, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>{format(p.value)}</Text></View>)}</View>
+      <View style={{ flexDirection: 'row', gap: S.xxs, height: 12 }}>{list.map((p) => <Animated.View key={p.name} style={{ flexGrow: p.value, flexBasis: 0, minWidth: 4, borderRadius: R.xs, backgroundColor: color(p.name) }} />)}</View>
+      <View style={{ gap: S.sm }}>{list.map((p) => <View key={p.name} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 10, borderRadius: R.xs, backgroundColor: color(p.name) }} /><Text style={[T.small, { color: C.soft, flex: 1 }]} numberOfLines={1}>{p.name}</Text><Text style={[T.small, { color: C.faint, fontVariant: ['tabular-nums'] }]}>{Math.round((p.value / all) * 100)}%</Text><Text style={[T.small, { color: C.ink, fontWeight: '600', minWidth: 74, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>{format(p.value)}</Text></View>)}</View>
     </View>
   );
 }
