@@ -1819,6 +1819,7 @@ app.get('/api/team/coming-up', allow('admin', 'staff', 'driver'), (req, res) => 
   rows.sort((a, b) => a.at - b.at);
   res.json({ now: new Date().toISOString(), today: new Date(Date.now() + NP_OFFSET).toISOString().slice(0, 10), rows: rows.slice(0, 200).map((r) => Object.assign(r, { at: new Date(r.at).toISOString() })) });
 });
+// 28 Dec 2026: a booking the owner writes in on her iPad (source 'ipad') says so, and starts as confirmed when it is agreed with the guest.
 app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, onceOnly(bookings, (k) => ({ ok: true, id: k.id, key: k.key, text: bookingText(k) })), async (req, res) => {
   const b = req.body || {};
   const c = content.get();
@@ -1835,14 +1836,18 @@ app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, onceOnly(bookin
   if (err) return bad(res, err);
   const shut = closedFor(date);
   if (shut) return bad(res, `${shut} Please choose another day.`);
+  const ses = b.source === 'ipad' ? readSession(req) : null;
+  const own = Boolean(ses && ses.role === 'admin');
+  if (own) req.session = ses;
+  const by = own ? who(req) : 'customer';
   const booking = {
     id: newCode('TBL'),
     ...onceOf(b),
     key: crypto.randomBytes(12).toString('hex'),
-    source: str(b.source, 10) === 'app' ? 'app' : 'web',
+    source: own ? 'ipad' : str(b.source, 10) === 'app' ? 'app' : 'web',
     createdAt: new Date().toISOString(),
-    status: 'pending',
-    log: [{ at: new Date().toISOString(), by: 'customer', what: 'Booking requested' }],
+    status: own && b.agreed === true ? 'confirmed' : 'pending',
+    log: [{ at: new Date().toISOString(), by, what: own ? 'Booking written in' : 'Booking requested' }],
     name, phone, people, date, time,
     bs: str(b.dateBs, 40),
     seating: str(b.seating, 60),
@@ -1852,9 +1857,39 @@ app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, onceOnly(bookin
     remarks: str(b.remarks, 600),
   };
   await bookings.set([booking, ...bookings.get()]);
-  audit('public', 'table-booked', booking.id);
-  notify(`New table booking ${booking.id}`, bookingText(booking));
+  audit(own ? by : 'public', 'table-booked', booking.id);
+  if (!own) notify(`New table booking ${booking.id}`, bookingText(booking));
   res.json({ ok: true, id: booking.id, key: booking.key, text: bookingText(booking) });
+});
+
+// 28 Dec 2026 (owner's iPad): another day, time or number of people on the SAME booking, so the guest's own number, link and
+// Pick Me app go on and show the new time. `agreed` says whether the guest already knows (confirmed) or not (to confirm).
+app.patch('/api/admin/bookings/:id', admin, json, async (req, res) => {
+  const b = req.body || {};
+  const old = bookings.get().find((x) => x.id === req.params.id);
+  if (!old) return res.status(404).json({ error: 'This booking is not in the list any more. It may have been deleted.' });
+  if (['done', 'declined'].includes(old.status)) return res.status(409).json({ error: `${bookingMoved(old)} Book the guest again instead.`, code: 'moved' });
+  const name = str(b.name, 80); const phone = str(plainPhone(b.phone), 20); const people = Math.round(Number(b.people));
+  const max = Math.max(Number(content.get().booking.maxPeople) || 30, Number(old.people) || 0);
+  if (!PHONE.test(phone)) return bad(res, 'That phone number does not look right. Please check it.');
+  if (!(people >= 1 && people <= max)) return bad(res, `Please enter the number of people (1 to ${max}).`);
+  const date = str(b.date, 10); const time = str(b.time, 5);
+  const moved = date !== old.date || time !== old.time;
+  if (moved) {
+    const err = checkSchedule(date, time, 0);
+    if (err) return bad(res, err);
+    const shut = closedFor(date);
+    if (shut) return bad(res, `${shut} Please choose another day.`);
+  }
+  const said = [moved && `${old.bs || old.date}, ${t12(old.time)} to ${str(b.dateBs, 40) || date}, ${t12(time)}`, people !== old.people && `${old.people} to ${people} people`].filter(Boolean).join('; ');
+  Object.assign(old, { name, phone, people, date, time, ...(moved ? { bs: str(b.dateBs, 40) } : {}) });
+  for (const [k, n] of [['seating', 60], ['food', 600], ['cakeName', 120], ['decoration', 600], ['remarks', 600]]) if (b[k] !== undefined) old[k] = str(b[k], n);
+  if (typeof b.agreed === 'boolean' && old.status !== 'seated') old.status = b.agreed ? 'confirmed' : 'pending';
+  old.updatedAt = new Date().toISOString(); old.updatedBy = who(req);
+  old.log = [...(Array.isArray(old.log) ? old.log : []), { at: old.updatedAt, by: who(req), what: `Booking changed${said ? `: ${said}` : ''}` }];
+  await bookings.set(bookings.get());
+  audit(who(req), 'bookings-changed', old.id);
+  res.json(old);
 });
 
 /* login: owner (password only) or staff (login ID + password) */
@@ -2297,6 +2332,8 @@ function listRoutes(base, name, store, fields, guard) {
     const row = list.find((x) => x.id === req.params.id);
     if (!row) return res.sendStatus(404);
     if (name === 'orders' && riderOnly(row, req) && ((req.body.status === 'done' && row.status !== 'done') || (req.body.paid === true && !row.paid))) return res.status(403).json({ error: RIDER_ONLY_TEXT, code: 'rider' });
+    // The iPad also sends the step it saw (`from`): a tap on an old card never undoes what somebody else did meanwhile.
+    if (name === 'bookings' && req.body.from && row.status !== req.body.from && row.status !== req.body.status) return res.status(409).json({ error: bookingMoved(row), code: 'moved' });
     const before = row.status;
     const done = [];
     for (const [k, check] of Object.entries(fields)) {
@@ -2323,6 +2360,13 @@ function listRoutes(base, name, store, fields, guard) {
     audit('owner', `${name}-deleted`, req.params.id);
     res.json({ ok: true });
   });
+}
+// Two devices: what somebody else did to a booking since it was last seen ("Declined by Niruta.").
+function bookingMoved(row) {
+  const l = (row.log || [])[(row.log || []).length - 1] || {};
+  const [kind, id] = String(l.by || '').split(':');
+  const p = id && [...(auth.get().staff || []), ...(auth.get().owners || [])].find((x) => x.username === id);
+  return `This booking is already ${{ pending: 'back on "to confirm"', seated: 'marked as here', done: 'finished' }[row.status] || row.status}${l.by ? `, by ${kind === 'customer' ? 'the guest' : id ? (p ? p.name : id) : 'the owner'}` : ''}.`;
 }
 const oneOf = (...v) => (x) => v.includes(x);
 const isBool = (x) => typeof x === 'boolean';

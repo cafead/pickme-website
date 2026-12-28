@@ -22,11 +22,24 @@ const call = async (m, p, body, token) => { const r = await fetch(base + p, { me
   let n = (await call('POST', '/api/admin/ipad/notes', { changes: [{ id, at: new Date(t).toISOString(), kind: 'task', title: 'Order milk', items: [{ id: '1', text: 'Full cream', done: false }] }] }, a.token)).d; ok('note kept', n.rows.find((r) => r.id === id).title === 'Order milk');
   n = (await call('POST', '/api/admin/ipad/notes', { changes: [{ id, at: new Date(t - 5000).toISOString(), title: 'older' }] }, a.token)).d; ok('an older change does not win', n.rows.find((r) => r.id === id).title === 'Order milk');
   n = (await call('POST', '/api/admin/ipad/notes', { changes: [{ id, at: new Date(t + 5000).toISOString(), deleted: true }] }, a.token)).d; ok('deleted stays deleted', n.rows.find((r) => r.id === id).deleted);
-  const rep = { kind: 'crash', text: `undefined is not a function ${t} 9811847040 a@b.com`, stack: 'at Foo (main.js:10:2)\nat Bar' };
+  const rep = { kind: 'crash', text: `undefined is not a function ${t} 9800000123 a@b.com`, stack: 'at Foo (main.js:10:2)\nat Bar' };
   const c1 = (await call('POST', '/api/admin/ipad/reports', rep, a.token)).d.row; const c2 = (await call('POST', '/api/admin/ipad/reports', rep, a.token)).d.row;
-  ok('same crash is one row', c1.id === c2.id && c2.count === c1.count + 1); ok('no phone or email kept', !/98118|a@b/.test(JSON.stringify(c2)));
+  ok('same crash is one row', c1.id === c2.id && c2.count === c1.count + 1); ok('no phone or email kept', !/98000|a@b/.test(JSON.stringify(c2)));
   const fid = `f${t}aaaaaa`; const f = (await call('POST', '/api/admin/ipad/reports', { kind: 'feature', text: 'A bigger clock', id: fid }, a.token)).d; const f2 = (await call('POST', '/api/admin/ipad/reports', { kind: 'feature', text: 'A bigger clock', id: fid }, a.token)).d; ok('a wish sent twice is one', f2.again && f2.row.id === f.row.id);
   ok('answered', (await call('PATCH', `/api/admin/ipad/reports/${f.row.id}`, { status: 'planned', answer: 'Soon' }, a.token)).d.row.status === 'planned');
   const d = new Date(Date.now() + 5.75 * 3600e3).toISOString().slice(0, 10); const s = (await call('GET', `/api/admin/summary?from=${d}&to=${d}`, null, a.token)).d; ok('money by hour adds up', Math.round(s.hourTotals.reduce((x, y) => x + y, 0)) === Math.round(s.total));
+  // Bookings: the owner changes the same booking, and two devices cannot undo each other.
+  const far = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10); const farther = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10);
+  const table = { name: 'Test Guest', phone: '9800000001', people: 4, date: far, time: '13:00', source: 'ipad', agreed: true };
+  const nb = (await call('POST', '/api/bookings', table, a.token)).d; const find = async () => (await call('GET', '/api/desk/bookings', null, a.token)).d.find((r) => r.id === nb.id);
+  let bk = await find(); ok('written in by the owner: agreed, from the iPad', bk.status === 'confirmed' && bk.source === 'ipad');
+  const web = (await call('POST', '/api/bookings', { ...table, name: 'Not signed in' })).d; ok('a guest cannot say it is agreed', (await call('GET', '/api/desk/bookings', null, a.token)).d.find((r) => r.id === web.id).status === 'pending');
+  ok('changing needs the owner', (await call('PATCH', `/api/admin/bookings/${nb.id}`, { people: 6 })).s === 401);
+  const ch = await call('PATCH', `/api/admin/bookings/${nb.id}`, { ...table, people: 6, date: farther, time: '15:00' }, a.token); bk = await find();
+  ok('another day and time, the same booking', ch.s === 200 && bk.people === 6 && bk.date === farther && bk.time === '15:00' && bk.createdAt);
+  ok('a past day is refused', (await call('PATCH', `/api/admin/bookings/${nb.id}`, { ...table, date: '2026-01-01' }, a.token)).s === 400);
+  ok('declined on one device', (await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'declined', from: 'confirmed' }, a.token)).s === 200);
+  const late = await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'seated', from: 'confirmed' }, a.token); ok('the other device is told, not obeyed', late.s === 409 && /already declined/.test(late.d.error));
+  ok('old pages without "from" go on', (await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'confirmed' }, a.token)).s === 200);
   console.log(bad ? `${bad} FAILED` : 'All passed'); process.exit(bad ? 1 : 0);
 })();

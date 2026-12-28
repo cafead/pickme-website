@@ -201,7 +201,7 @@ module.exports = function team(x) {
     const list = orders.get();
     const o = list.find((y) => y.id === req.params.id);
     if (!o) return res.sendStatus(404);
-    if (o.status !== 'pending') return res.status(409).json({ error: o.ack ? `Already acknowledged by ${o.ack.name}.` : 'This order is already acknowledged.', order: o });
+    if (o.status !== 'pending') return res.status(409).json({ error: o.ack ? `Already received by ${o.ack.name}.` : 'This order is already received.', order: o });
     if (!(min >= 1 && min <= 600)) return bad(res, 'Please enter how many minutes the order takes.');
     const before = o.status;
     o.status = 'acknowledged';
