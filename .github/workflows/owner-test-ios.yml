@@ -84,6 +84,7 @@ jobs:
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run the app on the iPads
+        timeout-minutes: 170   # ends by itself: a job that is cancelled loses its log
         env:
           OUT: ${{ github.workspace }}/out
           ONE: ${{ inputs.one }}
@@ -96,6 +97,8 @@ jobs:
           # Arpana has an iPad Air: the Air first, then the Pro of the same size, then any iPad but the mini
           SMALL=$(pick '^iPad Air 11'); [ -z "$SMALL" ] && SMALL=$(pick '^iPad Pro 11'); [ -z "$SMALL" ] && SMALL=$(printf '%s\n' "$LIST" | grep -v mini | head -1)
           BIG=$(pick '^iPad Air 13'); [ -z "$BIG" ] && BIG=$(pick '^iPad Pro (13|\(12)')
+          # one iPad is enough while faults are being fixed; [both] in the commit message adds the 13-inch one
+          case "$MSG" in *"[both]"*) ;; *) [ "${{ github.event_name }}" = push ] && BIG="" ;; esac
           [ "$ONE" = "true" ] && BIG=""
           [ "$BIG" = "$SMALL" ] && BIG=""
           echo "iPads: [$SMALL] [$BIG]"
@@ -107,6 +110,15 @@ jobs:
           mkdir -p out && cd out && echo "${{ matrix.runner }}, run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
           tail -400 ../xcodebuild-owner.log > xcodebuild-tail.txt 2>/dev/null || true
           for f in */*.png; do [ -f "$f" ] && sips -Z 1100 "$f" > /dev/null 2>&1 || true; done
+      # The pictures of the made-up cafe once more, small, as text in this step's log (tests/ipad/sim-pictures.sh takes them out)
+      - name: Small pictures in the log
+        if: always()
+        run: |
+          cd out || exit 0; mkdir -p /tmp/s
+          for f in ipad-*/*.png; do [ -f "$f" ] || continue
+            n=$(echo "$f" | tr '/ ' '__'); sips -Z 820 -s format jpeg -s formatOptions 45 "$f" --out "/tmp/s/$n.jpg" > /dev/null 2>&1 || continue
+            echo "PIC-START $n"; base64 -i "/tmp/s/$n.jpg" | tr -d '\n' | fold -w 4000; echo; echo "PIC-END"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

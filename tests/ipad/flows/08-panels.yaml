@@ -1,0 +1,72 @@
+appId: np.com.pickmecafe.owner
+name: A panel that opens after another one, and printing from a panel
+---
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: LANDSCAPE_LEFT
+      LOOK: light
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: orders
+      TAG: "08"
+# the order is on the right side: swiped there, because scrollUntilVisible swipes in the middle
+- repeat:
+    times: 8
+    while:
+      notVisible:
+        id: "other-step"
+    commands:
+      - swipe:
+          start: "75%,80%"
+          end: "75%,35%"
+          duration: 600
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "other-step"
+- extendedWaitUntil:
+    visible: "Cancelled"
+    timeout: 10000
+- takeScreenshot: "08-steps"
+- tapOn: "Cancelled"
+# iPadOS opens no panel while another one is still sliding away: the app has to wait for it
+- extendedWaitUntil:
+    visible: ".*Customer did not answer.*"
+    timeout: 10000
+- takeScreenshot: "08-cancel-panel"
+- tapOn:
+    id: "sheet-close"
+    optional: true
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: bookings
+      TAG: "08"
+- tapOn:
+    text: "Reviews.*"
+- waitForAnimationToEnd:
+    timeout: 4000
+- repeat:
+    times: 6
+    while:
+      notVisible:
+        id: "gg-code"
+    commands:
+      - swipe:
+          start: "75%,80%"
+          end: "75%,35%"
+          duration: 600
+- tapOn:
+    id: "gg-code"
+- extendedWaitUntil:
+    visible: "Print the card"
+    timeout: 10000
+- tapOn: "Print the card"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: "08-print-from-a-panel"
+- extendedWaitUntil:
+    visible: ".*(Printer|Copies|Print Options|AirPrint).*"
+    timeout: 15000
