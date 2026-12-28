@@ -192,9 +192,19 @@ module.exports = function tools(x) {
     }),
 
     profit: tool('Profit for a period: sales less what things cost, as the Profit part of this app counts it.', range, ['from', 'to'], (a) => `Working out the profit, ${period(a)}`, async (a, api) => {
-      const fn = x.app.locals.ownerProfit; // made by server/owner/profit.js; it may be missing
-      if (typeof fn !== 'function') return { nothing: 'Profit is not set up yet. Use sales and money, and say that costs are not known.' };
-      return fn(span(a), api);
+      // The Profit part answers by month; the days that were asked for are taken out of those.
+      const { from, to } = span(a); const days = []; let last;
+      for (let at = to, n = 0; at >= from && n < 7; n += 1) { last = await api.get(`/api/admin/profit/report?by=month&at=${at}`); days.unshift(...last.graph.filter((d) => d.day >= from && d.day <= to)); at = move(last.from, -1); }
+      const one = await api.get(`/api/admin/profit/report?by=day&at=${to}`);
+      if (!one.ready.recipes && !one.ready.costs) return { nothing: 'Profit is not set up yet: no recipes and no monthly costs are written down in the Profit part. Use sales and money, and say that costs are not known.' };
+      const sum = (k) => Math.round(days.reduce((n, d) => n + d[k], 0));
+      const s = one.sure;
+      return has({
+        from: days.length ? days[0].day : from, to, sales: sum('sales'), ingredients: sum('food'), wages_rent_and_such: sum('fixed'), other_expenses: sum('other'), profit: sum('profit'),
+        dishes_with_a_known_cost: s.share === null ? 'none yet: the ingredients are what was bought in these days' : `${Math.round((s.covered || 0) * 100)}% of the sales on ${name(to)}; the rest is ${s.estimate ? 'estimated from those' : 'not counted'}`,
+        monthly_costs_written: one.ready.costs || 'none, so wages and rent are missing and the profit looks too high',
+        dishes_without_a_cost: s.missing.map((m) => m.name), by_day: days.length > 1 && days.length <= 62 ? days : undefined,
+      });
     }),
   };
 

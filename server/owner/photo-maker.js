@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { compose, refused, CHOICES } = require('./photo-words');
+const tooBig = require('./too-big');
 
 const KEEP = 300;
 const DAILY = 9500; // of the 10,000 free neurons a day; the rest is room for rounding
@@ -91,7 +92,7 @@ module.exports = function photoMaker(x) {
   });
 
   /* ---------- her own photo as the start ---------- */
-  app.post(`${P}/start`, admin, limit('photo-start', 60, 60 * 60e3), express.raw({ type: () => true, limit: '12mb' }), async (req, res) => {
+  app.post(`${P}/start`, admin, limit('photo-start', 60, 60 * 60e3), express.raw({ type: () => true, limit: '12mb' }), tooBig(12), async (req, res) => {
     if (!sharp) return bad(res, 'The cafe\'s server cannot read photos right now. Make the picture from words alone.');
     let small;
     try { small = await sharp(req.body, { failOn: 'none', limitInputPixels: 60e6 }).rotate().resize({ width: SERVICE.START_SIDE, height: SERVICE.START_SIDE, fit: 'inside' }).jpeg({ quality: 90 }).toBuffer(); } catch (e) { return bad(res, 'That photo could not be read. Choose another one.'); }

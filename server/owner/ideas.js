@@ -144,7 +144,7 @@ module.exports = function ideas(x) {
     res.json(pub());
   });
   app.post(`${P}/fresh`, admin, limit('ideas-fresh', 6, 60 * 60e3), (req, res) => {
-    if (!claude.state().on) return res.status(409).json({ error: 'Claude is not switched on yet. It needs the key on the cafe\'s server.', code: 'off' });
+    if (!claude.state().on) return res.status(409).json({ error: 'Claude is not switched on yet. Dipendra has to switch it on.', code: 'off' });
     if (!making) { audit(who(req), 'ideas-asked', ''); make(who(req)); }
     return res.json(pub());
   });

@@ -14,6 +14,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const tooBig = require('./too-big');
 
 const ROUNDS = { quick: 8, deep: 14 }; // answers from Claude for one question
 const CALLS = { quick: 16, deep: 30 }; // looks at the cafe for one question
@@ -158,10 +159,10 @@ module.exports = function ask(x) {
     jobs.set(c.id, job);
     const kind = m.think ? 'deep' : 'quick';
     const system = [{ type: 'text', text: HOW, cache_control: { type: 'ephemeral' } }, { type: 'text', text: about(person) }];
-    const talk = history(c, c.msgs.indexOf(m));
     let calls = 0; let seen = 0; let done = '';
     const end = (o) => { if (!job.stop) Object.assign(m, o, { at: now() }); };
     try {
+      const talk = history(c, c.msgs.indexOf(m));
       for (let round = 1; round <= ROUNDS[kind] && !job.stop; round += 1) {
         const last = round === ROUNDS[kind] || seen > READ_MAX || calls >= CALLS[kind];
         // The cache mark sits on the newest message only, so each round pays little for what was already read.
@@ -187,7 +188,7 @@ module.exports = function ask(x) {
         }
         if (r.stop_reason === 'pause_turn') { talk.push({ role: 'assistant', content: r.content }); continue; }
         done = claude.text(r).trim();
-        if (r.stop_reason === 'refusal') return end({ state: 'failed', error: 'Claude cannot help with that question. Try asking it in another way.' });
+        if (r.stop_reason === 'refusal') return end({ state: 'failed', error: 'Claude cannot help with that question. Try asking it in another way.', code: 'refused' });
         if (r.stop_reason === 'max_tokens') {
           if (!done && !m.cards.length && !m.graphs.length) return end({ state: 'failed', error: 'The answer got too long. Ask for a smaller part of it.' });
           if (done) done += '\n\n(The answer was too long and stops here. Ask for the rest.)';
@@ -213,12 +214,12 @@ module.exports = function ask(x) {
   const mine = (req) => store.get().chats.filter((c) => c.owner === owner(req));
   const chatOf = (req, res) => { const c = mine(req).find((v) => v.id === req.params.id); if (!c) res.status(404).json({ error: 'That conversation is no longer there.' }); return c; };
   // `data`, `from` and `to` of a card stay on the server; the app sends only the card's id.
-  const cardOut = (k) => ({ id: k.id, kind: k.kind, draft: k.draft || '', title: k.title, subject: k.subject || '', before: k.before || '', after: k.after, state: k.state, canUndo: k.state === 'yes' && !k.noUndo, fault: k.fault || '' });
+  const cardOut = (k) => ({ id: k.id, kind: k.kind, draft: k.draft || '', title: k.title, subject: k.subject || '', before: k.before || '', after: k.after, state: k.state, canUndo: k.state === 'yes' && !k.noUndo, fault: k.fault || '', warn: k.warn || '' });
   const msgOut = (m) => ({ id: m.id, role: m.role, at: m.at, text: m.text || '', photo: m.photo ? `/api/admin/ask/photo/${m.photo}` : '', ...(m.role === 'claude' ? { state: m.state, think: Boolean(m.think), steps: m.steps || [], graphs: m.graphs || [], cards: (m.cards || []).map(cardOut), error: m.error || '', code: m.code || '' } : {}) });
   const chatOut = (c) => ({ id: c.id, title: c.title, made: c.made, at: c.at, busy: c.msgs.some((m) => m.state === 'working'), msgs: c.msgs.map(msgOut), claude: claude.state() });
   const ready = (res) => {
     const s = claude.state();
-    if (!s.on) { res.status(503).json({ error: 'Claude is not switched on yet. It needs the key on the cafe\'s server.', code: 'off' }); return false; }
+    if (!s.on) { res.status(503).json({ error: 'Claude is not switched on yet. Dipendra has to switch it on.', code: 'off' }); return false; }
     if (s.usd >= s.limit) { res.status(429).json({ error: `This month's Claude limit of $${s.limit} is used up. It starts again on the 1st.`, code: 'limit' }); return false; }
     return true;
   };
@@ -315,7 +316,7 @@ module.exports = function ask(x) {
 
   /* ---------- photos of questions ---------- */
   const kindOf = (b) => (b.length > 12 && b[0] === 0xff && b[1] === 0xd8 ? 'jpg' : b.length > 12 && b.readUInt32BE(0) === 0x89504e47 ? 'png' : b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : '');
-  app.post('/api/admin/ask/photo', admin, limit('ask-photo', 60, 60 * 60e3), x.express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  app.post('/api/admin/ask/photo', admin, limit('ask-photo', 60, 60 * 60e3), x.express.raw({ type: () => true, limit: '5mb' }), tooBig(5), async (req, res) => {
     const kind = Buffer.isBuffer(req.body) ? kindOf(req.body) : '';
     if (!kind) return bad(res, 'That is not a photo that can be read. Choose a JPG or PNG.');
     await fs.promises.mkdir(PHOTOS, { recursive: true });

@@ -23,6 +23,8 @@ module.exports = function changes(x, T) {
     const p = l.length === 1 && !size ? l[0] : l.find((q) => String(q.label || '').toLowerCase() === String(size || '').toLowerCase());
     return p || no(`Give the size as it is on the menu: ${l.map((q) => q.label || 'no size').join(', ')}.`);
   };
+  // A price that is far from the one now is more often a slip than a wish: the card says so.
+  const farOff = (was, to) => (!(was > 0) ? '' : to < was * 0.6 ? `This is far below the price now (${rs(was)}). Is it right?` : to > was * 1.8 ? `This is far above the price now (${rs(was)}). Is it right?` : '');
   const supply = async (api, id) => (await api.get('/api/desk/supplies')).items.find((i) => i.id === id) || no('There is no supply with that supply_id. Look it up with the stock tool.');
   const str = (description) => ({ type: 'string', description });
 
@@ -35,7 +37,7 @@ module.exports = function changes(x, T) {
         const it = item(a.item_id); const p = priceOf(it, a.size); const to = Math.round(Number(a.price));
         if (!(to >= 1 && to <= 100000)) no('Give a price between 1 and 100000.');
         if (to === Number(p.price)) no(`It already costs ${rs(to)}.`);
-        return { title: `Price of ${it.name}${p.label ? ` (${p.label})` : ''}`, before: rs(p.price), after: rs(to), data: { id: it.id, size: p.label || '' }, from: Number(p.price), to };
+        return { title: `Price of ${it.name}${p.label ? ` (${p.label})` : ''}`, before: rs(p.price), after: rs(to), data: { id: it.id, size: p.label || '' }, from: Number(p.price), to, warn: farOff(Number(p.price), to) };
       },
       read: (d) => Number(priceOf(findIn(x.content.get(), d.id), d.size).price),
       write: (d, v, api) => api.content((c) => { priceOf(findIn(c, d.id), d.size).price = v; }, `Ask Claude: price of ${findIn(x.content.get(), d.id).name}`),
