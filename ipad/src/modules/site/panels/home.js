@@ -33,7 +33,7 @@ export default [
     block('Small floating card', [yes('hero.card.show', 'Show the card'), photo('hero.card.image', 'Card photo', { ratio: 1, max: 700 }), text('hero.card.label', 'Small label', { half: true }), text('hero.card.title', 'Card title', { half: true }), text('hero.card.text', 'Card text')]),
     block('Moving strip', [text('hero.marquee', 'Words that slide by', { hint: 'Put • between them. Empty: no strip.' })]),
   ] },
-  { id: 'highlights', name: 'Specialities', icon: Star, see: '/#highlights', words: 'three cards arch photos favourites', say: (c) => `${c.highlights.cards.length} cards`, blocks: [
+  { id: 'highlights', name: 'Specialities', icon: Star, see: '/#highlights', words: 'three cards arch photos favourites', say: (c) => `${c.highlights.cards.length} ${c.highlights.cards.length === 1 ? 'card' : 'cards'}`, blocks: [
     block('', [part('highlights', 'Show this section'), text('highlights.title', 'Title', { half: true }), hand('highlights.script')]),
     block('Cards', [list('highlights.cards', '', { add: 'Add a card', thumb: 'image', sub: (k, c) => { const g = cats(c).find(([id]) => id === k.category); return g ? `Opens ${g[1]}` : 'Opens no group yet'; }, blank: () => ({ title: 'New card', text: '', image: '', category: '' }),
       fields: [text('title', 'Title'), area('text', 'Text'), photo('image', 'Photo', { ratio: 0.8, arch: true, max: 1000 }), pick('category', 'Opens this menu group', { options: cats, hint: 'The "From Rs" price under the card is the lowest price of that group.' })] })]),
