@@ -31,9 +31,9 @@ export function OrderView({ o, onGone }) {
     <Section title="Bill" testID="paper">
       <Txt t="small" c="soft">{o.billNo ? `Bill ${o.billNo} is made${o.paid ? '' : ', waiting for the payment'}.` : o.paid ? 'It is paid, but it has no bill yet.' : 'No bill yet.'}</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
-        {o.billNo ? <Btn small icon={I.FileText} title="Open the bill" onPress={() => go('bills', 'main', { bill: o.billNo, at: Date.now() })} testID="open-bill" /> : null}
-        {!o.billNo && o.status !== 'cancelled' ? <Btn small icon={I.Printer} title="Print the bill" onPress={() => go('billing', 'main', { order: o.id, print: true, at: Date.now() })} testID="print-bill" /> : null}
-        {!o.paid && o.status !== 'cancelled' ? <Btn small icon={I.Banknote} title="Take the payment" onPress={() => go('billing', 'main', { order: o.id, at: Date.now() })} testID="take-pay" /> : null}
+        {o.billNo ? <Btn small icon={I.FileText} title="Open the bill" onPress={() => go('bills', 'bill', { id: o.billNo, at: Date.now() })} testID="open-bill" /> : null}
+        {!o.billNo && o.status !== 'cancelled' ? <Btn small icon={I.Printer} title="Print the bill" onPress={() => go('billing', 'order', { id: o.id, print: true, at: Date.now() })} testID="print-bill" /> : null}
+        {!o.paid && o.status !== 'cancelled' ? <Btn small icon={I.Banknote} title="Take the payment" onPress={() => go('billing', 'order', { id: o.id, at: Date.now() })} testID="take-pay" /> : null}
       </View>
     </Section>);
   const more = (
@@ -77,7 +77,7 @@ function Head({ o, onShare }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
         <Call phone={o.phone} name={o.name ? o.name.split(' ')[0] : ''} />
         {o.phone ? <Btn small icon={I.Send} title="WhatsApp" onPress={() => act(() => whatsapp(o.phone, hello))} testID="whatsapp" /> : null}
-        <Btn small icon={I.MessageCircle} title={unread ? `Chat, ${unread} new` : 'Chat'} onPress={() => go('chats', 'main', { chat: o.id, at: Date.now() })} testID="chat" />
+        <Btn small icon={I.MessageCircle} title={unread ? `Chat, ${unread} new` : 'Chat'} onPress={() => go('chats', 'main', { id: o.id, at: Date.now() })} testID="chat" />
         {o.type === 'delivery' ? <Btn small icon={I.Link} title="Send the tracking link" onPress={onShare} testID="share-link" /> : null}
       </View>
     </Card>

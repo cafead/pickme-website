@@ -5,10 +5,11 @@ import { View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { S } from '../../core/theme';
 import { get, post } from '../../core/api';
-import { useLive } from '../../core/live';
-import { rs } from '../../core/format';
+import { refresh, useLive } from '../../core/live';
+import { newId, rs } from '../../core/format';
+import { done } from '../../core/haptic';
 import { ask, Btn, Card, Chips, Columns, Empty, Field, Line, Row, Screen, Section, Stepper, Txt, Icons as I } from '../../ui';
-import { CALM, doIt, LIVE, useOrders } from './data';
+import { CALM, LIVE, ORDER_PATHS, useOrders } from './data';
 import { Notice } from './bits';
 import { addTo, each, lineSub, sumOf, useMenu } from './menu';
 import { LineSheet, MenuSheet } from './ItemSheets';
@@ -21,6 +22,7 @@ const PHONE = /^\+?\d[\d\s-]{6,17}$/; // the server's own rule
 const digits = (t) => String(t || '').replace(/\D/g, '').slice(-10);
 // No answer does not mean "not sent": the server may have made the order while the internet broke off. So after a try without
 // an answer the list is looked through first, and the same delivery is never made twice.
+// `once` goes along too, for the day the server keeps its own guard on this route as it does for the website's orders.
 async function sendOnce(body, total, before) {
   const made = async (since) => (await get(LIVE)).find((o) => o.source === 'phone' && digits(o.phone) === digits(body.phone) && Number(o.total) === total && Date.parse(o.createdAt) > since - 120e3);
   if (before) { const o = await made(before); if (o) return o; }
@@ -32,7 +34,7 @@ async function sendOnce(body, total, before) {
   }
 }
 export default function NewDelivery({ back, push }) {
-  const [d, setD] = useState(EMPTY); const [ready, setReady] = useState(false); const [sent, setSent] = useState(''); const [tried, setTried] = useState(false);
+  const [d, setD] = useState(EMPTY); const [ready, setReady] = useState(false); const [sent, setSent] = useState(''); const [fault, setFault] = useState(''); const [tried, setTried] = useState(false);
   const [adding, setAdding] = useState(false); const [line, setLine] = useState(null); const [pinning, setPinning] = useState(false); const sending = useRef(false);
   const menu = useMenu(); const orders = useOrders(); const riders = useLive('/api/driver/state', CALM);
   const set = (more) => setD((v) => ({ ...v, ...more }));
@@ -58,15 +60,18 @@ export default function NewDelivery({ back, push }) {
     setTried(true);
     if (Object.values(wrong).some(Boolean) || sending.current) return;
     sending.current = true; const started = Date.now();
-    const r = await doIt(() => sendOnce({
-      name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), ...(d.pin ? { location: d.pin } : {}), fee, pay: d.pay, ...(d.pay === 'cod' && d.change ? { change: d.change } : {}), notes: d.notes.trim(),
-      lines: d.lines.map((l) => ({ key: l.key, name: l.name, label: l.label, price: each(l), qty: l.qty, extras: l.extras.map((x) => x.name), note: l.note })),
-    }, total, d.sentAt), undefined, '/api/desk/bill-setup');
+    const once = d.once || newId('d'); setFault('');
+    try {
+      const r = await sendOnce({
+        once, name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), ...(d.pin ? { location: d.pin } : {}), fee, pay: d.pay, ...(d.pay === 'cod' && d.change ? { change: d.change } : {}), notes: d.notes.trim(),
+        lines: d.lines.map((l) => ({ key: l.key, name: l.name, label: l.label, price: each(l), qty: l.qty, extras: l.extras.map((x) => x.name), note: l.note })),
+      }, total, d.sentAt);
+      done(); setD(EMPTY); setTried(false); setSent(r.id);
+    } catch (e) { setFault(e.message); set({ once, ...(e.offline ? { sentAt: d.sentAt || started } : {}) }); }
     sending.current = false;
-    if (!r) set({ sentAt: d.sentAt || started });
-    if (r) { setD(EMPTY); setTried(false); setSent(r.id); }
+    refresh(...ORDER_PATHS, '/api/desk/bill-setup');
   };
-  const clear = async () => { if (await ask('Clear this delivery?', 'Name, address and items are taken away.', 'Clear it')) { setD(EMPTY); setTried(false); } };
+  const clear = async () => { if (await ask('Clear this delivery?', 'Name, address and items are taken away.', 'Clear it')) { setD(EMPTY); setTried(false); setFault(''); } };
   const change = (i, next) => set({ lines: next ? d.lines.map((l, k) => (k === i ? next : l)) : d.lines.filter((l, k) => k !== i) });
   const some = d.lines.length || d.name || d.phone || d.address || d.pin;
   return (
@@ -108,6 +113,7 @@ export default function NewDelivery({ back, push }) {
           <Sum label="Items" value={items} /><Sum label="Delivery" value={fee} /><Line />
           <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="strong" style={{ flex: 1 }}>Total</Txt><Txt t="figure">{rs(total)}</Txt></View>
           {tried && Object.values(wrong).some(Boolean) ? <Txt t="small" c="bad">{Object.values(wrong).filter(Boolean).join(' ')}</Txt> : null}
+          {fault ? <Txt t="small" c="bad" accessibilityLiveRegion="polite" testID="fault">{fault}</Txt> : null}
           <Btn kind="main" icon={I.Bike} title="Send to the rider" disabled={Boolean(off)} onPress={send} testID="send" />
         </Card>
       </View>} />
