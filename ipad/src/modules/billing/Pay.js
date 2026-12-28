@@ -24,6 +24,9 @@ export default function Pay({ params, navigation }) {
   const [keep, setKeep] = useState(false);
   const [printed, setPrinted] = useState(''); // why the cafe's printed QR is shown instead of one with the amount
   const { width, setBare } = useNav();
+  // One under the other in a narrow window: a QR then goes on top. Decided once, or hiding the list of parts would swap the
+  // two on an iPad mini and ask Fonepay for a second QR.
+  const [narrow] = useState(width < 640 + 2 * S.xl);
   const one = params.bill; // a bill printed before, paid now
   // Saving empties the bill a moment before this page closes: the amount shown (and asked from Fonepay) stays what it was.
   const sum = useRef(0); if (b.lines.length) sum.current = totals(b).total;
@@ -98,11 +101,10 @@ export default function Pay({ params, navigation }) {
       {!one && b.kind === 'later' ? <Toggle last title="Collected later" note="It stays in the list as paid until the customer comes." value={keep} onChange={setKeep} /> : null}
     </Card>
   );
-  // One under the other in a narrow window: the QR goes on top, in sight at once.
-  const qrFirst = showing && width < 640 + 2 * S.xl;
+  const qrFirst = showing && narrow;
   return (
     <Screen title="Take payment" back={() => navigation.goBack()}>
-      {shop.setup && shop.content ? <Columns at={640} share={0.72} left={qrFirst ? right : left} right={qrFirst ? left : right} /> : <Load of={shop.live}>{() => null}</Load>}
+      {shop.setup && shop.content ? <Columns at={narrow ? 9999 : 640} share={0.72} left={qrFirst ? right : left} right={qrFirst ? left : right} /> : <Load of={shop.live}>{() => null}</Load>}
       <ChoiceHost />
     </Screen>
   );
