@@ -72,8 +72,8 @@ export function SessionProvider({ children }) {
     signOut: async () => {
       const token = api.getToken();
       const told = await tell(token);
-      if (!told) { try { await secret.write(LEFT, JSON.stringify([...(await left()), token].slice(-5))); } catch (e) { /* signed out here anyway */ } }
       await out(told ? '' : 'Signed out here. No internet: the cafe has not been told yet. It is told by itself when the internet is back and the app is open.');
+      if (!told) { try { await secret.write(LEFT, JSON.stringify([...(await left()), token].slice(-5))); } catch (e) { /* signed out here anyway */ } }
     },
   }), [state, keep, out]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
