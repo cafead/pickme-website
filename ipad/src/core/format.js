@@ -1,7 +1,7 @@
 import { BS } from './bs';
 
 const NP = 345 * 60e3; // Nepal is UTC+5:45, wherever the iPad is
-export const rs = (n) => { const v = Math.round(Number(n) || 0); return `${v < 0 ? '-' : ''}Rs ${Math.abs(v).toLocaleString('en-IN')}`; };
+export const rs = (n) => { const v = Math.round(Number(n) || 0); return `${v < 0 ? '-' : ''}Rs\u00a0${Math.abs(v).toLocaleString('en-IN')}`; };
 // A typed number: commas only part the thousands ("1,250", "1,25,000"). Not a number gives NaN, an empty box too.
 export const numOf = (t) => { const s = String(t ?? '').replace(/[,\s]/g, ''); return s ? Number(s) : NaN; };
 export const num = (n) => Math.round(Number(n) || 0).toLocaleString('en-IN');

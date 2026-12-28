@@ -359,6 +359,11 @@ module.exports = function profit(x) {
   /* ---------- backups: what is missing comes back, nothing here is overwritten ---------- */
   return {
     ...ownerProfit,
+    async renameKeys(list) {
+      const d = store.get(); const recipes = { ...d.recipes }; let n = 0;
+      for (const [a, b] of list) if (recipes[a]) { if (!recipes[b]) recipes[b] = { ...recipes[a], label: b.slice(b.indexOf('|') + 1) }; delete recipes[a]; n += 1; }
+      if (n) await store.set({ ...d, recipes });
+    },
     addToBackup(zip) { zip.addFile('owner-profit.json', Buffer.from(JSON.stringify(store.get(), null, 1))); },
     async restoreFromBackup(readFile) {
       const old = readFile('owner-profit.json'); if (!old || !Array.isArray(old.ingredients)) return {};

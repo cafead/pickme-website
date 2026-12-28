@@ -32,6 +32,8 @@ const results = { type: 'web_search_tool_result', tool_use_id: 's1', content: [{
   ok('only for owners', (await fetch(cafe.base + P)).status === 401);
   ok('reading alone never starts a set', !(await get()).making && said.length === 0);
   await call('POST', `${P}/open`, {});
+  ok('nothing is paid for before she switches the weekly ideas on', (await get()).weekly === false && !(await get()).making && said.length === 0);
+  await call('POST', `${P}/weekly`, { on: true }); await call('POST', `${P}/open`, {});
   d = await idle();
   ok('opening the page makes the first set', d.rows.length === 3 && d.sets.length === 1);
   ok('a paused answer is carried on', said.length === 2 && said[1].messages.at(-1).role === 'assistant');

@@ -5,13 +5,13 @@ import { ScrollView, View } from 'react-native';
 import { S, useC } from '../../core/theme';
 import { useNav } from '../../nav/context';
 import { plural } from '../../core/format';
-import { Btn, Card, Chips, Empty, IconBtn, Pill, Press, SearchBox, Txt, Icons as I } from '../../ui';
+import { Btn, Card, Chips, Empty, IconBtn, Pic, Pill, Press, SearchBox, Txt, Icons as I } from '../../ui';
 import { edit } from './draft';
 import { Page, Scroll, useScroller } from './Page';
 import Sort from './Sort';
 import { MoveRow } from './parts';
 import SectionSheet from './SectionSheet';
-import { cats, everyItem, hoursOf, hoursText, move, newItem, priceLine } from './items';
+import { cats, changeItem, everyItem, hoursOf, hoursText, move, newItem, priceLine } from './items';
 
 const PLACES = [['prices', 'Prices', I.Banknote], ['today', 'Available today', I.CircleCheck], ['look', 'How it looks', I.Eye], ['extras', 'Extras', I.Plus], ['cakes', 'Whole cakes', I.Cake], ['gallery', 'Gallery', I.Image]];
 const FILTERS = [['photo', 'No photo', (x) => !x.image], ['price', 'No price', (x) => !(x.prices || []).some((p) => Number(p.price) > 0)], ['off', 'Not available', (x) => x.available === false], ['hidden', 'Hidden', (x) => x.hidden]];
@@ -46,7 +46,10 @@ export default function Main({ params, push }) {
   const side = width >= 700;
   const [pick, setAt] = useState(params.section || ''); const [q, setQ] = useState(''); const [only, setOnly] = useState(''); const [sheet, setSheet] = useState(null);
   const s = useScroller();
-  const open = React.useCallback((id) => push('item', { id }), [push]);
+  // A picture from the photo maker comes with the page: the next item she presses gets it.
+  const [photo, setPhoto] = useState(''); const took = React.useRef(0);
+  React.useEffect(() => { if (params.photo && took.current !== params.at) { took.current = params.at; setPhoto(params.photo); } }, [params.photo, params.at]);
+  const open = React.useCallback((id) => { if (photo) { edit(changeItem(id, { image: photo })); setPhoto(''); } push('item', { id }); }, [push, photo]);
   return (
     <Page title="Menu and photos" fixed head={(
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -S.xl }} contentContainerStyle={{ gap: S.sm, paddingHorizontal: S.xl, paddingBottom: S.md }}>
@@ -54,12 +57,18 @@ export default function Main({ params, push }) {
       </ScrollView>)}>
       {(c) => {
         const list = cats(c); const cat = list.find((x) => x.id === pick) || list[0];
-        const add = () => { const x = newItem(); edit((d) => { const g = cats(d).find((y) => y.id === cat.id); g.items = [...(g.items || []), x]; }); push('item', { id: x.id, fresh: true }); };
+        const add = () => { const x = { ...newItem(), ...(photo ? { image: photo, name: params.name || '' } : {}) }; setPhoto(''); edit((d) => { const g = cats(d).find((y) => y.id === cat.id); g.items = [...(g.items || []), x]; }); push('item', { id: x.id, fresh: true }); };
         const sections = <Sections list={list} at={cat && cat.id} setAt={(id) => { setAt(id); setQ(''); setOnly(''); if (s.ref.current) s.ref.current.scrollTo({ y: 0, animated: false }); }} onAdd={() => setSheet({ fresh: true })} />;
         return (
           <View style={{ flex: 1, flexDirection: 'row', gap: S.lg }}>
             {side ? <Scroll style={{ width: width >= 900 ? 262 : 226, flexGrow: 0 }}>{sections}</Scroll> : null}
             <Scroll s={s} style={{ flex: 1 }}>
+                {photo ? (
+                  <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }} testID="give-photo">
+                    <Pic uri={photo} size={72} />
+                    <View style={{ flex: 1, gap: S.xs }}><Txt t="strong">Which item gets this picture?</Txt><Txt t="small" c="soft">Press the item below, or make a new one with it. Nothing changes on the website until you save.</Txt></View>
+                    <Btn small title="New item" onPress={add} /><Btn small kind="quiet" title="Not now" onPress={() => setPhoto('')} />
+                  </Card>) : null}
                 <Finder c={c} q={q} setQ={setQ} only={only} setOnly={setOnly} />
                 {q.trim() || only ? <Found c={c} q={q} only={only} open={open} clear={() => { setQ(''); setOnly(''); }} /> : (
                   <>

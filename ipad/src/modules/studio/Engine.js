@@ -54,6 +54,7 @@ export function Engine({ style, hidden }) {
     const id = !hidden && lastOpen;
     put('ready', false);
     setN((x) => x + 1);
+    if (!hidden && !id) put('lost', Date.now()); // a design that was never saved cannot be opened again
     if (id) { toast('The studio had to start again. Your design is opened as it was last saved.'); setTimeout(() => tap('open', 'designs', id), 0); }
   }, [hidden]);
   const Page = Platform.OS === 'web' ? BrowserFrame : Frame;

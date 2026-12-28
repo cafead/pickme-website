@@ -887,6 +887,8 @@ module.exports = function cafe(x) {
     const n = act === 'use' && (b.qty === undefined || b.qty === '') ? 1 : qty(b.qty !== undefined ? b.qty : b.left);
     if (!Number.isFinite(n) || n < 0 || n > 1e6 || (act !== 'set' && n === 0)) return bad(res, act === 'set' ? 'Type how many are left.' : 'Type how many.');
     const was = it.left;
+    // The iPad sends a count made without internet later: anything written here after that count is newer and stays.
+    if (act === 'set' && ms(b.at) && Date.now() - ms(b.at) > 60e3 && ms(it.at) > ms(b.at)) return res.json(supView());
     if (act === 'use') {
       if (!Number.isFinite(it.left)) return bad(res, `Count ${it.name} first: type how many are in the cafe now.`);
       it.left = Math.max(0, Math.round((it.left - n) * 100) / 100);

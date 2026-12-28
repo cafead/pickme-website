@@ -54,7 +54,7 @@ async function flush() {
   for (let item = state.box.find((i) => i.state === 'waiting'); item; item = state.box.find((i) => i.state === 'waiting' && !stuck.has(i.key))) {
     alter(item.cid, { state: 'sending' });
     try { await sendOne(item); setBox(state.box.filter((i) => i.cid !== item.cid)); } catch (e) {
-      if (later(e)) { stuck.add(item.key); alter(item.cid, { state: 'waiting' }); } else alter(item.cid, { state: 'failed', error: e.message });
+      if (later(e)) { stuck.add(item.key); alter(item.cid, { state: 'waiting', tried: true }); } else alter(item.cid, { state: 'failed', error: e.message });
     }
   }
   busy = false;

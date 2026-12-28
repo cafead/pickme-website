@@ -11,6 +11,7 @@ import { Btn, Card, Columns, Empty, Icons as I, Load, Press, Screen, Toggle, Txt
 import { cash, cents, isCash, isFonepay, payTypes, qrOf, quickCash, titleOf, totals, wantsQr } from './rules';
 import { change as keepPayment, hands, useBill } from './store';
 import { makeBill, settle, stillSame } from './actions';
+import { dropPaid, keepPaid, usePaidIn } from '../bills/paidIn';
 import { useShop } from './useShop';
 import { ChoiceHost } from './Choice';
 import FonepayQr from './FonepayQr';
@@ -33,9 +34,11 @@ export default function Pay({ params, navigation }) {
   const total = one ? one.total : sum.current;
   const saving = useRef(false);
   // Fonepay has the money but the bill could not be saved (no internet): kept with the bill, so nobody is asked to pay twice.
-  const [paidOne, setPaidOne] = useState('');
-  const kept = useRef(''); if (b.lines.length) kept.current = b.paidRef && b.paidRef.total === total ? b.paidRef.ref : '';
-  const owed = one ? paidOne : kept.current;
+  const { rows: paidIn } = usePaidIn();
+  const oneIn = one && paidIn[`bill:${one.id}`];
+  const orderIn = !one && b.orderId && paidIn[`order:${b.orderId}`]; // the same place the Bills part looks in
+  const kept = useRef(''); if (b.lines.length) kept.current = b.paidRef && b.paidRef.total === total ? b.paidRef.ref : orderIn && orderIn.amount === total ? orderIn.ref : '';
+  const owed = one ? (oneIn && oneIn.amount === total ? oneIn.ref : '') : kept.current;
 
   useEffect(() => { hands.paying = true; return () => { hands.paying = false; }; }, []);
   // Behind this page: is the order still as this iPad shows it? If not, she sees the bill again first.
@@ -50,12 +53,17 @@ export default function Pay({ params, navigation }) {
     if (saving.current) return;
     saving.current = true;
     const way = m || types.find(isFonepay);
+    if (orderIn && orderIn.billRef !== b.ref) keepPayment({ ref: orderIn.billRef }, false);
     const how = { payment: way, received: isCash(m) ? got : 0, fonepayRef };
     const r = one ? await settle(one, how) : await makeBill({ ...how, keepPaid: keep && b.kind === 'later' });
     saving.current = false;
-    if (r && r.id) { navigation.popToTop(); navigation.push('receipt', { id: r.id, bill: r }); return; }
+    if (r && r.id) {
+      dropPaid(one ? `bill:${one.id}` : `order:${b.orderId}`);
+      navigation.popToTop(); navigation.push('receipt', { id: r.id, bill: r });
+      return;
+    }
     // Changed or closed on another device meanwhile: back to the order, which shows how it is now.
-    if (r) navigation.goBack(); else if (fonepayRef) { if (one) setPaidOne(fonepayRef); else keepPayment({ paidRef: { ref: fonepayRef, total } }, false); }
+    if (r) navigation.goBack(); else if (fonepayRef) { if (one) keepPaid(`bill:${one.id}`, { ref: fonepayRef, amount: total }); else if (b.orderId) keepPaid(`order:${b.orderId}`, { ref: fonepayRef, amount: total, billRef: b.ref }); else keepPayment({ paidRef: { ref: fonepayRef, total } }, false); }
   };
   // The order was closed or emptied while paying: nothing is left to pay here.
   useEffect(() => { if (!one && shop.setup && !b.lines.length && !saving.current) { const t = setTimeout(() => { if (!saving.current) navigation.popToTop(); }, 400); return () => clearTimeout(t); } return undefined; }, [b.lines.length, one, shop.setup, navigation]);

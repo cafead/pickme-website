@@ -1925,6 +1925,17 @@ app.get('/api/auth/me', (req, res) => {
 });
 
 /* owner: content and uploads */
+// Stock counts and recipes hang on "<item id>|<size name>". A size that got a new name in the same place keeps them.
+function renamedSizes(old, next) {
+  const rows = (c) => new Map(((c.menu || {}).categories || []).flatMap((g) => g.items || []).map((i) => [i.id, (i.prices || []).map((p) => p.label || '')]));
+  const was = rows(old); const out = [];
+  for (const [id, now] of rows(next)) {
+    const had = was.get(id);
+    if (!had || had.length !== now.length) continue;
+    now.forEach((label, i) => { if (label !== had[i] && !now.includes(had[i]) && !had.includes(label)) out.push([`${id}|${had[i]}`, `${id}|${label}`]); });
+  }
+  return out;
+}
 app.put('/api/admin/content', admin, json, async (req, res) => {
   const c = req.body;
   const ok = c && typeof c === 'object' && c.brand && c.theme && Array.isArray(c.sections)
@@ -1951,6 +1962,8 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   if (!listHistory().length) await addHistory({ at: new Date().toISOString(), by: 'owner', note: 'Website before your first save', changes: [] }, current);
   next._rev = current._rev + 1;
   await content.set(next);
+  const moved = renamedSizes(current, next);
+  if (moved.length) { await BILLS.renameKeys(moved); if (OWNERAPP) await OWNERAPP.renameKeys(moved); }
   const note = str(req.query.note, 80);
   await addHistory({ at: new Date().toISOString(), by: 'owner', note, changes }, next);
   audit('owner', note ? `website-saved (${note})` : 'website-saved');

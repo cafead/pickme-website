@@ -167,9 +167,11 @@ module.exports = function billing(x) {
       next.payments = p;
     }
     if (Array.isArray(b.items)) {
+      const had = new Map((setup.get().items || []).map((it) => [it.id, it.image]));
       next.items = b.items.slice(0, 400).map((it) => ({
         id: /^b_[a-f0-9]{8}$/.test(it && it.id) ? it.id : 'b_' + crypto.randomBytes(4).toString('hex'),
         name: str(it && it.name, 80), group: str(it && it.group, 40) || 'Other', price: money(it && it.price),
+        ...(it && had.get(it.id) ? { image: had.get(it.id) } : {}), // pictures have their own route
         ...(it && it.by ? { by: str(it.by, 60), at: str(it.at, 30) } : {}),
       })).filter((it) => it.name && it.price >= 0 && Number.isFinite(it.price));
     }
@@ -676,5 +678,10 @@ module.exports = function billing(x) {
     if (s && typeof s === 'object' && !Object.keys(setup.get()).length) await setup.set(s);
     return out;
   }
-  return { feeOfBill, settleForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
+  async function renameKeys(list) {
+    const s = setup.get(); const stock = { ...(s.stock || {}) }; let n = 0;
+    for (const [a, b] of list) if (stock[a] !== undefined) { if (stock[b] === undefined) stock[b] = stock[a]; delete stock[a]; n += 1; }
+    if (n) await setup.set({ ...s, stock });
+  }
+  return { renameKeys, feeOfBill, settleForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
 };

@@ -67,21 +67,22 @@ function Answer({ d, by }) {
   const C = useC();
   const s = d.sums; const loss = s.profit < 0; const diff = s.profit - d.before.profit; const now = d.until === d.today;
   const words = loss || d.before.profit < 0 ? ['better', 'worse'] : ['more', 'less'];
+  const sure = d.ready.costs > 0 && d.ready.recipes > 0; // before that the figure is not a profit yet, and does not say so
   const parts = s.guessed > 0 ? `${money(s.known)} from your recipes, about ${money(s.guessed)} estimated` : d.sure.bought ? 'What was spent on ingredients, until your first recipe is written' : 'From your recipes';
   const steps = [
     { id: 'sales', name: 'Sales', value: s.sales, kind: 'start', about: `${plural(s.count, 'sale')}${s.fees ? `, with ${money(s.fees)} of delivery charges` : ''}` },
     { id: 'food', name: 'Ingredients', value: s.food, kind: 'less', about: parts },
     { id: 'fixed', name: 'Monthly costs', value: s.fixed, kind: 'less', about: d.fixed.length ? d.fixed.slice(0, 4).map((c) => `${c.name} ${money(c.amount)}`).join(', ') + (d.fixed.length > 4 ? ` and ${d.fixed.length - 4} more` : '') : 'No wages or rent written yet' },
     { id: 'other', name: 'Other expenses', value: s.other, kind: 'less', about: d.others.length ? d.others.slice(0, 3).map((e) => `${e.what} ${money(e.amount)}`).join(', ') + (d.others.length > 3 ? ' and more' : '') : 'Nothing else was spent' },
-    { id: 'profit', name: loss ? 'Loss' : 'Profit', value: s.profit, kind: 'end', about: s.sales > 0 ? `${money(s.profit)} is ${percent((s.profit / s.sales) * 100)} of the sales` : 'No sales' },
+    { id: 'profit', name: !sure ? 'Left so far' : loss ? 'Loss' : 'Profit', value: s.profit, kind: 'end', about: s.sales > 0 ? `${money(s.profit)} is ${percent((s.profit / s.sales) * 100)} of the sales` : 'No sales' },
   ];
   return (
     <Card pad={S.xl} style={{ gap: S.lg }} testID="answer">
       <View>
-        <Txt t="small" c="soft">{loss ? 'Real loss' : 'Real profit'}{now ? (by === 'day' ? ' today, so far' : ', up to today') : ''}</Txt>
-        <Count value={s.profit} format={money} style={[T.hero, { color: loss ? C.bad : C.ink }]} maxFontSizeMultiplier={1.3} testID="profit-figure" />
+        <Txt t="small" c="soft">{!sure ? 'Sales less what was spent' : loss ? 'Real loss' : 'Real profit'}{now ? (by === 'day' ? ' today, so far' : ', up to today') : ''}</Txt>
+        <Count value={s.profit} format={money} style={[sure ? T.hero : T.figure, { color: loss ? C.bad : C.ink }]} maxFontSizeMultiplier={1.3} testID="profit-figure" />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}>
-          {d.before.sales > 0 ? <><Pill tone={diff >= 0 ? 'ok' : 'bad'} icon={diff >= 0 ? I.TrendingUp : I.TrendingDown} text={`${money(Math.abs(diff))} ${diff >= 0 ? words[0] : words[1]}`} /><Txt t="small" c="soft" style={{ flexShrink: 1 }}>than {beside(d, by)} ({money(d.before.profit)}){now && by === 'day' ? ', the whole day' : ''}</Txt></> : <Txt t="small" c="soft">{by === 'day' ? bsLabel(d.from) : plural(d.days, 'day')}</Txt>}
+          {!sure ? <Txt t="small" c="soft">Not your profit yet: {[d.ready.costs ? '' : 'the monthly costs', d.ready.recipes ? '' : 'the recipes'].filter(Boolean).join(' and ')} are still missing.</Txt> : d.before.sales > 0 ? <><Pill tone={diff >= 0 ? 'ok' : 'bad'} icon={diff >= 0 ? I.TrendingUp : I.TrendingDown} text={`${money(Math.abs(diff))} ${diff >= 0 ? words[0] : words[1]}`} /><Txt t="small" c="soft" style={{ flexShrink: 1 }}>than {beside(d, by)} ({money(d.before.profit)}){now && by === 'day' ? ', the whole day' : ''}</Txt></> : <Txt t="small" c="soft">{by === 'day' ? bsLabel(d.from) : plural(d.days, 'day')}</Txt>}
         </View>
         {now && by === 'day' && s.fixed > 0 ? <Txt t="small" c="faint" style={{ marginTop: S.xs }}>The whole day of wages and rent is already taken off, so the figure starts below zero and climbs with each sale.</Txt> : null}
       </View>

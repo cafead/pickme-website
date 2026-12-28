@@ -64,7 +64,7 @@ const plain = (s) => String(s || '').replace(/\s*[\u2013\u2014]\s*/g, ', ');
 
 module.exports = function ideas(x) {
   const { app, Store, json, str, bad, admin, audit, who, limit, content, claude } = x;
-  const store = new Store('ideas.json', { sets: [], rows: [], own: [], weekly: true, seenAt: '', failedAt: '' });
+  const store = new Store('ideas.json', { sets: [], rows: [], own: [], weekly: false, seenAt: '', failedAt: '' });
   const P = '/api/admin/ideas';
   const newId = () => crypto.randomBytes(6).toString('hex');
   let making = 0; let error = '';

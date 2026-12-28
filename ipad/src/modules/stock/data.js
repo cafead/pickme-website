@@ -106,7 +106,7 @@ export const mark = (r, status, say) => act(() => send(() => post(`${SUP}-need/$
 // A new count. Kept on the iPad when there is no internet: the store room is where the Wi-Fi ends.
 export async function setCount(i, left) {
   try {
-    const r = await keep(setPath(i.id), { left });
+    const r = await keep(setPath(i.id), { left, at: new Date().toISOString() });
     if (r.result && r.result.items && !queued) change(SUP, () => r.result); else if (r.sent) refresh(SUP);
     after(i.id)();
     return r.sent ? 'sent' : 'kept';

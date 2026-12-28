@@ -41,7 +41,10 @@ export function useLetter(id) {
       try {
         const r = await put(pathOf(id), { doc: sent.doc, opts: sent.opts || undefined, base: me.base, force });
         me.base = r.updatedAt;
+        // Parts another device wrote come back with the answer: the boxes take them. Her own words keep their place.
+        const other = Object.keys(r.doc).some((k) => !(k in sent.doc) && !(k in me.mine.doc) && me.l && r.doc[k] !== me.l.doc[k]);
         show({ ...r, doc: { ...r.doc, ...me.mine.doc }, opts: me.mine.opts || r.opts });
+        if (other && me.on) setRound((x) => x + 1);
         change(pathOf(id), () => r); refresh(LIST());
         if (none(me.mine) && me.on) setState('saved');
       } catch (e) {

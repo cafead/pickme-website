@@ -84,8 +84,8 @@ module.exports = function ipad(x) {
     if (n.deleted) return { id: n.id, owner, at, deleted: true };
     return {
       id: n.id, owner, at, made: Number.isFinite(Date.parse(n.made)) ? new Date(Date.parse(n.made)).toISOString() : at,
-      kind: n.kind === 'task' ? 'task' : 'note', title: str(n.title, 200), text: String(typeof n.text === 'string' ? n.text : '').slice(0, 8000),
-      items: (Array.isArray(n.items) ? n.items : []).slice(0, 100).map((i) => ({ id: str(i && i.id, 40), text: str(i && i.text, 300), done: Boolean(i && i.done) })).filter((i) => i.text),
+      kind: n.kind === 'task' ? 'task' : 'note', title: str(n.title, 200), text: String(typeof n.text === 'string' ? n.text : '').slice(0, 100000),
+      items: (Array.isArray(n.items) ? n.items : []).slice(0, 500).map((i) => ({ id: str(i && i.id, 40), text: str(i && i.text, 300), done: Boolean(i && i.done) })).filter((i) => i.text),
       done: Boolean(n.done), pinned: Boolean(n.pinned), color: COLORS.includes(n.color) ? n.color : 'gold',
       due: /^\d{4}-\d{2}-\d{2}$/.test(n.due || '') ? n.due : '',
     };
@@ -95,7 +95,7 @@ module.exports = function ipad(x) {
     const owner = mine(req);
     const d = notes.get();
     let changed = false;
-    for (const raw of (Array.isArray(req.body.changes) ? req.body.changes : []).slice(0, 200)) {
+    for (const raw of (Array.isArray(req.body.changes) ? req.body.changes : []).slice(0, 2000)) {
       const n = tidy(raw, owner);
       if (!n) continue;
       const i = d.rows.findIndex((r) => r.id === n.id);

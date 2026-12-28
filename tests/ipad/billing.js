@@ -46,4 +46,15 @@ module.exports = async (p, shot) => {
     await add('Espresso, Double'); await api('/api/desk/bills', 'POST', { ref: `other${Date.now()}`, lines: t.lines, payment: 'Cash', tabId: t.id, table: '5', customer: {}, discount: { kind: 'amount', value: 0 } });
     await tap('save', 1200); await press('Make a new order with them', 1500); ok('paid elsewhere: the added item gets its own order', (await table(5)).lines.length === 1, await table(5));
   });
+  await part('another table in between', async () => {
+    const home = async () => { await p.evaluate(() => window.PM_GO('billing', 'main', {})); await wait(900); };
+    await tap('table-3'); await add('Cafe Latte, Regular', 2); await tap('discount'); await seen(p.getByText('10%', { exact: true })).click(); await fill('discount-reason', 'Regular customer'); await tap('discount-done');
+    const was = await total(); await tap('save'); await home(); await tap('table-5'); await home(); await tap('table-3', 1000);
+    ok('the discount is still there', (await total()) === was, [was, await total()]);
+    // Fonepay has the money, the bill was not saved: opening the order again must not ask for the money a second time.
+    const t = await table(3);
+    await p.evaluate(([id, sum]) => { const k = 'billing:sides'; const s = JSON.parse(localStorage.getItem(k)); s[id].paidRef = { ref: 'PMTEST', total: sum }; s[id].ref = 'keptref123'; localStorage.setItem(k, JSON.stringify(s)); }, [t.id, Number(was.replace(/[^0-9.]/g, ''))]);
+    await p.reload(); await wait(2500); await home(); await tap('table-5'); await home(); await tap('table-3', 1000); await tap('pay', 1200);
+    ok('paid with Fonepay is remembered', await p.getByTestId('save-paid').count() > 0); await shot('fonepay-kept');
+  });
 };

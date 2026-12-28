@@ -4,7 +4,7 @@ import { del, get, post, put } from '../../core/api';
 import { change as show, refresh } from '../../core/live';
 import { toast } from '../../ui';
 import { addLines, badPan, cents, copyLines, fees, fresh, fromTab, joinTab, kindOf, newHere, tabId, takeTab, titleOf } from './rules';
-import { bill, change, clear, hands, open, remember } from './store';
+import { bill, change, clear, hands, open, remember, dropSide } from './store';
 import { asking, choose } from './Choice';
 
 export const TABS = '/api/desk/tabs';
@@ -179,6 +179,7 @@ export async function makeBill({ payLater, keepPaid, payment = '', received = 0,
     });
     if (keepPaid && b.tabId) { change({ paid: saved.no, dirty: false }, false); await saveTab(); }
     if (!b.orderId) remember(lines);
+    dropSide(b);
     clear();
     if (saved.unpaid && saved.tabId) { const t = (await loadTabs().catch(() => [])).find((v) => v.id === saved.tabId); if (t) open(fromTab(t)); }
     after();

@@ -26,7 +26,7 @@ export function fromTab(t) {
   return fresh({
     kind: kindOf(t.kind), tableNo: t.table || 0, table: t.kind === 'table' ? String(t.table) : '', schedule: t.schedule || null, paid: t.paid || '', saved: true,
     lines: copyLines(t.lines), base: copyLines(t.lines), name: t.name || '', pan: t.pan || '', phone: t.phone || '', note: t.note || '',
-    tabId: t.id, tabTitle: t.title, tabAt: t.at, openedAt: t.openedAt || t.at, byName: t.byName || '',
+    tabId: t.id, tabTitle: t.title, tabAt: t.at, openedAt: t.openedAt || t.at, byName: t.byName || '', billAt: (t.bill && t.bill.at) || '',
     fee: t.kind === 'delivery' ? Number(t.fee) || 0 : 0, address: t.address || '', loc: t.loc || null, km: t.km == null ? null : t.km, payBefore: Boolean(t.payBefore), feeTyped: Boolean(t.feeTyped),
     ...(d && d.value ? { dKind: d.kind || 'amount', dValue: String(d.value), dReason: d.reason || '', dWheel: /^Santa's wheel/.test(d.reason || '') } : {}),
     ...(t.bill && t.bill.usePoints ? { usePoints: String(t.bill.usePoints) } : {}),

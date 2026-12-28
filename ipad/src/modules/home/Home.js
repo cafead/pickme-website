@@ -30,9 +30,18 @@ export default function Home() {
     <Screen title={`${hello(sales.hour)}, ${me.name.split(' ')[0]}`} note={`${weekday(sales.day)}, ${adLabel(sales.day)} (${bsLabel(sales.day)}). ${line}.`} live={[sales.now, needs.orders, needs.duties, needs.stock]} actions={<Bell />} wash={day.data && day.data.photo} testID="home">
       <Quote />
       <Rise n={1}><Glance sales={sales} orders={orders} wide={wide} /></Rise>
-      <Columns
-        left={<><Rise n={2}><LiveOrders live={needs.orders} list={orders} /></Rise><Rise n={4}><Days sales={sales} /></Rise></>}
-        right={<><Rise n={3}><Needs needs={needs} /></Rise><Rise n={5}><Tasks /></Rise></>} />
+      {wide ? (
+        <Columns
+          left={<><Rise n={2}><LiveOrders live={needs.orders} list={orders} /></Rise><Rise n={4}><Days sales={sales} /></Rise></>}
+          right={<><Rise n={3}><Needs needs={needs} /></Rise><Rise n={5}><Tasks /></Rise></>} />
+      ) : (
+        <>
+          <Rise n={2}><Needs needs={needs} /></Rise>
+          <Rise n={3}><LiveOrders live={needs.orders} list={orders} /></Rise>
+          <Rise n={4}><Tasks /></Rise>
+          <Rise n={5}><Days sales={sales} /></Rise>
+        </>
+      )}
       <Columns
         left={<><Rise n={6}><Best sales={sales} /></Rise><Rise n={7}><Coming /></Rise></>}
         right={<><Rise n={6}><Stock live={needs.stock} /></Rise><Rise n={8}><Team /></Rise></>} />
@@ -81,7 +90,7 @@ function Glance({ sales, orders, wide }) {
         <View style={{ flexGrow: 1 }}>
           <Txt t="small" c="soft">Sales today</Txt>
           {t ? <Count value={sales.total} style={[T.hero, { color: C.ink }]} testID="sales-today" maxFontSizeMultiplier={1.3} /> : <Bone w={220} h={44} style={{ marginVertical: 4 }} />}
-          {sales.change !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}><Pill tone={up ? 'ok' : 'bad'} icon={up ? I.TrendingUp : I.TrendingDown} text={`${Math.abs(sales.change)}% ${up ? 'more' : 'less'}`} /><Txt t="small" c="soft">than last {sales.weekday} by this time ({rs(sales.by)})</Txt></View> : <Txt t="small" c="soft">{sales.before.data && !sales.before.data.total ? `No sales were written down last ${sales.weekday}` : sales.before.data ? `Last ${sales.weekday} had no sales yet at this time` : ' '}</Txt>}
+          {sales.change !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}><Pill tone={up ? 'ok' : 'bad'} icon={up ? I.TrendingUp : I.TrendingDown} text={`${Math.abs(sales.change)}% ${up ? 'more' : 'less'}`} /><Txt t="small" c="soft" style={{ flexShrink: 1 }}>than last {sales.weekday} by this time ({rs(sales.by)})</Txt></View> : <Txt t="small" c="soft">{sales.before.data && !sales.before.data.total ? `No sales were written down last ${sales.weekday}` : sales.before.data ? `Last ${sales.weekday} had no sales yet at this time` : ' '}</Txt>}
         </View>
         <View style={{ flexDirection: 'row', gap: S.lg }}>
           <Key color={C.gold} text="Today" /><Key color={C.before} dotted text={`Last ${sales.weekday}`} />

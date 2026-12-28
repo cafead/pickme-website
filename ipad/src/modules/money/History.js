@@ -18,7 +18,7 @@ const cell = (v) => `"${String(v === undefined || v === null ? '' : v).replace(/
 const csv = (list) => [['Day', 'Time (Nepal)', 'What', 'Kind', 'Amount', 'Written by', 'Note', 'Removed because'].map(cell).join(','), ...list.map((m) => [cell(dayOf(m.at)), cell(new Date(Date.parse(m.at) + 345 * 6e4).toISOString().slice(11, 16)), cell(m.title), cell((KINDS.find(([k]) => k === m.kind) || [])[1]), m.amount, cell(m.row ? m.row.name : ''), cell(m.row ? [m.row.ref, m.row.note].filter(Boolean).join(', ') : m.sub), cell(m.off ? m.row.void.reason : '')].join(','))].join('\r\n');
 
 function Totals({ list, sum }) {
-  const of = (kind, f = () => true) => real(list).filter((m) => m.kind === kind && f(m)).reduce((n, m) => n - m.amount, 0);
+  const of = (kind, f = () => true) => real(list).filter((m) => m.kind === kind && f(m)).reduce((n, m) => n + (kind === 'hand' && m.row && m.row.got ? m.row.got.amount : -m.amount), 0);
   const lines = [['Expenses in cash', of('exp', (m) => !m.row || m.row.method === 'cash')], ['Expenses paid online', of('exp', (m) => m.row && m.row.method !== 'cash')], ['To the community bank', of('dep')], ['To you', of('hand')]];
   return (
     <Section title="Altogether">

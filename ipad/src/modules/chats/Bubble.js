@@ -120,6 +120,9 @@ function Message({ m, name, face, first, last, group, find, lit, on }) {
           {m.reacts.map((r) => <Txt key={r.e} t="small">{r.e}{(r.n || r.names.length) > 1 ? ` ${r.n || r.names.length}` : ''}</Txt>)}
         </Press>
       ) : null}
+      {m.state === 'waiting' && m.tried ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs }}><Txt t="small" c="soft">Sent when the internet is back</Txt><Btn small kind="quiet" title="Delete" onPress={() => on.drop(m.cid)} /></View>
+      ) : null}
       {m.state === 'failed' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: S.xs }}>
           <Txt t="small" c="bad">Not sent. {m.error}</Txt><Btn small kind="quiet" title="Send again" onPress={() => on.again(m.cid)} /><Btn small kind="quiet" title="Delete" onPress={() => on.drop(m.cid)} />

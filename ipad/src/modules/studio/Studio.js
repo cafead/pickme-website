@@ -39,6 +39,8 @@ export default function Studio({ params }) {
   // Another page may send a photo here. Each time once: turning the iPad must not start it again.
   const given = useRef(null);
   useEffect(() => { if (params && params.photo && given.current !== params) { given.current = params; start('photo', params.photo, params.name || ''); } }, [params, start]);
+  const lost = useLink('lost');
+  useEffect(() => { if (!lost) return; setTool(''); setOpen(false); toast('The iPad needed the memory and closed the studio. This design was not saved yet, so it is gone.', 'bad'); }, [lost]);
   const back = async () => {
     try { await call('leave'); } catch (e) {
       if (!await ask('Leave without saving?', `${e.message} The last changes would be lost.`, 'Leave without saving', { no: 'Stay here' })) return;
