@@ -4,7 +4,8 @@
 
   /* ---------- words: the website says "click", an iPad is tapped ---------- */
   const SAY = [[/\bDouble-click\b/g, 'Double-tap'], [/\bdouble-click\b/g, 'double-tap'], [/Shift-click adds or takes away an item\./g, ''], [/\bClick\b/g, 'Tap'], [/\bclick\b/g, 'tap'], [/ on the left\b/g, ''],
-    [/ under the video\b/g, ' in the timeline'], [/^AI tools$/, 'Background'], [/^Edit with AI$/, 'Change the photo'], [/[‹›▶■❚♪✦◐]/g, ''], [/ ?↔ ?/g, ' and '], [/ ?↕ ?/g, ' and '], [/Leave without/, 'Leave without'],
+    [/ under the video\b/g, ' in the timeline'],
+    [/Music: upload an MP3 or M4A in Photos, then click it\. /, 'No music on this reel yet. '], [/ writes for you in Check\b/, ' reminds you of when you share'], [/ s to the end of the shot into it/, ' s into it to its end'], [/^Split into two .* at the play line$/, 'Split at the play line'], [/^Use a photo or video for this shot$/, 'Use a photo or video'], [/the Brand tab/g, 'Brand (under Header)'], [/fill in from Brand\b/g, 'fill in from Brand (under Header)'], [/Swap this clip's photo or video/, 'Swap photo or video'], [/\bclip(s?)\b/g, 'shot$1'], [/\bClip(s?)\b/g, 'Shot$1'], [/^AI tools$/, 'Background'], [/^Edit with AI$/, 'Change the photo'], [/[‹›▶■❚♪✦◐]/g, ''], [/ ?↔ ?/g, ' and '], [/ ?↕ ?/g, ' and '], [/Leave without/, 'Leave without'],
     [/Runs on this device, and the photo never leaves it\./, 'Done on this iPad; the photo is not sent anywhere.'], [/ is in your downloads\./, ' is ready.'], [/Click it\b/g, 'Tap it'], [/ \(Zoom slider\)/, ''], [/in the full view/g, ''], [/ before you download it/, ' before you share it'], [/Clickable/g, 'Works'], [/\(clickable in PDFs\)/, ''], [/Google charges for every AI photo edit.*$/, 'Google charges about $0.07 for each one, so it stays off unless you choose to pay.']];
   const say = (t) => SAY.reduce((s, [a, b]) => s.replace(a, b), String(t == null ? '' : t)).replace(/[ \t]{2,}/g, ' ').trim();
   PM.say = say;
@@ -83,6 +84,14 @@
   const last = {};
   function tell(type, data) { const t = JSON.stringify(data); if (last[type] === t) return; last[type] = t; PM.emit(type, data); }
 
+  // A video from the website's studio may have no still yet: it is made once, the first time its shot shows.
+  const asked = new Set();
+  function stillOf(c) {
+    const url = resolve(c.src), m = S.data.media.find((x) => x.url === url);
+    if (!m || m.thumb) return m ? m.thumb : '';
+    if (!asked.has(m.id)) { asked.add(m.id); RUN.still(m.id).then(later).catch(() => {}); }
+    return '';
+  }
   /* ---------- what is open now ---------- */
   function state() {
     const d = S.doc;
@@ -94,7 +103,7 @@
       sel: S.sel, sels: S.sels, multi: S.multi, editing: Boolean(S.editing), clip: S.clip, playing: S.playing, t: S.t, len: reel ? reelLen() : 0, mode,
       frame: d.layers.some((l) => l.part === 'frame'), loose: reel && d.layers.some((l) => !l.clip && (l.t0 != null || l.t1 != null) && !l.group),
       layers: d.layers.slice().reverse().map((l) => { const w = reel && l.part !== 'frame' ? absWin(l) : null; return { id: l.id, name: say(layerName(l)), type: l.type, gid: l.gid && members(l.gid).length > 1 ? l.gid : '', group: l.group || (l.part === 'frame' ? 'frame' : ''), hidden: Boolean(l.hidden), locked: Boolean(l.locked), when: reel ? layerWhen(l) : '', a: w ? w.a : null, b: w ? w.b : null, tied: Boolean(l.clip) }; }),
-      clips: reel ? d.clips.map((c, i) => ({ id: c.id, role: c.role || '', type: c.type, name: shotName(i), s: tm[i].s, e: tm[i].e, src: c.type === 'color' ? '' : resolve(c.src), pic: c.type === 'image' ? thumbFor(resolve(c.src)) : '', color: c.type === 'color' ? R.color(c.fill || '@bg', d) : '', trans: transName(c.trans) })) : [],
+      clips: reel ? d.clips.map((c, i) => ({ id: c.id, role: c.role || '', type: c.type, name: shotName(i), s: tm[i].s, e: tm[i].e, src: c.type === 'color' ? '' : resolve(c.src), pic: c.type === 'image' ? thumbFor(resolve(c.src)) : c.type === 'video' ? stillOf(c) : '', color: c.type === 'color' ? R.color(c.fill || '@bg', d) : '', trans: transName(c.trans) })) : [],
       audio: d.audio && d.audio.src ? { name: d.audio.name || 'Music' } : null,
     };
   }
@@ -237,6 +246,8 @@
       shell();
       S.view = 'all'; S.tab = 'none';
       watch(); fingers(); thumbsLater();
+      // The letters of the text styles come first: a list measured without them would cut its pictures.
+      R.preload({ w: 9, h: 9, theme: 'ivory', layers: TP.TEXTS.map((t) => t.l) }, { resolve, kit: S.kit }).then(() => { if (S.tab === 'text') renderPanel(); }).catch(() => {});
       return { sizes: TP.SIZES, templates: TP.PHOTO.map((t) => ({ id: t.id, name: t.name, cat: t.cat, size: t.size })), reels: TP.REELS.map((t) => ({ id: t.id, name: t.name, cat: t.cat })) };
     },
     async reload() { S.data = await api('GET', '/api/admin/studio'); S.kit = mergeKit(S.data.kit); renderPanel(); },
@@ -299,6 +310,8 @@
       else if (type === 'search') { el.value = value; el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); }
       else { el.value = value; el.dispatchEvent(new Event(type)); }
       if (type === 'click' && src === 'panel') { PM.panelSoon(); renderProps(); } // colours chosen there show in the settings too
+      // A new intro or outro starts empty and fills up: show it filled.
+      if (type === 'click' && S.tab === 'parts' && src === 'panel' && S.clip >= 0 && S.doc.clips[S.clip].role) { const c = R.clipTimes(S.doc)[S.clip]; seekTo(c.s + (c.e - c.s) * 0.7); }
       later();
     },
     select: (id) => select(id), block(gid) { selectSet((gid === 'frame' ? S.doc.layers.filter((l) => l.part === 'frame') : members(gid)).map((m) => m.id)); },

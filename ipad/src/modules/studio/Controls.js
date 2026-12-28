@@ -65,7 +65,7 @@ function Words({ n, send }) {
   useEffect(() => () => clearTimeout(wait.current), []);
   const typed = (t) => { setText(t); clearTimeout(wait.current); if (!n.search) wait.current = setTimeout(() => send('input', t), 250); };
   const done = () => { on.current = false; clearTimeout(wait.current); if (n.search) return; if (text !== n.value) { send('input', text); send('change', text); } };
-  return <Field label={n.label || undefined} accessibilityLabel={n.label || n.ph || 'Words'} value={text} onChangeText={typed} onFocus={() => { on.current = true; }} onBlur={done} onSubmitEditing={() => (n.search ? send('search', text) : done())} returnKeyType={n.search ? 'search' : 'done'} submitBehavior={n.area ? 'newline' : 'blurAndSubmit'} multiline={n.area} placeholder={n.ph} maxLength={n.max || undefined} autoCorrect={!n.search} autoCapitalize={/https/.test(n.ph || '') ? 'none' : 'sentences'} />;
+  return <Field style={{ maxWidth: '100%' }} label={n.label || undefined} accessibilityLabel={n.label || n.ph || 'Words'} value={text} onChangeText={typed} onFocus={() => { on.current = true; }} onBlur={done} onSubmitEditing={() => (n.search ? send('search', text) : done())} returnKeyType={n.search ? 'search' : 'done'} submitBehavior={n.area ? 'newline' : 'blurAndSubmit'} multiline={n.area} placeholder={n.ph} maxLength={n.max || undefined} autoCorrect={!n.search} autoCapitalize={/https/.test(n.ph || '') ? 'none' : 'sentences'} />;
 }
 function Chip({ n, send }) {
   const C = useC();

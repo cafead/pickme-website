@@ -1,6 +1,6 @@
 // The reel under the picture: play, the shots in order with the change between them, when each item shows, and the music.
 // One ruler for all of it: the finger on the ruler moves the play line.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { R, S, useC } from '../../core/theme';
@@ -44,17 +44,21 @@ function Clip({ c, i, k, on, onJoin, onMove }) {
   const C = useC();
   const w = Math.max(46, (c.e - c.s) * k);
   const [dx, setDx] = useState(0);
-  const from = useRef(0);
-  // Hold, then slide: the shot goes to another place in the reel.
-  const drag = Gesture.Pan().runOnJS(true).activateAfterLongPress(280).onStart(() => { from.current = 1; }).onUpdate((e) => setDx(e.translationX)).onFinalize((e) => { if (from.current) onMove(i, e.translationX); from.current = 0; setDx(0); });
-  const pick = Gesture.Tap().runOnJS(true).onEnd(() => tap('clip', i));
+  const now = useRef(null), held = useRef(false);
+  now.current = { i, onMove };
+  // Hold, then slide: the shot goes to another place in the reel. Made once, so drawing again while it slides cannot
+  // break the slide off.
+  const gesture = useMemo(() => {
+    const drag = Gesture.Pan().runOnJS(true).activateAfterLongPress(280).onStart(() => { held.current = true; }).onUpdate((e) => setDx(e.translationX)).onFinalize((e) => { if (held.current) now.current.onMove(now.current.i, e.translationX); held.current = false; setDx(0); });
+    return Gesture.Exclusive(drag, Gesture.Tap().runOnJS(true).onEnd(() => tap('clip', now.current.i)));
+  }, []);
   return (
     <View style={{ width: w, zIndex: dx ? 5 : 1, transform: [{ translateX: dx }] }}>
-      <GestureDetector gesture={Gesture.Exclusive(drag, pick)}>
-        <View accessible accessibilityRole="button" accessibilityLabel={`${c.name}, ${sec(c.e - c.s)}. Hold to move it`} accessibilityState={{ selected: on }} accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={() => tap('clip', i)} testID={`clip-${i}`} style={{ height: 56, marginRight: 2, borderRadius: R.sm, borderWidth: 2, borderColor: on ? C.gold : 'transparent', overflow: 'hidden', backgroundColor: c.color || C.sunk, opacity: dx ? 0.8 : 1 }}>
+      <GestureDetector gesture={gesture}>
+        <View><View accessible accessibilityRole="button" accessibilityLabel={`${c.name}, ${sec(c.e - c.s)}. Hold to move it`} accessibilityState={{ selected: on }} accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={() => tap('clip', i)} testID={`clip-${i}`} style={{ height: 56, marginRight: 2, borderRadius: R.sm, borderWidth: 2, borderColor: on ? C.gold : 'transparent', overflow: 'hidden', backgroundColor: c.color || C.sunk, opacity: dx ? 0.8 : 1 }}>
           {c.type === 'color' ? null : <Thumb uri={c.pic} icon={c.type === 'video' ? I.Video : I.Image} style={{ flex: 1, borderRadius: 0 }} />}
           <View style={{ position: 'absolute', left: 3, bottom: 3, right: 3, flexDirection: 'row' }}><View style={{ backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 5, paddingHorizontal: 5 }}><Txt t="tiny" c="#FFFFFF" numberOfLines={1}>{sec(c.e - c.s)}</Txt></View></View>
-        </View>
+        </View></View>
       </GestureDetector>
       {i > 0 && !dx ? <Press onPress={() => onJoin(i)} label={`Change into ${c.name}: ${c.trans}`} testID={`join-${i}`} hitSlop={8} style={{ position: 'absolute', left: -15, top: 14, width: 30, height: 30, borderRadius: 15, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><I.ArrowRight size={14} color={C.goldText} /></Press> : null}
     </View>
@@ -79,9 +83,9 @@ export function Timeline({ state, onJoin, onMusic, short }) {
   const sheet = useRef(null);
   useEffect(() => { if (sheet.current && zoom === 1) sheet.current.scrollTo({ x: 0, animated: false }); }, [zoom]);
   const tall = 26 + 60 + (bars ? items.length * 32 + 34 : 0);
-  if (!state.clips.length) return <View style={{ padding: S.md, flexDirection: 'row', alignItems: 'center', gap: S.md, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}><I.Video size={20} color={C.goldText} /><Txt t="small" c="soft" style={{ flex: 1 }}>The reel is empty. Open Photos and tap a photo or video: each one becomes a shot.</Txt></View>;
+  if (!state.clips.length) return <View key="empty" style={{ padding: S.md, flexDirection: 'row', alignItems: 'center', gap: S.md, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}><I.Video size={20} color={C.goldText} /><Txt t="small" c="soft" style={{ flex: 1 }}>The reel is empty. Open Photos and tap a photo or video: each one becomes a shot.</Txt></View>;
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+    <View key="reel" style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.sm, minHeight: 48 }}>
         <IconBtn icon={playing ? I.Pause : I.Play} on label={playing ? 'Stop' : 'Play the reel'} onPress={() => tap('play')} testID="play" style={{ marginRight: S.sm }} />
         <Clock len={state.len} />
