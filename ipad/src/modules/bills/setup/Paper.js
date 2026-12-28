@@ -13,6 +13,8 @@ import { printRows } from '../print';
 import PrinterView from './PrinterView';
 import { edit } from './draft';
 
+// The server keeps the first six lines and sixty letters of each.
+const tooLong = (text) => { const l = String(text || '').split('\n').filter((v) => v.trim()); const n = l.findIndex((v) => v.trim().length > 60); return l.length > 6 ? `Only the first 6 lines are printed, these are ${l.length}.` : n >= 0 ? `Line ${n + 1} has ${l[n].trim().length} letters. Only 60 fit, shorten it or use two lines.` : ''; };
 // A logo keeps its see-through background, so it is sent as a PNG.
 async function chooseLogo() {
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
@@ -43,8 +45,8 @@ export default function PaperSetup({ s, setup, content }) {
           <Field label="Big line under the logo" value={s.name || ''} onChangeText={put('name')} maxLength={40} testID="set-name" />
           <Field label="Address" value={paperAddress(s, content)} onChangeText={put('address')} maxLength={120} testID="set-address" />
           <Field label="Phone" value={paperPhone(s, content)} onChangeText={put('phone')} maxLength={60} testID="set-phone" />
-          <Field label="More lines at the top" value={s.header || ''} onChangeText={put('header')} multiline maxLength={400} hint="One on each line, for example the PAN number" testID="set-header" />
-          <Field label="Lines at the bottom" value={s.footer || ''} onChangeText={put('footer')} multiline maxLength={400} hint="One on each line" testID="set-footer" />
+          <Field label="More lines at the top" value={s.header || ''} onChangeText={put('header')} multiline maxLength={400} hint="One on each line, for example the PAN number. Up to 6 lines of 60 letters" error={tooLong(s.header)} testID="set-header" />
+          <Field label="Lines at the bottom" value={s.footer || ''} onChangeText={put('footer')} multiline maxLength={400} hint="One on each line, up to 6 lines of 60 letters" error={tooLong(s.footer)} testID="set-footer" />
         </Section>
         <Section title="Date and guest photo">
           <View>

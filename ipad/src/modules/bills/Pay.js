@@ -6,13 +6,15 @@ import { S, R, useC } from '../../core/theme';
 import { BASE, get, post } from '../../core/api';
 import { done as buzz } from '../../core/haptic';
 import { rs } from '../../core/format';
-import { Btn, Chips, Field, Grid, Pic, Press, Txt, Icons as I } from '../../ui';
+import { ask, Btn, Chips, Field, Grid, Pic, Press, Txt, Icons as I } from '../../ui';
 import { isCash, isFonepay, printedQr, ways } from './data';
 import { cents } from './rows';
+import { dropPaid, keepPaid, usePaidIn } from './paidIn';
 
 const iconOf = (m) => (isCash(m) ? I.Banknote : /card/i.test(m) ? I.CreditCard : I.QrCode);
-// onPaid({ payment, received, fonepayRef }) saves it and gives true when it worked.
-export default function Pay({ total, setup, content, purpose, billId = '', doneText, onPaid }) {
+// onPaid({ payment, received, fonepayRef }) saves it. It tells a fault itself, only with a fonepayRef it gives the fault back:
+// that money is in already, so the panel stays on it until the bill is saved. keep: the name this payment is remembered under.
+export default function Pay({ total, setup, content, purpose, billId = '', billRef = '', keep, doneText, onPaid }) {
   const C = useC();
   const [how, setHow] = useState('');
   const [got, setGot] = useState('');
@@ -23,8 +25,10 @@ export default function Pay({ total, setup, content, purpose, billId = '', doneT
   const change = amount > total ? cents(amount - total) : 0;
   const withAmount = isFonepay(how) && setup.fonepayQr === true && !plain;
   const qr = !withAmount && printedQr(how, content);
-  const save = (ref) => onPaid({ payment: how, received: isCash(how) ? amount : 0, ...(ref ? { fonepayRef: ref } : {}) });
-  if (live) return <FonepayQr total={total} purpose={purpose} billId={billId} onPaid={save} onBack={() => setLive(false)} onPrinted={(why) => { setPlain(why || 'Using the printed QR.'); setLive(false); }} />;
+  const paidIn = usePaidIn(); const money = paidIn.rows[keep];
+  if (!paidIn.ready) return null;
+  if (money) return <Saving keep={keep} money={money} onSave={() => onPaid({ payment: ways(setup, content).find(isFonepay) || 'Fonepay', received: 0, fonepayRef: money.ref })} onOther={() => setLive(false)} />;
+  if (live) return <FonepayQr total={total} purpose={purpose} billId={billId} onPaid={(ref) => keepPaid(keep, { ref, amount: total, billRef })} onBack={() => setLive(false)} onPrinted={(why) => { setPlain(why || 'Using the printed QR.'); setLive(false); }} />;
   return (
     <View style={{ gap: S.lg }}>
       <View style={{ gap: S.sm }}>
@@ -54,7 +58,7 @@ export default function Pay({ total, setup, content, purpose, billId = '', doneT
       ) : null}
       {how && !isCash(how) && !qr && !withAmount ? <Txt t="small" c="soft">{plain ? `${plain} ` : ''}{isFonepay(how) || /esewa/i.test(how) ? `There is no ${how} QR picture on the website yet. Take the payment the usual way, then press the button.` : `${how} goes straight to the bank.`}</Txt> : null}
       {withAmount ? <Btn kind="main" icon={I.QrCode} title={`Show the QR for ${rs(total)}`} onPress={() => setLive(true)} testID="pay-qr" /> : null}
-      {how && !withAmount ? <Btn kind="main" icon={I.Check} title={doneText} disabled={short} onPress={() => save('')} testID="pay-done" /> : null}
+      {how && !withAmount ? <Btn kind="main" icon={I.Check} title={doneText} disabled={short} onPress={() => onPaid({ payment: how, received: isCash(how) ? amount : 0 })} testID="pay-done" /> : null}
     </View>
   );
 }
@@ -75,7 +79,7 @@ function FonepayQr({ total, purpose, billId, onPaid, onBack, onPrinted }) {
       let x; try { x = await get(`/api/pay/fonepay/${encodeURIComponent(me.ref)}`); } catch (e) { return; }
       if (!alive || !me.open || x.status === 'waiting') return;
       me.open = false; clearInterval(timer); setV((o) => ({ ...o, ...x }));
-      if (x.status === 'paid') { buzz(); setTimeout(() => calls.current.onPaid(me.ref), 1200); }
+      if (x.status === 'paid') { buzz(); calls.current.onPaid(me.ref); }
     };
     (async () => {
       let x; try { x = await post('/api/desk/fonepay/start', { amount: total, purpose, billId: billId || 'COUNTER' }); } catch (e) { if (alive) calls.current.onPrinted(e.message); return; }
@@ -87,7 +91,6 @@ function FonepayQr({ total, purpose, billId, onPaid, onBack, onPrinted }) {
     return () => { alive = false; clearInterval(timer); if (me.open) { me.open = false; drop(me.ref); } };
   }, [turn, total, purpose, billId]);
   const st = v && v.status;
-  if (st === 'paid') return <View style={{ alignItems: 'center', gap: S.sm, paddingVertical: S.xxl }} accessibilityLiveRegion="polite"><I.CircleCheck size={64} color={C.ok} strokeWidth={1.6} /><Txt t="hero">{rs(v.amount)}</Txt><Txt t="strong" c="ok">Paid. Fonepay has confirmed it.</Txt><Txt t="small" c="soft">Saving the bill</Txt></View>;
   return (
     <View style={{ alignItems: 'center', gap: S.md }}>
       <Txt t="small" c="soft">Fonepay, the amount is already in the QR</Txt>
@@ -99,6 +102,38 @@ function FonepayQr({ total, purpose, billId, onPaid, onBack, onPrinted }) {
         <Btn title="Choose another way" onPress={onBack} />
         {st === 'mismatch' ? null : <Btn kind="quiet" title="Use the printed QR" onPress={() => onPrinted('')} />}
       </View>
+    </View>
+  );
+}
+
+// The money is in: the bill is saved with it, again and again while the internet is away.
+function Saving({ keep, money, onSave, onOther }) {
+  const C = useC();
+  const [fault, setFault] = useState(null);
+  const [busy, setBusy] = useState(true);
+  const call = useRef(onSave); call.current = onSave;
+  const alive = useRef(true); const timer = useRef(0);
+  const go = async () => {
+    clearTimeout(timer.current); setBusy(true);
+    const e = await call.current();
+    if (!e) { dropPaid(keep); return; }
+    if (!alive.current) return;
+    setFault(e); setBusy(false);
+    if (!e.status || e.status >= 500) timer.current = setTimeout(go, 5000); // a refusal does not change by asking again
+  };
+  // The tick is seen for a moment before the panel closes.
+  useEffect(() => { alive.current = true; timer.current = setTimeout(go, 1200); return () => { alive.current = false; clearTimeout(timer.current); }; }, []);
+  const other = async () => { if (await ask('Take the payment another way?', `Fonepay has already confirmed ${rs(money.amount)} for this bill. The customer would pay twice.`, 'Take it another way')) { dropPaid(keep); onOther(); } };
+  return (
+    <View style={{ alignItems: 'center', gap: S.sm, paddingVertical: S.xl }} accessibilityLiveRegion="polite" testID="paid-in">
+      <I.CircleCheck size={64} color={C.ok} strokeWidth={1.6} />
+      <Txt t="strong" c="ok">Paid. Fonepay has confirmed it.</Txt>
+      {fault ? <>
+        <Txt t="strong" c="warn" center>The money is in, the bill is not saved yet.</Txt>
+        <Txt t="small" c="soft" center style={{ maxWidth: 380 }}>{fault.message} {fault.status && fault.status < 500 ? '' : 'The iPad tries again by itself. The customer does not pay again.'}</Txt>
+        <Btn kind="main" icon={I.RefreshCw} title="Save it again" busy={busy} onPress={go} testID="save-again" />
+        {fault.status && fault.status < 500 ? <Btn kind="quiet" title="Take the payment another way" onPress={other} /> : null}
+      </> : <Txt t="small" c="soft">Saving the bill</Txt>}
     </View>
   );
 }

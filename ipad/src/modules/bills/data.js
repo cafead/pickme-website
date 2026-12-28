@@ -17,7 +17,8 @@ const payKey = (m) => (/esewa/i.test(m) ? 'esewa' : isFonepay(m) ? 'fonepay' : '
 export const ways = (setup, content) => (setup.payments || []).filter((m) => { const p = ((content && content.payment) || {})[payKey(m)]; return !(p && p.enabled === false); });
 export const printedQr = (m, content) => { const p = ((content && content.payment) || {})[payKey(m)]; return p && p.enabled !== false && p.qr ? p : null; };
 
-export const typeOf = (b) => b.type || (b.delivery ? 'delivery' : b.table ? 'dinein' : 'pickup');
+// The day's list says what a bill was; one bill asked for alone does not, so it is read from what is on it.
+export const typeOf = (b) => b.type || (b.delivery || b.payWhen === 'delivery' || b.address || b.lines.some((l) => l.name === 'Delivery charge') ? 'delivery' : b.table ? 'dinein' : 'pickup');
 export const TYPE = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery', preorder: 'Pre-order' };
 export const placeOf = (b) => (typeOf(b) === 'dinein' && b.table ? `Table ${b.table}` : TYPE[typeOf(b)] || 'Pickup');
 export const payAt = (b) => (b.payWhen === 'delivery' ? 'to be paid at the door' : b.payWhen === 'counter' ? `to be paid at the counter${b.table ? `, table ${b.table}` : ''}` : 'to be paid at pickup');
@@ -34,4 +35,8 @@ export function hits(b, q, f) {
   const words = q.trim().toLowerCase();
   return !words || [b.no, b.customer.name, b.customer.phone, b.customer.pan, b.byName, b.table ? `table ${b.table}` : '', b.note, ...b.lines.map((l) => l.name)].some((v) => String(v || '').toLowerCase().includes(words));
 }
+// The same colour for a way to pay everywhere, however the set-up's list is sorted. Other ways are grey.
+export const payColours = (names) => [/cash/i, /fone/i, /esewa/i, /card/i].map((way) => names.find((n) => way.test(n)) || way.source);
+// Lowest and highest number among the paid bills: the server's list is in the order of paying.
+export function numbersOf(d) { const no = d.bills.filter((b) => !b.cancelled && !b.unpaid).map((b) => b.no).sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, ''))); return no.length ? [no[0], no[no.length - 1]] : ['', '']; }
 export const countOf = (list) => plural(list.length, 'bill');

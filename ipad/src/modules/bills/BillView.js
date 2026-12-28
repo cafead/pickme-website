@@ -23,7 +23,8 @@ export default function BillView({ bill, onOpen, side = false }) {
   return <Load of={{ ...paper.setup, error: paper.setup.error || paper.web.error, data: paper.ready ? true : null }} rows={6}>{() => <View key={bill.id}><Shown b={bill} setup={paper.setup.data} content={paper.web.data} onOpen={onOpen} side={side} /></View>}</Load>;
 }
 function Shown({ b, setup, content, onOpen, side }) {
-  const { go } = useNav();
+  const { go, width } = useNav();
+  const stack = side || width < 740; // one under the other: what can be done comes first
   const [sheet, setSheet] = useState('');
   const [photo, setPhoto] = useState('');
   // A photo of the guests under a dine-in bill of today. It stays on this iPad and is gone when the bill is closed.
@@ -41,16 +42,17 @@ function Shown({ b, setup, content, onOpen, side }) {
         <Btn icon={I.Share} title="PDF" label="Share as a PDF" onPress={() => act(async () => { await pdfRows(seen, setup, `Pick Me Cafe ${b.no}`, await more()); return true; })} style={{ flexGrow: 1 }} testID="bill-pdf" />
         <Btn icon={I.MessageCircle} title="WhatsApp" onPress={send} style={{ flexGrow: 1 }} testID="bill-whatsapp" />
       </View>
+      {side ? null : <Txt t="small" c="faint">Print uses a printer the iPad can find (AirPrint). The receipt printer at the counter prints from the staff phones.</Txt>}
       {photoOk ? (photo
         ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}><Pic uri={photo} size={44} /><Txt t="small" c="soft" style={{ flex: 1 }}>This photo prints under the bill.</Txt><Btn small kind="quiet" title="Take it off" onPress={() => setPhoto('')} /></View>
-        : <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.xs }}><Txt t="small" c="soft" style={{ flexGrow: 1 }}>Guest photo under the bill</Txt><Btn small kind="quiet" icon={I.Camera} title="Take a photo" onPress={() => take(true)} /><Btn small kind="quiet" icon={I.Image} title="Choose one" onPress={() => take(false)} /></View>) : null}
+        : <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.xs }}><Txt t="small" c="soft" style={{ flexGrow: 1 }}>Guest photo</Txt><Btn small kind="quiet" icon={I.Camera} title="Take a photo" onPress={() => take(true)} /><Btn small kind="quiet" icon={I.Image} title="Choose one" onPress={() => take(false)} /></View>) : null}
     </View>
   );
   const story = <Section title="What happened"><History b={b} onOpen={onOpen} onOrder={b.orderId ? () => go('orders', 'order', { id: b.orderId }) : null} />{b.cancelled ? null : <Btn kind="bad" icon={I.CircleX} title="Cancel this bill" onPress={() => setSheet('cancel')} style={{ alignSelf: 'flex-start' }} testID="bill-cancel" />}</Section>;
   const receipt = <Paper rows={seen} setup={setup} photo={photo} />;
   return (
     <View>
-      {side ? <View style={{ gap: S.lg }}>{actions}{receipt}{story}</View> : <Columns at={680} share={1.15} left={receipt} right={<><Section>{actions}<Txt t="small" c="faint">Print uses a printer the iPad can find (AirPrint). The receipt printer at the counter prints from the staff phones.</Txt></Section>{story}</>} />}
+      {stack ? <View style={{ gap: S.lg }}>{actions}{receipt}{story}</View> : <Columns at={600} share={1.15} left={receipt} right={<><Section>{actions}</Section>{story}</>} />}
       <Settle bill={sheet === 'pay' ? b : null} onClose={() => setSheet('')} />
       <Cancel b={b} open={sheet === 'cancel'} onClose={() => setSheet('')} />
       <Phone open={sheet === 'phone'} onClose={() => setSheet('')} onSend={(p) => { setSheet(''); act(() => whatsapp(p, rowsText(billRows(b, setup, content), cafeOf(content).name)).then(() => true)); }} />

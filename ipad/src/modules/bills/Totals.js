@@ -11,7 +11,7 @@ import { useNav } from '../../nav/context';
 import { act, Btn, Columns, Empty, Grid, Load, Press, Row, Screen, Section, Seg, Txt, Icons as I } from '../../ui';
 import { Bars, Count, DayBars, Split } from '../../charts';
 import Calendar from './Calendar';
-import { SETUP } from './data';
+import { payColours } from './data';
 
 const monthStart = (day) => { const b = BS.toBS(day); return b ? BS.toAD(b.y, b.m, 1) : `${day.slice(0, 8)}01`; };
 const SPANS = { week: (t) => [addDays(t, -6), t], month: (t) => [monthStart(t), t], before: (t) => { const last = addDays(monthStart(t), -1); return [monthStart(last), last]; } };
@@ -48,7 +48,6 @@ function Day({ label, day, onPress }) {
 }
 function Shown({ d, from, to, onDay }) {
   const C = useC();
-  const setup = useLive(SETUP, 300).data;
   const s = d.sum;
   if (!s.count) return <Section><Empty icon={I.ChartColumn} title="No bills in these days" text="Choose other dates above." /></Section>;
   const days = {}; for (let x = from; x <= to; x = addDays(x, 1)) days[x] = { total: 0 };
@@ -67,7 +66,7 @@ function Shown({ d, from, to, onDay }) {
         <Section title="Day by day"><Days list={d.days} onDay={onDay} /></Section>
       </>}
       right={<>
-        <Section title="How it was paid"><Split parts={Object.entries(s.byPayment).map(([n, value]) => ({ name: n, value }))} order={setup ? setup.payments : undefined} /></Section>
+        <Section title="How it was paid"><Split parts={Object.entries(s.byPayment).map(([n, value]) => ({ name: n, value }))} order={payColours(Object.keys(s.byPayment))} /></Section>
         <Section><Grid min={130} gap={S.lg}>{figures.map(([n, v]) => <View key={n} accessible><Txt t="small" c="soft">{n}</Txt><Txt t="head" style={{ fontVariant: ['tabular-nums'] }}>{v}</Txt></View>)}</Grid></Section>
       </>}
     />
@@ -76,7 +75,7 @@ function Shown({ d, from, to, onDay }) {
 // More than six weeks: a bar for each month, days would be too thin to press.
 function Months({ days }) {
   const sums = {}; days.forEach((v) => { const b = BS.toBS(v.day); const k = b ? `${b.y}-${String(b.m).padStart(2, '0')}` : v.day.slice(0, 7); sums[k] = (sums[k] || 0) + v.total; });
-  return <Bars height={170} name="Sales by month" rows={Object.keys(sums).sort().map((k) => { const m = BS.MONTHS[Number(k.slice(5)) - 1]; return { key: k, value: sums[k], label: m.slice(0, 4), name: `${m} ${k.slice(0, 4)}` }; })} />;
+  return <Bars height={170} name="Sales by month" rows={Object.keys(sums).sort().map((k, i, all) => { const m = BS.MONTHS[Number(k.slice(5)) - 1]; return { key: k, value: sums[k], label: all.length > 7 ? m.slice(0, 3) : m, name: `${m} ${k.slice(0, 4)}` }; })} />;
 }
 function Days({ list, onDay }) {
   const [all, setAll] = useState(false);

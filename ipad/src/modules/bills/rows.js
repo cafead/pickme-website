@@ -3,6 +3,7 @@
 // print on the receipt printer. Same content as public/js/bill.js, so a bill reads the same wherever it was printed.
 //   ['logo'] ['title', t] ['c', centred] ['b', bold centred] ['rule'] ['two', left, right] ['big', left, right] ['text', t]
 //   ['item', name, qty, price, amount, note]
+import { numbersOf } from './data';
 import { BS } from '../../core/bs';
 import { dayOf, t12 } from '../../core/format';
 
@@ -75,7 +76,7 @@ export function reportRows(d, setup, content) {
   const s = d.summary; const rows = []; const bs = bsDay(d.date);
   head(rows, setup, content);
   rows.push(['b', "DAY'S REPORT"], ['rule'], ['two', 'Day', (setup.show || {}).miti !== false && bs ? bs : d.date], ['two', 'Printed', hm(new Date().toISOString())]);
-  if (s.first) rows.push(['two', 'Bills', `${s.first} to ${s.last}`]);
+  if (s.count) rows.push(['two', 'Bills', numbersOf(d).join(' to ')]);
   rows.push(['two', 'Number of bills', String(s.count)], ['rule']);
   Object.entries(s.byPayment).forEach(([k, v]) => rows.push(['two', k, two(v)]));
   rows.push(['big', 'TOTAL Rs', two(s.total)], ['rule'], ['two', 'Discounts given', two(s.discount)]);
