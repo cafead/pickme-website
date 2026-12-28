@@ -157,6 +157,8 @@ module.exports = function supplierBills(x) {
       const p = M.priceOf(b, l, s.factor);
       if (p) { const w = M.before(all.get(p.key), b, p.price); out.price = p.price; out.unit = p.unit; out.key = p.key; if (w) out.before = w; }
       if (l.supplyId && !M.perOf(l)) out.per = true; // how many of the cafe's units are in one of these?
+      if (l.supplyId && M.perOf(l) && l.qty > 0) out.adds = r2(l.qty * M.perOf(l));
+      const ing = dish(l); if (ing) { out.dish = ing.name; if (!sized(l)) out.dishOff = true; }
       if (!l.supplyId && !l.skip) { const g = guess(b, l, list || []); if (g && g.supplyId) out.maybe = g; }
       if (Object.keys(out).length) lines[l.id] = out;
     }
@@ -377,7 +379,7 @@ module.exports = function supplierBills(x) {
     if (live && b.toPrices && profit()) {
       const { factor } = M.sums(b);
       for (const l of b.lines) {
-        const ing = dish(l); const q = ing && M.priceOf(b, l, factor); if (!q) continue;
+        const ing = sized(l) && dish(l); const q = ing && M.priceOf(b, l, factor); if (!q) continue;
         const last = [...b.ops].reverse().find((o) => o.kind === 'price' && o.ingredientId === ing.id && o.state !== 'left');
         if (last && last.price === q.price && last.unit === q.unit && last.from === b.date) continue;
         if (last && last.state === 'failed') last.state = 'left';
@@ -385,6 +387,8 @@ module.exports = function supplierBills(x) {
       }
     }
   }
+  // The price of a carton must not pass for the price of a litre: without knowing what is in one, the dish costs stay as they are.
+  const sized = (l) => Boolean(l.supplyId ? M.perOf(l) : l.unit);
   async function run(req, b) {
     const pay = (o) => [...b.pays, ...(b.oldPays || [])].find((p) => p.id === o.payId) || {};
     for (const o of b.ops) {

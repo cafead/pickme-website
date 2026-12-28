@@ -13,13 +13,13 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[^\
 
 // How people write a unit, and the one word the cafe uses for it. Anything else stays as it was written.
 const UNIT = {
-  kg: 'kg kgs kilo kilos kilogram kilograms केजी किलो', g: 'g gm gms gram grams ग्राम', litre: 'l lt ltr ltrs liter liters litre litres लिटर', ml: 'ml', piece: 'piece pieces pc pcs nos no pic वटा गोटा थान', packet: 'packet packets pkt pkts pouch प्याकेट पोका',
+  kg: 'kg kgs kilo kilos kilogram kilograms केजी किलो किग्रा', g: 'g gm gms gram grams ग्राम ग्रा', litre: 'l lt ltr ltrs liter liters litre litres लिटर लीटर लि', ml: 'ml मिलि मिली', piece: 'piece pieces pc pcs nos no pic वटा गोटा थान', packet: 'packet packets pkt pkts pouch प्याकेट पोका',
   pack: 'pack packs', bottle: 'bottle bottles btl btls बोतल', box: 'box boxes bx बक्स', carton: 'carton cartons ctn ctns case cases cartoon कार्टुन', crate: 'crate crates क्रेट', sack: 'sack sacks bora बोरा', dozen: 'dozen doz dz दर्जन', tray: 'tray trays crt ट्रे', bag: 'bag bags', roll: 'roll rolls',
   can: 'can cans tin tins', jar: 'jar jars', cylinder: 'cylinder cylinders सिलिन्डर', bunch: 'bunch bunches मुठा', loaf: 'loaf loaves',
 };
 const WORD = new Map(Object.entries(UNIT).flatMap(([u, all]) => all.split(' ').map((w) => [w, u])));
 const UNITS = Object.keys(UNIT);
-const unitOf = (s) => { const w = norm(s); return WORD.get(w) || w.slice(0, 20); };
+const unitOf = (s) => { const w = norm(s); return WORD.get(w) || WORD.get(w.replace(/ /g, '')) || w.slice(0, 20); }; // "K.G." and "के.जी." too
 const TURN = { 'g>kg': 0.001, 'kg>g': 1000, 'ml>litre': 0.001, 'litre>ml': 1000, 'dozen>piece': 12 };
 // How many `to` are in one `from`; null when nobody can know (a carton of juice).
 const turn = (from, to) => { const a = unitOf(from), b = unitOf(to); return a && a === b ? 1 : TURN[`${a}>${b}`] || null; };

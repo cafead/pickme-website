@@ -73,7 +73,7 @@ const near = (a, b) => Math.abs(a - b) < 0.011;
 
 function sumsTest() {
   const line = (o) => ({ id: 'l1', name: 'Milk', meaning: 'Milk', qty: 10, unit: 'litre', price: 100, total: 1000, ...o });
-  ok('units', M.unitOf('Kgs.') === 'kg' && M.unitOf('लिटर') === 'litre' && M.unitOf('तौला') === 'तौला' && M.turn('g', 'kg') === 0.001 && M.turn('carton', 'piece') === null);
+  ok('units', M.unitOf('Kgs.') === 'kg' && M.unitOf('K.G.') === 'kg' && M.unitOf('के.जी.') === 'kg' && M.unitOf('लिटर') === 'litre' && M.unitOf('तौला') === 'तौला' && M.turn('g', 'kg') === 0.001 && M.turn('carton', 'piece') === null);
   ok('paisa in the sum are not a difference', M.sums({ lines: [line({ total: 999.6 })], total: 1000 }).diff === 0 && M.sums({ lines: [line()], total: 1100 }).diff === 100);
   ok('a line that does not add up', M.lineOff(line({ total: 1200 })) === 1000 && M.lineOff(line()) === null && M.lineOff(line({ price: null })) === null);
   const vat = { id: 'b', status: 'saved', supplierId: 's', supplier: 'A', date: '2026-12-01', savedAt: '1', lines: [line({ supplyId: 'm', supplyName: 'Milk', supplyUnit: 'litre' })], discount: 100, vat: 117, total: 1017 };
@@ -140,7 +140,7 @@ async function serverTest() {
     b = await c.post(P('/billtwo2/save'), { key: 'savekey03', toStock: false, due: npDay(1), pay: { method: 'none' } });
     ok('not paid, late, not in the stock', b.left === 1320 && b.late && near((await supply('Milk')).left, 24) && (await spent()).length === 1, b);
     let all = await c.get(P()); ok('the list: owed, the rise, both bills', all.owed === 1320 && all.unpaid.length === 1 && all.rising === 1 && all.rows.length === 2 && all.rows.find((r) => r.id === 'billtwo2').ups === 1, all);
-    ok('month total per supplier', all.month.total === 9790 || all.month.before, all.month);
+    ok('month total per supplier', near(all.month.suppliers.reduce((n, s) => n + s.total, 0), all.month.total) && near(all.month.total + (all.month.before ? all.month.before.total : 0), 9790), all.month);
     ok('count for the homepage', (await c.get(P('/count'))).late === 1);
     b = await c.post(P('/billtwo2/pay'), { id: 'payment01', amount: 320, method: 'cash', expense: true }); await c.post(P('/billtwo2/pay'), { id: 'payment01', amount: 320, method: 'cash', expense: true });
     ok('part paid once', (await c.get(P('/billtwo2'))).left === 1000 && (await spent()).length === 2); await c.post(P('/billtwo2/pay'), { id: 'payment02', amount: 2000, method: 'cash' }); ok('not more than is owed', c.status() === 400);
@@ -178,6 +178,14 @@ async function serverTest() {
     const n0 = (await spent()).length; const left0 = (await supply('Milk')).left; await c.post(P('/billone1/delete')); ok('deleted: stock and expense go back', (await spent()).length === n0 - 1 && (await supply('Milk')).left < left0 && (await c.get(P())).deleted.length === 1);
     await c.post(P('/billone1/restore')); ok('and come again', (await spent()).length === n0 && near((await supply('Milk')).left, left0), (await supply('Milk')).left);
     await c.post(P('/billone1/delete'), { keepStock: true, keepExpense: true }); ok('deleted, but what it wrote stays', (await spent()).length === n0 && near((await supply('Milk')).left, left0));
+
+    // with the dish costs in the same build: a litre has a new price, a carton of unknown size changes nothing
+    if ((await c.get(P('/setup'))).costs) {
+      const ing = async () => (await c.get('/api/admin/profit/ingredients')).rows.find((i) => i.name === 'Milk'); await c.post('/api/admin/profit/ingredients', { name: 'Milk', unit: 'litre', price: 110 });
+      const cost = async (id, unit) => { const m = await supply('Milk'); await c.post(P(), { id, supplier: 'Test Dairy', date: today, total: 1400, lines: [{ name: 'Milk', qty: 1, unit, total: 1400, supplyId: m.id, supplyName: 'Milk', supplyUnit: 'litre' }] }); const r = await c.post(P(`/${id}/save`), { key: `key${id}`, toPrices: true, pay: { method: 'none' } }); return r.ops.filter((o) => o.kind === 'price'); };
+      const none = await cost('billcart8', 'carton'); ok('a carton does not pass for a litre', !none.length && near((await ing()).now.price, 110), [none, await ing()]);
+      const some = await cost('billlitr9', 'litre'); ok('a litre does', some.length === 1 && some[0].state === 'done' && near((await ing()).now.price, 1400), [some, await ing()]);
+    }
 
     // backups: records come back, nothing is doubled, no picture leaves in this one
     const zip = Buffer.from(await (await fetch(`${c.url}/api/admin/backup?full=1`, { headers: c.head })).arrayBuffer());
