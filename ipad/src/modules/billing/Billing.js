@@ -74,7 +74,7 @@ export default function Billing({ params, push, navigation }) {
 function Tables({ shop, onTable, onLater, onDelivery }) {
   const s = useS();
   const { width } = useNav();
-  const wide = width < 640 ? 140 : 100; // five tables beside each other, or rows of two or three: never one alone in a row
+  const wide = width < 640 ? 125 : 100; // five tables beside each other, or rows of two or three: never one alone in a row
   const n = Number(shop.setup.tables) || 5;
   return (
     <Section title="Tables">

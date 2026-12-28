@@ -312,11 +312,15 @@ module.exports = function cafe(x) {
     }
     const amount = money(req.body.amount);
     if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type the right amount.');
-    row.edits = [...(row.edits || []), { at: now(), by: who(req), was: row.amount, reason }];
-    const was = row.amount;
-    row.amount = amount;
+    // What it was for and how it was paid can be put right too (iPad); older pages send only the amount.
+    const what = str(req.body.what, 120) || row.what;
+    const method = ['cash', 'online'].includes(req.body.method) ? req.body.method : row.method;
+    const was = row.amount; const old = { what: row.what, method: row.method };
+    row.edits = [...(row.edits || []), { at: now(), by: who(req), was, ...(what !== old.what ? { wasWhat: old.what } : {}), ...(method !== old.method ? { wasMethod: old.method } : {}), reason }];
+    Object.assign(row, { amount, what, method });
     await expenses.set(d);
-    await deskLog({ kind: 'expense', by: who(req), name: nameOf(req), text: `Expense "${row.what}" changed from ${rs(was)} to ${rs(amount)}: ${reason}`, amount });
+    const changes = [was !== amount && `${rs(was)} to ${rs(amount)}`, what !== old.what && `now "${what}"`, method !== old.method && `now paid ${method}`].filter(Boolean).join(', ');
+    await deskLog({ kind: 'expense', by: who(req), name: nameOf(req), text: `Expense "${old.what}" changed: ${changes || 'nothing'}: ${reason}`, amount });
     res.json({ expense: expView(row) });
   });
 
