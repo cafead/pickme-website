@@ -60,7 +60,7 @@ export default function AddBill({ open, onClose, claude, onOpen }) {
             <Way icon={I.FileText} title="Choose a PDF" text="A bill that came by email or WhatsApp." onPress={() => pick('pdf')} testID="way-pdf" />
           </Card>
           <Card><Way icon={I.Pencil} title="Write it by hand" text="Without a photo. One can be added later." onPress={busy ? undefined : byHand} testID="way-hand" /></Card>
-          <Txt t="small" c="faint">Claude reads the lines and prices, you check them beside the photo. Nothing is counted before you save. Each bill read uses a little of the Claude credit.</Txt>
+          <Txt t="small" c="faint">{reads ? 'Claude reads the lines and prices, you check them beside the photo. Nothing is counted before you save. Each bill read uses a little of the Claude credit.' : 'Nothing is counted before you save.'}</Txt>
         </>
       )}
     </Sheet>

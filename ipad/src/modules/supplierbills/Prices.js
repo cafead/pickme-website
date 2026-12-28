@@ -28,7 +28,7 @@ export function Prices({ push }) {
   const shown = side ? (rows.find((t) => t.key === key) || list[0] || {}).key : '';
   const open = (t) => (side ? setKey(t.key) : push('thing', { key: t.key, name: t.name }));
   const left = (
-    <Section title={up.length ? `${plural(up.length, 'price')} went up` : 'Prices'} note={up.length ? 'In the last 60 days' : 'Nothing went up in the last 60 days'}>
+    <Section title={up.length ? `${plural(up.length, 'price')} went up` : 'Prices'} note={up.length ? 'In the last 60 days' : rows.length ? 'Nothing went up in the last 60 days' : undefined}>
       <SearchBox value={q} onChange={setQ} placeholder="Search a thing or a supplier" />
       {up.length ? <Seg small options={[['all', 'All things'], ['up', 'Went up']]} value={only} onChange={setOnly} /> : null}
       <Load of={live} empty={(d) => (d.rows.length ? null : <Empty icon={I.Tag} title="No prices yet" text="Each bill you save adds the prices on it. From the second bill on, a price that rose is shown here." />)}>
