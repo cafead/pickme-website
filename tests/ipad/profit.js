@@ -114,6 +114,11 @@ async function routes() {
   let e = (await call('GET', '/expenses')).d; const kind = (id) => e.rows.find((q) => q.id === id).kind;
   is('milk', kind('x1'), 'food'); is('rent', kind('x2'), 'fixed'); is('balloons', kind('x3'), 'other'); is('a machine repair is not coffee', kind('x6'), 'other'); is('removed ones are out', e.rows.length, 5);
   await call('POST', '/expenses/x3', { kind: 'food', same: true }); e = (await call('GET', '/expenses')).d; is('the same for all balloons', kind('x5'), 'food'); is('sums', e.sums.food, 640);
+  { // the payment of a supplier's bill: every line where it belongs
+    const lines = [{ name: 'xyz', supplyId: 'sp_milk', total: 600 }, { name: 'xyz', supplyId: 'sp_soap', total: 200 }, { name: 'Paper cups', total: 200 }]; let had = lines;
+    app.locals.ownerBills = { linesOf: (q) => (q.id === 'x2' ? had : null) }; let r = (await call('GET', '/expenses')).d.rows.find((q) => q.id === 'x2'); is('a bill is split by its lines', [r.kind, r.by, r.parts.food, r.parts.other].join(), 'food,bill,18000,12000');
+    had = []; r = (await call('GET', '/expenses')).d.rows.find((q) => q.id === 'x2'); is('a bill with only a total is food', [r.kind, r.parts].join(), 'food,'); app.locals.ownerBills = null;
+  }
   await call('POST', '/expenses/x5', { kind: 'other' }); e = (await call('GET', '/expenses')).d; is('one changed back alone', kind('x5') + kind('x3'), 'otherfood');
 
   const c = (await call('GET', '/costs')).d; is('cost of the month', c.month.amount, 30000); const id = c.rows[0].id;

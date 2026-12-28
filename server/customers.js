@@ -1027,9 +1027,9 @@ module.exports = function customers(x) {
     const sunday = new Date(Date.now() + NP_OFFSET).getUTCDay() === 0;
     const send = sunday || Boolean(force);
     let mail = buf;
-    let photos = false;
+    let photos = '';
     if (send && wholeBackup) {
-      try { const big = wholeBackup({ light: false }); if (big.length < 30 * 1024 * 1024) { mail = big; photos = true; } } catch (e) { console.error('Weekly backup with photos failed:', e.message); }
+      try { const big = wholeBackup.mail(30 * 1024 * 1024, buf.length); if (big) { mail = big.buf; photos = big.photos; } else if (x.ownerNotice) x.ownerNotice('The weekly backup has no photos', 'The website\'s photos are now too large for an email. Download a full backup: Admin > History and backup.', 'history'); } catch (e) { console.error('Weekly backup with photos failed:', e.message); }
     }
     pruneAuto();
     const to = process.env.BACKUP_EMAIL || process.env.NOTIFY_EMAIL;
@@ -1042,7 +1042,7 @@ module.exports = function customers(x) {
           body: JSON.stringify({
             from: process.env.EMAIL_FROM || 'Pick Me Cafe <onboarding@resend.dev>', to: to.split(',').map((s) => s.trim()),
             subject: `Pick Me Cafe weekly backup ${day}`,
-            text: `The weekly backup of the website and every record (orders, bookings, accounts, points, bills, cash, expenses, supplies, Fonepay payments, letters) is attached${photos ? ', with the photos' : ' (without the photos: with them it was too large for an email)'}.\nKeep this email. To use it: Admin > History and backup > Restore a backup.`,
+            text: `The weekly backup of the website and every record (orders, bookings, accounts, points, bills, cash, expenses, supplies, Fonepay payments, letters) is attached${photos === 'all' ? ', with the photos' : photos ? ', with the photos of the website (payment screenshots, scanned letters and studio pictures were too large for an email: they are in a full backup)' : ' (without the photos: with them it was too large for an email)'}.\nPhotos of supplier bills are never in this email. Download them in the iPad app under Supplier bills.\nKeep this email. To use it: Admin > History and backup > Restore a backup.`,
             attachments: [{ filename: `pick-me-backup-${day}${photos ? '-with-photos' : ''}.zip`, content: mail.toString('base64') }],
           }),
         });

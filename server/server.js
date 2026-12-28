@@ -31,7 +31,7 @@ const FRESH_START = !fs.existsSync(path.join(DATA_DIR, 'content.json'));
 
 /* ---------- tiny JSON file store ---------- */
 class Store {
-  constructor(name, fallback) {
+  constructor(name, fallback, opts) {
     this.file = path.join(DATA_DIR, name);
     this.queue = Promise.resolve();
     this.lastPrev = 0;
@@ -54,6 +54,12 @@ class Store {
         this.data = prev;
         return;
       }
+      // Files that only the owner's iPad app uses (28 Dec 2026): that part starts empty, the cafe goes on working.
+      if (opts && opts.soft) {
+        console.error(`DATA FILE DAMAGED: ${name} could not be read (${e.message}) and there is no good copy. Kept it as ${path.basename(bad)}; this part starts empty.`);
+        Store.empty.push(name); this.data = fallback; this.fresh = true;
+        return;
+      }
       console.error(`DATA FILE DAMAGED: ${name} could not be read (${e.message}) and there is no good copy. Kept it as ${path.basename(bad)}. The server will not start: restore a backup or fix the file.`);
       process.exit(1);
     }
@@ -73,6 +79,7 @@ class Store {
   }
 }
 Store.damaged = [];
+Store.empty = [];
 // 13 Dec 2026 (review): one bad request must never stop the server. Errors that nothing caught are written to
 // the log and the server goes on.
 process.on('unhandledRejection', (e) => console.error('Unhandled error (server kept running):', e && e.stack ? e.stack : e));
@@ -2422,7 +2429,7 @@ CUST = require('./customers')({
   app, Store, json, str, bad, limit, content, orders, bookings, reviews, messages, audit, desk, admin, who, meta, AdmZip, notify,
   sign: (body) => sign(body), makeHash, checkHash, NP_OFFSET, DATA_DIR,
   onTableCall: (c) => DELIV && DELIV.onTableCall(c),
-  ownerNotice: (title, body) => (ALERTS ? ALERTS.owner(title, body, { page: 'sms' }) : null),
+  ownerNotice: (title, body, page) => (ALERTS ? ALERTS.owner(title, body, { page: page || 'sms' }) : null),
 });
 DELIV = require('./delivery')({
   app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, readSession, staffPublic,
@@ -2484,6 +2491,7 @@ ALERTS = require('./alerts')({
 });
 // A data file that was damaged at start-up (read from its .prev copy) is told to the owner (13 Dec 2026).
 if (Store.damaged.length) setTimeout(() => { try { ALERTS.owner('A data file was damaged', `${Store.damaged.join(', ')} could not be read at start-up; the copy from before the last change was used. Check today's records.`, { page: 'history' }); } catch (e) { /* log only */ } }, 5000).unref();
+setTimeout(() => { if (Store.empty.length) try { ALERTS.owner('A file of the iPad app was damaged', `${Store.empty.join(', ')} could not be read at start-up, so that part of the iPad app starts empty. The damaged file is kept on the server. The newest backup has these records: Admin > History and backup.`, { page: 'history' }); } catch (e) { /* log only */ } }, 5000).unref();
 // The cafe phone on the billing paper follows the website's number (30 Nov 2026), once.
 (function billPhone() {
   const st = BILLS.setup.get();
@@ -2555,6 +2563,7 @@ IPAD = require('./ipad')({
   },
   issueFor: (owner, dev, ms) => issue('admin', true, null, owner, { dev, ms }),
   notifyOwner: (title, body) => (ALERTS ? ALERTS.owner(title, body, { page: 'ipad' }) : null),
+  dropPush: (dev) => DELIV.tokens.set(DELIV.tokens.get().filter((t) => t.dev !== dev)),
   quote: () => (ALERTS ? ALERTS.quoteToday() : null),
 });
 // The parts only that app has (server/owner/): profit, supplier bills, Ask Claude, photo maker, new ideas, the watch.
@@ -2581,27 +2590,41 @@ require('./weather')({ app, admin, place: () => { const a = content.get().seo ||
 // The nightly backup used to hold only the website, orders, bookings, reviews, messages, accounts and points.
 function makeBackup(full, opts) {
   const light = Boolean(opts && opts.light);
+  // opts.mail (28 Dec 2026, the weekly email): 'all' = every picture but the supplier bills' (they have a download of their
+  // own), 'website' = only the website's own photos, so these are safe outside the server whatever else has grown.
+  const mail = (opts && opts.mail) || '';
+  const noPics = light || mail === 'website';
   const zip = new AdmZip();
   zip.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: BACKUP_KIND, format: 1, createdAt: new Date().toISOString(), full: Boolean(full), ...(light ? { auto: true, noPhotos: true } : {}), cafe: content.get().brand.name }, null, 1)));
   zip.addFile('content.json', Buffer.from(JSON.stringify(content.get(), null, 1)));
   if (!light) for (const f of fs.readdirSync(UPLOADS)) if (FILE_NAME.test(f)) zip.addLocalFile(path.join(UPLOADS, f), 'uploads/');
   if (full) {
     for (const [name, store] of Object.entries({ orders, bookings, reviews, messages })) zip.addFile(`${name}.json`, Buffer.from(JSON.stringify(store.get(), null, 1)));
-    if (!light) for (const f of fs.readdirSync(PROOFS)) if (PROOF_NAME.test(f)) zip.addLocalFile(path.join(PROOFS, f), 'proofs/');
+    if (!noPics) for (const f of fs.readdirSync(PROOFS)) if (PROOF_NAME.test(f)) zip.addLocalFile(path.join(PROOFS, f), 'proofs/');
     CUST.addToBackup(zip);
     GROW.addToBackup(zip);
     SPIN.addToBackup(zip);
     BILLS.addToBackup(zip);
     CAFE.addToBackup(zip);
     FP.addToBackup(zip);
-    LETTERS.addToBackup(zip, { light });
+    LETTERS.addToBackup(zip, { light: noPics });
     IPAD.addToBackup(zip);
-    OWNERAPP.addToBackup(zip, { light });
-    STUDIO.addToBackup(zip, { light });
+    OWNERAPP.addToBackup(zip, { light: light || Boolean(mail) });
+    STUDIO.addToBackup(zip, { light: noPics });
   }
+  // Photos and PDFs are small already: packing them again only holds the server up.
+  for (const e of zip.getEntries()) if (/\.(jpe?g|png|webp|gif|pdf)$/i.test(e.entryName)) e.header.method = 0;
   return zip.toBuffer();
 }
-CUST.useBackup((opts) => makeBackup(true, opts));
+// The biggest copy that fits in an email. The files are added up first, so nothing too large is packed for nothing.
+function mailBackup(max, records) {
+  const weigh = (dir, ok) => { try { return fs.readdirSync(dir).filter((f) => ok.test(f)).reduce((n, f) => n + fs.statSync(path.join(dir, f)).size + 300, 0); } catch { return 0; } };
+  const site = records + weigh(UPLOADS, FILE_NAME);
+  const all = site + weigh(PROOFS, PROOF_NAME) + weigh(path.join(DATA_DIR, 'letters'), /./) + weigh(path.join(DATA_DIR, 'studio'), /\.(jpg|png|webp|gif)$/);
+  for (const [photos, size] of [['all', all], ['website', site]]) if (size < max) { const buf = makeBackup(true, { mail: photos }); if (buf.length < max) return { buf, photos }; }
+  return null;
+}
+CUST.useBackup(Object.assign((opts) => makeBackup(true, opts), { mail: mailBackup }));
 // Reads a backup. Photos and records are added; nothing that exists is deleted.
 async function restoreBackup(buf, by) {
   let zip;
@@ -2785,7 +2808,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   const tooBig = err && err.type === 'entity.too.large';
   if (!tooBig) console.error(err);
-  res.status(tooBig ? 413 : 500).json({ error: tooBig ? 'That file is too large (8 MB at most).' : 'Something went wrong. Please try again.' });
+  res.status(tooBig ? 413 : 500).json({ error: tooBig ? `That file is too large (${Math.max(1, Math.round((err.limit || 8 * 1048576) / 1048576))} MB at most).` : 'Something went wrong. Please try again.' });
 });
 
 (async function useSeedOnFreshStart() {

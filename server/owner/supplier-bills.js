@@ -23,6 +23,7 @@ const http = require('http');
 const path = require('path');
 const M = require('./supplier-sums');
 const reader = require('./supplier-read');
+const zipTo = require('./zip-to');
 
 const { r2, has, norm, unitOf } = M;
 const { BS } = reader;
@@ -65,7 +66,7 @@ module.exports = function supplierBills(x) {
   function cafe(req, method, url, body) {
     return new Promise((ok, no) => {
       const text = body ? JSON.stringify(body) : '';
-      const q = http.request({ host: '127.0.0.1', port: req.socket.localPort, method, path: url, timeout: 15000, headers: { host: req.headers.host || 'localhost', 'x-pm-auth': req.headers['x-pm-auth'] || '', cookie: req.headers.cookie || '', ...(text ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text) } : {}) } }, (r) => {
+      const q = http.request({ host: '127.0.0.1', port: req.cafePort, method, path: url, timeout: 15000, headers: { host: req.headers.host || 'localhost', 'x-pm-auth': req.headers['x-pm-auth'] || '', cookie: req.headers.cookie || '', ...(text ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text) } : {}) } }, (r) => {
         let t = ''; r.setEncoding('utf8'); r.on('data', (c) => { t += c; });
         r.on('end', () => { let d = {}; try { d = JSON.parse(t); } catch { /* not JSON */ } if (r.statusCode < 400) return ok(d); return no(Object.assign(new Error(d.error || 'The cafe\'s server could not do this step.'), { status: r.statusCode })); });
       });
@@ -74,6 +75,9 @@ module.exports = function supplierBills(x) {
       q.end(text);
     });
   }
+  // The server's own port, noted when the question arrives: once the app has gone, its connection no longer knows it, and the
+  // remaining steps of the bill still have to be done.
+  app.use(P, (req, res, next) => { req.cafePort = req.socket.localPort; next(); });
   const supplies = (req) => cafe(req, 'GET', '/api/desk/supplies').then((d) => d.items || []).catch(() => []);
   // One change to a bill at a time.
   const locks = new Map();
@@ -294,22 +298,44 @@ module.exports = function supplierBills(x) {
     take(b, req.body || {}); data().bills.push(b); await save();
     res.json(await view(req, b));
   });
+  // A full camera photo becomes 2200 px at most: every word stays readable, and it takes a tenth of the room.
+  const ROOM = 1.5e9;
+  const used = () => fs.readdirSync(DIR).reduce((n, f) => { try { return n + fs.statSync(path.join(DIR, f)).size; } catch { return n; } }, 0);
+  async function smaller(buf, t) {
+    if (t[0] === 'pdf' || buf.length < 1.2e6) return [buf, t];
+    try {
+      const out = await require('sharp')(buf, { failOn: 'none' }).rotate().resize(2200, 2200, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+      return out.length < buf.length ? [out, ['jpg', 'image/jpeg']] : [buf, t];
+    } catch { return [buf, t]; } // as it came
+  }
   const raw = express.raw({ type: () => true, limit: '12mb' });
   app.post(`${P}/:id/file`, admin, raw, (req, res) => alone(req.params.id, async () => {
     const b = find(req.params.id); if (!b || b.deletedAt) return gone(res);
     const key = okId(req.query.fid); if (key && b.files.some((f) => f.key === key)) return res.json(await view(req, b));
     if (b.files.length >= MAX_FILES) return bad(res, `A bill can have ${MAX_FILES} photos.`);
-    const t = Buffer.isBuffer(req.body) ? sniff(req.body) : null; if (!t) return bad(res, 'Please choose a photo (JPG, PNG) or a PDF.');
+    let buf = Buffer.isBuffer(req.body) ? req.body : null; let t = buf ? sniff(buf) : null; if (!t) return bad(res, 'Please choose a photo (JPG, PNG) or a PDF.');
+    [buf, t] = await smaller(buf, t);
+    if (used() + buf.length > ROOM) return res.status(507).json({ error: 'The room for bill photos is full. Download them under Supplier bills, then delete old bills. This bill can be written by hand.', code: 'full' });
     const file = `bill-${id('').toLowerCase()}.${t[0]}`;
-    await fs.promises.writeFile(path.join(DIR, file), req.body, { mode: 0o600 });
-    b.files.push({ key, file, mime: t[1], name: str(req.query.name || '', 120), size: req.body.length }); await save();
+    await fs.promises.writeFile(path.join(DIR, file), buf, { mode: 0o600 });
+    b.files.push({ key, file, mime: t[1], name: str(req.query.name || '', 120), size: buf.length }); await save();
     res.json(await view(req, b));
   }).catch((e) => { console.error('Supplier bill photo:', e.message); if (!res.headersSent) res.status(500).json({ error: 'The photo could not be kept. Try again.' }); }));
   app.delete(`${P}/:id/file/:file`, admin, async (req, res) => {
     const b = find(req.params.id); if (!b) return gone(res);
     const f = b.files.find((q) => q.file === req.params.file);
-    if (f) { b.files = b.files.filter((q) => q !== f); await save(); await fs.promises.unlink(path.join(DIR, f.file)).catch(() => {}); }
+    // The paper of a saved bill is kept for 30 days after it was taken off, like a deleted bill.
+    if (f) { b.files = b.files.filter((q) => q !== f); const was = b.status === 'saved'; if (was) { b.oldFiles = [...(b.oldFiles || []), { ...f, off: now() }]; audit(who(req), 'supplier-bill-photo-off', b.no); } await save(); if (!was) await fs.promises.unlink(path.join(DIR, f.file)).catch(() => {}); }
     res.json(await view(req, b));
+  });
+  // All photos of bills in one file, sent piece by piece. The usual "put a backup back" takes it (they are too many for the weekly email).
+  app.get(`${P}/pictures.zip`, admin, async (req, res) => {
+    const list = data().bills.flatMap((b) => [...b.files, ...(b.oldFiles || [])]).filter((f) => FILE.test(f.file) && fs.existsSync(path.join(DIR, f.file)));
+    if (!list.length) return bad(res, 'There are no photos of bills yet.');
+    const text = (v) => Buffer.from(JSON.stringify(v, null, 1));
+    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="pick-me-supplier-bills-${npDay()}.zip"`, 'Cache-Control': 'no-store' });
+    audit(who(req), 'supplier-bill-photos-downloaded', String(list.length));
+    await zipTo(res, [{ name: 'manifest.json', buf: text({ kind: 'pick-me-backup', format: 1, createdAt: now(), full: true, only: 'supplier-bills' }) }, { name: 'supplier-bills.json', buf: text(data()) }, ...list.map((f) => ({ name: `supplier-bills/${f.file}`, path: path.join(DIR, f.file) }))]);
   });
   app.get(`${P}/file/:file`, admin, (req, res) => {
     const f = String(req.params.file); const own = FILE.test(f) && data().bills.flatMap((b) => b.files).find((q) => q.file === f);
@@ -381,10 +407,15 @@ module.exports = function supplierBills(x) {
       for (const l of b.lines) {
         const ing = sized(l) && dish(l); const q = ing && M.priceOf(b, l, factor); if (!q) continue;
         const last = [...b.ops].reverse().find((o) => o.kind === 'price' && o.ingredientId === ing.id && o.state !== 'left');
-        if (last && last.price === q.price && last.unit === q.unit && last.from === b.date) continue;
+        if (last && !last.off && last.price === q.price && last.unit === q.unit && last.from === b.date) continue;
         if (last && last.state === 'failed') last.state = 'left';
         op(b, { kind: 'price', ingredientId: ing.id, name: String(ing.name || q.name), price: q.price, unit: q.unit, from: b.date });
       }
+    }
+    // A price from this bill that no longer stands (deleted, another date, "prices" switched off) is taken out of the dish costs.
+    if (profit() && profit().dropPrice) {
+      const now2 = (o) => live && b.toPrices && o.from === b.date && b.lines.some((l) => (dish(l) || {}).id === o.ingredientId);
+      for (const o of b.ops.filter((q) => q.kind === 'price' && q.state === 'done' && !q.off && !now2(q))) if (!b.ops.some((q) => q.kind === 'price-off' && q.ref === o.id && q.state !== 'left')) op(b, { kind: 'price-off', ref: o.id, name: o.name, price: o.price, unit: o.unit });
     }
   }
   // The price of a carton must not pass for the price of a litre: without knowing what is in one, the dish costs stay as they are.
@@ -407,7 +438,7 @@ module.exports = function supplierBills(x) {
           const p = pay(o); let e = null;
           if (p.expenseId) throw new Error('The old expense has to come off first.');
           if (again) e = (await cafe(req, 'GET', `/api/desk/expenses?from=${npDay(o.at)}`)).rows.find((r) => !r.void && mark(r));
-          if (!e) e = (await cafe(req, 'POST', '/api/desk/expenses', { amount: o.amount, method: o.method, what: `${b.supplier.slice(0, 80)}, supplier bill ${o.id}`, note: `${o.id} ${b.billNo ? `Bill ${b.billNo}` : 'Supplier bill'}` })).expense;
+          if (!e) e = (await cafe(req, 'POST', '/api/desk/expenses', { amount: o.amount, method: o.method, what: `${b.supplier.slice(0, 80)}, supplier bill${b.billNo ? ` ${b.billNo.slice(0, 20)}` : ''}`, note: `${o.id} ${b.billNo ? `Bill ${b.billNo}` : 'Supplier bill'}` })).expense;
           p.expenseId = e.id; p.wrote = { amount: e.amount, method: e.method };
         } else if (o.kind === 'expense-fix' || o.kind === 'expense-off') {
           const p = pay(o); const off = o.kind === 'expense-off';
@@ -415,8 +446,11 @@ module.exports = function supplierBills(x) {
           if (off) { p.expenseId = ''; p.wrote = null; } else p.wrote = { amount: o.amount, method: o.method };
         } else if (o.kind === 'price') {
           const [price, unit] = BIG[o.unit] ? [r2(o.price * 1000), BIG[o.unit]] : [r2(o.price), o.unit]; // Rs 0.12 for a gram would lose its paisa
-          const got = profit() ? await profit().setPrice(o.ingredientId, price, unit, o.from) : { ok: false, error: 'The dish costs are not ready.' };
+          const got = profit() ? await profit().setPrice(o.ingredientId, price, unit, o.from, o.id) : { ok: false, error: 'The dish costs are not ready.' };
           if (got && got.ok === false) throw new Error(got.error || 'The new price was not taken.');
+        } else if (o.kind === 'price-off') {
+          if (profit() && profit().dropPrice) await profit().dropPrice(o.ref);
+          const p = b.ops.find((q) => q.id === o.ref); if (p) p.off = true;
         }
         o.state = 'done'; o.at = now();
       } catch (e) { o.state = 'failed'; o.error = e.message || 'This step did not work.'; }
@@ -500,8 +534,11 @@ module.exports = function supplierBills(x) {
   app.post(`${P}/:id/restore`, admin, guard(async (req, res) => { const b = find(req.params.id); if (!b) return gone(res); if (b.deletedAt) { delete b.deletedAt; await settle(req, b); } res.json(await view(req, b)); }));
 
   async function tick() {
-    const old = data().bills.filter((b) => b.deletedAt && Date.now() - Date.parse(b.deletedAt) > KEEP_DELETED); if (!old.length) return;
-    for (const f of old.flatMap((b) => b.files)) await fs.promises.unlink(path.join(DIR, f.file)).catch(() => {});
+    const over = (at) => Date.now() - Date.parse(at) > KEEP_DELETED;
+    const old = data().bills.filter((b) => b.deletedAt && over(b.deletedAt)); const gone = data().bills.flatMap((b) => (b.oldFiles || []).filter((f) => over(f.off)));
+    if (!old.length && !gone.length) return;
+    for (const b of data().bills) if (b.oldFiles) b.oldFiles = b.oldFiles.filter((f) => !gone.includes(f));
+    for (const f of [...old.flatMap((b) => [...b.files, ...(b.oldFiles || [])]), ...gone]) await fs.promises.unlink(path.join(DIR, f.file)).catch(() => {});
     data().bills = data().bills.filter((b) => !old.includes(b)); await save();
   }
   setInterval(() => tick().catch(() => {}), 6 * 3600e3).unref();
@@ -521,5 +558,14 @@ module.exports = function supplierBills(x) {
     data().bills = data().bills.concat(add); data().next = Math.max(data().next, Number(old.next) || 1); await save();
     return add.length ? { supplierBills: add.length } : {};
   }
+  // For the profit: what was bought with an expense that a bill wrote. null = not from a bill. (profit.js sorts the lines.)
+  app.locals.ownerBills = {
+    linesOf(e) {
+      const no = (/^(SB-\d+)-\d+/.exec(e.note || '') || [])[1];
+      const b = data().bills.find((q) => (q.pays || []).some((p) => p.expenseId === e.id)) || (no && data().bills.find((q) => q.no === no));
+      if (!b) return no ? [] : null;
+      return b.lines.map((l) => ({ name: l.name, meaning: l.meaning, supplyId: l.supplyId, ingredientId: l.ingredientId, total: M.lineTotal(l) })).filter((l) => l.total > 0);
+    },
+  };
   return { addToBackup, restoreFromBackup };
 };

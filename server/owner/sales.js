@@ -6,6 +6,7 @@
  * tests/ipad/watch.js checks that the two always agree.
  *
  *   GET /api/admin/sales?from=&to=&vs=before|week|year
+ *   GET /api/admin/money/unbilled?from=&to=             paid website / app orders without a bill (Money)
  *   GET /api/admin/sales/item?key=&from=&to=&vs=        one item: its days, hours, sizes and what is bought with it
  */
 const fs = require('fs');
@@ -15,7 +16,7 @@ const NP = 345 * 60e3; const DAY = 864e5;
 const day = (iso) => new Date(Date.parse(iso) + NP).toISOString().slice(0, 10);
 const plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 const between = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && plus(v, 0) === v;
+const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2020-01-01' && !Number.isNaN(Date.parse(v)) && plus(v, 0) === v;
 const money = (n) => Math.round(Number(n) * 100) / 100;
 const HOURS = () => Array.from({ length: 24 }, () => 0);
 const PAID = { fonepay: 'Fonepay', fonepayapi: 'Fonepay', esewa: 'eSewa', cash: 'Cash', cod: 'Cash' };
@@ -135,6 +136,19 @@ module.exports = function sales({ app, admin, orders, bookings, content, BILLS, 
       was: { ...shape(old, r.vsFrom, r.vsTo), ...people(r.vsFrom, r.vsTo, r.cut), wholeHours: whole ? whole.hourTotals : null, wholeTotal: whole ? whole.total : null },
       week: week(list, r.today, r.n > 1), items, sections, owed: owed(), accounts: CUST.people.get().length,
     });
+  });
+
+  // Paid website and app orders that never got a bill. They are in the sales, but the money page counts bills: `counted` says
+  // whether server/cafe.js finds the money of each in the bank list or the drawer, '' = in neither.
+  app.get('/api/admin/money/unbilled', admin, (req, res) => {
+    const today = day(new Date().toISOString()); const to = isDay(req.query.to) ? req.query.to : today; const from = isDay(req.query.from) && req.query.from <= to ? req.query.from : to;
+    const billed = new Set(BILLS.book.get().bills.filter((b) => BILLS.counts(b)).map((b) => b.orderId).filter(Boolean));
+    const rows = orders.get().filter((o) => o.paid && o.status !== 'cancelled' && !billed.has(o.id)).map((o) => {
+      const p = o.payment || {}; const how = [p.method, (p.collected || {}).method].find((m) => ['esewa', 'fonepay'].includes(m)) || '';
+      const at = p.cashReceived ? p.cashReceived.at : (p.collected && p.collected.at) || (how ? o.updatedAt : o.paidAt) || o.createdAt;
+      return { id: o.id, name: o.name || '', type: o.type, total: Number(o.total) || 0, at, day: day(at), how: how ? PAID[how] : p.cashReceived || p.method === 'cod' || p.method === 'cash' ? 'Cash' : 'At the cafe', counted: how && !o.billNo ? 'bank' : p.cashReceived ? 'drawer' : '' };
+    }).filter((o) => o.day >= from && o.day <= to).sort((a, b) => (a.at < b.at ? 1 : -1));
+    res.json({ from, to, rows, total: sum(rows), missing: sum(rows.filter((r) => !r.counted)) });
   });
 
   app.get('/api/admin/sales/item', admin, (req, res) => {

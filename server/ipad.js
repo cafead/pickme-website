@@ -25,10 +25,11 @@ const clean = (s) => String(s || '')
   .replace(/[A-Za-z0-9_-]{40,}(\.[A-Za-z0-9_-]{20,})?/g, '[hidden]');
 
 module.exports = function ipad(x) {
-  const { app, Store, json, str, bad, admin, audit, who, limit, checkOwner, issueFor, loginBlocked, loginFailed, notifyOwner, quote, content } = x;
-  const devices = new Store('ipad-devices.json', { rows: [] });
-  const notes = new Store('ipad-notes.json', { rows: [] });
-  const reports = new Store('ipad-reports.json', { rows: [] });
+  const { app, Store, json, str, bad, admin, audit, who, limit, checkOwner, issueFor, loginBlocked, loginFailed, notifyOwner, quote, content, dropPush } = x;
+  class Soft extends Store { constructor(name, none) { super(name, none, { soft: true }); } } // a damaged file of this app never stops the server
+  const devices = new Soft('ipad-devices.json', { rows: [] });
+  const notes = new Soft('ipad-notes.json', { rows: [] });
+  const reports = new Soft('ipad-reports.json', { rows: [] });
   const line = (v, max) => str(v, 400).replace(/\s+/g, ' ').slice(0, max); // one line, for the activity log
   const now = () => new Date().toISOString();
 
@@ -41,7 +42,9 @@ module.exports = function ipad(x) {
     if (!found) { loginFailed(req); audit('owner', 'login-failed', 'iPad app'); return res.status(401).json({ error: 'That login ID or password is not right. Try again.' }); }
     const d = devices.get();
     const row = { id: crypto.randomBytes(12).toString('base64url'), who: person(found.owner), name: found.owner ? found.owner.name : 'Arpana', device: line(req.body.device, 60) || 'iPad', at: now(), seen: now(), version: str(req.body.version, 20), outAt: '' };
-    d.rows = [row, ...d.rows].slice(0, 60);
+    // At most 60: the signed-out ones go first, then those that were used longest ago, never one that is in use.
+    const seen = (r) => `${r.outAt ? 0 : 1}${r.seen || r.at}`;
+    d.rows = [row, ...d.rows.sort((a, b) => (seen(a) < seen(b) ? 1 : -1))].slice(0, 60);
     await devices.set(d);
     audit(found.owner ? `owner:${found.owner.username}` : 'owner', 'login', `iPad app, ${row.device}`);
     res.json({ ok: true, token: issueFor(found.owner, row.id, YEARS10), name: row.name, second: Boolean(found.owner) });
@@ -63,6 +66,7 @@ module.exports = function ipad(x) {
     if (!row) return res.status(404).json({ error: 'That iPad is already signed out.' });
     row.outAt = now();
     await devices.set(d);
+    if (dropPush) await dropPush(row.id); // a lost iPad shows no more messages of the cafe on its lock screen
     audit(who(req), 'ipad-signed-out', row.device);
     res.json({ ok: true });
   });
@@ -94,13 +98,18 @@ module.exports = function ipad(x) {
   app.post('/api/admin/ipad/notes', admin, json, async (req, res) => {
     const owner = mine(req);
     const d = notes.get();
-    let changed = false;
+    let changed = false; let full = false;
+    // 10 MB for one owner. Making a note shorter, ticking or deleting always works.
+    const weight = (n) => Buffer.byteLength(JSON.stringify(n)); let room = 10e6 - d.rows.reduce((s, r) => s + (r.owner === owner ? weight(r) : 0), 0);
     for (const raw of (Array.isArray(req.body.changes) ? req.body.changes : []).slice(0, 2000)) {
       const n = tidy(raw, owner);
       if (!n) continue;
       const i = d.rows.findIndex((r) => r.id === n.id);
       if (i >= 0 && d.rows[i].owner !== owner) continue;
       if (i >= 0 && Date.parse(d.rows[i].at) >= Date.parse(n.at)) continue;
+      const more = weight(n) - (i >= 0 ? weight(d.rows[i]) : 0);
+      if (more > 200 && more > room) { full = true; continue; }
+      room -= more;
       if (i >= 0) d.rows[i] = n; else d.rows.unshift(n);
       changed = true;
     }
@@ -109,6 +118,8 @@ module.exports = function ipad(x) {
       d.rows = d.rows.filter((r) => !r.deleted || Date.parse(r.at) > old).slice(0, 3000);
       await notes.set(d);
     }
+    // Refused with an error, so the app keeps what was not taken and sends it again later: nothing written is lost.
+    if (full) return res.status(413).json({ error: 'Your notes have no more room. Delete an old long note, then the new one is kept here too.', code: 'full' });
     res.json({ rows: d.rows.filter((r) => r.owner === owner) });
   });
 

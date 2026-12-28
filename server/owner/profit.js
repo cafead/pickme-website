@@ -30,6 +30,7 @@ const WORDS = { // words in an expense that say which monthly cost it pays (Engl
 };
 const FOOD = /\b(milk|dudh|sugar|chini|coffee|beans?|tea|chiya|eggs?|anda|bread|butter|cheese|cream|curd|yoghurt|yogurt|paneer|vegetables?|tarkari|fruits?|chicken|meat|masu|buff|sausages?|noodles?|ramen|flour|maida|rice|oil|tel|salt|spices?|masala|lemons?|bananas?|mint|juice|syrup|chocolate|cocoa|matcha|honey|ice|cold drinks?|coke|soda|groceries|grocery|kirana)\b/;
 const THINGS = /\b(machines?|repair|service|cups?|mugs?|glass(es)?|jugs?|plates?|box(es)?|tables?|chairs?|fridge|freezer|spoons?)\b/; // "coffee machine repair" is not coffee
+const GOODS = /\b(lids?|straws?|napkins?|tissues?|toilet|foil|cling film|wrap|gloves?|detergent|soap|phenyl|harpic|vim|cleaner|cleaning|bleach|sanitizer|brush|broom|mop|garbage|bags?|stirrers?|stickers?|candles?|toothpicks?)\b/; // on a supplier's bill, but in no dish
 const NOT_FOOD = ['Packing', 'Cleaning and other']; // groups of the supplies list that are not in a dish
 
 module.exports = function profit(x) {
@@ -97,12 +98,30 @@ module.exports = function profit(x) {
     const d = store.get();
     const named = (list) => list.map((q) => one(q.name)).filter((n) => n.length > 2);
     const mine = named(d.ingredients); const food = named(supplies().filter((s) => !NOT_FOOD.includes(s.group)));
+    // A monthly cost by its words ("gas cylinder"), when that cost is written.
+    const cost = (what, day) => { for (const k of Object.keys(WORDS)) if (WORDS[k].test(what)) return d.costs.some((c) => c.kind === k && M.costOn(c, day, settings().months) > 0) ? 'fixed' : 'other'; return ''; };
+    const group = new Map(supplies().map((s) => [s.id, s.group]));
+    // The payment of a supplier's bill: its own lines say what was bought, and each kind gets its share of the money.
+    // A bill without lines is food: that is what the cafe's suppliers bring.
+    const shares = (e, day) => {
+      const bills = app.locals.ownerBills; const lines = bills && bills.linesOf(e); if (!lines) return null;
+      const sums = { food: 0, fixed: 0, other: 0 };
+      for (const l of lines) {
+        const what = plainWhat(`${l.name} ${l.meaning}`); const g = l.supplyId && group.get(l.supplyId);
+        const k = cost(what, day) || (g ? (NOT_FOOD.includes(g) ? 'other' : 'food') : l.ingredientId ? 'food' : THINGS.test(what) || GOODS.test(what) ? 'other' : 'food');
+        sums[k] += l.total;
+      }
+      const all = sums.food + sums.fixed + sums.other; if (!(all > 0)) return { food: e.amount, fixed: 0, other: 0 };
+      const fixed = paisa((e.amount * sums.fixed) / all); const other = paisa((e.amount * sums.other) / all);
+      return { food: paisa(e.amount - fixed - other), fixed, other };
+    };
     return (e) => {
       if (d.marks[e.id]) return { kind: d.marks[e.id], by: 'you' };
       const what = plainWhat(e.what);
       if (d.rules[what]) return { kind: d.rules[what], by: 'rule' };
-      const day = dayOf(e.at);
-      for (const k of Object.keys(WORDS)) if (WORDS[k].test(what)) return { kind: d.costs.some((c) => c.kind === k && M.costOn(c, day, settings().months) > 0) ? 'fixed' : 'other', by: 'guess' };
+      const day = dayOf(e.at); const parts = shares(e, day);
+      if (parts) { const kind = ['food', 'fixed', 'other'].sort((a, b) => parts[b] - parts[a])[0]; return { kind, by: 'bill', ...(parts[kind] < e.amount ? { parts } : {}) }; }
+      const fixed = cost(what, day); if (fixed) return { kind: fixed, by: 'guess' };
       const words = ` ${one(e.what)} `; const has = (names) => names.some((n) => words.includes(` ${n} `));
       return { kind: has(mine) || (!THINGS.test(what) && (has(food) || FOOD.test(what))) ? 'food' : 'other', by: 'guess' };
     };
@@ -117,7 +136,7 @@ module.exports = function profit(x) {
     const oldTo = by === 'day' ? old.to : [addDays(old.from, len - 1), old.to].sort()[0];
     const graph = by === 'day' ? addDays(at, -13) : span.from;
     const book = sales([addDays(t, -29), graph, old.from].sort()[0], t, list); const cost = coster();
-    const m = month(book, cost); const kindOf = sorter(); const spent = expenses().map((e) => ({ ...e, day: dayOf(e.at), ...kindOf(e) }));
+    const m = month(book, cost); const kindOf = sorter(); const spent = expenses().flatMap((e) => { const r = { ...e, day: dayOf(e.at), ...kindOf(e) }; return r.parts ? Object.keys(r.parts).filter((k) => r.parts[k] > 0).map((k) => ({ ...r, kind: k, amount: r.parts[k] })) : [r]; });
     const bought = m.share === null; const kept = new Map();
     const oneDay = (day) => {
       if (kept.has(day)) return kept.get(day);
@@ -316,7 +335,7 @@ module.exports = function profit(x) {
   app.get('/api/admin/profit/expenses', admin, (req, res) => {
     const t = today(); const to = isDay(req.query.to) ? req.query.to : t; const from = isDay(req.query.from) ? req.query.from : addDays(t, -29); const kindOf = sorter();
     const rows = expenses().map((e) => ({ id: e.id, at: e.at, day: dayOf(e.at), amount: e.amount, what: e.what, method: e.method, name: e.name, note: e.note || '', ...kindOf(e) })).filter((e) => e.day >= from && e.day <= to).reverse();
-    res.json({ from, to, rows: rows.slice(0, 1000), sums: ['food', 'fixed', 'other'].reduce((o, k) => ({ ...o, [k]: paisa(rows.filter((r) => r.kind === k).reduce((n, r) => n + r.amount, 0)) }), {}) });
+    res.json({ from, to, rows: rows.slice(0, 1000), sums: ['food', 'fixed', 'other'].reduce((o, k) => ({ ...o, [k]: paisa(rows.reduce((n, r) => n + (r.parts ? r.parts[k] : r.kind === k ? r.amount : 0), 0)) }), {}) });
   });
   app.post('/api/admin/profit/expenses/:id', admin, json, async (req, res) => {
     const e = expenses().find((q) => q.id === req.params.id); const { kind } = req.body;
@@ -342,7 +361,8 @@ module.exports = function profit(x) {
     // id = an ingredient or a supply linked to one. price = Rs for `unit`: 'litre', '500 g', { amount: 500, unit: 'g' }, or a word like
     // 'packet' (or nothing) for the same pack as the price before. from = 'YYYY-MM-DD', today when left out.
     // Gives { ok, changed, was, now } or { ok: false, error }.
-    async setPrice(id, price, unit, from) {
+    // `ref` says which step of a supplier's bill wrote the price, so that step can be taken back.
+    async setPrice(id, price, unit, from, ref) {
       const i = store.get().ingredients.find((q) => q.id === id || (id && q.supplyId === id)); if (!i) return { ok: false, error: 'This is not one of the ingredients.' };
       const was = ingView(i).now; let pack = unit && typeof unit === 'object' ? unit : null;
       if (!pack) { const m = String(unit || '').trim().match(/^([\d.]+)?\s*([a-z]+)?$/i); const u = m && M.unitName(m[2]); pack = u ? { amount: m[1] === undefined ? 1 : Number(m[1]), unit: u } : was && { amount: was.amount * (m && m[1] ? Number(m[1]) : 1), unit: was.unit }; }
@@ -350,8 +370,14 @@ module.exports = function profit(x) {
       const p = priceRow({ price, amount: pack.amount, unit: pack.unit, from: from || undefined }, null, 'bill'); if (p.error) return { ok: false, error: p.error };
       if (!fits(i, p.row.unit)) return { ok: false, error: wrongUnit(i) };
       const before = M.onDay(i.prices, p.row.from); const same = before && before.from <= p.row.from && Math.abs(before.price / M.inBase(before.amount, before.unit) - p.row.price / M.inBase(p.row.amount, p.row.unit)) < 1e-9;
-      if (!same) { putPrice(i, p.row); await store.set(store.get()); }
+      if (!same) { if (ref) { const old = i.prices.find((q) => q.from === p.row.from); p.row.ref = ref; if (old) p.row.was = old.ref ? old.was : old; } putPrice(i, p.row); await store.set(store.get()); }
       return { ok: true, changed: !same, was, now: ingView(i).now };
+    },
+    // The bill was deleted or corrected: its price goes, the one before counts again. An only price stays, else the dish has none.
+    async dropPrice(ref) {
+      const i = store.get().ingredients.find((q) => q.prices.some((p) => p.ref === ref)); if (!i) return { ok: true, changed: false };
+      const p = i.prices.find((q) => q.ref === ref); if (!p.was && i.prices.length < 2) return { ok: true, changed: false };
+      i.prices = i.prices.flatMap((q) => (q !== p ? [q] : p.was ? [p.was] : [])); await store.set(store.get()); return { ok: true, changed: true };
     },
   };
   app.locals.ownerProfit = ownerProfit;

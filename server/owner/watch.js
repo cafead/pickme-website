@@ -14,7 +14,8 @@ const path = require('path');
 const { entries, RULES, LIMITS, day } = require('./watch-rules');
 
 const plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
-const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+// A real day of the cafe's own time: '0000-01-01' or 31 Feb would make the list of days below run without end.
+const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2020-01-01' && !Number.isNaN(Date.parse(v)) && plus(v, 0) === v;
 const KINDS = ['cancelled', 'changed', 'discount', 'off', 'deleted', 'order', 'again', 'money', 'cash', 'closed'];
 
 module.exports = function watch(x) {
@@ -35,15 +36,21 @@ module.exports = function watch(x) {
     } catch { return []; }
   }
   const rules = () => ({ ...RULES, ...(kept.get().rules || {}) });
-  function all() {
+  // `lately`: the number in the app's list is asked for every minute, so it may be up to three minutes old.
+  const FILES = ['bills.json', 'bill-setup.json', 'orders.json', 'content.json', 'desk-log.json', 'cash.json', 'expenses.json', 'deposits.json', 'handovers.json', 'spin-wheel.json'];
+  const stamp = () => FILES.map((n) => { try { const s = fs.statSync(path.join(DATA_DIR, n)); return `${s.mtimeMs}:${s.size}`; } catch { return ''; } }).join('|') + JSON.stringify(kept.get().rules || {});
+  let last = null;
+  function all(lately) {
     // The first time it is opened, only the last week counts as new; older things are there to read.
     if (!kept.get().start) kept.set({ ...kept.get(), start: new Date(Date.now() - 7 * 864e5).toISOString() });
     const k = kept.get();
-    const list = entries({
+    const mark = stamp();
+    const list = last && (last.mark === mark || (lately && Date.now() - last.at < 3 * 60e3)) ? last.list : entries({
       bills: BILLS.book.get().bills, orders: orders.get(), log: rows('desk-log.json', (d) => d.rows), cash: rows('cash.json', (d) => d.sessions),
       expenses: rows('expenses.json', (d) => d.rows), deposits: rows('deposits.json', (d) => d.rows), handovers: rows('handovers.json', (d) => d.rows), spins: rows('spin-wheel.json', (d) => d.spins),
       brand: content.get().brand || {}, maxDiscount: Number(BILLS.SETUP().maxDiscount) || 0, rules: rules(), normPhone: CUST.normPhone,
     });
+    if (!last || last.list !== list) last = { mark, list, at: Date.now() };
     return list.map((e) => ({ ...e, seen: k.seen[e.id] || null, isNew: e.look && !k.seen[e.id] && e.at >= k.start }));
   }
   const billsIn = (from, to) => BILLS.book.get().bills.filter((b) => { const d = day(b.at); return d >= from && d <= to; });
@@ -61,14 +68,14 @@ module.exports = function watch(x) {
     for (const b of bills) { const p = of(nameOf(b)); p.bills += 1; if (!b.cancelled) { p.sales += b.total; p.off += Number((b.discount || {}).amount) || 0; } }
     for (const e of mine) { const p = of(e.name); p.n += 1; if (e.look) p.look += 1; p.kinds[e.kind] = (p.kinds[e.kind] || 0) + 1; }
     const oldBy = {}; for (const b of oldBills) oldBy[nameOf(b)] = (oldBy[nameOf(b)] || 0) + 1;
-    const days = {}; for (let d = from; d <= to; d = plus(d, 1)) days[d] = { n: 0, look: 0, amount: 0 }; for (const e of mine) { days[e.day].n += 1; days[e.day].amount += e.amount; if (e.look) days[e.day].look += 1; }
+    const days = {}; for (let d = from, n = 0; d <= to && n < 500; d = plus(d, 1), n += 1) days[d] = { n: 0, look: 0, amount: 0 }; for (const e of mine) { days[e.day].n += 1; days[e.day].amount += e.amount; if (e.look) days[e.day].look += 1; }
     res.json({
       from, to, today, bills: bills.length, sales: Math.round(bills.filter((b) => !b.cancelled).reduce((n, b) => n + b.total, 0)), kinds: tally(mine), usual, per100: Object.fromEntries(KINDS.map((k) => [k, by100(mine.filter((e) => e.kind === k).length, bills.length)])),
       people: [...people.values()].map((p) => ({ ...p, sales: Math.round(p.sales), off: Math.round(p.off), per100: p.bills >= 10 ? by100(p.n, p.bills) : null, usual: (oldBy[p.name] || 0) >= 30 ? by100(old.filter((e) => e.name === p.name).length, oldBy[p.name]) : null })).sort((a, b) => b.look - a.look || b.n - a.n || b.bills - a.bills),
       days, isNew: list.filter((e) => e.isNew).length, total: mine.length, rows: mine.slice(0, 600), rules: rules(), staffLimit: Number(BILLS.SETUP().maxDiscount) || 0,
     });
   });
-  app.get('/api/admin/watch/count', admin, (req, res) => res.json({ count: all().filter((e) => e.isNew).length }));
+  app.get('/api/admin/watch/count', admin, (req, res) => res.json({ count: all(true).filter((e) => e.isNew).length }));
 
   app.post('/api/admin/watch/seen', admin, json, async (req, res) => {
     const b = req.body || {}; const ids = (Array.isArray(b.ids) ? b.ids : []).map((v) => str(v, 120)).slice(0, 1000);

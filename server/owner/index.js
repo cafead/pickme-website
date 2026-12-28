@@ -8,20 +8,26 @@
 const PARTS = ['profit', 'supplier-bills', 'ask', 'photo-maker', 'ideas', 'watch'];
 
 module.exports = function owner(x) {
+  // Only the owner's iPad uses these files. A damaged one without a good copy starts empty (the damaged one is kept beside it and
+  // the owner is told) and never stops the server that the cafe works with.
+  class Soft extends x.Store { constructor(name, none) { super(name, none, { soft: true }); } }
+  x = { ...x, Store: Soft };
   const claude = require('./claude')(x);
   const on = [];
   for (const name of PARTS) {
-    try { on.push(require(`./${name}`)({ ...x, claude }) || {}); } catch (e) {
+    try { on.push({ name, ...require(`./${name}`)({ ...x, claude }) }); } catch (e) {
       console.error(`Owner app part "${name}" is off:`, e && e.message);
     }
   }
+  // One part that fails never takes the others (or the whole backup) with it.
+  const each = async (what, run) => { for (const p of on) if (p[what]) try { await run(p); } catch (e) { console.error(`Owner app part "${p.name}", ${what}:`, e && e.message); } };
   return {
     claude,
-    addToBackup(zip, opts) { for (const p of on) if (p.addToBackup) p.addToBackup(zip, opts); },
-    async renameKeys(list) { for (const p of on) if (p.renameKeys) await p.renameKeys(list); },
+    addToBackup(zip, opts) { for (const p of on) if (p.addToBackup) try { p.addToBackup(zip, opts); } catch (e) { console.error(`Owner app part "${p.name}" is missing in this backup:`, e && e.message); } },
+    renameKeys: (list) => each('renameKeys', (p) => p.renameKeys(list)),
     async restoreFromBackup(read, file) {
       const out = {};
-      for (const p of on) if (p.restoreFromBackup) Object.assign(out, await p.restoreFromBackup(read, file));
+      await each('restoreFromBackup', async (p) => Object.assign(out, await p.restoreFromBackup(read, file)));
       return out;
     },
   };
