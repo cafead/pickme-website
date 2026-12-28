@@ -6,10 +6,10 @@ import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanim
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { R, S, useC } from '../../core/theme';
 import { useNav } from '../../nav/context';
-import { IconBtn, Icons as I, Load, Press, Txt, act as run, toast } from '../../ui';
-import { cash, titleOf, totals } from './rules';
+import { Empty, IconBtn, Icons as I, Load, Press, Txt, act as run, toast } from '../../ui';
+import { cash, discountFault, titleOf, totals } from './rules';
 import { change, hands, lastBill, useBill } from './store';
-import { billFirst, cancelOrder, collected, deleteTab, fault, leave, lookSent, moveTo, oneBill, orderLink, printedFresh, saveTab, sendDelivery } from './actions';
+import { billFirst, cancelOrder, collected, deleteTab, fault, leave, lookSent, moveTo, oneBill, orderLink, printedFresh, saveTab, sendDelivery, startNew } from './actions';
 import { useShop } from './useShop';
 import { ChoiceHost } from './Choice';
 import { CustomerSheet, DiscountSheet, ItemSheet, LineSheet, MoveSheet, NewItemSheet } from './panels';
@@ -47,6 +47,7 @@ export default function Till({ navigation }) {
     ask(); const n = setInterval(ask, 5000);
     return () => clearInterval(n);
   }, [waits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wrong = (why) => { toast(why, 'bad'); setPanel(discountFault(b) ? 'discount' : 'customer'); };
   const act = {
     editLine: setLine,
     customer: () => setPanel('customer'), discount: () => setPanel('discount'), move: () => setPanel('move'), pin: () => setPanel('pin'),
@@ -54,16 +55,17 @@ export default function Till({ navigation }) {
     save: async () => { if ((await saveTab()) === true) toast(`${titleOf(b)} is saved.`); },
     pay: async () => {
       const why = await fault();
-      if (why) { toast(why, 'bad'); setPanel('customer'); return; }
+      if (why) { wrong(why); return; }
       // Its bill is printed already: that bill is paid, not a second one.
       const p = printedFresh(b, shop.tabs);
       if (p) { const bill = await run(() => oneBill(p.id)); if (bill) navigation.push('pay', { bill }); return; }
       navigation.push('pay');
     },
-    print: async () => { const why = await fault(); if (why) { toast(why, 'bad'); setPanel('customer'); return; } const bill = await billFirst(shop.tabs, order); if (bill && bill.id) receipt(bill, { print: true }); },
+    print: async () => { const why = await fault(); if (why) { wrong(why); return; } const bill = await billFirst(shop.tabs, order); if (bill && bill.id) receipt(bill, { print: true }); },
     send: async () => { const sent = await sendDelivery(); if (sent) setLink(sent); },
     remove: async () => { const tab = (shop.tabs || []).find((v) => v.id === b.tabId); if (tab && await deleteTab(tab)) navigation.popToTop(); },
     collected: async () => { if (await collected({ id: b.tabId, title: titleOf(b) })) navigation.popToTop(); },
+    more: () => startNew({ name: b.name, phone: b.phone }),
     openOrder: () => go('orders', 'order', { id: b.orderId }),
     cancelOrder: async () => { if (await cancelOrder(order)) navigation.popToTop(); },
     link: async () => { const l = await run(() => orderLink(order)); if (l) setLink(l); },
@@ -79,9 +81,9 @@ export default function Till({ navigation }) {
           <Txt t="title" style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">{titleOf(b)}</Txt>
           {beside ? null : <BillState b={b} />}
         </View>
-        {ready ? <Menu shop={shop} lines={b.lines} onInfo={setItem} onNew={newItem} bottom={beside ? 0 : 84} /> : <View style={{ paddingHorizontal: S.xl }}><Load of={shop.live} rows={8}>{() => null}</Load></View>}
-        {beside ? null : <Dock t={t} b={b} onPress={() => setUp(true)} />}
-        {!beside && up ? (
+        {b.paid ? (beside ? <Empty icon={I.CircleCheck} title="Paid, waits to be collected" text="Nothing can be added to it any more. If the customer wants something else, make a new order." action="New order for more" onAction={act.more} /> : <Cart shop={shop} order={order} act={act} />) : ready ? <Menu shop={shop} lines={b.lines} onInfo={setItem} onNew={newItem} bottom={beside ? 0 : 84} /> : <View style={{ paddingHorizontal: S.xl }}><Load of={shop.live} rows={8}>{() => null}</Load></View>}
+        {beside || b.paid ? null : <Dock t={t} b={b} onPress={() => setUp(true)} />}
+        {!beside && up && !b.paid ? (
           <Animated.View entering={still ? undefined : FadeIn.duration(140)} exiting={still ? undefined : FadeOut.duration(100)} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
             <Cart shop={shop} order={order} act={act} onHide={() => setUp(false)} />
           </Animated.View>

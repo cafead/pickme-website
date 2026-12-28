@@ -7,7 +7,7 @@ import { S } from '../../core/theme';
 import { addDays, adLabel, dayName, npNow, t12, today } from '../../core/format';
 import { shareText, whatsapp } from '../../core/out';
 import { Btn, Chips, Field, Icons as I, Sheet, Txt, act } from '../../ui';
-import { digits } from './rules';
+import { badPhone } from './rules';
 
 const Label = ({ children }) => <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{children}</Txt>;
 const two = (n) => String(n).padStart(2, '0');
@@ -28,8 +28,6 @@ function readTime(text) {
   return h < 24 && min < 60 ? `${two(h)}:${two(min)}` : '';
 }
 
-// A number that cannot be called; '' when it is fine or empty. While typing, only a number that is long enough is judged.
-const badPhone = (p, typing) => { const n = digits(p).length; return !p.trim() || (n >= 10 && n <= 13) || (typing && n < 7) ? '' : 'A phone number has 10 digits.'; };
 
 export function LaterSheet({ open, shop, onClose, onStart }) { return <Sheet open={open} onClose={onClose} title="Takeaway for later">{open ? <Later brand={(shop.content && shop.content.brand) || {}} onStart={onStart} /> : null}</Sheet>; }
 function Later({ brand, onStart }) {

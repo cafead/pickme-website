@@ -20,9 +20,9 @@ export async function askPaid(list) {
 }
 // The QRs shown for a printed bill or an online order: rows 'qr:<name>'.
 export const noteQrOf = (key, q) => store({ ...st.rows, [`qr:${key}`]: [...(st.rows[`qr:${key}`] || []), { ...q, at: Date.now() }].slice(-3) });
-export async function lookQrsOf(key) {
+export async function lookQrsOf(key, except) {
   if (st.rows[key]) return true;
-  const list = (st.rows[`qr:${key}`] || []).filter((q) => q.at > Date.now() - 86400e3);
+  const list = (st.rows[`qr:${key}`] || []).filter((q) => q.at > Date.now() - 86400e3 && q.ref !== except);
   const q = list.length ? await askPaid(list) : null;
   if (!q || st.rows[key]) return Boolean(st.rows[key]);
   keepPaid(key, { ref: q.ref, amount: q.amount, billRef: q.billRef });

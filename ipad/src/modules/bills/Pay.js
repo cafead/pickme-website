@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { S, R, useC } from '../../core/theme';
-import { BASE, get, post } from '../../core/api';
+import { BASE, get, post, request } from '../../core/api';
 import { done as buzz } from '../../core/haptic';
 
 import { useNav } from '../../nav/context';
@@ -40,7 +40,7 @@ export default function Pay({ total, setup, content, purpose, billId = '', billR
     <View style={{ gap: S.lg }}>
       <View style={{ gap: S.sm }}>
         <Txt t="small" c="soft" style={{ fontWeight: '600' }}>How does the customer pay?</Txt>
-        <Grid min={150} gap={S.sm}>
+        <Grid even min={150} gap={S.sm}>
           {ways(setup, content).map((m) => { const on = m === how; const Icon = iconOf(m); return (
             <Press key={m} onPress={() => { setHow(m); setPlain(''); }} label={m} state={{ selected: on }} testID={`pay-${m}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 64, paddingHorizontal: S.lg, borderRadius: R.md, borderWidth: 1.5, borderColor: on ? C.gold : C.line, backgroundColor: on ? C.goldSoft : C.card }}>
               <Icon size={20} color={on ? C.goldText : C.soft} strokeWidth={1.9} /><Txt t="strong" c={on ? 'goldText' : 'ink'} style={{ flex: 1 }} numberOfLines={1}>{m}</Txt>{on ? <I.CircleCheck size={18} color={C.goldText} /> : null}
@@ -91,7 +91,7 @@ function FonepayQr({ before, onQr, total, purpose, billId, onPaid, onBack, onPri
     };
     (async () => {
       if (await calls.current.before() || !alive) return;
-      let x; try { x = await post('/api/desk/fonepay/start', { amount: total, purpose, billId: billId || 'COUNTER' }); } catch (e) { if (alive) calls.current.onPrinted(e.message); return; }
+      let x; try { x = await request('/api/desk/fonepay/start', { method: 'POST', body: { amount: total, purpose, billId: billId || 'COUNTER' }, timeout: 12000 }); } catch (e) { if (alive) calls.current.onPrinted(e.offline ? 'Fonepay is not answering. Here is the printed QR.' : e.message); return; }
       if (!alive) { drop(x.ref); return; }
       me.ref = x.ref; me.open = true; calls.current.onQr(x.ref); setV(x);
       timer = setInterval(() => { setNow(Date.now()); n += 1; if (n % 2 === 0) look(); }, 1000);
@@ -103,7 +103,7 @@ function FonepayQr({ before, onQr, total, purpose, billId, onPaid, onBack, onPri
   return (
     <View style={{ alignItems: 'center', gap: S.md }}>
       <Txt t="small" c="soft">Fonepay, the amount is already in the QR</Txt>
-      {v ? <Pic uri={`${BASE}${v.qrPng}`} size={300} style={FAULT[st] ? { opacity: 0.15 } : null} /> : <View style={{ width: 300, height: 300, borderRadius: R.md, backgroundColor: C.sunk, alignItems: 'center', justifyContent: 'center' }}><Txt t="small" c="soft">Making the QR</Txt></View>}
+      {v ? <Pic uri={`${BASE}${v.qrPng}`} size={300} style={FAULT[st] ? { opacity: 0.15 } : null} /> : <View style={{ width: 240, height: 240, borderRadius: R.md, backgroundColor: C.sunk, alignItems: 'center', justifyContent: 'center' }}><Txt t="small" c="soft">Making the QR</Txt></View>}
       {FAULT[st] ? <Txt t="strong" c="bad" center accessibilityLiveRegion="polite" style={{ maxWidth: 380 }}>{FAULT[st]}</Txt> : v ? <Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>Waiting for the payment, {clock(v.expiresAt, now)} left</Txt> : null}
       {FAULT[st] ? null : <Txt t="small" c="soft" center style={{ maxWidth: 380 }}>The bill closes by itself when Fonepay confirms the money.</Txt>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, justifyContent: 'center' }}>

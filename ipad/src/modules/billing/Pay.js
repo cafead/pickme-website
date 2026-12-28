@@ -7,7 +7,7 @@ import { R, S, useC } from '../../core/theme';
 import { imageUrl } from '../../core/api';
 import { tick } from '../../core/haptic';
 import { useNav } from '../../nav/context';
-import { Btn, Card, Columns, Empty, Icons as I, Load, Press, Screen, Toggle, Txt, toast } from '../../ui';
+import { Btn, Card, Columns, Icons as I, Load, Press, Screen, Toggle, Txt, toast } from '../../ui';
 import { cash, cents, isCash, isFonepay, payTypes, qrOf, quickCash, titleOf, totals, wantsQr } from './rules';
 import { bill as billNow, change as keepPayment, hands, lookQrs, noteQr, useBill } from './store';
 import { bodyOf, evenOut, lookSent, makeBill, settle, stillSame } from './actions';
@@ -53,7 +53,7 @@ export default function Pay({ params, navigation }) {
       if (!one && !(await stillSame())) { navigation.goBack(); return; }
     })();
     // Asked again now and then: a customer may finish paying a QR that is not on the screen any more.
-    const look = () => { if (!saving.current) { if (place) lookQrsOf(place); else lookQrs(); } };
+    const look = () => { if (!saving.current) { if (place) lookQrsOf(place, onScreen.current); else lookQrs(onScreen.current); } };
     look(); const t = setInterval(look, 5000);
     return () => clearInterval(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -82,13 +82,16 @@ export default function Pay({ params, navigation }) {
     const how = { payment: way, received: isCash(m) && !ref ? got : 0, fonepayRef: ref };
     const r = one ? await settle(one, how) : await makeBill({ ...how, keepPaid: keep && b.kind === 'later', body });
     saving.current = false;
+    // Another device made this order's bill first and it is not paid: this payment goes on that one.
+    if (r && r.id && r.unpaid && b.orderId) { navigation.replace('pay', { bill: r }); return; }
     if (r && r.id) { show(r); return; }
     if (r && r.no) { setNo(r.no); return; }
     // Changed or closed on another device meanwhile: back to the order, which shows how it is now.
     if (r) { if (place && one) dropPaid(place); navigation.goBack(); }
   };
+  const onScreen = useRef(''); // the QR a customer may be scanning now: that one closes the bill by itself
   const shown = useRef([]); // the QRs shown on this page for a printed bill or an online order
-  const noted = (ref) => { shown.current = [...shown.current, { ref }].slice(-3); if (place) noteQrOf(place, { ref, amount: total, billRef: b.ref }); else noteQr({ ref, total, body: bodyOf(billNow()) }); };
+  const noted = (ref) => { onScreen.current = ref; shown.current = [...shown.current, { ref }].slice(-3); if (place) noteQrOf(place, { ref, amount: total, billRef: b.ref }); else noteQr({ ref, total, body: bodyOf(billNow()) }); };
   const hold = (ref) => {
     if (owed && owed.ref === ref) return;
     if (place) keepPaid(place, { ref, amount: total, billRef: b.ref }); else keepPayment({ paidRef: b.qrs.find((q) => q.ref === ref) || { ref, total, body: bodyOf(billNow()) }, qrs: [] }, false);
@@ -119,7 +122,7 @@ export default function Pay({ params, navigation }) {
       {no && asPaid ? <Btn kind="main" title={`Save it for ${cash(owed.total)}`} onPress={() => finish(owed.ref, asPaid)} testID="save-even" /> : null}
       <Btn kind="quiet" title="Give the money back" onPress={giveBack} testID="give-back" />
     </Card>
-  ) : !m ? <Card><Empty icon={I.Wallet} title="How does the customer pay?" text="Choose it on this page. Cash goes in the drawer, everything else goes to the bank." /></Card>
+  ) : !m ? <What of={one || b} total={total} />
     : isCash(m) ? (
       <Card style={{ gap: S.lg }}>
         <View style={{ flexDirection: 'row', gap: S.md }}>
@@ -130,7 +133,7 @@ export default function Pay({ params, navigation }) {
         <Pad value={got} onChange={setGot} />
         {paidBtn('Paid, close the bill')}
       </Card>
-    ) : withAmount ? <Card style={{ gap: S.lg }}><Awake /><FonepayQr key={m} amount={total} purpose={one ? 'settle' : 'bill'} billNo={one ? one.no : ''} size={size} onPaid={(ref) => finish(ref)} onQr={noted} onFail={(why) => { toast(`${why || 'Fonepay is not answering.'}${qr ? ' Here is the printed QR.' : ''}`, 'bad'); setPrinted(why || 'Fonepay is not answering.'); }} onPrinted={() => setPrinted('own')} /></Card>
+    ) : withAmount ? <Card style={{ gap: S.lg }}><Awake /><FonepayQr key={m} amount={total} purpose={one ? 'settle' : 'bill'} billNo={one ? one.no : ''} size={size} onPaid={(ref) => finish(ref)} onQr={noted} onEnd={() => { onScreen.current = ''; }} onFail={(why) => { toast(`${why || 'Fonepay is not answering.'}${qr ? ' Here is the printed QR.' : ''}`, 'bad'); setPrinted(why || 'Fonepay is not answering.'); }} onPrinted={() => setPrinted('own')} /></Card>
       : qr ? <PrintedQr m={m} p={qr} total={total} size={Math.max(260, Math.min(540, width * 0.46))}>{paidBtn('The customer paid, close the bill')}</PrintedQr>
         : (
           <Card style={{ gap: S.lg }}>
@@ -154,6 +157,19 @@ export default function Pay({ params, navigation }) {
       {shop.setup && shop.content ? <Columns at={narrow ? 9999 : 640} share={0.72} left={qrFirst ? right : left} right={qrFirst ? left : right} /> : <Load of={shop.live}>{() => null}</Load>}
       <ChoiceHost />
     </Screen>
+  );
+}
+// Until a way to pay is chosen: what is being paid.
+function What({ of, total }) {
+  const C = useC();
+  const sum = cents(of.lines.reduce((n, l) => n + l.price * l.qty, 0));
+  const two = (k, v, c) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: S.md }}><Txt c={c || 'ink'} style={{ flex: 1 }}>{k}</Txt><Txt c={c || 'ink'} style={{ fontVariant: ['tabular-nums'] }}>{v}</Txt></View>;
+  return (
+    <Card style={{ gap: S.md }} testID="pay-what">
+      <Txt t="head">On this bill</Txt>
+      {of.lines.map((l, i) => <View key={i}>{two(`${l.qty} × ${l.name}${l.label ? `, ${l.label}` : ''}`, cash(l.price * l.qty))}</View>)}
+      {sum !== total ? <View style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: S.md }}>{two(total < sum ? 'Taken off' : 'Delivery fee', `${total < sum ? '− ' : ''}${cash(Math.abs(sum - total))}`, 'soft')}</View> : null}
+    </Card>
   );
 }
 // The screen stays on while a customer scans.

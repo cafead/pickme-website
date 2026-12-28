@@ -5,23 +5,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S, useC } from '../../core/theme';
 import { plural } from '../../core/format';
 import { Btn, Empty, Icons as I, Line, Notice, Pill, Press, Row, Stepper, Txt } from '../../ui';
-import { cash, earns, lineKey, pointsFault, setQty, titleOf, totals } from './rules';
+import { cash, earns, getTerms, lineKey, pointsFault, setQty, titleOf, totals } from './rules';
 import { change, clear, useBill } from './store';
 import { printedFresh, printedOf } from './actions';
 import DeliveryBox from './DeliveryBox';
 
 const nums = { fontVariant: ['tabular-nums'] };
 
-function BillLine({ l, i, onEdit }) {
+function BillLine({ l, i, onEdit, still }) {
   const C = useC();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs, minHeight: 56, paddingVertical: S.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }}>
-      <Press still onPress={() => onEdit(i)} label={`${l.name}${l.label ? `, ${l.label}` : ''}: note, extras or remove`} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs }}><Txt t="small" style={{ fontWeight: '600', flexShrink: 1 }} numberOfLines={3}>{l.name}</Txt><I.Pencil size={12} color={C.faint} /></View>
+      <Press still disabled={still} onPress={() => onEdit(i)} label={`${l.name}${l.label ? `, ${l.label}` : ''}${still ? '' : ': note, extras or remove'}`} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs }}><Txt t="small" style={{ fontWeight: '600', flexShrink: 1 }} numberOfLines={3}>{l.name}</Txt>{still ? null : <I.Pencil size={12} color={C.faint} />}</View>
         {l.label ? <Txt t="tiny" c="soft">{l.label}, {l.price.toLocaleString('en-IN')} each</Txt> : l.qty > 1 ? <Txt t="tiny" c="soft">{l.price.toLocaleString('en-IN')} each</Txt> : null}
         {l.note ? <Txt t="tiny" c="goldText">{l.note}</Txt> : null}
       </Press>
-      <Stepper value={l.qty} min={0} max={999} label={l.name} onChange={(n) => change((b) => ({ lines: setQty(b.lines, i, n) }))} />
+      {still ? <Txt t="small" style={nums}>× {l.qty}</Txt> : <Stepper value={l.qty} min={0} max={999} label={l.name} onChange={(n) => change((b) => ({ lines: setQty(b.lines, i, n) }))} />}
       <Txt t="small" style={[nums, { width: 58, textAlign: 'right', fontWeight: '600' }]}>{(l.price * l.qty).toLocaleString('en-IN')}</Txt>
     </View>
   );
@@ -46,8 +46,8 @@ export default function Cart({ shop, order, act, onHide }) {
   const isDelivery = b.kind === 'delivery' && !b.orderId;
   const rider = order && order.type === 'delivery' && order.driver && !order.paid && order.status !== 'done';
   const again = b.tabId && !isDelivery && !b.paid;
-  const customer = [b.phone, points && pointsOn ? `${plural(points.balance, 'point')}` : '', b.pan ? `PAN ${b.pan}` : ''].filter(Boolean).join(', ');
-  const plus = pointsOn && points && !b.orderId && !isDelivery && any ? earns(t, loyalty.percent) : 0;
+  const customer = [b.phone, points && pointsOn && !isDelivery ? `${plural(points.balance, 'point')}` : '', b.pan ? `PAN ${b.pan}` : ''].filter(Boolean).join(', ');
+  const plus = pointsOn && points && !b.orderId && !isDelivery && !b.paid && any ? earns(t, loyalty.percent) : 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.card }} testID="cart">
@@ -69,13 +69,13 @@ export default function Cart({ shop, order, act, onHide }) {
             {order && order.paid ? <Notice tone="ok" text="The customer has paid. Its bill says how, nothing is taken twice." /> : null}
           </View>
         ) : null}
-        {any ? <View>{b.lines.map((l, i) => <BillLine key={`${lineKey(l)}${i}`} l={l} i={i} onEdit={act.editLine} />)}</View> : (
+        {any ? <View>{b.lines.map((l, i) => <BillLine key={`${lineKey(l)}${i}`} l={l} i={i} onEdit={act.editLine} still={Boolean(b.paid)} />)}</View> : (
           <Empty icon={I.ShoppingBasket} title="Nothing on it yet" text="Tap a price in the menu to add it." action={!b.tabId && !b.orderId && last.length ? 'Repeat the last bill' : ''} onAction={act.repeat} style={{ paddingVertical: S.xl }} />
         )}
         {isDelivery ? <DeliveryBox b={b} shop={shop} act={act} /> : null}
         <View>
-          <Row icon={I.User} title={b.name || (points && points.name) || 'Customer'} sub={customer || (pointsOn ? 'Phone for Pick Me points, name, PAN' : 'Phone, name, PAN')} onPress={act.customer} testID="customer" last={isDelivery} />
-          {isDelivery ? null : <Row icon={I.Percent} title="Discount" sub={b.dReason || (b.dKind === 'percent' && t.discount ? `${b.dValue}% off` : t.discount ? 'No reason written' : 'None')} value={t.discount ? `− ${cash(t.discount)}` : undefined} onPress={act.discount} last testID="discount" />}
+          <Row icon={I.User} title={b.name || (points && points.name) || 'Customer'} sub={customer || (isDelivery ? 'Phone, name, note' : pointsOn ? 'Phone for Pick Me points, name, PAN' : 'Phone, name, PAN')} onPress={b.paid ? undefined : act.customer} testID="customer" last={isDelivery || Boolean(b.paid)} />
+          {isDelivery || b.paid ? null : <Row icon={I.Percent} title="Discount" sub={!t.discount ? 'None' : b.dReason || (b.dKind === 'percent' ? `${b.dValue}% off` : 'No reason written')} value={t.discount ? `− ${cash(t.discount)}` : undefined} onPress={act.discount} last testID="discount" />}
           {b.note ? <Txt t="small" c="soft">Note on the bill: {b.note}</Txt> : null}
         </View>
         {any && !b.paid ? (
@@ -96,6 +96,7 @@ export default function Cart({ shop, order, act, onHide }) {
         {t.discount ? <Sum k="Discount" v={`− ${cash(t.discount)}`} c="ok" /> : null}
         {t.points ? <Sum k="Points used" v={`− ${cash(t.points)}`} c="ok" /> : null}
         {pointsFault(b) ? <Txt t="small" c="bad" accessibilityRole="alert" testID="points-fault">{pointsFault(b)} No points are used.</Txt> : null}
+        {Number(b.usePoints) && !t.usePoints && !pointsFault(b) && !isDelivery && !b.orderId && any ? <Txt t="small" c="warn" testID="points-small">No points are used: they can be used from {getTerms().least}, and less than that is left to pay.</Txt> : null}
         {isDelivery ? <Sum k="Delivery fee" v={t.fee ? cash(t.fee) : 'Free'} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
           <View><Txt t="head">Total</Txt>{plus ? <Txt t="tiny" c="faint">Earns {plural(plus, 'point')}</Txt> : null}</View>
@@ -111,7 +112,7 @@ const Two = ({ children }) => <View style={{ flexDirection: 'row', gap: S.sm }}>
 function Actions({ b, any, isDelivery, good, order, rider, act }) {
   const pay = (kind) => <Btn kind={kind} icon={I.Banknote} title="Take payment" disabled={!any} onPress={act.pay} testID="pay" />;
   const print = (kind) => <Btn kind={kind} icon={I.Printer} title={good ? 'Print again' : 'Print the bill'} disabled={!any} onPress={act.print} testID="print-bill" />;
-  if (b.paid) return <Btn kind="main" icon={I.Check} title="Collected, take it off the list" onPress={act.collected} testID="collected" />;
+  if (b.paid) return <><Btn kind="main" icon={I.Check} title="Collected, take it off the list" onPress={act.collected} testID="collected" /><Btn icon={I.Plus} title="New order for more" onPress={act.more} testID="more-order" /></>;
   if (isDelivery) return <><Btn kind="main" icon={I.Bike} title="Send to the rider" disabled={!any} onPress={act.send} testID="send" /><Btn title={b.saved && !b.dirty ? 'Saved' : 'Save for later'} icon={b.saved && !b.dirty ? I.Check : I.Save} disabled={!any || (b.saved && !b.dirty)} onPress={act.save} testID="save" /></>;
   if (b.tabId && (b.dirty || !b.saved)) return <><Btn kind="main" icon={I.Save} title="Save the order" disabled={!any} onPress={act.save} testID="save" /><Two>{pay('plain')}{print('plain')}</Two></>;
   if (rider) return <><Btn kind="main" icon={I.Printer} title="Print the bill" onPress={act.print} testID="print-bill" />{pay('plain')}</>;

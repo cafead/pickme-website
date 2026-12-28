@@ -51,7 +51,7 @@ function Inside({ b, shop, params, navigation }) {
         </View>
         <Txt t="hero" testID="receipt-total">{cash(b.total)}</Txt>
         {b.change ? <View style={{ backgroundColor: C.okSoft, borderRadius: R.md, padding: S.lg }}><Txt t="small" c="ok">Change to give, from {cash(b.received)}</Txt><Txt t="hero" c="ok" testID="change">{cash(b.change)}</Txt></View> : null}
-        {b.unpaid ? <Btn kind="main" icon={I.Banknote} title="Take payment" onPress={() => navigation.push('pay', { bill: b })} testID="receipt-pay" /> : <Btn kind="main" icon={I.Plus} title="Next order" onPress={() => navigation.popToTop()} testID="receipt-next" />}
+        {b.unpaid && !b.cancelled ? <Btn kind="main" icon={I.Banknote} title="Take payment" onPress={() => navigation.push('pay', { bill: b })} testID="receipt-pay" /> : <Btn kind="main" icon={I.Plus} title="Next order" onPress={() => navigation.popToTop()} testID="receipt-next" />}
       </Card>
       <Card style={{ gap: S.sm }}>
         <Btn icon={I.Printer} title="Print with AirPrint" onPress={print} testID="print" />

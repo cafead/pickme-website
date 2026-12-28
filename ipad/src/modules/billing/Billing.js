@@ -78,7 +78,7 @@ function Tables({ shop, onTable, onLater, onDelivery }) {
   const n = Number(shop.setup.tables) || 5;
   return (
     <Section title="Tables">
-      <Grid min={wide} gap={S.md}>
+      <Grid even min={wide} gap={S.md}>
         {Array.from({ length: n }, (_, i) => i + 1).map((no) => {
           const t = (shop.tabs || []).find((v) => v.kind === 'table' && v.table === no); const old = t && isOld(t);
           return (

@@ -55,11 +55,21 @@ export const setTerms = (L) => { terms = { rate: Number(L && L.rupeesPerPoint) |
 export const getTerms = () => terms;
 // The points a printed, unpaid bill of this order took come back when a new bill replaces it.
 export const pointsOf = (b) => (b.have === null ? null : b.have + (b.printed && b.printed.usePoints && (!b.printed.phone || b.printed.phone === phone10(b.phone)) ? b.printed.usePoints : 0));
+// A delivery taken by phone gets its bill at the door, from its online order: no points or PAN are used on it here.
+export const phoneRide = (b) => b.kind === 'delivery' && !b.orderId;
+// A number that cannot be called; '' when it is fine or empty. While typing, only a number that is long enough is judged.
+export const badPhone = (p, typing) => { const n = digits(p).length; return !String(p || '').trim() || (n >= 10 && n <= 13) || (typing && n < 7) ? '' : 'A phone number has 10 digits.'; };
+// What is wrong with the discount as it is typed; '' when it can be given. A wrong one takes nothing off.
+export function discountFault(b) {
+  if (!b.dValue) return '';
+  const v = Number(b.dValue);
+  return !(v >= 0) ? 'Write a number, for example 50 or 12.5.' : b.dKind === 'percent' && v > 100 ? 'A discount cannot be more than 100%.' : '';
+}
 const asked = (b) => Math.max(0, Math.floor(Number(b.usePoints) || 0));
 // Why the points typed cannot be used; '' when they can.
 export function pointsFault(b) {
   const n = asked(b); const have = pointsOf(b);
-  if (!n || b.orderId) return '';
+  if (!n || b.orderId || phoneRide(b)) return '';
   if (n < terms.least) return `Points can be used from ${terms.least}.`;
   if (!phone10(b.phone)) return 'Points need the customer\'s phone number.';
   return have !== null && n > have ? `This customer has ${have} ${have === 1 ? 'point' : 'points'}.` : '';
@@ -70,10 +80,11 @@ export function totals(b) {
   const subtotal = cents(b.lines.reduce((n, l) => n + l.price * l.qty, 0));
   const ride = b.orderId ? cents(b.lines.filter(isFee).reduce((n, l) => n + l.price * l.qty, 0)) : 0;
   const own = Math.min(subtotal, cents(b.own));
-  const v = Math.max(0, Number(b.dValue) || 0);
-  const discount = Math.min(cents(subtotal - own), cents(b.dKind === 'percent' ? ((subtotal - ride) * Math.min(v, 100)) / 100 : v));
+  const v = discountFault(b) ? 0 : Number(b.dValue) || 0;
+  const discount = Math.min(cents(subtotal - own), cents(b.dKind === 'percent' ? ((subtotal - ride) * v) / 100 : v));
   const rest = subtotal - own - discount;
-  const usePoints = b.orderId || pointsFault(b) ? 0 : Math.min(asked(b), Math.floor(rest / terms.rate));
+  const can = b.orderId || phoneRide(b) || pointsFault(b) ? 0 : Math.min(asked(b), Math.floor(rest / terms.rate));
+  const usePoints = can < terms.least ? 0 : can; // the server takes no fewer than that
   const points = cents(usePoints * terms.rate);
   const fee = b.kind === 'delivery' ? Math.max(0, cents(b.fee)) : 0; // never discounted, earns no points
   return { subtotal, own, discount, usePoints, points, fee, total: cents(rest - points + fee), count: b.lines.reduce((n, l) => n + l.qty, 0) };
@@ -81,8 +92,8 @@ export function totals(b) {
 // The one discount a bill has for the server. An online order's own deductions and hers go together, each with its name; what
 // she typed comes after the colon and stays off the customer's paper (bills/rows.js).
 export function discountOf(b) {
-  if (!b.orderId) return { kind: b.dKind, value: Number(b.dValue) || 0, reason: b.dReason, ...(b.dWheel ? { wheel: true } : {}) };
-  const t = totals(b); const why = b.dReason.trim();
+  const t = totals(b);
+  if (!b.orderId) return { kind: b.dKind, value: discountFault(b) ? 0 : Number(b.dValue) || 0, reason: t.discount ? b.dReason : '', ...(b.dWheel ? { wheel: true } : {}) }; const why = b.dReason.trim();
   const mine = t.discount ? `Discount${b.dKind === 'percent' ? ` ${Number(b.dValue)}%` : ''}` : '';
   return { kind: 'amount', value: cents(t.own + t.discount), reason: [[t.own ? b.ownWhy : '', mine].filter(Boolean).join(' + '), mine && why].filter(Boolean).join(': ').slice(0, 80) };
 }

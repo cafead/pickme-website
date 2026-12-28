@@ -45,4 +45,5 @@ export function hits(b, q, f) {
 export const payColours = (names) => [/cash/i, /fone/i, /esewa/i, /card/i].map((way) => names.find((n) => way.test(n)) || way.source);
 // Lowest and highest number among the paid bills: the server's list is in the order of paying.
 export function numbersOf(d) { const no = d.bills.filter((b) => !b.cancelled && !b.unpaid).map((b) => b.no).sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, ''))); return no.length ? [...new Set([no[0], no[no.length - 1]])] : []; }
-export const countOf = (list) => plural(list.length, 'bill');
+// "3 bills, 1 not paid, 1 cancelled": the sum beside it is made of the paid ones only.
+export function countOf(list) { const off = list.filter((b) => b.cancelled).length; const wait = list.filter((b) => b.unpaid && !b.cancelled).length; const paid = list.length - off - wait; return [paid || (!off && !wait) ? plural(paid, 'bill') : '', wait ? `${wait} not paid` : '', off ? `${off} cancelled` : ''].filter(Boolean).join(', '); }

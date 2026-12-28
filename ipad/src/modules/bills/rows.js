@@ -58,7 +58,8 @@ export function billRows(b, setup, content, { copy = false, photo = false } = {}
   if (b.discount && b.discount.amount) rows.push(['two', discountName(b), `-${two(b.discount.amount)}`]);
   if (points.used) rows.push(['two', `Points used (${points.used})`, `-${two(points.value)}`]);
   if (b.delivery && b.delivery.fee) rows.push(['two', 'Delivery fee', two(b.delivery.fee)]);
-  if (b.unpaid) rows.push(['big', 'TO PAY Rs', two(b.total)], ['c', b.payWhen === 'delivery' ? 'Payment on delivery (cash or QR)' : b.payWhen === 'counter' ? 'Please pay at the counter (cash or QR)' : 'Payment at pickup']);
+  if (b.unpaid && b.cancelled) rows.push(['big', 'TOTAL Rs', two(b.total)]);
+  else if (b.unpaid) rows.push(['big', 'TO PAY Rs', two(b.total)], ['c', b.payWhen === 'delivery' ? 'Payment on delivery (cash or QR)' : b.payWhen === 'counter' ? 'Please pay at the counter (cash or QR)' : 'Payment at pickup']);
   else {
     rows.push(['big', 'TOTAL Rs', two(b.total)], ['two', 'Paid by', b.payment]);
     if (b.paidAt && b.payWhen && b.payWhen !== 'counter') rows.push(['two', 'Paid', b.payWhen === 'delivery' && b.paidVia === 'rider' ? 'at the door' : 'at the counter']);

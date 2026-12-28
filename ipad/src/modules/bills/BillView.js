@@ -37,15 +37,15 @@ function Shown({ b, setup, content, onOpen, side }) {
   const actions = (
     <View style={{ gap: S.sm }}>
       {b.unpaid && !b.cancelled ? <Btn kind="main" icon={I.Banknote} title={`Take ${rs(b.total)}`} onPress={() => setSheet('pay')} testID="bill-pay" /> : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-        <Btn kind={b.unpaid && !b.cancelled ? 'plain' : 'main'} icon={I.Printer} title="Print" onPress={() => act(async () => { await printRows(rows, setup, await more()); return true; })} style={{ flexGrow: 1 }} testID="bill-print" />
-        <Btn icon={I.Share} title="PDF" label="Share as a PDF" onPress={() => act(async () => { await pdfRows(seen, setup, `Pick Me Cafe ${b.no}`, await more()); return true; })} style={{ flexGrow: 1 }} testID="bill-pdf" />
-        <Btn icon={I.MessageCircle} title="WhatsApp" onPress={send} style={{ flexGrow: 1 }} testID="bill-whatsapp" />
+      <View style={{ flexDirection: 'row', gap: S.sm }}>
+        <Btn kind={b.unpaid && !b.cancelled ? 'plain' : 'main'} title="Print" onPress={() => act(async () => { await printRows(rows, setup, await more()); return true; })} style={{ flex: 1, paddingHorizontal: S.sm }} testID="bill-print" />
+        <Btn title="PDF" label="Share as a PDF" onPress={() => act(async () => { await pdfRows(seen, setup, `Pick Me Cafe ${b.no}`, await more()); return true; })} style={{ flex: 1, paddingHorizontal: S.sm }} testID="bill-pdf" />
+        <Btn title="WhatsApp" onPress={send} style={{ flex: 1, paddingHorizontal: S.sm }} testID="bill-whatsapp" />
       </View>
       {side ? null : <Txt t="small" c="faint">Print uses a printer the iPad can find (AirPrint). The receipt printer at the counter prints from the staff phones.</Txt>}
       {photoOk ? (photo
         ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}><Pic uri={photo} size={44} /><Txt t="small" c="soft" style={{ flex: 1 }}>This photo prints under the bill.</Txt><Btn small kind="quiet" title="Take it off" onPress={() => setPhoto('')} /></View>
-        : <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.xs }}><Txt t="small" c="soft" style={{ flexGrow: 1 }}>Guest photo</Txt><Btn small kind="quiet" icon={I.Camera} title="Take a photo" onPress={() => take(true)} /><Btn small kind="quiet" icon={I.Image} title="Choose one" onPress={() => take(false)} /></View>) : null}
+        : <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs }}><Txt t="small" c="soft" style={{ flex: 1 }}>Guest photo</Txt><Btn small kind="quiet" icon={I.Camera} title="Camera" label="Take a guest photo" onPress={() => take(true)} /><Btn small kind="quiet" icon={I.Image} title="Photos" label="Choose a guest photo" onPress={() => take(false)} /></View>) : null}
     </View>
   );
   const story = <Section title="What happened"><History b={b} onOpen={onOpen} onOrder={b.orderId ? () => go('orders', 'order', { id: b.orderId }) : null} />{b.cancelled ? null : <Btn kind="bad" icon={I.CircleX} title="Cancel this bill" onPress={() => setSheet('cancel')} style={{ alignSelf: 'flex-start' }} testID="bill-cancel" />}</Section>;
@@ -84,7 +84,7 @@ function Cancel({ b, open, onClose }) {
   const save = async () => { setBusy(true); try { await post(`/api/admin/bills/${encodeURIComponent(b.id)}/cancel`, { reason: why.trim() }); toast(`Bill ${b.no} is cancelled.`); again(b.id); onClose(); } catch (e) { toast(e.message, 'bad'); } setBusy(false); };
   return (
     <Sheet open={open} onClose={onClose} title={`Cancel bill ${b.no}`}>
-      <Txt c="soft">{`The bill stays in the list as cancelled and its ${rs(b.total)} no longer counts. This cannot be taken back.`}{b.points && b.points.used ? ' The points used go back to the customer.' : ''}{b.orderId ? ' The online order keeps this number and cannot get another bill.' : ''} Counted stock is not put back by itself.</Txt>
+      <Txt c="soft">{`The bill stays in the list as cancelled and its ${rs(b.total)} no longer counts. This cannot be taken back.`}{b.points && b.points.used ? ' The points used go back to the customer.' : ''}{b.orderId ? (b.unpaid ? ' The online order can then get a new bill.' : ' The online order keeps this number and cannot get another bill.') : ''}{b.unpaid && !b.orderId ? ' Counted stock goes back.' : ' Counted stock is not put back by itself.'}</Txt>
       <Chips options={WHY} value={why} onChange={setWhy} />
       <Field label="Why is it cancelled?" value={why} onChangeText={setWhy} maxLength={120} placeholder="The staff see this reason" testID="cancel-why" />
       <Btn kind="bad" icon={I.CircleX} title="Cancel the bill" disabled={!why.trim()} busy={busy} onPress={save} testID="cancel-yes" />

@@ -101,11 +101,13 @@ export async function lookPoints(again) {
 /* ---------- a Fonepay QR that was left before the customer paid ---------- */
 export const noteQr = (q) => change((b) => ({ qrs: [...b.qrs, q].slice(-3) }), false);
 // Was one of the QRs shown for this bill paid after all? Then its money belongs to this bill and nobody is asked again.
-export async function lookQrs() {
+// except: the QR on the screen right now, which is asked about and saved there.
+export async function lookQrs(except) {
   const b = state.bill;
   if (b.paidRef) return true;
-  if (!b.qrs.length) return false;
-  const q = await askPaid(b.qrs);
+  const list = b.qrs.filter((v) => v.ref !== except);
+  if (!list.length) return false;
+  const q = await askPaid(list);
   if (!q || state.bill.ref !== b.ref) return false;
   change({ paidRef: q, qrs: [] }, false);
   return true;

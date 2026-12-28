@@ -86,4 +86,35 @@ module.exports = async (p, shot) => {
     await shot('order-discount'); await tap('pay'); await tap('way-Cash'); await tap('cash-exact'); await tap('paid', 1500); const b = await lastBill();
     ok('the bill has both', b.total === was - 30 && b.discount.amount === 80 && b.discount.reason === 'Pick Me points + Discount', b.discount); await p.unroute(/api\/desk\/orders$/); await tap('receipt-done');
   });
+  // 28 Dec 2026: the second round of checks.
+  const line = (name, price, qty, key = '') => ({ key, name, label: '', price, qty });
+  const ride = async (name) => { const r = await api('/api/desk/orders/phone', 'POST', { name, phone: '9841000000', address: 'Bus park', fee: 150, pay: 'cod', lines: [line('Momo', 200, 2)] }); return r.id; };
+  const orderOf = async (i) => (await api('/api/desk/orders')).find((x) => x.id === i);
+  const waiting = (i, off) => api('/api/desk/bills', 'POST', { ref: `wait${Date.now()}`, orderId: i, payLater: true, lines: [line('Momo', 200, 2), line('Delivery charge', 150, 1)], customer: {}, discount: { kind: 'amount', value: off, reason: 'late' } });
+  await part('one sum for a bill and its order', async () => {
+    const i = await ride('Sum Test'); let b = await waiting(i, 40); ok('the order comes to what its bill says', b.total === 510 && (await orderOf(i)).total === 510, b.total);
+    await api(`/api/admin/bills/${b.id}/cancel`, 'POST', { reason: 'Test' }); let o = await orderOf(i); ok('cancelled before it was paid: the order can get another bill', !o.billNo && o.total === 550, [o.billNo, o.total]);
+    b = await waiting(i, 40); await p.evaluate((x) => window.PM_GO('orders', 'order', { id: x }), i); await wait(2500); await tap('toggle-paid', 1500); await shot('mark-paid');
+    await tap('pay-Cash'); await tap('pay-done', 2000); b = await api(`/api/desk/bills/${b.id}`); o = await orderOf(i); ok('"Mark as paid" pays the bill too', !b.unpaid && b.payment === 'Cash' && o.paid, [b.unpaid, o.paid]);
+    await api('/api/desk/stock', 'POST', { key: 'x_test|', left: 10 }); const left = async () => (await api('/api/desk/bill-setup')).stock['x_test|'];
+    const t = await api('/api/desk/tabs/t_stocktest00001', 'PUT', { title: 'Tea', kind: 'tab', lines: [line('Tea', 50, 2, 'x_test|')] }); b = await api('/api/desk/bills', 'POST', { ref: `st${Date.now()}`, payLater: true, tabId: t.id, tabAt: t.at, lines: t.lines, customer: {}, discount: { kind: 'amount', value: 0 } });
+    const one = await left(); await api(`/api/admin/bills/${b.id}/cancel`, 'POST', { reason: 'Test' }); ok('stock comes back with it', one === 8 && (await left()) === 10, [one, await left()]); await api(`/api/desk/tabs/${t.id}?reason=Test`, 'DELETE');
+  });
+  await part('what is typed wrong', async () => {
+    await home(); await tap('new-takeaway'); await add('Cafe Latte, Regular', 2); const was = await total();
+    await tap('discount'); await fill('discount-reason', 'Nothing given'); await fill('discount-value', '1.2.3'); ok('no such number', await id('discount-done').isDisabled()); await fill('discount-value', ''); await tap('discount-done');
+    ok('no reason without a discount', await p.getByText('Nothing given').count() === 0 && (await total()) === was);
+    await tap('customer'); await fill('phone', '98412'); ok('a short phone number', await id('customer-done').isDisabled()); await fill('phone', '9800000123'); await wait(800); await fill('use-points', '60'); await tap('customer-done');
+    await discount('300'); await shot('points-small'); ok('fewer points than allowed are not used', await p.getByTestId('points-small').count() > 0, await total()); await tap('clear'); await home();
+  });
+  await part('a bill made elsewhere a moment ago', async () => {
+    const i = await ride('Race Test'); await p.evaluate((x) => window.PM_GO('billing', 'order', { id: x }), i); await wait(3000); await tap('pay', 1200); await shot('pay-start'); await tap('way-Cash');
+    const b = await waiting(i, 0); await tap('cash-exact'); await tap('paid', 2500); await tap('way-Cash'); await tap('cash-exact'); await tap('paid', 2000); const n = await api(`/api/desk/bills/${b.id}`);
+    ok('that bill is paid, not a second one', !n.unpaid && n.payment === 'Cash' && (await orderOf(i)).billNo === b.no, n.no); await tap('receipt-done');
+  });
+  await part('paid now, collected later', async () => {
+    await home(); await api('/api/desk/tabs/t_paidlater000001', 'PUT', { title: 'Takeaway 16:00 Maya', kind: 'later', schedule: { date: new Date(Date.now() + 86400e3).toISOString().slice(0, 10), time: '16:00' }, name: 'Maya', phone: '9800000124', paid: 'PM-00001', lines: [line('Cake', 900, 1)] });
+    await wait(7000); await tap('tab-t_paidlater000001', 1200); await shot('paid-later'); ok('nothing can be changed on it', await p.getByRole('button', { name: /^Add |^One more Cake/ }).count() === 0 && await id('collected').count() > 0);
+    await seen(p.getByRole('button', { name: 'New order for more' })).click(); await wait(1200); ok('more goes on a new order', (await total()) === 'Rs 0' && await p.getByText('9800000124').count() > 0, await total()); await home();
+  });
 };

@@ -21,7 +21,7 @@ export function DayCard({ d }) {
   const small = [['Discounts', rs(s.discount), 'given'], ['Delivery fees', rs(s.deliveryFees), 'in the total'], ['Points used', num(s.pointsUsed), 'instead of money'], ['Cancelled', num(s.cancelled), s.cancelled ? rs(s.cancelledTotal) : 'none']];
   const rows = () => reportRows(d, paper.setup.data, paper.web.data);
   return (
-    <Section title={`Taken ${dayName(d.date) === 'Today' ? 'today' : dayName(d.date) === 'Yesterday' ? 'yesterday' : 'that day'}`} note={s.count ? `${plural(s.count, 'bill')} paid${numbersOf(d).length ? `, ${numbersOf(d).join(' to ')}` : ''}${(d.older || []).length ? `, ${d.older.length} of them made earlier` : ''}` : 'No bill was paid'} testID="day-card">
+    <Section title={`Taken ${dayName(d.date) === 'Today' ? 'today' : dayName(d.date) === 'Yesterday' ? 'yesterday' : 'that day'}`} note={s.count ? `${plural(s.count, 'bill')} paid${numbersOf(d).length ? `, ${numbersOf(d).join(' to ')}` : ''}${(d.older || []).length ? `, ${d.older.length} of them made earlier` : ''}` : d.bills.length ? 'No bill was paid' : dayName(d.date) === 'Today' ? 'No bills yet today' : 'No bills that day'} testID="day-card">
       <Count value={s.total} format={(v) => rs(Math.round(s.total) === v ? s.total : v)} style={[T.hero, { color: C.ink }]} maxFontSizeMultiplier={1.3} />
       <Split parts={Object.entries(s.byPayment).map(([name, value]) => ({ name, value }))} order={payColours(Object.keys(s.byPayment))} />
       {kinds.length ? <Txt t="small" c="soft">{kinds.map(([t, n]) => `${TYPE[t]} ${n}`).join(', ')}{parts.length > 1 ? `. ${parts.slice().reverse().map((p) => `${p.name} ${rs(taken(p.rows, d.date))}`).join(', ')}.` : '.'}</Txt> : null}

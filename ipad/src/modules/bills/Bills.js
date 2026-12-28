@@ -32,7 +32,7 @@ export default function Bills({ params, push }) {
   const d = live.data && live.data.date === day ? live.data : null;
   const of = { ...live, data: d };
   const switcher = <DaySwitch day={day} onTurn={turn} onCalendar={() => setCal(true)} />;
-  const list = <Load of={of} rows={7}>{() => <List d={d} q={q} setQ={setQ} f={f} setF={setF} on={wide ? open : ''} onPick={show} onClear={() => { setQ(''); setF('all'); }} />}</Load>;
+  const list = <Load of={of} rows={7}>{() => <List d={d} alone={!wide} q={q} setQ={setQ} f={f} setF={setF} on={wide ? open : ''} onPick={show} onClear={() => { setQ(''); setF('all'); }} />}</Load>;
   const about = <Load of={of} rows={4}>{() => <><DayCard d={d} /><Waiting d={d} onOpen={show} /><NoBill d={d} onOpen={show} onOrder={(id) => go('orders', 'order', { id })} /></>}</Load>;
   const actions = <><Btn icon={I.ChartColumn} title="Totals" onPress={() => push('totals')} testID="open-totals" /><Btn icon={I.Settings} title="Set-up" label="Billing set-up" onPress={() => push('setup')} testID="open-setup" /></>;
   const pick = <Calendar open={cal} day={day} onPick={turn} onClose={() => setCal(false)} />;
@@ -69,7 +69,7 @@ function DaySwitch({ day, onTurn, onCalendar }) {
   );
 }
 
-function List({ d, q, setQ, f, setF, on, onPick, onClear }) {
+function List({ d, alone, q, setQ, f, setF, on, onPick, onClear }) {
   const C = useC();
   const filters = useMemo(() => {
     const out = [['all', 'All']]; const all = [...d.bills, ...(d.older || [])]; const has = (t) => all.some((b) => typeOf(b) === t);
@@ -82,7 +82,7 @@ function List({ d, q, setQ, f, setF, on, onPick, onClear }) {
   const at = filters.some(([v]) => v === f) ? f : 'all';
   const found = d.bills.filter((b) => hits(b, q, at));
   const older = (d.older || []).filter((b) => hits(b, q, at));
-  if (!d.bills.length && !(d.older || []).length) return <Empty icon={I.Receipt} title="No bills that day" text="A bill made in Billing shows here at once." />;
+  if (!d.bills.length && !(d.older || []).length) return alone ? null : <Txt t="small" c="soft" style={{ paddingHorizontal: S.xs }}>A bill made in Billing shows here at once.</Txt>; // the day's card says that there are none
   const groups = [...(older.length ? [{ name: `Made earlier, paid ${d.date === today() ? 'today' : 'this day'}`, rows: older }] : []), ...byPart(found)];
   return (
     <>

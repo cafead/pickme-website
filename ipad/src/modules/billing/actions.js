@@ -3,7 +3,7 @@
 import { del, get, post, put } from '../../core/api';
 import { change as show, refresh } from '../../core/live';
 import { toast } from '../../ui';
-import { addLines, badPan, cash, cents, copyLines, discountOf, fees, fresh, fromTab, joinTab, kindOf, newHere, notOn, pointsFault, sameAsPrinted, tabId, takeTab, titleOf, totals } from './rules';
+import { addLines, badPan, badPhone, cash, cents, copyLines, discountFault, discountOf, fees, fresh, fromTab, joinTab, kindOf, newHere, notOn, phone10, pointsFault, sameAsPrinted, tabId, takeTab, titleOf, totals } from './rules';
 import { bill, change, clear, hands, lookPoints, open, remember, dropSide } from './store';
 import { asking, choose } from './Choice';
 
@@ -32,9 +32,10 @@ export async function follow(list) {
   const n = now.find((v) => v.id === b.tabId);
   if (n) {
     // Its bill was printed on another device: that bill's discount and points are the order's now.
-    const { dKind, dValue, dReason, dWheel, usePoints } = fromTab(n);
+    const { dKind, dValue, dReason, dWheel, usePoints, phone, name, pan, note } = fromTab(n);
     const other = billOf(n) && billOf(n) !== billOf({ bill: b.printed }) ? { dKind, dValue, dReason, dWheel, usePoints } : {};
-    change({ ...takeTab(b, n), ...other }, false);
+    if (phone10(phone) !== phone10(b.phone)) change({ phone }, false); // first: another number takes the points off
+    change({ ...takeTab(b, n), name, pan, note, phone, ...other }, false);
     return;
   }
   clear();
@@ -90,7 +91,8 @@ export async function saveTab(reason) {
       return why ? saveTab(why) : null;
     }
     if (e.code === 'changed' && e.data.tab) {
-      change(joinTab(bill(), e.data.tab), false);
+      const { name, pan, note, phone } = fromTab(e.data.tab);
+      change((v) => ({ ...joinTab(v, e.data.tab), name: v.name || name, pan: v.pan || pan, note: v.note || note, ...(v.phone ? {} : { phone }) }), false);
       toast('Another device changed this order too. Both changes are on it now.');
       return bill().dirty ? saveTab(reason) : true;
     }
@@ -147,12 +149,13 @@ export const deliveryBill = (v, content) => ({ kind: 'delivery', name: v.name.tr
 /* ---------- moving, deleting, collecting ---------- */
 export async function moveTo(n) {
   if (bill().dirty && (await saveTab()) !== true) return false;
+  const was = bill(); const off = totals(was);
   try {
     const t = await post(`${tabUrl(bill().tabId)}/move`, { table: n });
     const joined = t.id !== bill().tabId;
-    open(fromTab(t));
+    open(fromTab(t)); if (joined) dropSide(was);
     loadTabs().catch(() => {});
-    toast(joined ? `Joined with the order of table ${n}.` : `Moved to table ${n}.`);
+    toast(joined ? `Joined with the order of table ${n}.${off.discount || off.points ? ` ${[off.discount && `The discount of ${cash(off.discount)}`, off.points && `the ${off.usePoints} points`].filter(Boolean).join(' and ').replace(/^t/, 'T')} did not come along: give it again if it still holds.` : ''}` : `Moved to table ${n}.`);
     return true;
   } catch (e) { if (e.code === 'gone') await closedElsewhere(e); else toast(e.message, 'bad'); return false; }
 }
@@ -183,6 +186,8 @@ const plain = (lines) => lines.map(({ key, name, label, price, qty, note }) => (
 
 // What stands in the way of a payment or a printed bill; '' when nothing does. Points are counted once more first.
 export async function fault() {
+  if (discountFault(bill())) return discountFault(bill());
+  if (!bill().orderId && badPhone(bill().phone)) return `${badPhone(bill().phone)} Check it, or leave it empty.`;
   if (badPan(bill())) return 'A PAN number has 9 digits. Check it, or leave it empty.';
   if (bill().orderId || !Number(bill().usePoints)) return '';
   await lookPoints(true);
@@ -203,8 +208,12 @@ const costs = (body) => cents(body.lines.reduce((n, l) => n + l.price * l.qty, 0
 // The same bill for exactly the money that came in: the difference is a discount and no points are used.
 export const evenOut = (body, paid) => (costs(body) >= paid ? { ...body, usePoints: 0, discount: { kind: 'amount', value: cents(costs(body) - paid), reason: 'Paid with Fonepay' } } : null);
 
+let failed = false; // a red note about this bill is still on the screen
+const goneWell = (no) => { if (failed) toast(`Bill ${no} is saved.`); failed = false; };
+const wentWrong = (text) => { failed = true; toast(text, 'bad'); };
 // The bill is on the server. What is on the screen and not on that bill stays open as an order of its own.
 async function made(b, body, saved, keepPaid) {
+  goneWell(saved.no);
   // An earlier try may have been the one that was saved: then the bill itself says what is on it.
   const same = saved.lines.length === body.lines.length && saved.lines.every((l, i) => l.name === body.lines[i].name && l.qty === body.lines[i].qty);
   const has = { lines: same ? body.lines : saved.lines };
@@ -265,13 +274,16 @@ export async function makeBill({ payLater, keepPaid, payment = '', received = 0,
     hands.busy = false;
     if (!e.status) {
       if (bill().ref === b.ref) change({ sent: { body: send, total: totals(b).total, keepPaid: Boolean(keepPaid) } }, false);
-      toast('No answer from the cafe. Press again, it will not be saved twice.', 'bad');
+      wentWrong('No answer from the cafe. Press again, it will not be saved twice.');
       return null;
     }
+    // Its bill was made a moment ago on another device: that one is shown, or paid.
+    const have = b.orderId && !fonepayRef && e.data && e.data.billNo ? await oneBill(e.data.billNo).catch(() => null) : null;
+    if (have) { clear(); after(); toast(`This order has its bill already, ${have.no}.${have.unpaid && !payLater ? ' Take the payment on it.' : ''}`); return have; }
     if (e.code === 'gone' || e.code === 'changed') { await clash(e, fonepayRef); return { stop: true }; }
     if (b.orderId) refresh(ORDERS); // paid or billed elsewhere: the page then shows it
     if (fonepayRef) return { no: e.message };
-    toast(e.message, 'bad');
+    wentWrong(e.message);
     return null;
   } finally { hands.busy = false; }
 }
@@ -328,14 +340,14 @@ export async function settle(one, { payment, received = 0, fonepayRef = '' }) {
       if (!now || now.unpaid || now.cancelled) throw e.status ? e : new Error('No answer from the cafe. Press again, it will not be paid twice.');
       paid = now;
     }
-    tried.delete(one.id);
+    tried.delete(one.id); goneWell(paid.no);
     if (paid.tabId && bill().tabId === paid.tabId) clear();
     await loadTabs().catch(() => {});
     after();
     return paid;
   } catch (e) {
     if (e.status && !e.code && fonepayRef && !/already paid/.test(e.message)) return { no: e.message };
-    toast(e.message, 'bad');
+    wentWrong(e.message);
     if (e.code === 'changed' && e.data && e.data.tab && bill().tabId === e.data.tab.id) change(joinTab(bill(), e.data.tab), false);
     if (e.code || /already paid/.test(e.message)) { await loadTabs().catch(() => {}); return { stop: true }; }
     return null;
