@@ -35,6 +35,7 @@ export const DAY = /(\d{4}-\d\d-\d\d)(T[\d:.]+Z)?/g; // a raw date from the serv
 export function words({ action = '', ref = '' }) {
   const m = /^([\w-]+)(?: (.*))?$/s.exec(action) || [null, action, ''];
   const [, name, rest = ''] = m;
+  ref = /^spin/.test(name) ? String(ref).replace(/\bSP[A-Z0-9]{14}\b|\bc_[0-9a-f]+/g, '').replace(/  +/g, ' ').trim() : ref; // the wheel's own numbers say nothing to a person
   const about = [ref, rest.replace(/^\((.*)\)$/s, '$1')].filter(Boolean).join(', ').replace(/^none$/, '');
   const known = W[name];
   if (!known) { const text = name.replace(/-/g, ' '); return { text: `${text.charAt(0).toUpperCase()}${text.slice(1)}${about ? `: ${about}` : ''}`, kind: /^(studio|walk|garden|letter)/.test(name) ? 'web' : 'other', bad: /deleted|removed/.test(name) }; }

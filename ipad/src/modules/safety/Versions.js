@@ -11,7 +11,7 @@ import { act, ask, Btn, Columns, Empty, Icons as I, Line, Load, Pill, Row, Scree
 import { HISTORY, short, stamp, useWho } from './data';
 import { DAY } from './words';
 
-const nice = (s) => String(s || '').replace(/ › /g, ', ').replace(DAY, (_, d) => adLabel(d)).replace(/^(?!iPad\b)./, (c) => c.toUpperCase());
+const nice = (s) => String(s || '').replace(/ › /g, ', ').replace(/\b([a-z]{3,})([A-Z][a-z]+)\b/g, (_, x, y) => `${x} ${y.toLowerCase()}`).replace(DAY, (_, d) => adLabel(d)).replace(/^(?!iPad\b)./, (c) => c.toUpperCase());
 // The server writes raw values: true, "07:00". She reads On and 7:00 AM.
 // A long text is cut by the server: when both beginnings are the same, the arrow would say nothing.
 const value = (s) => { const [a, b, more] = s.split(' → '); return more === undefined && a === b && a.endsWith('..."') ? `The text was changed further on: ${a.slice(1, -1)}` : told(s); };

@@ -76,7 +76,7 @@ function Form({ c, push, navigation }) {
   const phoneBad = phoneFault(f.phone);
   const missing = () => {
     setTried(true);
-    if (!type) return 'Choose how: at the cafe, pickup or delivery.';
+    if (!type) return `Choose how: ${WAYS.filter(([k]) => ways.includes(k)).map(([, title]) => title.toLowerCase()).join(', ')}.`;
     if (phoneBad) return phoneBad;
     if (type === 'delivery' && !f.address.trim() && !pin) return 'Write the delivery address, or pin it on the map. One of the two is needed.';
     if (later && (!f.date || !f.time)) return whole ? 'Choose when the cake is needed.' : 'Choose a day and a time.';
@@ -148,7 +148,7 @@ function Form({ c, push, navigation }) {
           {m.canPoints ? <Toggle title={`Use ${m.pointsUse} of ${points.balance} points`} note={`${rs(m.pointsWorth)} off${points.sure ? '' : '. Staff take them off at the counter, once they know the phone is yours'}`} value={f.usePoints} onChange={(usePoints) => change({ usePoints })} last /> : points.balance ? <Txt t="small" c="soft">This number has {points.balance} points. They can be used from {(c.loyalty || {}).minSpend} points, signed in or when paying at the cafe or the door.</Txt> : null}
         </Card>
         <Card style={{ gap: S.sm }}>
-          <Txt t="small" c="soft">{itemsText(cart)}</Txt>
+          {cart.map((l, n) => <Txt key={n} t="small" c="soft">{l.qty} × {l.name}{l.label ? ` (${l.label})` : ''}{(l.extraNames || []).length ? `, with ${l.extraNames.join(', ')}` : ''}</Txt>)}
           <SumLines of={{ food: m.food, fee: m.fee, welcome: m.welcome, points: m.pointsOff, wheel: m.wheelOff, percent: spin ? spin.percent : 0 }} />
           <View style={{ flexDirection: 'row', alignItems: 'baseline' }}><Txt t="strong" style={{ flex: 1 }}>To pay</Txt><Txt t="figure" testID="total">{rs(m.total)}</Txt></View>
           {m.earn > 0 && cfg && cfg.points ? <Txt t="small" c="soft">Gives {m.earn} points when it is done.</Txt> : null}
