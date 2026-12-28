@@ -381,4 +381,4 @@ export async function cancelOrder(o) {
   try { await post(`${ORDERS}/${encodeURIComponent(o.id)}/cancel`, NO[why] ? { reason: NO[why] } : { reason: 'other', note: why }); if (bill().orderId === o.id) clear(); refresh(ORDERS); toast(`Order ${o.id} cancelled.`); return true; } catch (e) { toast(e.message, 'bad'); return false; }
 }
 export const toPay = (o) => !o.paid && !o.billNo && o.status !== 'cancelled';
-export const openOrders = (list) => (list || []).filter((o) => o.status !== 'cancelled' && (o.status !== 'done' || !o.paid));
+export const openOrders = (list) => (list || []).filter((o) => o.status !== 'cancelled' && (o.status !== 'done' || (!o.paid && !o.back)));

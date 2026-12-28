@@ -6,7 +6,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { S, useC } from '../../core/theme';
 import { plural, time } from '../../core/format';
 import { Txt } from '../../ui';
-import { NUM, apart, exact, over, startName } from './data';
+import { NUM, apart, exact, over, spentOf, startName } from './data';
 
 // The parts of the picture, from the server's own figures. s: the drawer (open or closed), or null when nobody opened it.
 export function partsOf(s, online, isToday) {
@@ -16,7 +16,8 @@ export function partsOf(s, online, isToday) {
     cashIn.push({ name: 'Cash from guests', note: 'bills paid in cash', value: s.sales });
     if (s.drivers) cashIn.push({ name: 'From the rider', note: 'cash from deliveries', value: s.drivers });
     if (s.expected < 0) cashIn.push({ name: 'Not written down', note: 'more went out than came in', value: -s.expected, tone: 'bad' });
-    if (s.out) cashOut.push({ name: 'Spent for the cafe', note: 'expenses in cash', value: s.out });
+    if (spentOf(s)) cashOut.push({ name: 'Spent for the cafe', note: 'expenses in cash', value: spentOf(s) });
+    if (s.given) cashOut.push({ name: 'Given back', note: 'to customers', value: s.given });
     if (s.deposit) cashOut.push({ name: 'Community bank', note: 'given to the collector', value: s.deposit });
     if (s.handed) cashOut.push({ name: 'With you', note: 'handed over', value: s.handed });
     const end = s.closedAt ? { note: apart(s.diff) ? `counted: ${over(s.diff)}` : 'counted, it matches', tone: apart(s.diff) ? 'bad' : 'ok' } : { note: isToday ? 'should be there now' : 'still open, not counted', tone: isToday ? '' : 'warn' };
@@ -24,15 +25,15 @@ export function partsOf(s, online, isToday) {
   }
   (online || []).forEach((r) => net.push({ name: r.payment, note: plural(r.count, 'payment'), value: r.total }));
   const seen = (online || []).filter((r) => r.seen).length;
-  const bank = net.length ? [{ name: 'Your bank account', note: seen === net.length ? 'seen in the bank' : seen ? `${seen} of ${net.length} seen in the bank` : 'not checked yet', tone: seen === net.length ? 'ok' : '', value: net.reduce((t, r) => t + r.value, 0), strong: true }] : [];
+  const bank = net.length ? [{ name: 'Your bank account', note: seen === net.length ? 'seen in the bank' : seen || (online || []).some((r) => r.before) ? 'partly seen in the bank' : 'not checked yet', tone: seen === net.length ? 'ok' : '', value: net.reduce((t, r) => t + r.value, 0), strong: true }] : [];
   return { cashIn: cashIn.filter((x, i) => x.value || i === 0), cashOut, net, bank };
 }
 const SLOT = 64, THICK = 92, THIN = 16, BAR = 8; // online money is beside the point here, so it stays a thin line
 const sum = (list) => list.reduce((t, x) => t + x.value, 0);
 // One group (cash, or online): its two columns and the ribbons between them, from `top` down.
-function place(left, right, scale, top, xs, hub) {
+function place(left, right, scale, top, xs, hub, slot) {
   const thick = (v) => (v > 0 ? Math.max(3, v * scale) : 0);
-  const col = (list) => { let y = 0; const out = list.map((x) => { const t = thick(x.value); const h = Math.max(SLOT, t + S.md); const n = { ...x, t, h, y }; y += h; return n; }); return [out, y]; };
+  const col = (list) => { let y = 0; const out = list.map((x) => { const t = thick(x.value); const h = Math.max(slot, t + S.md); const n = { ...x, t, h, y }; y += h; return n; }); return [out, y]; };
   const [L, lh] = col(left); const [R, rh] = col(right);
   const height = Math.max(lh, rh);
   const put = (list, h) => list.forEach((n) => { n.top = top + (height - h) / 2 + n.y; n.mid = n.top + n.h / 2; });
@@ -49,8 +50,8 @@ function Label({ n, w, right, x }) {
   return (
     <View style={{ position: 'absolute', left: x, top: n.top, width: w, height: n.h, justifyContent: 'center', alignItems: right ? 'flex-start' : 'flex-end' }}>
       <Txt t="strong" style={NUM} numberOfLines={1} maxFontSizeMultiplier={1.2}>{exact(n.value)}</Txt>
-      <Txt t="tiny" c={n.tone === 'bad' ? 'bad' : n.strong ? 'ink' : 'soft'} style={{ fontWeight: '600', textAlign: right ? 'left' : 'right' }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{n.name}</Txt>
-      {n.note ? <Txt t="tiny" c={n.tone || 'faint'} style={{ textAlign: right ? 'left' : 'right' }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{n.note}</Txt> : null}
+      <Txt t="tiny" c={n.tone === 'bad' ? 'bad' : n.strong ? 'ink' : 'soft'} style={{ fontWeight: '600', textAlign: right ? 'left' : 'right' }} numberOfLines={2} maxFontSizeMultiplier={1.2}>{n.name}</Txt>
+      {n.note ? <Txt t="tiny" c={n.tone || 'faint'} style={{ textAlign: right ? 'left' : 'right' }} numberOfLines={2} maxFontSizeMultiplier={1.2}>{n.note}</Txt> : null}
     </View>
   );
 }
@@ -62,10 +63,11 @@ export default function Flow({ drawer, online, isToday }) {
     if (!w) return null;
     const side = Math.min(190, Math.floor(w * 0.31));
     const xs = [side + S.md + BAR, w / 2 - BAR / 2, w / 2 + BAR / 2, w - side - S.md - BAR];
+    const slot = side < 175 ? SLOT + S.xl : SLOT; // on a narrow page the words go on two lines
     const scale = THICK / Math.max(1, sum(p.cashIn), sum(p.net));
-    const cash = p.cashIn.length ? place(p.cashIn, p.cashOut, scale, S.xl, xs, true) : null;
+    const cash = p.cashIn.length ? place(p.cashIn, p.cashOut, scale, S.xl, xs, true, slot) : null;
     const from = cash ? S.xl + cash.height + S.lg : 0;
-    const net = p.net.length ? place(p.net, p.bank, Math.min(scale, THIN / Math.max(1, sum(p.net))), from, xs, false) : null;
+    const net = p.net.length ? place(p.net, p.bank, Math.min(scale, THIN / Math.max(1, sum(p.net))), from, xs, false, slot) : null;
     return { side, xs, cash, net, height: from + (net ? net.height : -S.lg) };
   }, [w, p]);
   const says = [...p.cashIn.map((x) => `${x.name} ${exact(x.value)}`), 'went into the drawer.', ...p.cashOut.map((x) => `${x.name} ${exact(x.value)}, ${x.note || ''}.`), ...p.net.map((x) => `${x.name} ${exact(x.value)} went to the bank.`)].join(' ');

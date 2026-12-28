@@ -55,13 +55,15 @@ const SAY = {
   price: (o) => `${o.name}: ${rp(o.price)} for one ${o.unit} in the dish costs`, 'price-off': (o) => `${o.name}: the price of this bill taken out of the dish costs`,
 };
 const say = (o) => (SAY[o.kind] ? SAY[o.kind](o) : o.name || 'One more step');
+// An expense that a later step took off again is said as history, not as a fact of today.
+const undone = (o, list) => o.state === 'done' && o.kind === 'expense' && list.slice(list.indexOf(o) + 1).some((x) => x.state === 'done' && x.kind === 'expense-off' && Math.abs(x.amount - o.amount) < 0.005);
 // Everything the bill did elsewhere in the cafe, and what did not work, with a way to do it again.
 function Did({ b, run }) {
   const list = b.ops.filter((o) => o.state !== 'left'); const stuck = list.filter((o) => o.state !== 'done');
   if (!list.length) return null;
   return (
     <Section title="What this bill did">
-      <View>{list.map((o, i) => <Row key={o.id} icon={o.state === 'done' ? I.Check : I.TriangleAlert} tone={o.state === 'done' ? 'ok' : 'bad'} title={o.state === 'done' ? say(o) : `Not done: ${say(o)}`} sub={o.state === 'done' ? '' : o.error || 'It was cut off.'} last={i === list.length - 1} right={o.state === 'failed' ? <Btn small kind="quiet" title="Leave it" onPress={() => run('/again', { leave: o.id }, 'Left as it is')} /> : null} />)}</View>
+      <View>{list.map((o, i) => <Row key={o.id} icon={o.state === 'done' ? I.Check : I.TriangleAlert} tone={o.state === 'done' ? 'ok' : 'bad'} title={undone(o, list) ? `${rp(o.amount)} was written in the expenses (${o.method === 'cash' ? 'cash' : 'online'}), then taken off` : o.state === 'done' ? say(o) : `Not done: ${say(o)}`} sub={o.state === 'done' ? '' : o.error || 'It was cut off.'} last={i === list.length - 1} right={o.state === 'failed' ? <Btn small kind="quiet" title="Leave it" onPress={() => run('/again', { leave: o.id }, 'Left as it is')} /> : null} />)}</View>
       {stuck.length ? <Btn icon={I.RefreshCw} title="Do these steps again" onPress={() => run('/again', {})} style={{ alignSelf: 'flex-start' }} /> : null}
     </Section>
   );

@@ -7,7 +7,7 @@ import { dayOf, plural, time, today } from '../../core/format';
 import { Btn, Card, Columns, Count, Empty, Load, MoreBtn, Pill, Rise, Row, Screen, Section, Seg, Txt } from '../../ui';
 import { useNav } from '../../nav/context';
 import I from './icons';
-import { CASH, DUTIES, NUM, PAYS, apart, bankPath, changedAfter, closedWhen, dayPath, exact, movesOf, openedLine, over, payAsk, startName, unbilledPath, useDay } from './data';
+import { CASH, DUTIES, NUM, PAYS, apart, bankPath, changedAfter, closedWhen, dayPath, exact, movesOf, openedLine, over, payAsk, spentOf, startName, unbilledPath, useDay } from './data';
 import DayPick from './DayPick';
 import Flow from './Flow';
 import Moves from './Moves';
@@ -20,7 +20,7 @@ import { BankRow } from './Bank';
 // 2,000 morning cash + 5,535 from guests − 160 expenses … in words, so the big figure is never a riddle.
 function Sum({ s }) {
   const one = (sign, n, words) => `${sign}${exact(n)}`.replace(/ /g, '\u00a0') + ` ${words}`; // a sum never breaks inside an amount
-  const parts = [one('', s.float, startName(s) === 'Morning cash' ? 'in the morning' : 'at the start'), one('+ ', s.sales, 'from guests'), s.drivers ? one('+ ', s.drivers, 'from the rider') : '', s.out ? one('− ', s.out, 'spent') : '', s.deposit ? one('− ', s.deposit, 'to the community bank') : '', s.handed ? one('− ', s.handed, 'to you') : '', one('= ', s.expected, '')].filter(Boolean);
+  const parts = [one('', s.float, startName(s) === 'Morning cash' ? 'in the morning' : 'at the start'), one('+ ', s.sales, 'from guests'), s.drivers ? one('+ ', s.drivers, 'from the rider') : '', spentOf(s) ? one('− ', spentOf(s), 'spent') : '', s.given ? one('− ', s.given, 'given back to customers') : '', s.deposit ? one('− ', s.deposit, 'to the community bank') : '', s.handed ? one('− ', s.handed, 'to you') : '', one('= ', s.expected, '')].filter(Boolean);
   return <Txt t="small" c="soft">{parts.join('  ')}</Txt>;
 }
 function Note({ tone = 'warn', children }) {
@@ -35,7 +35,7 @@ function Figure({ s, isToday, left, changed }) {
         <Txt t="small" c="soft">Counted at {closedWhen(s)} by {s.closedBy}</Txt>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}><Txt t="hero">{exact(s.counted)}</Txt><Pill tone={apart(s.diff) ? 'bad' : 'ok'} icon={apart(s.diff) ? I.TriangleAlert : I.Check} text={over(s.diff)} style={{ alignSelf: 'center' }} /></View>
         {apart(s.diff) ? <Txt t="small" c="soft">It should have been {exact(s.expected)}.</Txt> : null}
-        {changed ? <Txt t="small" c="soft">An entry was changed after this count, so these are the figures of the count.</Txt> : null}
+        {changed ? <Txt t="small" c="soft">A bill or an entry was changed after this count, so these are the figures of the count.</Txt> : null}
         {isToday && left !== null && left !== undefined && apart(left - s.counted) ? <Txt t="strong" testID="left-now">In the cafe now: {exact(left)}</Txt> : null}
       </View>
     );
@@ -63,7 +63,7 @@ function Drawer({ s, earlier, online, isToday, early, due, left, changed, onDo }
         <Sum s={s} />
         {s.expected < 0 && !s.closedAt ? <Note tone="bad">More cash went out than came in. The morning count may be too low, a cash bill is missing, or an amount was typed wrong.</Note> : null}
         {s.carry && apart(s.carry.diff) ? <Note>The first count was {exact(Math.abs(s.carry.diff))} {s.carry.diff < 0 ? 'less' : 'more'} than the last evening count left ({exact(s.carry.expected)}).</Note> : null}
-        {isToday && early >= 1 ? <Note>{exact(early)} of today's cash bills came before the drawer was opened, so they are not in this figure.</Note> : null}
+        {isToday && early >= 1 ? <Note>{exact(early)} of today's cash bills came while the drawer was closed, so they are not in this figure.</Note> : null}
       </View>
     </Card>
   );
@@ -90,8 +90,8 @@ export default function Money({ params = {}, push }) {
   const sessions = isToday && open && !own.some((x) => x.id === open.id) ? [...own, open] : own;
   // Today shows the drawer that is open, also one left open since an earlier day.
   const at = sessions[sessions.length - 1 - which] || null; const shown = isToday && open && at && at.id === open.id ? open : at;
-  // Cash bills of today that no drawer of today has in its sum.
-  const early = isToday && sum.data && own.length && own.every((x) => dayOf(x.openedAt) === now) ? sum.data.sum.cash - own.reduce((n, x) => n + (open && x.id === open.id ? open : x).sales, 0) : 0;
+  // Cash bills of today that were paid while no drawer was open: the server says it.
+  const early = isToday && cash.data ? cash.data.outside || 0 : 0;
   const moves = sum.data ? movesOf(sum.data) : [];
   const due = Boolean(du.data && (du.data.closeCash || du.data.staleCash));
   const look = pays ? pays.rows.filter(payAsk).length : 0;

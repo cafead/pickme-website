@@ -46,7 +46,7 @@ export function SalesCurve({ today, before, now, from = 7, to = 21, height = 230
     const max = nice(Math.max(1, ...T1.map((p) => p[1]), ...T0.map((p) => p[1])));
     return { a, b, T1, T0, max };
   }, [today, before, now, from, to]);
-  const L = 40, B = 24, TOP = 12, RIGHT = 12;
+  const L = 48, B = 24, TOP = 12, RIGHT = 12;
   const X = (h) => L + ((h - g.a) / (g.b - g.a)) * (w - L - RIGHT); const Y = (v) => TOP + (1 - v / g.max) * (height - TOP - B);
   // Straight between hours, rounded a little, never dipping below what was sold (monotone curve).
   const curve = (pts) => pts.map((p, i) => { const x = X(p[0]), y = Y(p[1]); if (!i) return `M${x},${y}`; const px = X(pts[i - 1][0]), py = Y(pts[i - 1][1]); const m = (px + x) / 2; return `C${m},${py} ${m},${y} ${x},${y}`; }).join('');
@@ -76,7 +76,7 @@ export function SalesCurve({ today, before, now, from = 7, to = 21, height = 230
             </Svg>
           ) : null}
           {w && now && at === null && g.T1.length > 1 ? <Beat x={X(end[0])} y={Y(end[1])} color={C.gold} ring={C.card} still={reduced} /> : null}
-          {w ? [0.5, 1].map((k) => <Text key={k} style={[T.tiny, { position: 'absolute', left: 0, width: L - 8, textAlign: 'right', top: Y(g.max * k) - 8, color: C.faint, fontVariant: ['tabular-nums'] }]} maxFontSizeMultiplier={1.1}>{rsShort(g.max * k)}</Text>) : null}
+          {w ? [0.5, 1].map((k) => <Text key={k} style={[T.tiny, { position: 'absolute', left: 0, width: L - 8, textAlign: 'right', top: Y(g.max * k) - 8, color: C.faint, fontVariant: ['tabular-nums'] }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{rsShort(g.max * k)}</Text>) : null}
           {w ? ticks.map((h) => <Text key={h} style={[T.tiny, { position: 'absolute', width: 60, textAlign: h === g.a ? 'left' : 'center', left: X(h) - (h === g.a ? 0 : 30), bottom: 0, color: C.faint }]} maxFontSizeMultiplier={1.1}>{h12(h)}</Text>) : null}
           {at !== null ? <Tip x={X(at)} w={w} title={`By ${h12(at)}`} rows={[v1 !== null && [C.gold, todayName, rs(v1)], v0 !== null && [C.before, beforeName, rs(v0)]].filter(Boolean)} /> : null}
         </View>

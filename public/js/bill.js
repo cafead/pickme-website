@@ -831,7 +831,7 @@
   const TYPE = { dinein: 'At the cafe', pickup: 'Pickup', delivery: 'Delivery' };
   const NAMES = { pending: 'Placed', acknowledged: 'Received', preparing: 'Preparing', ready: 'Ready', done: 'Done' };
   const nepalDay = (iso) => new Date(new Date(iso).getTime() + 345 * 60000).toISOString().slice(0, 10);
-  const toBill = (o) => !o.paid && !o.billNo && o.status !== 'cancelled';
+  const toBill = (o) => !o.paid && !o.billNo && o.status !== 'cancelled' && !(o.back && o.status === 'done'); // back: its money was given back
   const shownOrders = () => S.orders.filter((o) => o.status !== 'cancelled' && (toBill(o) || nepalDay(o.createdAt) === nepalDay(new Date().toISOString())));
   const activeOnline = () => S.orders.filter((o) => o.status !== 'cancelled' && (o.status !== 'done' || toBill(o) || (o.billNo && !o.paid)));
   function countOrders() { const n = S.tabs.filter((t) => !t.paid).length + S.orders.filter(toBill).length; const el = $('n-orders'); if (el) { el.textContent = n; el.hidden = !n; } }

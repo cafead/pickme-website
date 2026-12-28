@@ -431,7 +431,7 @@
     if (d.unreach && live) bits.push(`<b class="warn">The rider cannot reach the customer. Please call ${esc(o.phone)}.</b>`);
     if (o.notDelivered) bits.push('<b class="warn">Not delivered: brought back to the cafe</b>');
     const col = o.payment && o.payment.collected;
-    if (col) bits.push(`Paid at the door: <b>${col.method === 'cash' ? 'cash' : col.method === 'esewa' ? 'eSewa' : 'Fonepay'} Rs. ${col.amount}</b>`);
+    if (col) bits.push(`Paid ${col.atCounter ? 'at the cafe' : 'at the door'}: <b>${col.method === 'fonepay' ? 'Fonepay' : col.method === 'esewa' ? 'eSewa' : esc(col.method)} Rs. ${col.amount}</b>`);
     // Version 17: a door QR payment to check, and a paid order that needs its money back.
     if (o.payment && o.payment.toCheck) bits.push(`<b class="warn">Check the ${col && col.method === 'esewa' ? 'eSewa' : 'Fonepay'} statement for Rs. ${o.total}</b> <button type="button" class="main" data-qrseen="${esc(o.id)}">I saw it in the statement</button>`);
     if (o.payment && o.payment.checked) bits.push(`Door payment seen by ${esc(o.payment.checked.name)}`);

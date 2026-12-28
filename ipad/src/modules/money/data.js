@@ -27,7 +27,8 @@ export function useDay(first) {
 // A supplier's bill writes its own step ("SB-0005-1") first in the note, for the server; people read the rest.
 export const noteOf = (r) => String(r.note || '').replace(/^SB-\d+-\d+\s*/, '');
 // What was changed after the count is not in the figures of that count.
-export const changedAfter = (s, d) => Boolean(s.closedAt) && [...(d.expenses || []), ...(d.deposits || []), ...(d.handovers || [])].some((r) => r.at >= s.openedAt && r.at <= s.closedAt && ((r.void && r.void.at > s.closedAt) || (r.edits || []).some((e) => e.at > s.closedAt)));
+export const spentOf = (s) => Math.round((s.out - (s.given || 0)) * 100) / 100; // money given back to customers stands on its own line
+export const changedAfter = (s, d) => Boolean(s.closedAt) && ((d.cash || []).some((x) => x.id === s.id && x.billsChanged) || [...(d.expenses || []), ...(d.deposits || []), ...(d.handovers || [])].some((r) => r.at >= s.openedAt && r.at <= s.closedAt && ((r.void && r.void.at > s.closedAt) || (r.edits || []).some((e) => e.at > s.closedAt))));
 
 /* ---------- the three things people write down ---------- */
 export const ENTRY = {

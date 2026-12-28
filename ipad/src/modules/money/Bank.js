@@ -11,13 +11,13 @@ import { NUM, exact, bankPath, reload } from './data';
 
 async function mark(day, row, on) {
   tick();
-  const r = await act(() => post('/api/admin/bank-seen', { day, payment: row.payment, on }), on ? 'Seen in the bank' : 'Not seen any more');
+  const r = await act(() => post('/api/admin/bank-seen', { day, payment: row.payment, on, total: row.total, count: row.count }), on ? 'Seen in the bank' : 'Not seen any more');
   if (r) { if (r.rows) change(bankPath(day), (d) => ({ ...d, rows: r.rows })); reload(); }
 }
 export function BankRow({ day, row }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap', minHeight: 56, paddingVertical: S.xs }}>
-      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130 }}><Txt t="strong" numberOfLines={1}>{row.payment}</Txt><Txt t="small" c="soft">{plural(row.count, 'payment')}{row.seen ? `, seen ${time(row.seen.at)}` : ''}</Txt></View>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130 }}><Txt t="strong" numberOfLines={1}>{row.payment}</Txt><Txt t="small" c="soft">{plural(row.count, 'payment')}{row.seen ? `, seen ${time(row.seen.at)}` : ''}</Txt>{row.before ? <Txt t="small" c="warn">{exact(row.before.total)} seen, {exact(row.total - row.before.total)} new</Txt> : null}</View>
       <Txt t="strong" style={[NUM, { minWidth: 96, textAlign: 'right' }]}>{exact(row.total)}</Txt>
       <View style={{ width: 176, alignItems: 'flex-end' }}>{row.seen ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Pill tone="ok" icon={I.Check} text="Seen" style={{ alignSelf: 'center' }} /><Btn small kind="quiet" title="Undo" onPress={() => mark(day, row, false)} testID="bank-undo" /></View> : <Btn small title="I saw it in the bank" onPress={() => mark(day, row, true)} testID="bank-seen" />}</View>
     </View>

@@ -90,6 +90,7 @@ function Glance({ sales, orders, width }) {
         </View>
         {t ? <Count value={sales.total} style={[T.hero, { color: C.ink }]} testID="sales-today" maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit /> : <Bone w={220} h={44} style={{ marginVertical: S.xs }} />}
         {sales.change !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><Pill tone={up ? 'ok' : 'bad'} icon={up ? I.TrendingUp : I.TrendingDown} text={`${Math.abs(sales.change)}% ${up ? 'more' : 'less'}`} /><Txt t="small" c="soft" style={{ flex: 1 }}>than last {sales.weekday} by this time ({rs(sales.by)})</Txt></View> : <Txt t="small" c="soft">{sales.before.data && !sales.before.data.total ? `No sales were written down last ${sales.weekday}` : sales.before.data ? `${last} had no sales yet at this time` : ' '}</Txt>}
+        {t && t.total - t.paid >= 1 ? <Txt t="small" c="soft" testID="not-paid">{rs(t.total - t.paid)} of it is not paid yet</Txt> : null}
       </View>
       {t ? <SalesCurve today={t.hourTotals} before={sales.before.data ? sales.before.data.hourTotals : null} now={sales.hour} beforeName={last} height={tall} /> : <Bone h={tall} r={R.md} />}
       <Line />

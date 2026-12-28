@@ -2,7 +2,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { S } from '../../core/theme';
-import { rs } from '../../core/format';
+import { exact as rs } from '../../core/format';
 import { Line, Section, Txt } from '../../ui';
 import { PAY, settled } from './data';
 import { Fact } from './bits';
@@ -25,7 +25,7 @@ export function Items({ o }) {
       {o.deliveryFee ? <Money name="Delivery" value={rs(o.deliveryFee)} /> : null}
       {off.map(([n, v]) => <Money key={n} name={n} value={`- ${rs(v)}`} c="ok" />)}
       <Money strong name="Total" value={rs(o.total)} />
-      <Fact label="Payment" c={o.paid && !settled(o) ? 'ok' : 'ink'}>{[settled(o) ? (o.refund.how === 'credit' ? 'Paid, then kept as points' : 'Paid, then given back') : o.paid ? 'Paid' : o.status === 'cancelled' ? 'Not paid' : 'Not paid yet', col ? `${PAY[col.method] || col.method} at the door` : !(o.paid && p.method === 'later') && (PAY[p.method] || p.method), p.api && 'confirmed by Fonepay', p.txn && `code ${p.txn}`].filter(Boolean).join(', ')}</Fact>
+      <Fact label="Payment" c={o.paid && !settled(o) ? 'ok' : 'ink'}>{[settled(o) ? (o.refund.how === 'credit' ? 'Paid, then kept as points' : 'Paid, then given back') : o.paid ? 'Paid' : o.status === 'cancelled' ? 'Not paid' : 'Not paid yet', col ? `${PAY[col.method] || col.method[0].toUpperCase() + col.method.slice(1)} ${col.atCounter ? 'at the cafe' : 'at the door'}` : !(o.paid && p.method === 'later') && (PAY[p.method] || p.method), p.api && 'confirmed by Fonepay', p.txn && `code ${p.txn}`].filter(Boolean).join(', ')}</Fact>
       {p.change && !o.paid ? <Fact label="Change" c="warn">The rider brings change for a {rs(p.change)} note</Fact> : null}
       {p.proof && o.paid ? <Proof file={p.proof} title="Payment picture" /> : null}
       {o.pointsEarned ? <Fact label="Points earned">{o.pointsEarned}</Fact> : o.pointsWait ? <Fact label="Points">Given when the cash is received</Fact> : null}

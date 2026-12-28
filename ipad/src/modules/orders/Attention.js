@@ -4,21 +4,22 @@ import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { patch, post } from '../../core/api';
 import { call } from '../../core/out';
-import { rs } from '../../core/format';
+import { exact as rs } from '../../core/format';
 import { act, ask, Btn, Icons as I } from '../../ui';
 import { asksPoints, doIt, first, isOpen, PAY, riding, toCheck } from './data';
 import { Notice } from './bits';
 import { Proof } from './Proof';
 import { PhoneSheet } from './RiderSheets';
+import { RefundSheet } from './Refund';
 
 export const Call = ({ phone, name, small = true }) => (phone ? <Btn small={small} icon={I.Phone} title={`Call ${name || phone}`} onPress={() => act(() => call(phone))} /> : null);
 
 export function Attention({ o, st }) {
-  const [told, setTold] = useState(false);
+  const [told, setTold] = useState(false); const [back, setBack] = useState(false);
   const id = encodeURIComponent(o.id); const p = o.payment || {}; const d = o.delivery || {}; const name = o.driver ? first(o.driver.name) : 'The rider';
   const go = (what, body, text) => doIt(() => post(`/api/desk/orders/${id}/${what}`, body), text);
   const guest = o.name ? first(o.name) : 'the customer';
-  const refund = async (how) => { if (await ask(how === 'credit' ? `Give ${rs(o.refund.amount)} as Pick Me points?` : `Is ${rs(o.refund.amount)} back with the customer?`, how === 'credit' ? `The points go to ${o.phone}.` : 'This closes the refund. The app does not send any money itself.', how === 'credit' ? 'Give the points' : 'Yes, it is refunded', { bad: false, no: 'Not yet' })) await go('refund', { how }, how === 'credit' ? 'Kept as Pick Me points' : 'Written down as refunded'); };
+  const keep = async () => { if (await ask(`Give ${rs(o.refund.amount)} as Pick Me points?`, `The points go to ${o.phone}.`, 'Give the points', { bad: false, no: 'Not yet' })) await go('refund', { how: 'credit' }, 'Kept as Pick Me points'); };
   const points = async (approve) => go('points', { approve }, approve ? 'Points taken off the total' : 'No points used');
   return (
     <>
@@ -32,8 +33,9 @@ export function Attention({ o, st }) {
         </Notice>) : null}
       {asksPoints(o) ? <Notice tone="gold" icon={I.Gift} testID="points" title={`Wants to use ${o.points.asked} points`} text={`Check that ${o.phone} is really their phone. Then ${rs(o.points.asked)} comes off.`}><Btn small title={`Take ${rs(o.points.asked)} off`} onPress={() => points(true)} testID="points-yes" /><Btn small title="Do not use points" onPress={() => points(false)} testID="points-no" /><Call phone={o.phone} name={guest} /></Notice> : null}
       {p.toCheck ? <Notice tone="warn" icon={I.QrCode} testID="qr-door" title={`${rs(o.total)} was paid by ${p.collected && p.collected.method === 'esewa' ? 'eSewa' : 'Fonepay'} at the door`} text={`${name} saw it on the customer's phone. Look for it in the bank statement.`}><Btn small title="I saw it in the statement" onPress={() => go('qr-seen', {}, 'Payment seen')} testID="qr-seen" /></Notice> : null}
-      {o.refund && o.refund.need ? <Notice tone="bad" icon={I.Undo2} testID="refund" title={`Give ${rs(o.refund.amount)} back`} text={`${o.refund.why ? `${o.refund.why}. ` : ''}The customer had already paid.`}><Btn small title="I refunded the money" onPress={() => refund('refunded')} testID="refunded" />{o.phone ? <Btn small title="Keep it as points" onPress={() => refund('credit')} testID="refund-points" /> : null}<Call phone={o.phone} name={guest} /></Notice> : null}
+      {o.refund && o.refund.need ? <Notice tone="bad" icon={I.Undo2} testID="refund" title={`Give ${rs(o.refund.amount)} back`} text={`${o.refund.why ? `${o.refund.why}. ` : ''}The customer had already paid.`}><Btn small title="I refunded the money" onPress={() => setBack(true)} testID="refunded" />{o.phone ? <Btn small title="Keep it as points" onPress={keep} testID="refund-points" /> : null}<Call phone={o.phone} name={guest} /></Notice> : null}
       {p.cashHeld ? <Notice tone="warn" icon={I.HandCoins} testID="cash-held" title={`${name} has ${rs(o.total)} in cash`} text="Press when the money is in the drawer. The order closes then."><Btn small title="Cash received" onPress={() => go('cash-received', {}, 'Cash received. The order is closed')} testID="cash-in" /></Notice> : null}
+      <RefundSheet o={back ? o : null} onClose={() => setBack(false)} />
       <PhoneSheet o={told ? o : null} onClose={() => setTold(false)} />
     </>
   );

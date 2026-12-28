@@ -396,9 +396,10 @@ module.exports = function billing(x) {
   }
   const wayOf = (payment) => (['cash', 'esewa'].find((v) => String(payment || '').toLowerCase().includes(v)) || (/fone/i.test(payment || '') ? 'fonepay' : String(payment || '').toLowerCase()));
   // The order is paid (again): what was given back before no longer matters, and the way it was paid is kept with it.
-  async function paidNow(o, bill, by) {
+  async function paidNow(o, bill, by, settled) {
     o.paid = true;
-    o.payment = Object.assign({}, o.payment, { collected: { method: wayOf(bill.payment), amount: bill.total, at: bill.paidAt || bill.at, by, atCounter: true } });
+    // The bill says how; the order says it too when it was settled on its bill, or when an earlier payment is still written there.
+    if (settled || o.back || (o.payment && o.payment.collected)) o.payment = Object.assign({}, o.payment, { collected: { method: wayOf(bill.payment), amount: bill.total, at: bill.paidAt || bill.at, by, atCounter: true } });
     if (o.back) { delete o.back; if (x.onPaidAgain) await x.onPaidAgain(o, by); }
   }
   // "The money was given back" for a cancelled order: its paid bill goes with it (server/team.js). Gives the bill's number.
@@ -465,7 +466,7 @@ module.exports = function billing(x) {
       const list = orders.get();
       const o = list.find((v) => v.id === bill.orderId);
       if (o && !o.paid) {
-        await paidNow(o, bill, who(req));
+        await paidNow(o, bill, who(req), true);
         (o.log = o.log || []).push({ at: bill.paidAt, by: who(req), what: `Paid at the counter (${payment}), bill ${bill.no}` });
         await orders.set(orders.get());
       }
@@ -713,7 +714,6 @@ module.exports = function billing(x) {
       if (o && later) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed, to be paid ${later === 'delivery' ? 'at the door' : 'at pickup'}` }); await orders.set(orders.get()); }
       else if (o && o.paid && !o.billNo) {
         o.billNo = bill.no; if (o.billed) o.billed.no = bill.no;
-        if (!how0) await paidNow(o, bill, who(req)); // now it is written down
         (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed (already paid)` }); await orders.set(orders.get()); }
       else if (o && !o.paid) { await paidNow(o, bill, who(req)); o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} made, marked paid` }); await orders.set(orders.get()); }
     }

@@ -9,7 +9,7 @@ import { printHtml, sharePdf, shareText } from '../../core/out';
 import { adLabel, bsLabel, dayName, plural, time, today, weekday } from '../../core/format';
 import { act, Btn, Card, Columns, Empty, Line, Load, MoreBtn, Pill, Row, Screen, Section, Split, Txt } from '../../ui';
 import I from './icons';
-import { NUM, apart, changedAfter, closedWhen, dayPath, exact, movesOf, over, startName, useDay } from './data';
+import { NUM, apart, changedAfter, closedWhen, dayPath, exact, movesOf, over, spentOf, startName, useDay } from './data';
 import { payColours } from '../bills/data';
 import DayPick from './DayPick';
 import EntrySheet from './Entry';
@@ -24,6 +24,7 @@ function Sales({ d }) {
     <Section title="Sales">
       <View><Txt t="hero">{exact(sum.total)}</Txt><Txt c="soft">{plural(sum.bills, 'paid bill')}{kinds.length ? `: ${kinds.map(([k, w]) => `${sum.byType[k]} ${w.toLowerCase()}`).join(', ')}` : ''}</Txt></View>
       <Split parts={Object.entries(sum.byPayment).map(([name, value]) => ({ name, value }))} order={payColours(Object.keys(sum.byPayment))} format={exact} />
+      {sum.noBill && sum.noBill.count ? <Fact name={`${plural(sum.noBill.count, 'paid order')} without a bill, not in this figure`} value={exact(sum.noBill.total)} /> : null}
       {sum.discount || sum.deliveryFees || sum.cancelled ? <Line /> : null}
       {sum.discount ? <Fact name="Discounts given" value={exact(sum.discount)} /> : null}
       {sum.deliveryFees ? <Fact name="Delivery fees, inside the sales" value={exact(sum.deliveryFees)} /> : null}
@@ -41,12 +42,13 @@ function CashMatch({ d, isToday }) {
           <Fact name={`${startName(s)}, ${time(s.openedAt)}`} value={exact(s.float)} />
           <Fact name="Cash from guests" value={exact(s.sales)} />
           {s.drivers ? <Fact name="From the rider" value={exact(s.drivers)} /> : null}
-          {s.out ? <Fact name="Spent for the cafe" value={minus(s.out)} /> : null}
+          {spentOf(s) ? <Fact name="Spent for the cafe" value={minus(spentOf(s))} /> : null}
+          {s.given ? <Fact name="Given back to customers" value={minus(s.given)} /> : null}
           {s.deposit ? <Fact name="To the community bank" value={minus(s.deposit)} /> : null}
           {s.handed ? <Fact name="To you" value={minus(s.handed)} /> : null}
           <Line />
           <Fact name="Should be in the drawer" value={exact(s.expected)} strong />
-          {s.closedAt ? <><Fact name={`Counted by ${s.closedBy}, ${closedWhen(s)}`} value={exact(s.counted)} /><Pill tone={apart(s.diff) ? 'bad' : 'ok'} icon={apart(s.diff) ? I.TriangleAlert : I.Check} text={over(s.diff)} />{changedAfter(s, d) ? <Txt t="small" c="soft">An entry of this day was changed after the count. These figures are those of the count.</Txt> : null}</> : <Pill tone="warn" text={isToday ? 'Not counted yet' : 'Still open, not counted yet'} />}
+          {s.closedAt ? <><Fact name={`Counted by ${s.closedBy}, ${closedWhen(s)}`} value={exact(s.counted)} /><Pill tone={apart(s.diff) ? 'bad' : 'ok'} icon={apart(s.diff) ? I.TriangleAlert : I.Check} text={over(s.diff)} />{changedAfter(s, d) ? <Txt t="small" c="soft">A bill or an entry of this day was changed after the count. These figures are those of the count.</Txt> : null}</> : <Pill tone="warn" text={isToday ? 'Not counted yet' : 'Still open, not counted yet'} />}
         </View>)) : <Txt c="soft">The drawer was not opened, so the cash cannot be matched.</Txt>}
       {d.left !== null && d.left !== undefined ? <><Line /><Fact name="Change left in the cafe now" value={exact(d.left)} strong /></> : null}
     </Section>
@@ -100,7 +102,7 @@ export default function Day({ params = {}, push, back }) {
             right={(
               <>
                 <CashMatch d={d} isToday={isToday} />
-                {d.online.length ? <Section title="Paid online">{d.online.map((r) => <Fact key={r.payment} name={`${r.payment}, ${r.seen ? 'seen in the bank' : 'not checked'}`} value={exact(r.total)} />)}</Section> : null}
+                {d.online.length ? <Section title="Paid online">{d.online.map((r) => <Fact key={r.payment} name={`${r.payment}, ${r.seen ? 'seen in the bank' : r.before ? `${exact(r.total - r.before.total)} of it not checked` : 'not checked'}`} value={exact(r.total)} />)}</Section> : null}
                 {d.orders.count ? <Section title="Online orders" action="Open" onAction={() => go('orders')}><Fact name={[`${d.orders.done} done`, d.orders.cancelled ? `${d.orders.cancelled} cancelled` : ''].filter(Boolean).join(', ')} value={plural(d.orders.count, 'order')} /><Fact name="Worth, without cancelled ones" value={exact(d.orders.total)} /></Section> : null}
                 {d.sum.discounts.length ? <Section title="Discounts">{d.sum.discounts.map((v, i) => <View key={`${v.no}${i}`} style={{ gap: S.xxs }}><Fact name={v.reason || 'No reason written'} value={exact(v.amount)} /><Txt t="small" c="faint">{v.no}, by {v.by}{v.percent ? `, ${v.percent}%` : ''}</Txt></View>)}</Section> : null}
               </>)} />

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { rs } from '../../core/format';
+import { exact as rs } from '../../core/format';
 import { Bones, Card, Empty, Screen, Icons as I } from '../../ui';
 import { useNav } from '../../nav/context';
 import { useOrder, who } from './data';

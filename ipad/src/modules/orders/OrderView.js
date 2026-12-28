@@ -5,7 +5,7 @@ import { S } from '../../core/theme';
 import { del, get, patch } from '../../core/api';
 import { useLive } from '../../core/live';
 import { whatsapp } from '../../core/out';
-import { dayName, dayOf, rs, time } from '../../core/format';
+import { dayName, dayOf, exact as rs, time } from '../../core/format';
 import { act, ask, Btn, Card, Columns, Pill, Section, Txt, Icons as I } from '../../ui';
 import { useNav } from '../../nav/context';
 import { useSession } from '../../core/session';
@@ -17,7 +17,7 @@ import { Items } from './Items';
 import { NextStep } from './NextStep';
 import { Place, Rider } from './Delivery';
 import { DeliveredSheet } from './RiderSheets';
-import { Settle } from '../bills/Settle';
+import { MakeBill, Settle } from '../bills/Settle';
 import { CancelSheet, ShareSheet, StatusSheet } from './OrderSheets';
 
 // named: with its own heading (beside a list). toTop: the page scrolls up when something new waits for her, so she sees it.
@@ -31,16 +31,22 @@ export function OrderView({ o, onGone, named, toTop }) {
   const n = waits(o, st).length; const was = useRef(n);
   useEffect(() => { if (n > was.current && toTop) toTop(); was.current = n; }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Its bill waits for the payment: that bill is paid (and the order with it), so the money is counted.
-  const [bill, setBill] = useState(null);
+  const [bill, setBill] = useState(null); const [make, setMake] = useState(false);
   const paid = async () => {
     if (o.billNo && !o.paid) { const b = await doIt(() => get(`/api/desk/bills/${encodeURIComponent(o.billNo)}`)); if (!b) return; if (b.unpaid && !b.cancelled) { setBill(b); return; } }
+    // How it was paid is always asked, so the money lands in the drawer or in "Paid online".
+    else if (!o.paid && o.status !== 'cancelled') { setMake(true); return; }
+    else if (o.paid && o.billNo) {
+      const b = await doIt(() => get(`/api/desk/bills/${encodeURIComponent(o.billNo)}`)); if (!b) return;
+      if (!b.unpaid && !b.cancelled && !b.byTick) { if (await ask(`Bill ${b.no} is paid`, 'Cancel that bill there. You are asked if the money went back, and the order can then get a new bill.', 'Open the bill', { bad: false, no: 'Not now' })) go('bills', 'bill', { id: b.no, at: Date.now() }); return; }
+    }
     doIt(() => patch(`/api/desk/orders/${encodeURIComponent(o.id)}`, { paid: !o.paid }), o.paid ? 'Marked as not paid' : 'Marked as paid');
   };
   const remove = async () => { if (await ask('Delete this order?', `${o.billNo ? `It leaves the lists of orders. Its bill ${o.billNo} stays and still counts: cancel it in Bills if the money was given back.` : 'It leaves every list and the sales.'} It can be brought back from the bin, in Backups and history.`, 'Delete the order') && await doIt(() => del(`/api/admin/orders/${encodeURIComponent(o.id)}`), 'Order deleted') !== null && onGone) onGone(); };
   const head = <Head o={o} named={named} onShare={() => setSheet('share')} />;
   const paper = o.status === 'cancelled' && !o.billNo ? null : (
     <Section title="Bill" testID="paper">
-      <Txt t="small" c="soft">{o.billNo ? `Bill ${o.billNo} is made${o.paid || o.status === 'cancelled' ? '' : ', waiting for the payment'}.` : o.paid ? 'It is paid, but it has no bill yet.' : 'No bill yet.'}</Txt>
+      <Txt t="small" c="soft">{o.billNo ? `Bill ${o.billNo} is made${o.paid || o.status === 'cancelled' ? '' : ', waiting for the payment'}.` : o.paid ? 'It is paid, but it has no bill yet.' : o.back ? `Bill ${o.back.no} was cancelled and ${rs(o.back.amount)} given back ${o.back.how === 'cash' ? 'in cash' : 'online'}. The order counts again when it is paid.` : 'No bill yet.'}</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
         {o.billNo ? <Btn small icon={I.FileText} title="Open the bill" onPress={() => go('bills', 'bill', { id: o.billNo, at: Date.now() })} testID="open-bill" /> : null}
         {!o.billNo && o.status !== 'cancelled' ? <Btn small icon={I.Printer} title="Print the bill" onPress={() => go('billing', 'order', { id: o.id, print: true, at: Date.now() })} testID="print-bill" /> : null}
@@ -51,7 +57,7 @@ export function OrderView({ o, onGone, named, toTop }) {
     <Section title="Change something" testID="more">
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
         <Btn small title="Another step" icon={I.ListChecks} onPress={() => setSheet('status')} testID="other-step" />
-        {settled(o) ? null : <Btn small title={o.paid ? 'Mark as not paid' : 'Mark as paid'} icon={I.Banknote} onPress={paid} testID="toggle-paid" />}
+        {settled(o) || (o.status === 'cancelled' && !o.paid) ? null : <Btn small title={o.paid ? 'Mark as not paid' : 'Mark as paid'} icon={I.Banknote} onPress={paid} testID="toggle-paid" />}
         {isOpen(o) ? <Btn small kind="bad" title="Cancel the order" icon={I.CircleX} onPress={() => setSheet('cancel')} testID="cancel" /> : null}
         <Btn small kind="bad" title="Delete" icon={I.Trash2} onPress={remove} testID="delete" />
       </View>
@@ -63,6 +69,7 @@ export function OrderView({ o, onGone, named, toTop }) {
         left={<>{head}<NextStep o={o} ride={ride} onDelivered={() => setSheet('delivered')} /><Items o={o} /></>}
         right={<>{o.type === 'delivery' ? <><Rider o={o} st={st} ride={ride || back} /><Place o={o} st={st} /></> : null}{paper}{more}<Past o={o} /></>} />
       <Settle bill={bill} onClose={() => setBill(null)} />
+      <MakeBill order={make && !o.paid ? o : null} onClose={() => setMake(false)} />
       <CancelSheet o={o} open={sheet === 'cancel'} onClose={close} />
       <StatusSheet o={o} open={sheet === 'status'} onClose={close} onCancel={() => setSheet('cancel')} />
       <ShareSheet id={sheet === 'share' ? o.id : ''} onClose={close} />
