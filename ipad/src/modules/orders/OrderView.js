@@ -56,7 +56,7 @@ export function OrderView({ o, onGone, named, toTop }) {
   const more = (
     <Section title="Change something" testID="more">
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
-        <Btn small title="Another step" icon={I.ListChecks} onPress={() => setSheet('status')} testID="other-step" />
+        {o.status === 'cancelled' && o.refund && !o.refund.need ? null : <Btn small title="Another step" icon={I.ListChecks} onPress={() => setSheet('status')} testID="other-step" />}
         {settled(o) || (o.status === 'cancelled' && !o.paid) ? null : <Btn small title={o.paid ? 'Mark as not paid' : 'Mark as paid'} icon={I.Banknote} onPress={paid} testID="toggle-paid" />}
         {isOpen(o) ? <Btn small kind="bad" title="Cancel the order" icon={I.CircleX} onPress={() => setSheet('cancel')} testID="cancel" /> : null}
         <Btn small kind="bad" title="Delete" icon={I.Trash2} onPress={remove} testID="delete" />

@@ -74,6 +74,9 @@ const { start, ok, done } = require('./own-cafe');
   ok('the points are given once', two.filter((x) => x.s === 200).length === 1 && ledger() === 1); await check('kept as points: the money stays');
   ok('money kept as points cannot go back as well', (await cancel(b, 'cash')).s === 409 && (await get(`/api/desk/bills/${b.id}`)).asPoints);
   o = await order({ pay: 'paid' }); await call('POST', `/api/desk/orders/${o.id}/cancel`, { reason: 'asked' }); two = await both(o.id, 'credit', 'refunded'); ok('points or money, not both', two.filter((x) => x.s === 200).length === 1 && ledger() === 2); move(0, 0, T); await check('only one of them counts');
+  // "Another step" on a cancelled order whose money went back: refused for every page, and no figure moves.
+  for (const how of ['refunded', 'credit']) { const z = await order({ pay: 'paid' }); await call('POST', `/api/desk/orders/${z.id}/cancel`, { reason: 'asked' }); await call('POST', `/api/desk/orders/${z.id}/refund`, { how, way: 'cash' }); const was = JSON.stringify(await get('/api/admin/summary')); for (const status of ['acknowledged', 'ready', 'done']) { const r2 = await call('PATCH', `/api/desk/orders/${z.id}`, { status }); const no = (r2.s === 409 && r2.d.error) || ''; ok(`${how}: stays cancelled (${status})`, /stays cancelled/.test(no)); } ok(`${how}: the website's figures stay`, JSON.stringify(await get('/api/admin/summary')) === was); }
+  move(0, -T, 2 * T); await check('refused steps change nothing');
 
   // Money given back by a staff login: the day's log and Watch say it, and say it rightly, with and without a bill.
   await call('POST', '/api/admin/staff', { name: 'Niruta Rai', username: 'niruta', password: 'pass1234', role: 'staff' });

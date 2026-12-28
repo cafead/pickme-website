@@ -2391,6 +2391,8 @@ function listRoutes(base, name, store, fields, guard) {
     // The iPad also sends the step it saw (`from`): a tap on an old card never undoes what somebody else did meanwhile.
     if (name === 'bookings' && req.body.from && row.status !== req.body.from && row.status !== req.body.status) return res.status(409).json({ error: bookingMoved(row), code: 'moved' });
     if (name === 'orders' && req.body.from && row.status !== req.body.from && row.status !== req.body.status) return res.status(409).json({ error: orderMoved(row), code: 'moved' });
+    // A cancelled order whose money went back (or became points) stays closed: opened again it would count as sold with no money behind it.
+    if (name === 'orders' && row.status === 'cancelled' && req.body.status && req.body.status !== 'cancelled' && row.refund && !row.refund.need) return res.status(409).json({ error: `Order ${row.id} stays cancelled: its money was ${row.refund.how === 'credit' ? 'kept as Pick Me points' : 'given back'}. Make a new order instead.`, code: 'refund' });
     // Taking "paid" off: a bill that this tick paid opens again; one that was really paid stays, and staff are told.
     const paidBill = name === 'orders' && row.paid && req.body.paid === false && BILLS ? BILLS.paidBillOf(row) : null;
     if (paidBill && !paidBill.byTick) return res.status(409).json({ error: `Bill ${paidBill.no} of this order is already paid (${paidBill.payment}). The owner can cancel that bill first.`, code: 'billed' });
