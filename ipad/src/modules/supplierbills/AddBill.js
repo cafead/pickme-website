@@ -6,6 +6,7 @@ import { S } from '../../core/theme';
 import { post, upload } from '../../core/api';
 import { blobOf, choosePhoto } from '../../core/photo';
 import { newId } from '../../core/format';
+import { useSwitchOn } from '../../core/session';
 import { Notice, ask, Btn, Card, Row, Sheet, toast, Txt, Icons as I } from '../../ui';
 import { P, billPath, refreshAll } from './data';
 import { Thumb } from './Viewer';
@@ -15,6 +16,7 @@ const Way = ({ text, last, ...rest }) => <Row {...rest} sub={text} last={last} /
 
 // claude: { on, usedUp }. onOpen(id) opens the new bill.
 export default function AddBill({ open, onClose, claude, onOpen }) {
+  const how = useSwitchOn();
   const [pages, setPages] = useState([]);
   const [busy, setBusy] = useState('');
   const id = useRef(''); // the same bill when a page did not go through and she tries again
@@ -41,7 +43,7 @@ export default function AddBill({ open, onClose, claude, onOpen }) {
   };
   return (
     <Sheet open={open} title="Add a supplier bill" onClose={close} action={pages.length ? (reads ? 'Read the bill' : 'Go on') : undefined} onAction={go} busy={Boolean(busy)}>
-      {claude && !reads ? <Notice title={claude.usedUp ? 'This month\'s Claude limit is used up' : 'Claude is not switched on yet'} text={`The bill is not read by itself. Add its photo and write the figures beside it.${claude.usedUp ? '' : ' Dipendra has to switch it on.'}`} /> : null}
+      {claude && !reads ? <Notice title={claude.usedUp ? 'This month\'s Claude limit is used up' : 'Claude is not switched on yet'} text={`The bill is not read by itself. Add its photo and write the figures beside it.${claude.usedUp ? '' : ` ${how}`}`} /> : null}
       {pages.length ? (
         <Card style={{ gap: S.lg }}>
           <Txt t="strong">{busy || (pages.length === 1 ? 'One page' : `${pages.length} pages`)}</Txt>

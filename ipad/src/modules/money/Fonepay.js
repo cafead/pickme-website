@@ -8,6 +8,7 @@ import { refresh, useLive } from '../../core/live';
 import { saveContent, useContent } from '../../core/content';
 import { choosePhoto, sendPhoto } from '../../core/photo';
 import { shareText } from '../../core/out';
+import { useSession } from '../../core/session';
 import { useNav } from '../../nav/context';
 import { adLabel, dayName, dayOf, time } from '../../core/format';
 import { act, ask, Btn, Chips, Columns, Empty, Field, Load, Notice, Pill, Row, Screen, Section, Sheet, Toggle, Txt, Icons as I } from '../../ui';
@@ -124,6 +125,7 @@ function CafeQr({ name, field }) {
   );
 }
 export default function Fonepay({ params = {}, back }) {
+  const { second } = useSession(); // the second owner is the one who can connect it
   const live = useLive(PAYS, 20); const web = useContent(120).data; const { go } = useNav();
   const [ref, setRef] = useState(params.ref || '');
   useEffect(() => { if (params.ref) setRef(params.ref); }, [params.ref, params.at]);
@@ -132,9 +134,9 @@ export default function Fonepay({ params = {}, back }) {
   const ready = useLive(READY, 600); const off = Boolean(ready.data && !ready.data.setUp); const [details, setDetails] = useState(false);
   return (
     <Screen title="Fonepay" note="Money that goes straight to your bank account" back={back} live={live} testID="fonepay">
-      {off ? <Notice title="Fonepay with the exact amount is not connected yet" text="Dipendra has to connect it with the bank. Until then guests pay with the printed QR." /> : null}
+      {off ? <Notice title="Fonepay with the exact amount is not connected yet" text={`${second ? 'The bank has to connect it first, and its details go on Railway.' : 'Dipendra has to connect it with the bank.'} Until then guests pay with the printed QR.`} /> : null}
       <Columns share={1.3} left={<><Payments live={live} onOpen={setRef} /><CafeQr name="Fonepay" field="fonepay" />{esewa ? <CafeQr name="eSewa" field="esewa" /> : null}</>} right={<>{off ? null : <Connection ready={ready} />}<Switches /></>} />
-      {off ? details ? <Connection ready={ready} /> : <Btn kind="quiet" title="For Dipendra: connection details" onPress={() => setDetails(true)} style={{ alignSelf: 'flex-start' }} testID="fp-details" /> : null}
+      {off ? details ? <Connection ready={ready} /> : <Btn kind="quiet" title={second ? 'Connection details' : 'For Dipendra: connection details'} onPress={() => setDetails(true)} style={{ alignSelf: 'flex-start' }} testID="fp-details" /> : null}
       <PaySheet pay={pay} onClose={() => setRef('')} onOrder={(id) => go('orders', 'order', { id })} />
     </Screen>
   );
