@@ -77,7 +77,7 @@ function Item({ mod, on, onPress }) {
 // it is another one, and "All" for the whole list.
 const MOST = ['home', 'orders', 'billing', 'chats', 'money'].map((id) => MODULES.find((m) => m.id === id));
 const REST = MODULES.filter((m) => !MOST.includes(m) && !m.hidden);
-const NAMES = { orders: 'Orders' };
+const NAMES = { notices: 'Alerts', orders: 'Orders' };
 function Tab({ name, label, icon: Icon, on, n, red, onPress, testID }) {
   const C = useC();
   return (

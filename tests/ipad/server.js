@@ -21,6 +21,10 @@ const call = async (m, p, body, token) => { const r = await fetch(base + p, { me
   const id = `n${Date.now()}aaaa`; const t = Date.now();
   let n = (await call('POST', '/api/admin/ipad/notes', { changes: [{ id, at: new Date(t).toISOString(), kind: 'task', title: 'Order milk', items: [{ id: '1', text: 'Full cream', done: false }] }] }, a.token)).d; ok('note kept', n.rows.find((r) => r.id === id).title === 'Order milk');
   n = (await call('POST', '/api/admin/ipad/notes', { changes: [{ id, at: new Date(t - 5000).toISOString(), title: 'older' }] }, a.token)).d; ok('an older change does not win', n.rows.find((r) => r.id === id).title === 'Order milk');
+  { const two = `${id}-2`; const at = (x) => new Date(t + x).toISOString(); const put = (token, o) => call('POST', '/api/admin/ipad/notes', { changes: [{ id: two, title: 'Two iPads', ...o }] }, token);
+    const other = (await call('POST', '/api/ipad/login', { password: pass, device: 'Third iPad' })).d.token;
+    await put(a.token, { at: at(0), text: 'one' }); await put(a.token, { at: at(1000), text: 'from A', base: at(0) }); const r = (await put(other, { at: at(2000), text: 'from B', base: at(0) })).d.rows.filter((x) => x.id.startsWith(two));
+    ok('two iPads change one note: both texts stay', r.length === 2 && r.some((x) => x.text === 'from A') && r.some((x) => x.text === 'from B')); }
   n = (await call('POST', '/api/admin/ipad/notes', { changes: [{ id, at: new Date(t + 5000).toISOString(), deleted: true }] }, a.token)).d; ok('deleted stays deleted', n.rows.find((r) => r.id === id).deleted);
   const rep = { kind: 'crash', text: `undefined is not a function ${t} 9800000123 a@b.com`, stack: 'at Foo (main.js:10:2)\nat Bar' };
   const c1 = (await call('POST', '/api/admin/ipad/reports', rep, a.token)).d.row; const c2 = (await call('POST', '/api/admin/ipad/reports', rep, a.token)).d.row;

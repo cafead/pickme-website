@@ -81,7 +81,7 @@ function Glance({ sales, orders, width }) {
   const wait = orders.filter((o) => o.status === 'pending').length;
   const tall = Math.round(Math.max(170, Math.min(300, screen - 590))); // the whole card stands in the first screenful
   const last = `Last ${sales.weekday}`;
-  const long = [drawer, online, t && t.average].some((v) => Math.abs(v || 0) >= 1e5); // Rs 1,24,716 needs two rows of two
+  const long = width < 540 || [drawer, online, t && t.average].some((v) => Math.abs(v || 0) >= 1e5); // Rs 1,24,716 needs two rows of two
   return (
     <Card style={{ gap: S.lg }} testID="glance">
       <View style={{ gap: S.xs }}>
