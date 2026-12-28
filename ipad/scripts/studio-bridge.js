@@ -78,7 +78,7 @@
       if (el.matches('span')) { const t = say(el.textContent); return t ? { k: 'p', text: t } : null; }
       return { k: 'group', label: '', kids: many(el.childNodes) };
     }
-    const many = (list) => [...list].map(one).filter((x) => x && !((x.k === 'group' || x.k === 'grid') && !x.kids.length));
+    const many = (list) => [...list].map(one).filter((x) => x && !((x.k === 'group' || x.k === 'grid') && !x.kids.length)).filter((x, i, all) => !(x.k === 'p' && all[i + 1] && all[i + 1].text === x.text)); // a heading that only says what its button says is left out
     return many(root.childNodes);
   }
   const last = {};
@@ -248,7 +248,7 @@
       watch(); fingers(); thumbsLater();
       // The letters of the text styles come first: a list measured without them would cut its pictures.
       R.preload({ w: 9, h: 9, theme: 'ivory', layers: TP.TEXTS.map((t) => t.l) }, { resolve, kit: S.kit }).then(() => { if (S.tab === 'text') renderPanel(); }).catch(() => {});
-      return { sizes: TP.SIZES, templates: TP.PHOTO.map((t) => ({ id: t.id, name: t.name, cat: t.cat, size: t.size })), reels: TP.REELS.map((t) => ({ id: t.id, name: t.name, cat: t.cat })) };
+      return { claude: askOn(), sizes: TP.SIZES, templates: TP.PHOTO.map((t) => ({ id: t.id, name: t.name, cat: t.cat, size: t.size })), reels: TP.REELS.map((t) => ({ id: t.id, name: t.name, cat: t.cat })) };
     },
     async reload() { S.data = await api('GET', '/api/admin/studio'); S.kit = mergeKit(S.data.kit); renderPanel(); },
     // Small pictures of the ready-made templates, filled with the cafe's own photos.
@@ -314,7 +314,13 @@
       if (type === 'click' && S.tab === 'parts' && src === 'panel' && S.clip >= 0 && S.doc.clips[S.clip].role) { const c = R.clipTimes(S.doc)[S.clip]; seekTo(c.s + (c.e - c.s) * 0.7); }
       later();
     },
-    select: (id) => select(id), block(gid) { selectSet((gid === 'frame' ? S.doc.layers.filter((l) => l.part === 'frame') : members(gid)).map((m) => m.id)); },
+    // While choosing more items, a tap in the layers adds or takes away, as a tap on the picture does.
+    select(id) {
+      if (!S.multi) return select(id);
+      const had = S.sels.length ? S.sels : S.sel ? [S.sel] : [], ids = had.includes(id) ? had.filter((x) => x !== id) : had.concat(id);
+      if (ids.length > 1) selectSet(ids); else select(ids[0] || null);
+    },
+    block(gid) { selectSet((gid === 'frame' ? S.doc.layers.filter((l) => l.part === 'frame') : members(gid)).map((m) => m.id)); },
     hide(ids) { snap(); const ls = ids.map(layer), v = !ls[0].hidden; for (const l of ls) { if (v) l.hidden = true; else delete l.hidden; } changed({ layers: true, props: true }); },
     lock(id) { const l = layer(id); setter(l, 'locked', id, { props: true })(l.locked ? null : true); },
     order: (id, how) => arrange(layer(id), how), remove: (id) => removeLayer(layer(id)), copyItem: (id) => duplicate(layer(id)), unframe: () => removeFrame(),
@@ -338,7 +344,6 @@
     clip(i) { if (S.swap !== i) S.swap = -1; S.clip = i; S.sel = null; S.sels = []; stop(); if (i >= 0) seekTo(R.clipTimes(S.doc)[i].s + 0.05); renderProps(); renderTimeline(); draw(); later(); },
     clipMove(i, to) { if (to === i) return; closePop(); S.swap = -1; snap(); const cs = S.doc.clips, [c] = cs.splice(i, 1); cs.splice(to, 0, c); S.clip = to; changed({ props: true, timeline: true }); },
     fitTen: () => fitTen(), tieAll: () => tieAll(),
-    addWords(i) { addTextOn(i >= 0 ? S.doc.clips[i].id : null); }, addOver(i) { S.addOver = S.doc.clips[i].id; S.swap = -1; S.pickBg = false; PM.emit('tab', { id: 'photos' }); later(); },
     // An item's bar in the timeline: dragged along, or by one end ('l' or 'r'); dt is in seconds from where it was.
     bar(id, edge, phase, dt) {
       const l = layer(id);

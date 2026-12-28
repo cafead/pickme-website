@@ -1,6 +1,6 @@
 // The design studio (owner's task: everything the website's studio has, as real iPad screens). The first page lists designs
 // and templates; opening one fills the screen. The drawing page stays loaded behind both, so going back and forth is quick.
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S, useC } from '../../core/theme';
@@ -36,7 +36,9 @@ export default function Studio({ params }) {
     } catch (e) { toast(e.message, 'bad'); setOpen(false); }
     setWait(false);
   }, [width]);
-  useEffect(() => { if (params && params.photo) start('photo', params.photo, params.name || ''); }, [params, start]);
+  // Another page may send a photo here. Each time once: turning the iPad must not start it again.
+  const given = useRef(null);
+  useEffect(() => { if (params && params.photo && given.current !== params) { given.current = params; start('photo', params.photo, params.name || ''); } }, [params, start]);
   const back = async () => {
     try { await call('leave'); } catch (e) {
       if (!await ask('Leave without saving?', `${e.message} The last changes would be lost.`, 'Leave without saving', { no: 'Stay here' })) return;

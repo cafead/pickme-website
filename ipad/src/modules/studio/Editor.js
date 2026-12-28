@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { R, S, T, useC } from '../../core/theme';
-import { Btn, IconBtn, Line, Press, Row, Seg, Sheet, Txt, act, Icons as I } from '../../ui';
+import { Btn, Empty, IconBtn, Line, Press, Row, Seg, Sheet, Txt, act, Icons as I } from '../../ui';
 import { Nodes } from './Controls';
 import { Join } from './Join';
 import { Layers } from './Layers';
@@ -25,11 +25,12 @@ function Music() {
   return <><Btn icon={I.Plus} title="Add a song from Files" disabled={Boolean(now)} onPress={() => add(() => fromFiles(['audio/*'])).then((l) => l.length && tap('media', l[0].id))} /><Adding now={now} /><Nodes list={panel.nodes} src="panel" /></>;
 }
 function Panel({ id, state, join, onJoinEnd }) {
-  const panel = useLink('panel'), props = useLink('props');
+  const panel = useLink('panel'), props = useLink('props'), lists = useLink('lists');
   if (id === 'photos') return <Photos />;
   if (id === 'layers') return <Layers state={state} />;
   if (id === 'join') return state.clips[join] && join > 0 ? <Join i={join} onClose={onJoinEnd} /> : null;
   if (id === 'set') return <View key={props.key} style={{ gap: S.md }}><Nodes list={props.nodes} src="props" /></View>;
+  if (id === 'claude' && !lists.claude) return <Empty icon={I.Sparkles} title="Not switched on yet" text="Ask Claude changes a design from your own words. It needs a Claude key on the cafe's server first, and each request uses the credit on that key." />;
   if (panel.tab !== id) return null;
   return id === 'music' ? <Music /> : <Nodes list={panel.nodes.filter((n, i) => i || n.text !== TITLES[id])} src="panel" />;
 }
