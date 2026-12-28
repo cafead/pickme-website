@@ -344,9 +344,15 @@ function SheetTop({ title, onClose, action, onAction, actionOff, busy }) {
   );
 }
 // ask('Cancel this bill?', 'It stays in the list as cancelled.', 'Cancel the bill') gives true or false. `bad` colours it red.
+let asking = null; // the question now on the screen
 export function ask(title, text, yes, { bad = true, no = 'Keep it' } = {}) {
   if (Platform.OS === 'web') return Promise.resolve(window.__ask ? window.__ask(title) : window.confirm(`${title}\n\n${text || ''}`));
-  return new Promise((ok) => Alert.alert(title, text, [{ text: no, style: 'cancel', onPress: () => ok(false) }, { text: yes, style: bad ? 'destructive' : 'default', onPress: () => ok(true) }], { cancelable: false }));
+  if (asking && asking.title === title) return Promise.resolve(false); // a double tap: the question is on the screen already
+  return new Promise((ok) => {
+    const me = asking = { title };
+    const say = (v) => () => { if (asking === me) asking = null; ok(v); };
+    Alert.alert(title, text, [{ text: no, style: 'cancel', onPress: say(false) }, { text: yes, style: bad ? 'destructive' : 'default', onPress: say(true) }], { cancelable: false });
+  });
 }
 
 /* ---------- a short word at the bottom ---------- */

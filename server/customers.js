@@ -784,6 +784,8 @@ module.exports = function customers(x) {
     if (!o || !o.points || !o.points.asked || o.points.approved !== null) return res.sendStatus(404);
     const by = who(req);
     if (req.body.approve) {
+      // the paper already says what to pay: points taken off now would make the order cost less than its bill
+      if (o.billNo) return bad(res, `The bill ${o.billNo} is already printed. Cancel that bill first, then approve the points and print a new one.`);
       const bal = pointsOf(o.phone).balance;
       const value = Number(L().rupeesPerPoint) || 1;
       const use = Math.min(o.points.asked, bal, Math.floor(o.subtotal / value));
