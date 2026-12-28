@@ -9,7 +9,7 @@ import { useContent } from '../../core/content';
 import { adLabel, addDays, today } from '../../core/format';
 import { ask, post } from './client';
 import { useShop } from './store';
-import { Head, Notice, SendBtn, site } from './Stage';
+import { Head, Notice, SendBtn, menu, site } from './Stage';
 import { Album, Block, Photo, Stars, Strip } from './parts';
 import { Visit } from './Home';
 
@@ -59,7 +59,7 @@ function Pictures({ photos, title }) {
 }
 function Gallery({ c }) {
   const g = c.gallery || {}; const photos = (g.images || []).filter((p) => p && p.image);
-  return <View style={{ gap: S.md }}><Head script={g.script} title={g.title || 'Gallery'} change={site('gallery', 'the gallery')} />{photos.length ? <Pictures photos={photos} title={g.title || 'Gallery'} /> : <Txt c="soft">No photos here yet.</Txt>}</View>;
+  return <View style={{ gap: S.md }}><Head script={g.script} title={g.title || 'Gallery'} change={menu('gallery', 'the gallery')} />{photos.length ? <Pictures photos={photos} title={g.title || 'Gallery'} /> : <Txt c="soft">No photos here yet.</Txt>}</View>;
 }
 function Moments({ c }) {
   const m = c.moments || {};

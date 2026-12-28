@@ -112,7 +112,7 @@ function Favourites({ c, push }) {
   if (!picks.length) return null;
   return (
     <View style={{ gap: S.md }}>
-      <Head script="From our menu" title="Guest favourites" change={menu({}, 'the guest favourites (items with a badge)')} />
+      <Head script="From our menu" title="Guest favourites" change={menu('main', 'the guest favourites (items with a badge)')} />
       <Strip>
         {picks.map(({ g, it }) => { const p = (it.prices || []).find((x) => Number(x.price) > 0); return (
           <Press key={it.id} onPress={() => push('item', { id: it.id, group: g.id })} label={`${it.name}${p ? `, ${rs(p.price)}` : ''}`} style={{ width: 132, gap: S.xs, alignItems: 'center' }}>
@@ -148,7 +148,7 @@ export function Visit({ c }) {
   const b = c.brand || {}; const v = c.visit || {};
   return (
     <View style={{ gap: S.md }}>
-      <Head script={v.script} title={v.title || 'Visit us'} change={site('visit', 'the address, hours and map')} />
+      <Head script={v.script} title={v.title || 'Visit us'} change={site('brand', 'the address and hours')} />
       <Card>
         <Row icon={I.MapPin} title={b.address} />
         <Row icon={I.Clock} title={b.hoursText} />

@@ -20,7 +20,7 @@ export default function Me({ c, push, setTab }) {
   const out = async () => { if (await ask('Sign this customer out?', 'You stay signed in to Pick Me Owner. The basket and the orders made here stay on this iPad.', 'Sign out', { no: 'Stay' })) signOut(); };
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="figure" accessibilityRole="header" style={{ flex: 1 }}>Me</Txt>{site('appMenu', 'the order and names of these rows')}</View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="figure" accessibilityRole="header" style={{ flex: 1 }}>Me</Txt>{site('appmenu', 'the order and names of these rows')}</View>
       {me ? (
         <Card onPress={() => push('details')} label={`My details, ${me.name || ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
           {me.photo ? <Pic uri={me.photo} size={64} round /> : <I.User size={40} color={C.goldText} />}

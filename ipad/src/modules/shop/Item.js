@@ -7,7 +7,7 @@ import { rs } from '../../core/format';
 import { tick } from '../../core/haptic';
 import { activeEvents, extrasFor, findItem, hoursOf, hoursText, live, makeLine, menuGroups, pricesOf } from './logic';
 import { addToCart, favsOf, toggleFav, useShop } from './store';
-import { Change, Head, Notice, Page, menu, site } from './Stage';
+import { Change, Head, itemDoor, Notice, Page, menu, site } from './Stage';
 import { Block, Heart, Options, Photo, Strip } from './parts';
 import { TAGS } from './Menu';
 
@@ -43,12 +43,12 @@ export default function Item({ params, push, back }) {
             {(it.tags || []).map((t) => (TAGS[t] ? <Pill key={t} tone={t === 'nonveg' || t === 'spicy' ? 'warn' : 'ok'} text={TAGS[t]} /> : null))}
             <View style={{ flex: 1 }} />
             <Heart on={favsOf(s).includes(it.id)} name={it.name} onPress={() => act(() => toggleFav(it.id))} />
-            {menu({ item: it.id, group: g.id }, it.name)}
+            <Change to={itemDoor(c, it.id)} what={it.name} />
           </View>
           {it.desc ? <Txt c="soft">{it.desc}</Txt> : null}
           {sold || !live(it) ? <Notice tone="bad" text={sold ? 'Sold out today.' : 'Not available today.'} /> : hours ? <Notice tone="warn" text={`${hoursText(hours)}.`} /> : null}
           {sizes.length > 1 ? <Block label="Size"><Options list={sizes.map((p) => ({ id: p.label || '', title: p.label || 'Regular', sub: [p.note, rs(p.price)].filter(Boolean).join(', ') }))} value={price.label || ''} onChange={setLabel} /></Block> : price ? <Txt t="figure" c="goldText">{rs(price.price)}</Txt> : null}
-          {opts.length ? <Block label={(c.extras || {}).title || 'Make it yours'} right={<Change to="menu" params={{ section: 'extras' }} what="the extras" />}><Options many list={opts.map((o) => ({ id: o.id, title: o.name, sub: Number(o.price) > 0 ? `+ ${rs(o.price)}` : 'Free' }))} value={line.extras} onChange={setExtras} /></Block> : null}
+          {opts.length ? <Block label={(c.extras || {}).title || 'Make it yours'} right={menu('extras', 'the extras')}><Options many list={opts.map((o) => ({ id: o.id, title: o.name, sub: Number(o.price) > 0 ? `+ ${rs(o.price)}` : 'Free' }))} value={line.extras} onChange={setExtras} /></Block> : null}
           {whole.length ? <Card><Block label="Also as a whole cake"><Txt t="small" c="soft">{whole.map((p) => `${p.label || 'Whole'} ${rs(p.price)}`).join(', ')}</Txt><Btn icon={I.Cake} title="Order the whole cake" onPress={() => push('cake', { id: it.id })} /></Block></Card> : null}
         </>} />
       <Upsell c={c} push={push} from={[g.id]} />
@@ -65,7 +65,7 @@ export function Upsell({ c, push, from }) {
   if (!list.length) return null;
   return (
     <View style={{ gap: S.md }}>
-      <Head title={u.title || 'Goes well with it'} change={site('upsell', 'what goes well together')} />
+      <Head title={u.title || 'Goes well with it'} change={menu('extras', 'what goes well together')} />
       <Strip>{list.map((x) => <Card key={x.it.id} pad={S.md} onPress={() => push('item', { id: x.it.id, group: x.g.id })} label={x.it.name} style={{ width: 150, gap: S.xs, alignItems: 'center' }}><Photo uri={x.it.image} px={160} style={{ width: 80, height: 80, borderRadius: 40 }} /><Txt t="small" center numberOfLines={2}>{x.it.name}</Txt><Txt t="small" c="goldText">{rs((pricesOf(x.it)[0] || {}).price)}</Txt></Card>)}</Strip>
     </View>
   );

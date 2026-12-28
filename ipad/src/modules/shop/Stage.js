@@ -8,6 +8,7 @@ import { R, S, useC } from '../../core/theme';
 import { useNav } from '../../nav/context';
 import { useSession } from '../../core/session';
 import { loadContent, set, setReal, useFresh, useShop } from './store';
+import { findItem } from './logic';
 import { XmasTop, XmasSnow } from './Xmas';
 
 const PHONE = 390; // points across on the customers' most common phones
@@ -71,18 +72,19 @@ export function Page({ title, back, push, children, foot, tabs, scroll = true, w
   );
 }
 
-// "Change this": opens the right editor of the app.
-export function Change({ to, params, what }) {
-  const nav = useNav();
-  return <Btn small kind="quiet" icon={I.Pencil} title="Change this" label={`Change this: ${what}`} onPress={() => nav.go(to, 'main', params)} />;
+// "Change this": opens the right editor of the app, `to` being [part, page, params].
+const useOpen = ([part, page, params]) => { const nav = useNav(); return () => nav.go(part, page, { ...params, stamp: Date.now() }); };
+export function Change({ to, what }) {
+  return <Btn small kind="quiet" icon={I.Pencil} title="Change this" label={`Change this: ${what}`} onPress={useOpen(to)} />;
 }
 // The same, small, where a word in every card would be too much.
-export function ChangeIcon({ to, params, what }) {
-  const nav = useNav();
-  return <IconBtn icon={I.Pencil} label={`Change this: ${what}`} onPress={() => nav.go(to, 'main', params)} />;
+export function ChangeIcon({ to, what }) {
+  return <IconBtn icon={I.Pencil} label={`Change this: ${what}`} onPress={useOpen(to)} />;
 }
-export const site = (section, what) => <Change to="site" params={{ section }} what={what} />;
-export const menu = (params, what) => <Change to="menu" params={params} what={what} />;
+export const site = (panel, what) => <Change to={['site', 'main', { panel }]} what={what} />;
+export const menu = (page, what, params) => <Change to={['menu', page, params]} what={what} />;
+// A special of an event is changed with its event, everything else on the menu page.
+export const itemDoor = (c, id) => { const hit = findItem(c, id); return hit && hit.g.special ? ['site', 'main', { panel: 'events' }] : ['menu', 'item', { id }]; };
 
 // A heading inside the page: the website's small line, the title and "Change this".
 export function Head({ script, title, text, change }) {

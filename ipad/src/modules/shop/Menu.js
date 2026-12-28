@@ -6,7 +6,7 @@ import { R, S, useC } from '../../core/theme';
 import { rs } from '../../core/format';
 import { hoursOf, hoursText, live, menuGroups, servedNow } from './logic';
 import { favsOf, toggleFav, useShop } from './store';
-import { ChangeIcon, Head, menu, useStage } from './Stage';
+import { ChangeIcon, Head, itemDoor, menu, useStage } from './Stage';
 import { Heart, Photo } from './parts';
 
 export const TAGS = { veg: 'Veg', nonveg: 'Non-veg', eggless: 'Eggless', sugarfree: 'Sugar-free', nuts: 'Nuts', spicy: 'Spicy' };
@@ -32,7 +32,7 @@ export default function Menu({ c, push, setTab, at }) {
   const shown = (word ? base : now ? [now] : []).map((g) => ({ ...g, items: g.items.filter(fits) })).filter((g) => g.items.length);
   return (
     <>
-      <Head script={(c.menu || {}).script} title={(c.menu || {}).title || 'Our menu'} text={(c.menu || {}).note} change={menu({}, 'the menu')} />
+      <Head script={(c.menu || {}).script} title={(c.menu || {}).title || 'Our menu'} text={(c.menu || {}).note} change={menu('main', 'the menu')} />
       <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>
         <SearchBox value={q} onChange={setQ} placeholder="Search the menu" style={{ flex: 1 }} />
         <Btn icon={veg ? I.Check : undefined} kind={veg ? 'main' : 'plain'} title="Veg only" onPress={() => setVeg(!veg)} testID="veg" />
@@ -70,6 +70,7 @@ function Tabs({ groups, at, onPick }) {
 }
 
 function Item({ it, g, fav, sold, push, toCake }) {
+  const { content } = useShop();
   const C = useC();
   const hours = hoursOf(it, g);
   const later = hours && !servedNow(hours);
@@ -84,7 +85,7 @@ function Item({ it, g, fav, sold, push, toCake }) {
       <View style={{ flex: 1, gap: S.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 }}>
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: S.xs, alignItems: 'center' }}><Txt t="strong">{it.name}</Txt>{it.badge ? <Pill tone="gold" text={it.badge} /> : null}</View>
-          <ChangeIcon to="menu" params={{ item: it.id, group: g.id }} what={it.name} />
+          <ChangeIcon to={itemDoor(content, it.id)} what={it.name} />
         </View>
         {it.desc ? <Txt t="small" c="soft" numberOfLines={2}>{it.desc}</Txt> : null}
         {(it.tags || []).length ? <Txt t="tiny" c="ok">{it.tags.map((t) => TAGS[t]).filter(Boolean).join(', ')}</Txt> : null}

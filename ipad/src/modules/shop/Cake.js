@@ -8,7 +8,7 @@ import { choosePhoto } from '../../core/photo';
 import { rs } from '../../core/format';
 import { cakeAddons, cakeOptions, cakePhoto, live, pounds, wholeCakes } from './logic';
 import { addToCart, set, useShop } from './store';
-import { Head, Notice, Page, menu, site } from './Stage';
+import { Head, Notice, Page, menu } from './Stage';
 import { Block, Options, Photo, Strip } from './parts';
 
 export default function CakePage({ params, push, back }) { return <Page title="Order a cake" back={back} push={push}>{(c) => <Cakes c={c} push={push} at={params.id} />}</Page>; }
@@ -37,11 +37,11 @@ export function Cakes({ c, push, at }) {
   };
   return (
     <>
-      <Head script={k.script} title={k.title || 'Order a cake'} text={k.text} change={site('cake', 'the cake page, choices and add-ons')} />
+      <Head script={k.script} title={k.title || 'Order a cake'} text={k.text} change={menu('cakes', 'the cake page, choices and add-ons')} />
       <Columns share={1} at={700}
         left={<>
           <Photo uri={cakePhoto(c, cake.item)} px={960} style={{ width: '100%', aspectRatio: 4 / 3 }} />
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Txt t="head">{cake.item.name}</Txt>{cake.item.desc ? <Txt t="small" c="soft">{cake.item.desc}</Txt> : null}</View>{menu({ item: cake.item.id, group: cake.groupId }, cake.item.name)}</View>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Txt t="head">{cake.item.name}</Txt>{cake.item.desc ? <Txt t="small" c="soft">{cake.item.desc}</Txt> : null}</View>{menu('item', cake.item.name, { id: cake.item.id })}</View>
           <Block label="Choose the cake"><Strip>{cakes.map((x) => <Pick key={x.item.id} c={c} item={x.item} on={x === cake} onPress={() => { setId(x.item.id); setSize(''); }} />)}</Strip></Block>
         </>}
         right={<>
