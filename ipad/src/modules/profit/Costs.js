@@ -68,7 +68,9 @@ function Cost({ c, d, onClose }) {
   useEffect(() => { if (c) { setAmount(''); setFrom(today()); setName(c.name); setEnd(''); } }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!c) return <Sheet open={false} onClose={onClose} title="" />;
   const at = `${API}/costs/${c.id}`; const run = (fn, said) => act(async () => { await fn(); await reloadAll(); }, said); const per = c.per === 'day' ? 'a day' : 'a month';
-  const close = async () => { if (name.trim() && name.trim() !== c.name && !(await run(() => patch(at, { name: name.trim() }), 'Name saved'))) return; onClose(); };
+  const close = async () => {
+    if (number(amount) > 0 && !await ask('Leave without saving the new amount?', `${money(number(amount))} ${per} from ${adLabel(from)} is not saved yet.`, 'Leave it', { no: 'Go back' })) return;
+    if (name.trim() && name.trim() !== c.name && !(await run(() => patch(at, { name: name.trim() }), 'Name saved'))) return; onClose(); };
   const drop = async () => { if (await ask(`Delete ${c.name}?`, 'It is taken out of all days, also the past ones. If you only stopped paying it, write the last day instead.', 'Delete it') && await run(() => del(at), 'Deleted')) onClose(); };
   const dropAmount = async (a) => { if (await ask('Delete this amount?', `${money(a.amount)} from ${adLabel(a.from)}.`, 'Delete the amount')) run(() => del(`${at}/amount?from=${a.from}`), 'Amount deleted'); };
   return (

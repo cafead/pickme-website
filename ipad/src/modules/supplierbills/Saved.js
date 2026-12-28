@@ -5,18 +5,21 @@ import { S } from '../../core/theme';
 import { post } from '../../core/api';
 import { addDays, dayName, newId, today } from '../../core/format';
 import { done } from '../../core/haptic';
-import { act, ask, Btn, Pill, Row, Section, Seg, Sheet, toast, Toggle, Txt, Icons as I } from '../../ui';
-import { billPath, days, howMuch, lineName, lineTotal, pc, refreshAll, rp } from './data';
+import { act, ask, Btn, Notice, Pill, Row, Section, Seg, Sheet, toast, Toggle, Txt, Icons as I } from '../../ui';
+import { billPath, days, howMuch, lineName, lineTotal, pc, refreshAll, rp, units as manyOf } from './data';
 import { dueText, moveText, Owed } from './bits';
 import { DaySheet } from './Day';
 import { Num } from './LineEdit';
 import Beside from './Beside';
 
+// Why a line is not in the stock, as long as its question is open.
+const notIn = (l, c) => (l.skip ? '' : c && c.per ? `Not added to the stock: how many ${manyOf(l.supplyUnit)} are in one ${l.unit || 'of these'} is not written` : !l.supplyId && c && c.maybe ? `Not added to the stock: is it ${c.maybe.supplyName}?` : '');
 const HOW = { cash: 'Cash of the cafe', online: 'Online' };
 export default function Saved({ b, push, reload, onAddPhoto }) {
   const [pay, setPay] = useState(false); const [due, setDue] = useState(false); const c = (b.checks || {}).lines || {};
   const again = async () => { await reload(); refreshAll(b.id); };
   const run = async (path, body, ok) => { const r = await act(() => post(`${billPath(b.id)}${path}`, body), ok); if (r) await again(); return r; };
+  const open = b.lines.filter((l) => notIn(l, c[l.id]));
   const ups = b.lines.filter((l) => c[l.id] && c[l.id].before && c[l.id].before.moved);
   const unpay = async (p) => { if (await ask('Take this payment back?', `${rp(p.amount)} is then still to pay.${p.inExpenses ? ' Its expense is taken off too.' : ''}`, 'Take it back')) run('/unpay', { id: p.id }, 'The payment is taken back'); };
   return (
@@ -29,6 +32,7 @@ export default function Saved({ b, push, reload, onAddPhoto }) {
       {ups.length ? <Section title={ups.some((l) => c[l.id].before.pct > 0) ? 'Prices that changed' : 'Prices that fell'}>{<View>{ups.map((l, i) => { const m = c[l.id]; return <Row key={l.id} icon={m.before.pct > 0 ? I.TrendingUp : I.TrendingDown} tone={m.before.pct > 0 ? 'bad' : 'ok'} title={`${lineName(l)}, ${m.before.pct > 0 ? 'up' : 'down'} ${pc(m.before.pct)}`} sub={moveText(m.before)} value={rp(m.price)} onPress={() => push('thing', { key: m.key, name: l.supplyName || lineName(l) })} last={i === ups.length - 1} />; })}</View>}</Section> : null}
       <Section title="What was bought">
         {b.lines.length ? <View>{b.lines.map((l) => <Row key={l.id} title={lineName(l)} sub={[l.name && l.name !== lineName(l) ? l.name : '', l.qty ? `${howMuch(l.qty, l.unit)}${l.price ? ` × ${rp(l.price)}` : ''}` : ''].filter(Boolean).join(' · ')} value={rp(lineTotal(l))} onPress={c[l.id] && c[l.id].key ? () => push('thing', { key: c[l.id].key, name: l.supplyName || lineName(l) }) : undefined} />)}</View> : <Txt c="soft">Only the total was written.</Txt>}
+        {open.length ? <Notice title={open.length === 1 ? 'One line is not in the stock' : `${open.length} lines are not in the stock`} text={`${open.map((l) => `${lineName(l)}. ${notIn(l, c[l.id])}`).join('\n')}\nPress "Correct the bill" to answer.`} /> : null}
         <View style={{ gap: S.xs }}>{[['Discount', b.discount], ['VAT', b.vat]].filter(([, v]) => v).map(([t, v]) => <Sum key={t} name={t} value={rp(v)} />)}<Sum name="Total" value={rp(b.total)} strong /></View>
       </Section>
       <Section title="Payments" action={b.left > 0 ? 'Change the day' : undefined} onAction={() => setDue(true)}>
@@ -46,15 +50,16 @@ const Sum = ({ name, value, strong }) => <View style={{ flexDirection: 'row', ju
 const SAY = {
   stock: (o) => (o.qty > 0 ? `${o.name}: ${howMuch(o.qty, o.unit)} added to the stock` : `${o.name}: ${howMuch(-o.qty, o.unit)} taken off the stock again`),
   expense: (o) => `${rp(o.amount)} written in the expenses (${o.method === 'cash' ? 'cash' : 'online'})`, 'expense-off': (o) => `Expense of ${rp(o.amount)} taken off`, 'expense-fix': (o) => `Expense changed to ${rp(o.amount)}`,
-  price: (o) => `${o.name}: ${rp(o.price)} for one ${o.unit} in the dish costs`,
+  price: (o) => `${o.name}: ${rp(o.price)} for one ${o.unit} in the dish costs`, 'price-off': (o) => `${o.name}: the price of this bill taken out of the dish costs`,
 };
+const say = (o) => (SAY[o.kind] ? SAY[o.kind](o) : o.name || 'One more step');
 // Everything the bill did elsewhere in the cafe, and what did not work, with a way to do it again.
 function Did({ b, run }) {
   const list = b.ops.filter((o) => o.state !== 'left'); const stuck = list.filter((o) => o.state !== 'done');
   if (!list.length) return null;
   return (
     <Section title="What this bill did">
-      <View>{list.map((o, i) => <Row key={o.id} icon={o.state === 'done' ? I.Check : I.TriangleAlert} tone={o.state === 'done' ? 'ok' : 'bad'} title={o.state === 'done' ? SAY[o.kind](o) : `Not done: ${SAY[o.kind](o)}`} sub={o.state === 'done' ? '' : o.error || 'It was cut off.'} last={i === list.length - 1} right={o.state === 'failed' ? <Btn small kind="quiet" title="Leave it" onPress={() => run('/again', { leave: o.id }, 'Left as it is')} /> : null} />)}</View>
+      <View>{list.map((o, i) => <Row key={o.id} icon={o.state === 'done' ? I.Check : I.TriangleAlert} tone={o.state === 'done' ? 'ok' : 'bad'} title={o.state === 'done' ? say(o) : `Not done: ${say(o)}`} sub={o.state === 'done' ? '' : o.error || 'It was cut off.'} last={i === list.length - 1} right={o.state === 'failed' ? <Btn small kind="quiet" title="Leave it" onPress={() => run('/again', { leave: o.id }, 'Left as it is')} /> : null} />)}</View>
       {stuck.length ? <Btn icon={I.RefreshCw} title="Do these steps again" onPress={() => run('/again', {})} style={{ alignSelf: 'flex-start' }} /> : null}
     </Section>
   );
@@ -86,7 +91,7 @@ function DeleteForm({ b, onClose, onGone }) {
   const go = async () => { const r = await act(() => post(`${billPath(b.id)}/delete`, { keepStock: !f.stock, keepExpense: !f.expense }), `${b.no} is deleted`); if (r) { if (r.stuck && r.stuck.length) toast(r.stuck[0], 'bad'); onClose(); refreshAll(b.id); onGone(); } };
   return (
     <>
-      <Txt c="soft">The bill from {b.supplier} over {rp(b.total)} goes away, with its prices. It can be brought back for 30 days, under Bills at the bottom.</Txt>
+      <Txt c="soft">The bill from {b.supplier} over {rp(b.total)} goes away. Its prices no longer count, also in the dish costs. It can be brought back for 30 days, under Bills at the bottom.</Txt>
       {stock ? <Toggle title="Take its things off the stock again" value={f.stock} onChange={(v) => setF({ ...f, stock: v })} last={!expense} /> : null}
       {expense ? <Toggle title="Take its expense off again" note="Leave this off when the money was really paid." value={f.expense} onChange={(v) => setF({ ...f, expense: v })} last /> : null}
       <Btn kind="bad" icon={I.Trash2} title="Delete the bill" onPress={go} testID="delete-go" />

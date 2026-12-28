@@ -5,7 +5,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { S, useC } from '../../core/theme';
 import { BS } from '../../core/bs';
 import { addDays, adLabel, bsLabel, dayName, today, weekday } from '../../core/format';
-import { Chips, Columns, Sheet, Txt } from '../../ui';
+import { IconBtn, Icons as I, Chips, Columns, Sheet, Txt } from '../../ui';
 
 const LAST = { today: [0, 0], yesterday: [1, 1], week: [6, 0], month: [29, 0], quarter: [89, 0], year: [364, 0] };
 export const NAMES = { today: 'Today', yesterday: 'Yesterday', week: '7 days', month: '30 days', quarter: '90 days', year: '365 days', dates: 'Choose dates' };
@@ -37,12 +37,18 @@ export function useHeld(live) {
   const last = useRef(null); if (live.data) last.current = live.data;
   return live.data || live.error || !last.current ? { ...live, old: false } : { ...live, data: last.current, old: true };
 }
-export function PeriodBar({ period, ids }) {
+// The same choice as a button for the page's header.
+export function DatesBtn({ period }) {
+  const [open, setOpen] = useState(false);
+  return <><IconBtn icon={I.CalendarDays} label="Choose dates" onPress={() => setOpen(true)} testID="choose-dates" /><DatesSheet open={open} from={period.from} to={period.to} onClose={() => setOpen(false)} onPick={(a, b) => { period.pick(a, b); setOpen(false); }} /></>;
+}
+// dates={false}: the days are chosen in the header, and only shown here once they are chosen.
+export function PeriodBar({ period, ids, dates = true }) {
   const [open, setOpen] = useState(false);
   const own = period.id === 'dates' ? spanText(period.from, period.to) : NAMES.dates;
   return (
     <>
-      <Chips value={period.id} onChange={(v) => (v === 'dates' ? setOpen(true) : period.choose(v))} options={[...ids.map((i) => [i, i === 'nepali' ? monthName(period.today) : NAMES[i]]), ['dates', own]]} />
+      <Chips value={period.id} onChange={(v) => (v === 'dates' ? setOpen(true) : period.choose(v))} options={[...ids.map((i) => [i, i === 'nepali' ? monthName(period.today) : NAMES[i]]), ...(dates || period.id === 'dates' ? [['dates', own]] : [])]} />
       <DatesSheet open={open} from={period.from} to={period.to} onClose={() => setOpen(false)} onPick={(a, b) => { period.pick(a, b); setOpen(false); }} />
     </>
   );

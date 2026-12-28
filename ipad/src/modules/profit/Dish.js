@@ -29,7 +29,7 @@ export function Dish({ d, dish, push, open, plain }) {
       <Card style={{ gap: S.lg }} testID="dish">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
           <Pic uri={dish.image} size={64} />
-          <View style={{ flex: 1, gap: 2 }}>{plain ? null : <Txt t="head">{full(dish)}</Txt>}<Txt t="small" c="soft">{dish.group}</Txt><Txt t="small" c="soft">{dish.sold} sold in 30 days{dish.sold ? `, ${money(dish.money)}` : ''}</Txt></View>
+          <View style={{ flex: 1, gap: S.xxs }}>{plain ? null : <Txt t="head">{full(dish)}</Txt>}<Txt t="small" c="soft">{dish.group}</Txt><Txt t="small" c="soft">{dish.sold} sold in 30 days{dish.sold ? `, ${money(dish.money)}` : ''}</Txt></View>
           {dish.margin !== null ? <Pill text={word} tone={tone} /> : null}
         </View>
         {dish.cost !== null ? (
@@ -80,9 +80,9 @@ function WhatIf({ dish, target, onTarget }) {
         <View style={{ flex: 1 }} />
         {good ? <Pill text={`${percent(margin)} ${word}`} tone={tone} style={{ alignSelf: 'center' }} /> : null}
       </View>
-      <View style={{ backgroundColor: C.sunk, borderRadius: R.md, padding: S.md, gap: 2 }}>
+      <View style={{ backgroundColor: C.sunk, borderRadius: R.md, padding: S.md, gap: S.xxs }}>
         <Txt t="strong">{!good ? 'Write a price to try' : `You ${each < 0 ? 'lose' : 'earn'} ${small(Math.abs(each))} on one`}</Txt>
-        <Txt t="small" c="soft">{!good || p === dish.price ? 'This is the price now. Try another one.' : dish.sold ? `${money(Math.abs(change))} ${change >= 0 ? 'more' : 'less'} in 30 days if ${dish.sold} are sold again.${fewer > 0 ? ` You could sell ${fewer} fewer and still earn as much as now.` : ''}` : 'None was sold in the last 30 days.'}</Txt>
+        {good ? <Txt t="small" c="soft">{p === dish.price ? 'This is the price now. Try another one.' : dish.sold ? `${money(Math.abs(change))} ${change >= 0 ? 'more' : 'less'} in 30 days if ${dish.sold} are sold again.${fewer > 0 ? ` You could sell ${fewer} fewer and still earn as much as now.` : ''}` : 'None was sold in the last 30 days.'}</Txt> : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}><Txt t="small" c="soft">{ideal > dish.price ? `For a margin of ${target}% it should cost ${money(ideal)}.` : `The price now gives more than the ${target}% you want. ${money(ideal)} would be enough for that.`}</Txt>{ideal > dish.price && ideal !== p ? <Btn small title={`Try ${money(ideal)}`} onPress={() => setText(String(ideal))} testID="try-ideal" /> : null}<Btn small title={`Change the ${target}%`} onPress={onTarget} testID="change-target" /></View>
       {good && p !== dish.price ? dish.kind === 'menu' ? <Btn kind="main" title={`Put ${money(p)} on the menu`} onPress={save} style={{ alignSelf: 'flex-start' }} testID="put-price" /> : <Txt t="small" c="faint">This is sold only at the counter. Change its price in Billing, Set-up.</Txt> : null}

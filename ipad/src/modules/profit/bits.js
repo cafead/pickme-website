@@ -48,7 +48,7 @@ export function useKept(live) { const last = useRef(null); if (live.data) last.c
 
 export const Label = ({ children }) => <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{children}</Txt>;
 export function Fact({ label, value, sub, tone, style }) {
-  return <View accessible style={[{ flexGrow: 1, flexBasis: 110, gap: 2 }, style]}><Txt t="small" c="soft">{label}</Txt><Txt t="figure" c={tone || 'ink'}>{value}</Txt>{sub ? <Txt t="tiny" c="faint">{sub}</Txt> : null}</View>;
+  return <View accessible style={[{ flexGrow: 1, flexBasis: 110, gap: S.xxs }, style]}><Txt t="small" c="soft">{label}</Txt><Txt t="figure" c={tone || 'ink'}>{value}</Txt>{sub ? <Txt t="tiny" c="faint">{sub}</Txt> : null}</View>;
 }
 
 // A day: a few likely ones, or the calendar. extra: [['2026-12-16', '1 Poush']]

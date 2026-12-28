@@ -1,6 +1,6 @@
 // What every page of this part shares: the server's addresses, words for its short codes, and the day's movements put in one
 // list. No figure is worked out here that the server does not say; sums on the screen are the server's own.
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { refresh, useLive } from '../../core/live';
 import { useContent } from '../../core/content';
 import { adLabel, dayOf, rs, time, today, weekday } from '../../core/format';
@@ -8,13 +8,26 @@ import { adLabel, dayOf, rs, time, today, weekday } from '../../core/format';
 export const NUM = { fontVariant: ['tabular-nums'] };
 export const CASH = '/api/desk/cash', DUTIES = '/api/desk/duties', RIDER = '/api/desk/driver-cash', ORDERS = '/api/desk/orders', PAYS = '/api/admin/fonepay/payments';
 export const dayPath = (d) => `/api/desk/summary?day=${d}`;
+export const unbilledPath = (from, to = from) => `/api/admin/money/unbilled?from=${from}&to=${to}`; // server/owner/sales.js
 export const bankPath = (d) => `/api/desk/bank?day=${d}`;
-export const reload = () => refresh(CASH, DUTIES, RIDER, ORDERS, '/api/desk/summary', '/api/desk/bank', '/api/desk/expenses', '/api/desk/deposits', '/api/desk/handovers', '/api/desk/bills-summary');
+export const reload = () => refresh(CASH, DUTIES, RIDER, ORDERS, '/api/desk/summary', '/api/desk/bank', '/api/desk/expenses', '/api/desk/deposits', '/api/desk/handovers', '/api/desk/bills-summary', '/api/admin/money/unbilled');
 
 // '1,250.50' gives 1250.5; anything that is not a number gives null.
 export function amountOf(text) { const t = String(text === null || text === undefined ? '' : text).replace(/[,\s]/g, ''); const n = Number(t); return t && Number.isFinite(n) && n >= 0 ? n : null; }
+// To the paisa when there are any (half rupees): a sum on the screen must add up by itself.
+export const exact = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return Number.isInteger(v) ? rs(v) : `${v < 0 ? '-' : ''}Rs\u00a0${Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };
 export const apart = (n) => Math.abs(Number(n) || 0) >= 1; // the server counts less than one rupee as matching
-export const over = (diff) => (!apart(diff) ? 'Matches' : diff > 0 ? `${rs(diff)} too much` : `${rs(-diff)} missing`);
+export const over = (diff) => (!apart(diff) ? 'Matches' : diff > 0 ? `${exact(diff)} too much` : `${exact(-diff)} missing`);
+
+// A page that stands on today goes on to the new day at midnight; one that she turned to an earlier day stays there.
+export function useDay(first) {
+  const [picked, pick] = useState(first && first !== today() ? first : '');
+  return [picked || today(), (d) => pick(d === today() ? '' : d)];
+}
+// A supplier's bill writes its own step ("SB-0005-1") first in the note, for the server; people read the rest.
+export const noteOf = (r) => String(r.note || '').replace(/^SB-\d+-\d+\s*/, '');
+// What was changed after the count is not in the figures of that count.
+export const changedAfter = (s, d) => Boolean(s.closedAt) && [...(d.expenses || []), ...(d.deposits || []), ...(d.handovers || [])].some((r) => r.at >= s.openedAt && r.at <= s.closedAt && ((r.void && r.void.at > s.closedAt) || (r.edits || []).some((e) => e.at > s.closedAt)));
 
 /* ---------- the three things people write down ---------- */
 export const ENTRY = {
@@ -26,7 +39,7 @@ export const gotOther = (r) => Boolean(r.got && apart(r.got.amount - r.amount));
 function entry(kind, r) {
   const online = kind === 'exp' && r.method !== 'cash';
   const tag = r.void ? ['Removed', 'plain'] : kind === 'hand' && !r.got ? ['Not received yet', 'warn'] : kind === 'hand' && gotOther(r) ? [`You got ${rs(r.got.amount)}`, 'bad'] : online ? ['Online', 'blue'] : r.edits ? ['Changed', 'plain'] : null;
-  return { key: r.id, at: r.at, day: r.day, kind, icon: ENTRY[kind].icon, title: kind === 'exp' ? r.what : ENTRY[kind].name, sub: [r.name, r.ref && `receipt ${r.ref}`, r.note].filter(Boolean).join(', '), amount: -r.amount, tag, off: Boolean(r.void), row: r };
+  return { key: r.id, at: r.at, day: r.day, kind, icon: ENTRY[kind].icon, title: kind === 'exp' ? r.what : ENTRY[kind].name, sub: [r.name, r.ref && `receipt ${r.ref}`, noteOf(r)].filter(Boolean).join(', '), amount: -r.amount, tag, off: Boolean(r.void), row: r };
 }
 // A drawer opened a second time in the afternoon did not start with morning cash.
 export const startName = (s) => (/ AM$/.test(time(s.openedAt)) ? 'Morning cash' : 'Cash at the start');

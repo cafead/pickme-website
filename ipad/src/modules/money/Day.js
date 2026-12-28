@@ -9,13 +9,13 @@ import { printHtml, sharePdf, shareText } from '../../core/out';
 import { adLabel, bsLabel, dayName, plural, rs, time, today, weekday } from '../../core/format';
 import { act, Btn, Card, Columns, Empty, IconBtn, Line, Load, Pill, Row, Screen, Section, Split, Txt } from '../../ui';
 import I from './icons';
-import { NUM, apart, dayPath, movesOf, over, startName } from './data';
+import { NUM, apart, changedAfter, dayPath, exact, movesOf, over, startName, useDay } from './data';
 import DayPick from './DayPick';
 import EntrySheet from './Entry';
 import Moves from './Moves';
 
 const Fact = ({ name, value, tone, strong }) => <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'baseline' }}><Txt t={strong ? 'strong' : 'body'} c={strong ? 'ink' : 'soft'} style={{ flex: 1 }}>{name}</Txt><Txt t="strong" c={tone || 'ink'} style={NUM}>{value}</Txt></View>;
-const minus = (n) => `− ${rs(n)}`;
+const minus = (n) => `− ${exact(n)}`;
 
 function Sales({ d }) {
   const { sum } = d; const kinds = [['dinein', 'At a table'], ['pickup', 'Taken away'], ['delivery', 'Delivered']].filter(([k]) => sum.byType[k]);
@@ -37,17 +37,17 @@ function CashMatch({ d, isToday }) {
       {list.length ? list.map((s, i) => (
         <View key={s.id} style={{ gap: S.sm }}>
           {i ? <Line /> : null}
-          <Fact name={`${startName(s)}, ${time(s.openedAt)}`} value={rs(s.float)} />
-          <Fact name="Cash from guests" value={rs(s.sales)} />
-          {s.drivers ? <Fact name="From the rider" value={rs(s.drivers)} /> : null}
+          <Fact name={`${startName(s)}, ${time(s.openedAt)}`} value={exact(s.float)} />
+          <Fact name="Cash from guests" value={exact(s.sales)} />
+          {s.drivers ? <Fact name="From the rider" value={exact(s.drivers)} /> : null}
           {s.out ? <Fact name="Spent for the cafe" value={minus(s.out)} /> : null}
           {s.deposit ? <Fact name="To the community bank" value={minus(s.deposit)} /> : null}
           {s.handed ? <Fact name="To you" value={minus(s.handed)} /> : null}
           <Line />
-          <Fact name="Should be in the drawer" value={rs(s.expected)} strong />
-          {s.closedAt ? <><Fact name={`Counted by ${s.closedBy}, ${time(s.closedAt)}`} value={rs(s.counted)} /><Pill tone={apart(s.diff) ? 'bad' : 'ok'} icon={apart(s.diff) ? I.TriangleAlert : I.Check} text={over(s.diff)} /></> : <Pill tone="warn" text={isToday ? 'Not counted yet' : 'Never counted'} />}
+          <Fact name="Should be in the drawer" value={exact(s.expected)} strong />
+          {s.closedAt ? <><Fact name={`Counted by ${s.closedBy}, ${time(s.closedAt)}`} value={exact(s.counted)} /><Pill tone={apart(s.diff) ? 'bad' : 'ok'} icon={apart(s.diff) ? I.TriangleAlert : I.Check} text={over(s.diff)} />{changedAfter(s, d) ? <Txt t="small" c="soft">An entry of this day was changed after the count. These figures are those of the count.</Txt> : null}</> : <Pill tone="warn" text={isToday ? 'Not counted yet' : 'Never counted'} />}
         </View>)) : <Txt c="soft">The drawer was not opened, so the cash cannot be matched.</Txt>}
-      {d.left !== null && d.left !== undefined ? <><Line /><Fact name="Change left in the cafe now" value={rs(d.left)} strong /></> : null}
+      {d.left !== null && d.left !== undefined ? <><Line /><Fact name="Change left in the cafe now" value={exact(d.left)} strong /></> : null}
     </Section>
   );
 }
@@ -76,7 +76,7 @@ function Sold({ d, go }) {
   );
 }
 export default function Day({ params = {}, push, back }) {
-  const [day, setDay] = useState(params.day || today()); const [move, setMove] = useState(null);
+  const [day, setDay] = useDay(params.day); const [move, setMove] = useState(null);
   const { go, width } = useNav(); const narrow = width < 700; const isToday = day === today();
   const live = useLive(dayPath(day), isToday ? 60 : 0);
   const name = `Pick Me Cafe ${day}`;
@@ -86,8 +86,8 @@ export default function Day({ params = {}, push, back }) {
     <Screen title={isToday ? 'Today' : weekday(day)} note={`${adLabel(day)}, ${bsLabel(day)}`} back={back} live={live} testID="day" actions={(
       <>
         <DayPick day={day} onChange={setDay} />
-        {narrow ? <><IconBtn icon={I.Printer} label="Print" onPress={print} /><IconBtn icon={I.FileText} label="Share as a PDF" onPress={pdf} /></> : <><Btn small icon={I.Printer} title="Print" onPress={print} testID="day-print" /><Btn small icon={I.FileText} title="PDF" onPress={pdf} testID="day-pdf" /></>}
-        <Btn small kind="main" icon={I.Share} title="Share" onPress={() => act(async () => shareText((await get(`/api/desk/summary.txt?day=${day}`)).text))} testID="day-share" />
+        {narrow ? <><IconBtn icon={I.Printer} label="Print" onPress={print} /><IconBtn icon={I.FileText} label="Share as a PDF" onPress={pdf} /></> : <><Btn icon={I.Printer} title="Print" onPress={print} testID="day-print" /><Btn icon={I.FileText} title="PDF" onPress={pdf} testID="day-pdf" /></>}
+        <Btn kind="main" icon={I.Share} title="Share" onPress={() => act(async () => shareText((await get(`/api/desk/summary.txt?day=${day}`)).text))} testID="day-share" />
       </>)}>
       <Load of={live} rows={8}>{(d) => {
         const out = movesOf({ expenses: d.expenses, deposits: d.deposits, handovers: d.handovers });
@@ -101,7 +101,7 @@ export default function Day({ params = {}, push, back }) {
                 <CashMatch d={d} isToday={isToday} />
                 {d.online.length ? <Section title="Paid online">{d.online.map((r) => <Fact key={r.payment} name={`${r.payment}, ${r.seen ? 'seen in the bank' : 'not checked'}`} value={rs(r.total)} />)}</Section> : null}
                 {d.orders.count ? <Section title="Online orders" action="Open" onAction={() => go('orders')}><Fact name={[`${d.orders.done} done`, d.orders.cancelled ? `${d.orders.cancelled} cancelled` : ''].filter(Boolean).join(', ')} value={plural(d.orders.count, 'order')} /><Fact name="Worth, without cancelled ones" value={rs(d.orders.total)} /></Section> : null}
-                {d.sum.discounts.length ? <Section title="Discounts">{d.sum.discounts.map((v, i) => <View key={`${v.no}${i}`} style={{ gap: 1 }}><Fact name={v.reason || 'No reason written'} value={rs(v.amount)} /><Txt t="small" c="faint">{v.no}, by {v.by}{v.percent ? `, ${v.percent}%` : ''}</Txt></View>)}</Section> : null}
+                {d.sum.discounts.length ? <Section title="Discounts">{d.sum.discounts.map((v, i) => <View key={`${v.no}${i}`} style={{ gap: S.xxs }}><Fact name={v.reason || 'No reason written'} value={rs(v.amount)} /><Txt t="small" c="faint">{v.no}, by {v.by}{v.percent ? `, ${v.percent}%` : ''}</Txt></View>)}</Section> : null}
               </>)} />
         );
       }}</Load>

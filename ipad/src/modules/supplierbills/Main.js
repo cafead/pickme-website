@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { shareFromServer } from '../../core/out';
 import { S } from '../../core/theme';
 import { useLive } from '../../core/live';
-import { dayName, plural } from '../../core/format';
+import { today, dayName, plural } from '../../core/format';
 import { post } from '../../core/api';
 import { useNav } from '../../nav/context';
 import { act, Btn, Columns, Empty, IconBtn, Level, Load, Pill, Rise, Row, Screen, SearchBox, Section, Seg, Txt, Icons as I } from '../../ui';
@@ -20,6 +21,7 @@ export default function Main({ params, push }) {
   useEffect(() => { const t = setTimeout(() => setFind(q.trim()), 350); return () => clearTimeout(t); }, [q]);
   useEffect(() => { if (params.tab) setTab(params.tab); }, [params.tab]);
   const top = useLive(P, 20); const other = useLive(month && !find ? `${P}?month=${month}` : null, 60); const hits = useLive(find ? `${P}?q=${encodeURIComponent(find)}` : null, 60);
+  const [busy, setBusy] = useState(false); const pictures = async () => { setBusy(true); await act(() => shareFromServer(`${P}/pictures.zip`, `Pick Me supplier bills ${today()}.zip`)); setBusy(false); };
   const d = top.data; const openBill = (id) => push('bill', { id });
   return (
     <Screen title="Supplier bills" live={top} note="What the cafe buys, what it costs, and what is still to pay"
@@ -30,6 +32,7 @@ export default function Main({ params, push }) {
         <>
           <SearchBox value={q} onChange={setQ} placeholder="Search a supplier, a thing, a bill number" />
           {find ? <Found of={hits} find={find} onOpen={openBill} /> : <Load of={month ? other : top}>{(m) => (m.count || d && d.drafts.length ? <Month d={m} claude={d && d.claude} setMonth={setMonth} onOpen={openBill} push={push} /> : <First onAdd={() => setAdding(true)} />)}</Load>}
+          {d && d.count && !find ? <Section title="Photos of the bills" note="They are not in the weekly backup by email. Keep a copy of them now and then."><Btn icon={I.Download} title="Save all photos" busy={busy} onPress={pictures} style={{ alignSelf: 'flex-start' }} testID="save-photos" /></Section> : null}
           {d && d.deleted.length && !find ? <Deleted list={d.deleted} /> : null}
         </>
       ) : tab === 'pay' ? <Load of={top}>{(x) => <ToPay d={x} onOpen={openBill} />}</Load>

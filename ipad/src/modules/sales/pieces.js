@@ -16,7 +16,7 @@ export function changeOf(now, was) {
 export function Change({ now, was, calm, t = 'small', than }) {
   const C = useC(); const { text, dir } = changeOf(now, was); const c = !dir ? 'faint' : calm ? 'soft' : dir > 0 ? 'ok' : 'bad'; const Icon = dir > 0 ? I.ArrowUp : I.ArrowDown;
   if (was === undefined || (!now && !was)) return null; // nothing to compare with
-  return <View style={{ flexDirection: 'row', gap: 3 }}>{dir ? <View style={{ flexShrink: 0, marginTop: t === 'tiny' ? 1 : 3 }}><Icon size={14} color={C[c]} strokeWidth={2.4} /></View> : null}<Txt t={t} c={c} style={{ fontWeight: '600', flexShrink: 1 }}>{than ? versus(now, was, than) : text}</Txt></View>;
+  return <View style={{ flexDirection: 'row', gap: S.xs }}>{dir ? <View style={{ flexShrink: 0, marginTop: t === 'tiny' ? 1 : 3 }}><Icon size={14} color={C[c]} strokeWidth={2.4} /></View> : null}<Txt t={t} c={c} style={{ fontWeight: '600', flexShrink: 1 }}>{than ? versus(now, was, than) : text}</Txt></View>;
 }
 // The same as a sentence: "54% more than Rs 21,445 on Sunday".
 const versus = (now, was, than) => { const { text, dir } = changeOf(now, was); return !dir ? `The same as ${than}` : /times/.test(text) ? `${text} as ${than}` : `${text} than ${than}`; };

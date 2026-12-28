@@ -6,7 +6,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { S, useC } from '../../core/theme';
 import { plural, rs, time } from '../../core/format';
 import { Txt } from '../../ui';
-import { NUM, apart, over, startName } from './data';
+import { NUM, apart, exact, over, startName } from './data';
 
 // The parts of the picture, from the server's own figures. s: the drawer (open or closed), or null when nobody opened it.
 export function partsOf(s, online, isToday) {
@@ -27,7 +27,7 @@ export function partsOf(s, online, isToday) {
   const bank = net.length ? [{ name: 'Your bank account', note: seen === net.length ? 'seen in the bank' : seen ? `${seen} of ${net.length} seen in the bank` : 'not checked yet', tone: seen === net.length ? 'ok' : '', value: net.reduce((t, r) => t + r.value, 0), strong: true }] : [];
   return { cashIn: cashIn.filter((x, i) => x.value || i === 0), cashOut, net, bank };
 }
-const SLOT = 62, THICK = 92, BAR = 8;
+const SLOT = 64, THICK = 92, THIN = 16, BAR = 8; // online money is beside the point here, so it stays a thin line
 const sum = (list) => list.reduce((t, x) => t + x.value, 0);
 // One group (cash, or online): its two columns and the ribbons between them, from `top` down.
 function place(left, right, scale, top, xs, hub) {
@@ -48,7 +48,7 @@ function place(left, right, scale, top, xs, hub) {
 function Label({ n, w, right, x }) {
   return (
     <View style={{ position: 'absolute', left: x, top: n.top, width: w, height: n.h, justifyContent: 'center', alignItems: right ? 'flex-start' : 'flex-end' }}>
-      <Txt t="strong" style={NUM} numberOfLines={1} maxFontSizeMultiplier={1.2}>{rs(n.value)}</Txt>
+      <Txt t="strong" style={NUM} numberOfLines={1} maxFontSizeMultiplier={1.2}>{exact(n.value)}</Txt>
       <Txt t="tiny" c={n.tone === 'bad' ? 'bad' : n.strong ? 'ink' : 'soft'} style={{ fontWeight: '600', textAlign: right ? 'left' : 'right' }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{n.name}</Txt>
       {n.note ? <Txt t="tiny" c={n.tone || 'faint'} style={{ textAlign: right ? 'left' : 'right' }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{n.note}</Txt> : null}
     </View>
@@ -65,13 +65,13 @@ export default function Flow({ drawer, online, isToday }) {
     const scale = THICK / Math.max(1, sum(p.cashIn), sum(p.net));
     const cash = p.cashIn.length ? place(p.cashIn, p.cashOut, scale, S.xl, xs, true) : null;
     const from = cash ? S.xl + cash.height + S.lg : 0;
-    const net = p.net.length ? place(p.net, p.bank, scale, from, xs, false) : null;
+    const net = p.net.length ? place(p.net, p.bank, Math.min(scale, THIN / Math.max(1, sum(p.net))), from, xs, false) : null;
     return { side, xs, cash, net, height: from + (net ? net.height : -S.lg) };
   }, [w, p]);
   const says = [...p.cashIn.map((x) => `${x.name} ${rs(x.value)}`), 'went into the drawer.', ...p.cashOut.map((x) => `${x.name} ${rs(x.value)}, ${x.note || ''}.`), ...p.net.map((x) => `${x.name} ${rs(x.value)} went to the bank.`)].join(' ');
-  const draw = (one, color) => (one ? (
+  const draw = (one, color, soft = 1) => (one ? (
     <React.Fragment key={color}>
-      {one.ribbons.map((r) => <Path key={r.key} d={r.d} fill={r.tone === 'bad' ? C.bad : color} fillOpacity={C.dark ? 0.32 : 0.24} />)}
+      {one.ribbons.map((r) => <Path key={r.key} d={r.d} fill={r.tone === 'bad' ? C.bad : color} fillOpacity={(C.dark ? 0.32 : 0.24) * soft} />)}
       {[...one.L.map((n) => [n, g.xs[0] - BAR]), ...one.R.map((n) => [n, g.xs[3]])].map(([n, x]) => <Rect key={`${n.name}${x}`} x={x} y={n.mid - Math.max(n.t, 3) / 2} width={BAR} height={Math.max(n.t, 3)} rx={3} fill={n.value ? (n.tone === 'bad' && n.name === 'Not written down' ? C.bad : color) : C.line} />)}
       {one.hub ? <Rect x={g.xs[1]} y={one.hub.y} width={BAR} height={one.hub.h} rx={3} fill={color} /> : null}
     </React.Fragment>) : null);
@@ -79,7 +79,7 @@ export default function Flow({ drawer, online, isToday }) {
     <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} accessible accessibilityRole="image" accessibilityLabel={says} testID="flow">
       {g ? (
         <View style={{ height: g.height }}>
-          <Svg width={w} height={g.height}>{draw(g.cash, C.gold)}{draw(g.net, C.blue)}</Svg>
+          <Svg width={w} height={g.height}>{draw(g.cash, C.gold)}{draw(g.net, C.blue, 0.7)}</Svg>
           {g.cash ? <Txt t="tiny" c="goldText" center style={{ position: 'absolute', left: w / 2 - 80, width: 160, top: g.cash.hub.y - 22, fontWeight: '600' }} maxFontSizeMultiplier={1.2}>The drawer</Txt> : null}
           {[g.cash, g.net].filter(Boolean).map((one, i) => <React.Fragment key={i}>{one.L.map((n) => <Label key={n.name} n={n} w={g.side} x={0} />)}{one.R.map((n) => <Label key={n.name} n={n} w={g.side} x={w - g.side} right />)}</React.Fragment>)}
         </View>

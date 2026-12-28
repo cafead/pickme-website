@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { S, T, useC } from '../../core/theme';
 import { rs } from '../../core/format';
 import { done } from '../../core/haptic';
-import { Chips, Field, Line, Press, Row, Sheet, toast, Txt, Icons as I } from '../../ui';
+import { ask, Chips, Field, Line, Press, Row, Sheet, toast, Txt, Icons as I } from '../../ui';
 import { amount, arrived, askFor, counted, leftText, n2, saveItem, setCount, toNum, toRs, units, usedOne } from './data';
 import { groupIcon, groupsOf } from './groups';
 import { Jar } from './Jar';
@@ -27,6 +27,7 @@ export function AmountSheet({ job, onClose }) {
     const cash = paid.trim() ? toRs(paid) : 0;
     if (n === null || (kind !== 'set' && n <= 0)) { setBad({ v: kind === 'set' ? 'Type how much is left, 0 when it is finished.' : 'Type an amount above 0.' }); return; }
     if (cash === null) { setBad({ paid: 'Type the money as a number, or leave it empty.' }); return; }
+    if (kind === 'use' && counted(item) && n > now && !await ask(`There ${now > 0 && now <= 1 ? 'was' : 'were'} only ${n2(now)}`, `${item.name}: by the last count there ${now > 0 && now <= 1 ? 'was' : 'were'} ${amount(now, item.unit)}. Save it as 0?`, 'Save as 0', { no: 'Change the amount' })) return;
     setBusy(true);
     const ok = kind === 'use' ? await usedOne(item, n) : kind === 'arrived' ? await arrived(item, n, cash) : await setCount(item, n);
     setBusy(false);
@@ -58,12 +59,13 @@ export function EditSheet({ job, data, onClose, onAdded }) {
   const groups = groupsOf(data.items).map((g) => g.name); const places = [...new Set(data.items.map((i) => i.where).filter(Boolean))].slice(0, 8);
   const save = async () => {
     const e = {};
+    if (!f.group.trim()) e.group = own ? 'Write a name for the group.' : 'Choose a group, so it is easy to find.';
     if (!f.name.trim()) e.name = 'Write what it is, for example Oat milk.';
     ['left', 'low', 'buy'].forEach((k) => { if (f[k].trim() && toNum(f[k]) === null) e[k] = 'Type a number.'; });
     if (Object.keys(e).length) { setBad(e); return; }
     setBusy(true);
     const { left, ...rest } = f; const num = (t) => (t.trim() ? toNum(t) : '');
-    const r = await saveItem(job.item ? job.item.id : '', { ...rest, name: f.name.trim(), group: f.group.trim() || 'Other', low: num(f.low), buy: num(f.buy), ...(job.item || !left.trim() ? {} : { left: toNum(left) }) });
+    const r = await saveItem(job.item ? job.item.id : '', { ...rest, name: f.name.trim(), group: f.group.trim(), low: num(f.low), buy: num(f.buy), ...(job.item || !left.trim() ? {} : { left: toNum(left) }) });
     setBusy(false);
     if (!r) return;
     onClose(); if (r.added && onAdded) onAdded(r.added);
@@ -76,6 +78,7 @@ export function EditSheet({ job, data, onClose, onAdded }) {
       <View style={{ gap: S.sm }}>
         <Txt t="small" c="soft" style={{ fontWeight: '600' }}>Group</Txt>
         <Chips options={[...groups.map((g) => [g, g]), ['', 'A new group']]} value={own ? '' : f.group || 'none'} onChange={(g) => { setOwn(!g); put('group')(g); }} />
+        {bad.group ? <Txt t="small" c="bad">{bad.group}</Txt> : null}
         {own ? <Field label="Name of the new group" value={f.group} onChangeText={put('group')} maxLength={40} autoFocus placeholder="Garden" /> : null}
       </View>
       {job.item ? null : <Field label={`In the cafe now (${many})`} value={f.left} onChangeText={put('left')} error={bad.left} keyboardType="decimal-pad" hint="You can also count it later." testID="sup-left" />}

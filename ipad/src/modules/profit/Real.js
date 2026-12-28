@@ -11,7 +11,7 @@ import { DayProfit, Steps } from './graphs';
 
 export default function Real({ push, setTab, onPath }) {
   const [by, setBy] = useState('day');
-  const [at, setAt] = useState(today());
+  const [day, setAt] = useState(''); const at = day || today(); // '' = today, also after midnight
   const path = `${API}/report?by=${by}&at=${at}`; const live = useLive(path, 60);
   useEffect(() => onPath(path), [path, onPath]);
   const { data: d, old } = useKept(live);
@@ -24,9 +24,9 @@ export default function Real({ push, setTab, onPath }) {
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <IconBtn icon={I.ChevronLeft} label={`The ${by} before`} disabled={!d || (d.first && d.from <= d.first)} onPress={() => setAt(addDays(d.from, -1))} testID="before" />
           <Txt t="strong" center style={{ minWidth: 150 }}>{name}</Txt>
-          <IconBtn icon={I.ChevronRight} label={`The ${by} after`} disabled={last} onPress={() => setAt([addDays(d.to, 1), d.today].sort()[0])} testID="after" />
+          <IconBtn icon={I.ChevronRight} label={`The ${by} after`} disabled={last} onPress={() => setAt(addDays(d.to, 1) >= d.today ? '' : addDays(d.to, 1))} testID="after" />
         </View>
-        {(d ? last : at === today()) ? null : <Btn kind="quiet" small title={by === 'day' ? 'Go to today' : `Go to this ${by}`} onPress={() => setAt(today())} />}
+        {(d ? last : at === today()) ? null : <Btn kind="quiet" small title={by === 'day' ? 'Go to today' : `Go to this ${by}`} onPress={() => setAt('')} />}
       </View>
       {!d ? <Card><Load of={live} rows={5}>{() => null}</Load></Card> : (
         <View style={{ gap: S.lg, opacity: old ? 0.6 : 1 }}>
@@ -34,7 +34,7 @@ export default function Real({ push, setTab, onPath }) {
           <Answer d={d} by={d.by} />
           {d.ready.costs && d.ready.recipes ? <First d={d} setTab={setTab} /> : null}
           <Columns
-            left={<><Section title="Day by day" note="Up is profit, down is loss. Press a day to open it."><DayProfit days={d.graph} on={d.by === 'day' ? d.from : null} onPick={(day) => { setBy('day'); setAt(day); }} /></Section><Taken d={d} setTab={setTab} /></>}
+            left={<><Section title="Day by day" note={d.ready.costs > 0 && d.ready.recipes > 0 ? 'Up is profit, down is loss. Press a day to open it.' : 'What was left of the sales, before the missing costs. Press a day to open it.'}><DayProfit sure={d.ready.costs > 0 && d.ready.recipes > 0} days={d.graph} on={d.by === 'day' ? d.from : null} onPick={(day) => { setBy('day'); setAt(day); }} /></Section><Taken d={d} setTab={setTab} /></>}
             right={<><Sure d={d} push={push} setTab={setTab} /><Even d={d} setTab={setTab} /></>} />
         </View>)}
     </>
@@ -56,7 +56,7 @@ function First({ d, setTab }) {
 }
 
 const HOW = [
-  ['Sales', 'Every paid bill on the day it was paid, and paid orders without a bill, after discounts and points. The same total as on the Sales page. Delivery charges are in it.'],
+  ['Sales', 'Every paid bill on the day it was paid, and orders without a bill, also those still open and not paid yet, after discounts and points. The same total as on the Sales page. Delivery charges are in it.'],
   ['Ingredients', 'What the recipes say went into everything that was sold, at the price of that day. Dishes without a recipe are estimated at your average, or left out when you switch that off. Extras that a guest adds to a drink have no cost yet.'],
   ['Monthly costs', 'Wages, rent and the others, shared out over the days of the month. Each day carries its part, also a day with no sales.'],
   ['Other expenses', 'What was written as an expense in Billing and is neither an ingredient nor a monthly cost. It counts on the day it was paid.'],
@@ -74,8 +74,9 @@ function Answer({ d, by }) {
     { id: 'food', name: 'Ingredients', value: s.food, kind: 'less', about: parts },
     { id: 'fixed', name: 'Monthly costs', value: s.fixed, kind: 'less', about: d.fixed.length ? d.fixed.slice(0, 4).map((c) => `${c.name} ${money(c.amount)}`).join(', ') + (d.fixed.length > 4 ? ` and ${d.fixed.length - 4} more` : '') : 'No wages or rent written yet' },
     { id: 'other', name: 'Other expenses', value: s.other, kind: 'less', about: d.others.length ? d.others.slice(0, 3).map((e) => `${e.what} ${money(e.amount)}`).join(', ') + (d.others.length > 3 ? ' and more' : '') : 'Nothing else was spent' },
-    { id: 'profit', name: !sure ? 'Left so far' : loss ? 'Loss' : 'Profit', value: s.profit, kind: 'end', about: s.sales > 0 ? `${money(s.profit)} is ${percent((s.profit / s.sales) * 100)} of the sales` : 'No sales' },
+    { id: 'profit', name: !sure ? 'Left so far' : loss ? 'Loss' : 'Profit', value: s.profit, kind: 'end', calm: !sure, about: s.sales > 0 ? `${money(s.profit)} is ${percent((s.profit / s.sales) * 100)} of the sales` : 'No sales' },
   ];
+  const none = steps.filter((x) => x.kind === 'less' && !x.value).map((x) => (x.id === 'food' ? 'No ingredients are taken off yet' : x.about));
   return (
     <Card pad={S.xl} style={{ gap: S.lg }} testID="answer">
       <View>
@@ -86,7 +87,8 @@ function Answer({ d, by }) {
         </View>
         {now && by === 'day' && s.fixed > 0 ? <Txt t="small" c="faint" style={{ marginTop: S.xs }}>The whole day of wages and rent is already taken off, so the figure starts below zero and climbs with each sale.</Txt> : null}
       </View>
-      <Steps steps={steps} hint="Press a bar to see what is in it" />
+      <Steps steps={steps.filter((x) => x.kind !== 'less' || x.value)} hint="Press a bar to see what is in it" />
+      {none.length ? <Txt t="small" c="faint" center>{none.join('. ')}.</Txt> : null}
     </Card>
   );
 }
@@ -104,7 +106,7 @@ function Sure({ d, push, setTab }) {
       {s.bought ? null : <Toggle last title="Estimate what has no recipe" value={s.estimate} onChange={flip} />}
       {s.missing.length ? <View><Line /><Txt t="small" c="soft" style={{ fontWeight: '600', paddingTop: S.md }}>Would make it surer</Txt>{s.missing.slice(0, 5).map((m, i, a) => <Row key={`${m.key}${m.name}`} last={i === a.length - 1} title={full(m)} sub={m.menu ? `${plural(m.qty, 'sold', 'sold')}, ${money(m.money)}` : `${money(m.money)}, typed by hand at the counter`} onPress={m.menu ? () => push('dish', { key: m.key }) : undefined} />)}</View> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>{s.missing.length > 5 ? <Btn small title="See all dishes" onPress={() => setTab('dishes')} /> : null}<Btn small title="How it is worked out" onPress={() => setHow(true)} testID="how" /></View>
-      <Sheet open={how} onClose={() => setHow(false)} title="How it is worked out">{HOW.map(([name, text]) => <View key={name} style={{ gap: 2 }}><Txt t="strong">{name}</Txt><Txt c="soft">{text}</Txt></View>)}</Sheet>
+      <Sheet open={how} onClose={() => setHow(false)} title="How it is worked out">{HOW.map(([name, text]) => <View key={name} style={{ gap: S.xxs }}><Txt t="strong">{name}</Txt><Txt c="soft">{text}</Txt></View>)}</Sheet>
     </Section>
   );
 }
@@ -117,7 +119,7 @@ function Even({ d, setTab }) {
   return (
     <Section title="From when a day earns" testID="even">
       <View><Txt t="figure">{money(d.even.sales)}</Txt><Txt t="small" c="soft">of sales in a day pay for the ingredients and for {money(d.even.fixed)} of wages, rent and the like. Everything above it is profit.</Txt></View>
-      <View style={{ gap: 6, borderRadius: R.md, backgroundColor: C.sunk, padding: S.md }}><Txt t="small" style={{ fontWeight: '600' }}>{dayName(today0.day)}: {money(today0.sales)}{ok ? ', it is paid for' : `, ${money(d.even.sales - today0.sales)} to go`}</Txt><View style={{ backgroundColor: C.card, borderRadius: 3 }}><Level value={today0.sales / d.even.sales} tone={ok ? 'ok' : 'gold'} /></View></View>
+      <View style={{ gap: S.sm, borderRadius: R.md, backgroundColor: C.sunk, padding: S.md }}><Txt t="small" style={{ fontWeight: '600' }}>{dayName(today0.day)}: {money(today0.sales)}{ok ? ', it is paid for' : `, ${money(d.even.sales - today0.sales)} to go`}</Txt><View style={{ backgroundColor: C.card, borderRadius: R.xs }}><Level value={today0.sales / d.even.sales} tone={ok ? 'ok' : 'gold'} /></View></View>
       <Btn small title="Change the monthly costs" onPress={() => setTab('costs')} style={{ alignSelf: 'flex-start' }} />
     </Section>
   );

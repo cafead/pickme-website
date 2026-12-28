@@ -36,8 +36,8 @@ export default function Bill({ params, push, back }) {
   const draft = b && b.status === 'draft'; const claude = (setup.data && setup.data.claude) || {}; const can = claude.on && !claude.usedUp;
   const actions = !b || b.deletedAt ? null : (
     <>
-      {draft && fresh && !b.reading && b.files.length && can && b.lines.length ? <Btn small icon={I.RefreshCw} title="Read again more carefully" onPress={() => again(true)} testID="read-careful" /> : null}
-      {b.status === 'saved' && !correct ? <Btn small icon={I.Pencil} title="Correct the bill" onPress={() => setCorrect(true)} disabled={!fresh} testID="bill-correct" /> : null}
+      {draft && fresh && !b.reading && b.files.length && can && b.lines.length ? <Btn icon={I.RefreshCw} title="Read again" label="Read again more carefully" onPress={() => again(true)} testID="read-careful" /> : null}
+      {b.status === 'saved' && !correct ? <Btn icon={I.Pencil} title="Correct the bill" onPress={() => setCorrect(true)} disabled={!fresh} testID="bill-correct" /> : null}
       {correct ? null : <IconBtn icon={I.Trash2} label="Delete the bill" onPress={trash} testID="bill-delete" />}
     </>
   );

@@ -1,7 +1,7 @@
 // "Needs you": everything about money that waits for a person. The box is there only while something waits.
 import React from 'react';
 import { View } from 'react-native';
-import { S, useC } from '../../core/theme';
+import { S, R, useC } from '../../core/theme';
 import { post } from '../../core/api';
 import { plural, rs, time } from '../../core/format';
 import { useLive } from '../../core/live';
@@ -14,7 +14,7 @@ function Item({ icon: Icon, tone = 'gold', title, text, children }) {
   const [bg, fg] = { gold: [C.goldSoft, C.goldText], warn: [C.warnSoft, C.warn], bad: [C.badSoft, C.bad] }[tone];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.md, paddingVertical: S.sm }}>
-      <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Icon size={18} color={fg} strokeWidth={1.9} /></View>
+      <View style={{ width: 36, height: 36, borderRadius: R.sm, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Icon size={18} color={fg} strokeWidth={1.9} /></View>
       <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 230 }}><Txt t="strong">{title}</Txt>{text ? <Txt t="small" c="soft">{text}</Txt> : null}</View>
       <View style={{ flexDirection: 'row', gap: S.sm, flexWrap: 'wrap' }}>{children}</View>
     </View>

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { S, useC } from '../../core/theme';
 import { ago, plural } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { Btn, Card, Chips, Columns, Empty, Load, Press, Row, Screen, Section, Txt, Icons as I } from '../../ui';
+import { Btn, Chips, Columns, Empty, Load, Press, Row, Screen, Section, Txt, Icons as I } from '../../ui';
 import { amount, leftText, mark, shopping, stateOf, usePerson, useSupplies } from './data';
 import { AmountSheet, EditSheet, NeedSheet } from './Sheets';
 import { SendList } from './SendList';
@@ -24,7 +24,7 @@ function Thing({ r, last, onArrived, onAdd, push }) {
       {i && need && !['low', 'out'].includes(stateOf(i)) ? <Btn small title="Not needed" label={`${r.name} is no longer needed`} onPress={() => mark(r, 'done', `${r.name} is off the list`)} /> : null}
     </View>
   );
-  const text = <View style={{ flex: 1, gap: 1 }}><Txt t="strong" numberOfLines={2}>{r.name}</Txt><Txt t="small" c={i ? { out: 'bad', low: 'warn' }[stateOf(i)] || 'soft' : 'soft'}>{i && i.buy ? <Txt t="small" c="goldText" style={{ fontWeight: '600' }}>{`Buy ${amount(i.buy, i.unit)}. `}</Txt> : null}{why}</Txt>{need && need.note ? <Txt t="small" c="soft">{need.note}</Txt> : null}</View>;
+  const text = <View style={{ flex: 1, gap: S.xxs }}><Txt t="strong" numberOfLines={2}>{r.name}</Txt><Txt t="small" c={i ? { out: 'bad', low: 'warn' }[stateOf(i)] || 'soft' : 'soft'}>{i && i.buy ? <Txt t="small" c="goldText" style={{ fontWeight: '600' }}>{`Buy ${amount(i.buy, i.unit)}. `}</Txt> : null}{why}</Txt>{need && need.note ? <Txt t="small" c="soft">{need.note}</Txt> : null}</View>;
   const st = { flexDirection: 'row', alignItems: 'center', gap: S.md };
   return (
     <View style={{ ...(side ? st : {}), gap: S.sm, paddingVertical: S.md, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: C.line }}>

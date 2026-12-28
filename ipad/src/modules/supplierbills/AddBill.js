@@ -2,18 +2,18 @@
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { post, upload } from '../../core/api';
 import { blobOf, choosePhoto } from '../../core/photo';
 import { newId } from '../../core/format';
-import { ask, Btn, Card, Press, Sheet, toast, Txt, Icons as I } from '../../ui';
+import { Notice, ask, Btn, Card, Press, Sheet, toast, Txt, Icons as I } from '../../ui';
 import { P, billPath, refreshAll } from './data';
 import { Thumb } from './Viewer';
 
 const MAX = 8;
 function Way({ icon: Icon, title, text, onPress, testID }) {
   const C = useC();
-  return <Press still onPress={onPress} label={`${title}. ${text}`} testID={testID} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 64 }}><View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' }}><Icon size={22} color={C.goldText} strokeWidth={1.8} /></View><View style={{ flex: 1 }}><Txt t="strong">{title}</Txt><Txt t="small" c="soft">{text}</Txt></View><I.ChevronRight size={18} color={C.faint} /></Press>;
+  return <Press still onPress={onPress} label={`${title}. ${text}`} testID={testID} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 64 }}><View style={{ width: 44, height: 44, borderRadius: R.md, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' }}><Icon size={22} color={C.goldText} strokeWidth={1.8} /></View><View style={{ flex: 1 }}><Txt t="strong">{title}</Txt><Txt t="small" c="soft">{text}</Txt></View><I.ChevronRight size={18} color={C.faint} /></Press>;
 }
 
 // claude: { on, usedUp }. onOpen(id) opens the new bill.
@@ -44,7 +44,7 @@ export default function AddBill({ open, onClose, claude, onOpen }) {
   };
   return (
     <Sheet open={open} title="Add a supplier bill" onClose={close} action={pages.length ? (reads ? 'Read the bill' : 'Go on') : undefined} onAction={go} busy={Boolean(busy)}>
-      {claude && !reads ? <Card style={{ gap: S.xs }}><Txt t="strong">{claude.usedUp ? 'This month\'s Claude limit is used up' : 'Claude is not switched on yet'}</Txt><Txt t="small" c="soft">So the bill is not read by itself. Add its photo and write the figures beside it.</Txt></Card> : null}
+      {claude && !reads ? <Notice title={claude.usedUp ? 'This month\'s Claude limit is used up' : 'Claude is not switched on yet'} text={`The bill is not read by itself. Add its photo and write the figures beside it.${claude.usedUp ? '' : ' Dipendra has to switch it on.'}`} /> : null}
       {pages.length ? (
         <Card style={{ gap: S.lg }}>
           <Txt t="strong">{busy || (pages.length === 1 ? 'One page' : `${pages.length} pages`)}</Txt>

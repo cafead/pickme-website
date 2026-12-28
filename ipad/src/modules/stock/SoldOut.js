@@ -46,14 +46,15 @@ export function SoldOut({ live, onCounts }) {
   const [q, setQ] = useState('');
   return (
     <Load of={live} rows={6}>{(d) => {
-      const out = d.all.filter((i) => i.out); const hit = (i) => !q.trim() || i.name.toLowerCase().includes(q.trim().toLowerCase());
+      const out = d.all.filter((i) => i.out); const zero = d.all.filter((i) => i.zero); const hit = (i) => !q.trim() || i.name.toLowerCase().includes(q.trim().toLowerCase());
       const groups = d.groups.map((g) => ({ ...g, items: g.items.filter(hit) })).filter((g) => g.items.length);
       return (
         <>
           {d.on ? null : <Card style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.lg }}><View style={{ flex: 1, minWidth: 240 }}><Txt t="strong">Sold out today is switched off</Txt><Txt t="small" c="soft">What is marked here is not shown to customers until it is on again.</Txt></View><Btn title="Switch it on" onPress={() => act(() => saveContent((c) => { c.features = { ...c.features, soldOut: true }; }, 'Sold out today switched on'), 'Sold out today is on')} /></Card>}
-          <Section title={out.length ? `${plural(out.length, 'item')} sold out` : 'Everything is on the menu'} note={out.length ? 'They come back by themselves tomorrow morning. Press one to bring it back now.' : 'Press an item below when it runs out. Customers can no longer order it today.'} testID="sold-now">
+          <Section title={out.length ? `${plural(out.length, 'item')} sold out` : zero.length ? 'Nothing is marked by hand' : 'Everything is on the menu'} note={out.length ? 'They come back by themselves tomorrow morning. Press one to bring it back now.' : 'Press an item below when it runs out. Customers can no longer order it today.'} testID="sold-now">
             {out.length ? <Grid min={220} gap={S.sm}>{out.map((i) => <Tile key={i.id} i={i} />)}</Grid> : null}
           </Section>
+          {zero.length ? <Section title={`${plural(zero.length, 'item')} at 0 in the count`} note="Customers cannot order them either. Press one to change its count." testID="zero-now"><Grid min={220} gap={S.sm}>{zero.map((i) => <Tile key={i.id} i={i} onCounts={onCounts} />)}</Grid></Section> : null}
           <SearchBox value={q} onChange={setQ} placeholder="Find an item on the menu" />
           {groups.length ? groups.map((g) => <Section key={g.id} title={g.name}><Grid min={220} gap={S.sm}>{g.items.map((i) => <Tile key={i.id} i={i} onCounts={onCounts} />)}</Grid></Section>)
             : <Empty icon={I.Search} title={`Nothing on the menu is called "${q.trim()}"`} text="Try fewer letters." action="Clear the search" onAction={() => setQ('')} />}

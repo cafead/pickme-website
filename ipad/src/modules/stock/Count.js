@@ -67,6 +67,8 @@ function Now({ i, done, onNext, onSkip, last }) {
   const C = useC();
   const [v, setV] = useState(counted(i) ? n2(i.left) : ''); const [typed, setTyped] = useState(false);
   const n = toNum(v); const whole = Boolean(i.menu);
+  // The next card stands where the last one was: a second quick tap on Save must not count it unseen.
+  const born = useRef(Date.now()); const calm = (f) => () => { if (Date.now() - born.current > 600) f(); };
   const press = (k) => { tick(); setTyped(true); setV((o) => { const was = typed || k === 'x' ? o : ''; if (k === 'x') return o.slice(0, -1); if (k === '.') return whole || was.includes('.') ? was : `${was || '0'}.`; const s = was === '0' ? k : was + k; return s.length > 6 || /\.\d{3}/.test(s) ? was : s; }); };
   const step = (by) => { tick(); setTyped(true); setV(n2(Math.max(0, (n || 0) + by))); };
   const seen = n === null ? { ...i, left: null } : { ...i, left: n }; const state = stateOf(seen);
@@ -87,8 +89,8 @@ function Now({ i, done, onNext, onSkip, last }) {
         {KEYS.map((k) => (k === '.' && whole ? <View key={k} style={{ width: 98 }} /> : <Press key={k} onPress={() => press(k)} label={k === 'x' ? 'Take the last figure off' : k === '.' ? 'Point' : k} testID={`key-${k}`} style={{ width: 98, height: 54, borderRadius: R.md, backgroundColor: C.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}>{k === 'x' ? <Delete size={22} color={C.soft} /> : <Txt style={[T.figure, { color: C.ink }]} maxFontSizeMultiplier={1.2}>{k}</Txt>}</Press>))}
       </View>
       <View style={{ flexDirection: 'row', gap: S.md }}>
-        <Btn title="Skip" onPress={onSkip} style={{ flex: 1, minHeight: 56 }} testID="skip" />
-        <Btn kind="main" icon={last ? I.Check : I.ArrowRight} title={last ? 'Save, that was the last' : n !== null && counted(i) && n === i.left && !typed ? 'Still right, next' : 'Save, next'} disabled={n === null} onPress={() => onNext(n)} style={{ flex: 2, minHeight: 56 }} testID="next" />
+        <Btn title="Skip" onPress={calm(onSkip)} style={{ flex: 1, minHeight: 56 }} testID="skip" />
+        <Btn kind="main" icon={last ? I.Check : I.ArrowRight} title={last ? 'Save, that was the last' : n !== null && counted(i) && n === i.left && !typed ? 'Still right, next' : 'Save, next'} disabled={n === null} onPress={calm(() => onNext(n))} style={{ flex: 2, minHeight: 56 }} testID="next" />
       </View>
     </Card>
   );

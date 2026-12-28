@@ -11,7 +11,7 @@ import { daysCsv, itemsCsv, partsCsv } from './csv';
 import { byFor, group } from './group';
 import { query, SOURCES } from './ItemDetail';
 import { ItemLine } from './Items';
-import { PeriodBar, nepaliText, spanText, useHeld, usePeriod } from './period';
+import { DatesBtn, PeriodBar, nepaliText, spanText, useHeld, usePeriod } from './period';
 import { Change, Figure, Shares, WideBars } from './pieces';
 import { ReadOut, Trend } from './Trend';
 import { WeekMap } from './Week';
@@ -26,12 +26,9 @@ export default function Sales({ params, push }) {
   const choices = against(period.days); const vs = choices.some(([v]) => v === pick) ? pick : 'before'; const q = { from: period.from, to: period.to, vs };
   const live = useHeld(useLive(`/api/admin/sales?${query(q)}`, period.to === period.today ? 60 : 600));
   return (
-    <Screen title="Sales" note={[spanText(period.from, period.to), nepaliText(period.from, period.to)].filter(Boolean).join(', ')} live={live} actions={<Btn title="Share" icon={I.Share} disabled={!live.data || live.old} onPress={() => setShare(true)} testID="share" />}>
-      <View style={{ gap: S.md }}>
-        <PeriodBar period={period} ids={['today', 'yesterday', 'week', 'month', 'year', 'nepali']} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}><Txt t="small" c="soft">Compared with</Txt><Seg small options={choices} value={vs} onChange={setPick} /></View>
-      </View>
-      <Load of={live} rows={8}>{(d) => <View style={{ gap: S.lg, opacity: live.old ? 0.45 : 1 }} pointerEvents={live.old ? 'none' : 'auto'}><Body d={d} q={q} period={period} push={push} /></View>}</Load>
+    <Screen title="Sales" note={[spanText(period.from, period.to), nepaliText(period.from, period.to)].filter(Boolean).join(', ')} live={live} actions={<><DatesBtn period={period} /><Btn title="Share" icon={I.Share} disabled={!live.data || live.old} onPress={() => setShare(true)} testID="share" /></>}>
+      <PeriodBar period={period} ids={['today', 'yesterday', 'week', 'month', 'year', 'nepali']} dates={false} />
+      <Load of={live} rows={8}>{(d) => <View style={{ gap: S.lg, opacity: live.old ? 0.45 : 1 }} pointerEvents={live.old ? 'none' : 'auto'}><Body d={d} q={q} period={period} push={push} choices={choices} setVs={setPick} /></View>}</Load>
       <ShareSheet open={share} onClose={() => setShare(false)} d={live.data} />
     </Screen>
   );
@@ -40,13 +37,13 @@ export default function Sales({ params, push }) {
 const partsOf = (d, field, names) => d.now[field].map((p) => ({ ...p, name: names ? names[p.key] || p.key : p.key, was: d.was.orders ? (d.was[field].find((o) => o.key === p.key) || {}).total || 0 : undefined }));
 const typesOf = (d) => partsOf(d, 'byType', TYPES); const sourcesOf = (d) => partsOf(d, 'bySource', SOURCES).filter((p) => p.key !== 'phone' || p.orders || p.was); const paymentsOf = (d) => partsOf(d, 'byPayment');
 
-function Body({ d, q, period, push }) {
+function Body({ d, q, period, push, choices, setVs }) {
   const { go } = useNav(); const { now } = d; const was = d.was.orders ? d.was : {}; const goods = d.items.filter((i) => i.qty); const unsold = d.items.filter((i) => i.live && !i.qty).length;
   const items = (key) => push(key ? 'item' : 'items', { ...q, key });
   if (!now.orders && !d.was.orders) return <Card><Empty icon={I.ChartLine} title={d.from === d.to ? 'No sales on this day' : 'No sales in these days'} text="Paid bills and online orders are counted here by themselves. Choose other days to see earlier sales." action="Show the last 30 days" onAction={() => period.choose('month')} /></Card>;
   return (
     <>
-      <Rise><Sold d={d} period={period} /></Rise>
+      <Rise><Sold d={d} period={period} beside={<View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}><Txt t="small" c="soft">Compared with</Txt><Seg small options={choices} value={q.vs} onChange={setVs} /></View>} /></Rise>
       <Rise n={1}>
         <Card>
           <Grid min={150} gap={S.lg}>
@@ -65,7 +62,7 @@ function Body({ d, q, period, push }) {
         left={(
           <>
             <Section title="Best sellers" note={unsold ? `${plural(unsold, 'item')} on the menu sold nothing` : 'Everything on the menu sold'} action="All items" onAction={() => items()} bleed gap={S.sm}>
-              {goods.length ? <View>{goods.slice(0, 8).map((i, k) => <ItemLine key={i.key} i={i} by="qty" compare={d.was.orders > 0} top={goods[0].qty} onPress={() => items(i.key)} last={k === Math.min(8, goods.length) - 1} />)}</View> : <Empty icon={I.Utensils} title="Nothing sold yet" text="The first bill of these days starts this list." />}
+              {goods.length ? <View>{goods.slice(0, 8).map((i, k) => <ItemLine key={i.key} i={i} by="qty" best={k === 0} compare={d.was.orders > 0} top={goods[0].qty} onPress={() => items(i.key)} last={k === Math.min(8, goods.length) - 1} />)}</View> : <Empty icon={I.Utensils} title="Nothing sold yet" text="The first bill of these days starts this list." />}
             </Section>
             <Section title="Menu sections" note="Before discounts"><Shares unit="item" parts={d.sections.map((s) => ({ key: s.name, name: s.name, orders: s.qty, total: s.total, was: d.was.orders ? s.wasTotal : undefined }))} /></Section>
           </>
@@ -87,7 +84,7 @@ function Body({ d, q, period, push }) {
 
 const END = { alignSelf: 'flex-end' };
 // The money of these days, and its graph: through the day for one day, over the days for more.
-function Sold({ d, period }) {
+function Sold({ d, period, beside }) {
   const { now, was } = d; const one = d.days === 1; const [view, setView] = useState('line'); const [by, setBy] = useState(''); const [day, setDay] = useState('');
   const use = by || byFor(d.days); const rows = useMemo(() => group({ from: d.from, to: d.to, days: now.days, wasFrom: was.from, wasDays: was.days, by: use }), [d, use, now, was]);
   const live = d.to === d.today; const wasName = one ? dayName(was.from) : spanText(was.from, was.to); const nowName = one ? dayName(d.from) : 'These days';
@@ -107,6 +104,7 @@ function Sold({ d, period }) {
           {units.length ? <Seg small style={END} value={use} onChange={(v) => { setBy(v); setDay(''); }} options={units} /> : null}
         </View>
       </View>
+      {beside}
       {view === 'line' && one ? <><ReadOut nowName={nowName} wasName={wasName} /><SalesCurve today={now.hourTotals} before={was.wholeHours || was.hourTotals} now={live ? hourNow() : null} todayName={nowName} beforeName={wasName} /></> : null}
       {view === 'line' && !one ? <Trend points={rows} nowName={nowName} wasName={was.orders ? wasName : ''} onPick={setDay} /> : null}
       {view === 'bars' ? <WideBars height={210} on={one ? now.hourTotals.indexOf(Math.max(...now.hourTotals)) : day} rows={one ? hours : rows.map((r) => ({ ...r, more: [['transparent', 'Sales', num(r.orders)], ...(was.orders ? [['transparent', 'Before', rs(r.was)]] : [])] }))} onPick={one ? undefined : setDay} name={one ? 'Sales by hour' : 'Sales over these days'} /> : null}

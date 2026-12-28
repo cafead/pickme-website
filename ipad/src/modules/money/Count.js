@@ -8,7 +8,7 @@ import { done, tick } from '../../core/haptic';
 import { rs } from '../../core/format';
 import { useLive } from '../../core/live';
 import { act, ask, Btn, Field, IconBtn, Line, Pill, Seg, Sheet, Txt, Icons as I } from '../../ui';
-import { CASH, DUTIES, NUM, RIDER, amountOf, apart, dropDraft, over, reload, useDraft } from './data';
+import { CASH, DUTIES, NUM, RIDER, amountOf, apart, dropDraft, exact, over, reload, useDraft } from './data';
 
 const NOTES = [1000, 500, 100, 50, 20, 10, 5];
 const BLANK = { how: 'notes', n: {}, coins: '', total: '' };
@@ -37,10 +37,10 @@ function Total({ total, should, evening }) {
     <View style={{ backgroundColor: C.card, borderRadius: R.lg, padding: S.lg, gap: S.xs }} accessibilityLiveRegion="polite">
       <Txt t="small" c="soft">Counted</Txt>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}>
-        <Txt style={[T.hero, { color: total === null ? C.faint : C.ink }]} maxFontSizeMultiplier={1.2} testID="count-total">{total === null ? 'Rs 0' : rs(total)}</Txt>
+        <Txt style={[T.hero, { color: total === null ? C.faint : C.ink }]} maxFontSizeMultiplier={1.2} testID="count-total">{total === null ? 'Rs 0' : exact(total)}</Txt>
         {diff !== null ? <Pill tone={apart(diff) ? 'bad' : 'ok'} icon={apart(diff) ? I.TriangleAlert : I.Check} text={over(diff)} style={{ alignSelf: 'center' }} /> : null}
       </View>
-      {should !== null ? <Txt t="small" c="soft">{evening ? `The app expects ${rs(should)}` : `The last count left ${rs(should)}`}</Txt> : null}
+      {should !== null ? <Txt t="small" c="soft">{evening ? `The app expects ${exact(should)}` : `The last count left ${exact(should)}`}</Txt> : null}
     </View>
   );
 }
@@ -96,7 +96,7 @@ function Result({ end, evening, onClose, onNext }) {
   const off = apart(end.diff);
   return (
     <View style={{ gap: S.lg, alignItems: 'center', paddingVertical: S.lg }}>
-      <View style={{ width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: off ? C.badSoft : C.okSoft }}>{off ? <I.TriangleAlert size={32} color={C.bad} /> : <I.Check size={34} color={C.ok} />}</View>
+      <View style={{ width: 72, height: 72, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: off ? C.badSoft : C.okSoft }}>{off ? <I.TriangleAlert size={32} color={C.bad} /> : <I.Check size={34} color={C.ok} />}</View>
       <Txt t="figure" center>{off ? over(end.diff) : evening ? 'The cash matches' : `${rs(end.amount)} to start with`}</Txt>
       <Txt c="soft" center style={{ maxWidth: 420 }}>{off ? `${rs(end.amount)} counted, and it should be ${rs(end.against)}. It is written in the day's log. ${end.diff < 0 ? 'An expense, a deposit or cash handed to you may not be written down yet.' : 'A bill paid in cash may be missing, or something was entered twice.'}` : evening ? `${rs(end.amount)} is in the drawer, as it should be.` : end.against === null ? 'From now on the app adds up every cash bill.' : 'The same as the last count left.'}</Txt>
       <View style={{ flexDirection: 'row', gap: S.sm, flexWrap: 'wrap', justifyContent: 'center' }}>

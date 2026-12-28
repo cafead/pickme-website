@@ -16,7 +16,7 @@ export default function DayPick({ day, onChange }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <IconBtn icon={I.ChevronLeft} label="The day before" onPress={() => onChange(addDays(day, -1))} testID="day-back" />
-      <Btn small icon={I.CalendarDays} title={day >= addDays(now, -1) ? `${dayName(day)}, ${adLabel(day)}` : `${weekday(day).slice(0, 3)}, ${adLabel(day)}`} onPress={() => setOpen(true)} style={{ minHeight: 40 }} testID="day-pick" />
+      <Btn icon={I.CalendarDays} title={day >= addDays(now, -1) ? `${dayName(day)}, ${adLabel(day)}` : `${weekday(day).slice(0, 3)}, ${adLabel(day)}`} onPress={() => setOpen(true)} testID="day-pick" />
       <IconBtn icon={I.ChevronRight} label="The next day" disabled={day >= now} onPress={() => onChange(addDays(day, 1))} testID="day-next" />
       <Sheet open={open} onClose={() => setOpen(false)} title="Choose a day">
         <Txt c="soft">{dayName(day)} ({bsLabel(day)})</Txt>

@@ -17,7 +17,7 @@ export function flags(l, c = {}) {
 }
 export function Flags({ list }) {
   const C = useC();
-  return list.map(([tone, text]) => { const Icon = tone === 'bad' ? I.TrendingUp : tone === 'ok' ? I.TrendingDown : I.TriangleAlert; return <View key={text} style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-start' }}><Icon size={15} color={C[tone]} style={{ marginTop: 2 }} /><Txt t="small" c={tone} style={{ flex: 1 }}>{text}</Txt></View>; });
+  return list.map(([tone, text]) => { const Icon = tone === 'bad' ? I.TrendingUp : tone === 'ok' ? I.TrendingDown : I.TriangleAlert; return <View key={text} style={{ flexDirection: 'row', gap: S.sm, alignItems: 'flex-start' }}><Icon size={15} color={C[tone]} style={{ marginTop: 2 }} /><Txt t="small" c={tone} style={{ flex: 1 }}>{text}</Txt></View>; });
 }
 
 // A box for a figure. Keeps what she types as text, gives a number (null when empty).
@@ -60,7 +60,7 @@ function Form({ l, c, onChange, onRemove, onClose, setup }) {
         <Num label={`Price for one ${l.unit || ''}`.trim()} style={{ flexGrow: 1, flexBasis: 120 }} value={l.price} onChange={(v) => money({ price: v })} testID="line-price" />
         <Num label="Total" style={{ flexGrow: 1, flexBasis: 120 }} value={l.total} onChange={(v) => onChange({ total: v, sure: 'sure', why: '' })} testID="line-total" />
       </View>
-      <View style={{ gap: 6 }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Unit</Txt><Chips options={units} value={l.unit} onChange={(v) => onChange({ unit: v, per: null })} /></View>
+      <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Unit</Txt><Chips options={units} value={l.unit} onChange={(v) => onChange({ unit: v, per: null })} /></View>
       <Link name="In the cafe's stock" value={l.supplyId ? `${l.supplyName}${c.adds ? `, ${howMuch(c.adds, l.supplyUnit)}` : ''}` : l.skip ? 'Not counted' : c.maybe ? `Is it ${c.maybe.supplyName}?` : 'Not chosen yet'} onPress={() => setPick('supply')} extra={!l.supplyId && c.maybe ? <Btn small icon={I.Check} title={`Yes, ${c.maybe.supplyName}`} onPress={() => onChange({ ...c.maybe, unit: l.unit || c.maybe.supplyUnit, skip: false })} /> : null} testID="line-supply" />
       {l.supplyId && (c.per || (known(l.per) && l.per !== 1)) ? <Num label={`How many ${manyOf(l.supplyUnit)} are in one ${l.unit || 'of these'}?`} value={l.per} onChange={(v) => onChange({ per: v })} hint="Remembered for the next bill from this supplier." testID="line-per" /> : null}
       {setup.costs && setup.ingredients.length ? <Link name="In the dish costs" value={c.dish || 'None of the ingredients'} onPress={() => setPick('dish')} testID="line-dish" /> : null}
@@ -73,7 +73,7 @@ function Form({ l, c, onChange, onRemove, onClose, setup }) {
 function Link({ name, value, onPress, extra, testID }) {
   const C = useC();
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: S.sm }}>
       <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{name}</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}>
         <Press still onPress={onPress} label={`${name}: ${value}. Change`} testID={testID} style={{ flexGrow: 1, flexBasis: 200, flexDirection: 'row', alignItems: 'center', minHeight: 44, borderRadius: R.md, backgroundColor: C.sunk, paddingHorizontal: S.md }}><Txt style={{ flex: 1 }}>{value}</Txt><I.ChevronRight size={18} color={C.faint} /></Press>

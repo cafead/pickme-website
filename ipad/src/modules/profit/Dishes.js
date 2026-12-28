@@ -51,11 +51,11 @@ function DishRow({ r, n, on, target, onPress, last }) {
   return (
     <Press still onPress={onPress} label={`${full(r)}, ${r.margin === null ? (r.recipe ? 'recipe not complete' : 'no recipe yet') : `margin ${percent(r.margin)}, ${word}`}`} state={{ selected: Boolean(on) }} testID={`dish-${r.key}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 68, paddingVertical: S.sm, paddingHorizontal: S.lg, backgroundColor: on ? C.goldSoft : 'transparent', borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line }}>
       <Pic uri={r.image} size={44} />
-      <View style={{ flex: 1, gap: 1 }}>
+      <View style={{ flex: 1, gap: S.xxs }}>
         <Txt t="strong" numberOfLines={2}>{n ? `${n}. ` : ''}{full(r)}</Txt>
         <Txt t="small" c="soft" numberOfLines={2}>{r.sold} sold{r.cost !== null ? `, costs ${small(r.cost)} of ${money(r.price)}` : `, price ${money(r.price)}`}</Txt>
       </View>
-      <View style={{ alignItems: 'flex-end', gap: 3 }}>
+      <View style={{ alignItems: 'flex-end', gap: S.xs }}>
         {r.margin !== null ? <Pill text={`${percent(r.margin)} ${word}`} tone={tone} /> : <Pill text={r.recipe ? 'Price missing' : 'No recipe'} tone={r.recipe ? 'warn' : 'plain'} />}
         {r.made !== null && r.sold ? <Txt t="small" style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>{money(r.made)}</Txt> : null}
       </View>

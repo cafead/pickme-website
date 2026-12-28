@@ -59,7 +59,7 @@ export function DayField({ label: name, value, onChange, error, empty = 'Choose 
   const C = useC();
   const [open, setOpen] = useState(false);
   return (
-    <View style={[{ gap: 6 }, style]}>
+    <View style={[{ gap: S.sm }, style]}>
       <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{name}</Txt>
       <Press still label={`${name}: ${value ? label(value) : empty}`} onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 47, borderRadius: R.md, backgroundColor: C.sunk, paddingHorizontal: S.md, borderWidth: 1.5, borderColor: error ? C.bad : 'transparent' }}>
         <I.CalendarDays size={18} color={C.soft} />

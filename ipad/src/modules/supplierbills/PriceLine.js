@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { adLabel } from '../../core/format';
 import { Txt } from '../../ui';
 import { day, rp } from './data';
@@ -40,7 +40,7 @@ export default function PriceLine({ rows, unit, name }) {
           </View>
         </GestureDetector>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color(r) }} /><Txt t="small" c="soft" style={{ flex: 1 }}>{day(r.date)} ({adLabel(r.date)}), {r.supplier}</Txt><Txt t="strong">{rp(r.price)} for one {unit}</Txt></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 10, borderRadius: R.pill, backgroundColor: color(r) }} /><Txt t="small" c="soft" style={{ flex: 1 }}>{day(r.date)} ({adLabel(r.date)}), {r.supplier}</Txt><Txt t="strong">{rp(r.price)} for one {unit}</Txt></View>
     </View>
   );
 }

@@ -1,7 +1,7 @@
 // How the store room stands, in one look: how many are low, what runs out first, and the way to the shopping list.
 import React from 'react';
 import { View } from 'react-native';
-import { S, T, useC } from '../../core/theme';
+import { R, S, T, useC } from '../../core/theme';
 import { plural } from '../../core/format';
 import { Btn, Empty, Press, Row, Section, Txt, Icons as I } from '../../ui';
 import { counted, leftText, shopping, stateOf } from './data';
@@ -19,8 +19,8 @@ export function Overview({ data, speeds, onPick, onFilter, push, short }) {
   return (
     <>
       <Section gap={S.lg} pad={S.xl}>
-        <View accessible accessibilityLabel={PARTS.map(([k, t]) => `${n[k]} ${t.toLowerCase()}`).join(', ')} style={{ flexDirection: 'row', gap: 2, height: 12 }}>{PARTS.filter(([k]) => n[k]).map(([k, , c]) => <View key={k} style={{ flexGrow: n[k], flexBasis: 0, minWidth: 6, borderRadius: 4, backgroundColor: C[c] }} />)}</View>
-        <View style={{ flexDirection: 'row', gap: S.sm }}>{PARTS.map(([k, t, c]) => <Press key={k} still onPress={() => onFilter(k)} label={`${n[k]} ${t.toLowerCase()}, show them`} style={{ flex: 1, gap: 2 }}><Txt style={[T.figure, { color: C.ink }]}>{n[k]}</Txt><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C[c] }} /><Txt t="small" c="soft" style={{ flexShrink: 1 }}>{t}</Txt></View></Press>)}</View>
+        <View accessible accessibilityLabel={PARTS.map(([k, t]) => `${n[k]} ${t.toLowerCase()}`).join(', ')} style={{ flexDirection: 'row', gap: 2, height: 12 }}>{PARTS.filter(([k]) => n[k]).map(([k, , c]) => <View key={k} style={{ flexGrow: n[k], flexBasis: 0, minWidth: 6, borderRadius: R.xs, backgroundColor: C[c] }} />)}</View>
+        <View style={{ flexDirection: 'row', gap: S.sm }}>{PARTS.map(([k, t, c]) => <Press key={k} still onPress={() => onFilter(k)} label={`${n[k]} ${t.toLowerCase()}, show them`} style={{ flex: 1, gap: 2 }}><Txt style={[T.figure, { color: C.ink }]}>{n[k]}</Txt><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><View style={{ width: 8, height: 8, borderRadius: R.xs, backgroundColor: C[c] }} /><Txt t="small" c="soft" style={{ flexShrink: 1 }}>{t}</Txt></View></Press>)}</View>
       </Section>
       <Section title="Shopping list" note={shop.all.length ? [shop.buy.length ? `${plural(shop.buy.length, 'thing')} to buy` : '', shop.ordered.length ? `${shop.ordered.length} ordered` : ''].filter(Boolean).join(', ') : 'Nothing to buy right now'} right={<Btn icon={I.ShoppingBasket} title="Open the list" onPress={() => push('shopping')} testID="open-shopping" />} gap={S.sm}>
         {shop.buy.length && !short ? <Txt t="small" c="soft" numberOfLines={3}>{shop.buy.map((r) => r.name).join(', ')}</Txt> : null}

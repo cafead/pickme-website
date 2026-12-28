@@ -22,7 +22,7 @@ function Piece({ x, low, onType }) {
         <IconBtn icon={I.X} size={18} label={`Stop counting ${fullName(x)}`} onPress={stop} style={{ marginRight: -S.sm, alignSelf: 'flex-start', marginTop: -S.xs }} />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Pill text={WORD[state]} tone={TONE[state]} />
+        <Pill text={WORD[state]} tone={TONE[state]} style={{ alignSelf: 'center' }} />
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <IconBtn icon={I.Minus} label={`One ${fullName(x)} less`} disabled={x.left <= 0} onPress={() => stepStock(x, -1)} testID="less" />
           <Press onPress={() => onType(x)} label={`${x.left} left. Type the number`} testID="type" style={{ minWidth: 56, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: R.sm, backgroundColor: C.sunk }}><Txt style={[T.figure, { color: C.ink }]}>{x.left}</Txt></Press>

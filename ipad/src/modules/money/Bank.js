@@ -1,5 +1,5 @@
 // Money that went straight to the bank, day by day, to tick off beside the bank's own list.
-import React from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { post } from '../../core/api';
@@ -19,7 +19,7 @@ export function BankRow({ day, row }) {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap', minHeight: 56, paddingVertical: S.xs }}>
       <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130 }}><Txt t="strong" numberOfLines={1}>{row.payment}</Txt><Txt t="small" c="soft">{plural(row.count, 'payment')}{row.seen ? `, seen ${time(row.seen.at)}` : ''}</Txt></View>
       <Txt t="strong" style={NUM}>{rs(row.total)}</Txt>
-      {row.seen ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Pill tone="ok" icon={I.Check} text="Seen" style={{ alignSelf: 'center' }} /><Btn small kind="quiet" title="Undo" onPress={() => mark(day, row, false)} testID="bank-undo" /></View> : <Btn small title="Seen in the bank" onPress={() => mark(day, row, true)} testID="bank-seen" />}
+      {row.seen ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Pill tone="ok" icon={I.Check} text="Seen" style={{ alignSelf: 'center' }} /><Btn small kind="quiet" title="Undo" onPress={() => mark(day, row, false)} testID="bank-undo" /></View> : <Btn small title="I saw it in the bank" onPress={() => mark(day, row, true)} testID="bank-seen" />}
     </View>
   );
 }
@@ -33,10 +33,12 @@ function DayCard({ day }) {
   );
 }
 export default function Bank({ back }) {
-  const days = Array.from({ length: 14 }, (_, i) => addDays(today(), -i));
+  const [many, setMany] = useState(5); // each day is one question to the server, so the older ones wait until they are wanted
+  const days = Array.from({ length: many }, (_, i) => addDays(today(), -i));
   return (
-    <Screen title="Paid online" note="The last 14 days. Open your bank app, and tick each amount when you see it there." back={back}>
+    <Screen title="Paid online" note="Open your bank app, and tick each amount when you see it there." back={back}>
       <Grid min={400}>{days.map((d) => <DayCard key={d} day={d} />)}</Grid>
+      {many < 14 ? <Btn title="Show the last 14 days" onPress={() => setMany(14)} style={{ alignSelf: 'center' }} testID="bank-more" /> : null}
     </Screen>
   );
 }

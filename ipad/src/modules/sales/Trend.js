@@ -15,7 +15,7 @@ const top = (v) => { const p = 10 ** Math.floor(Math.log10(Math.max(1, v))); con
 export function ReadOut({ title, now, was, nowName, wasName, dotted }) {
   const C = useC();
   const Key = ({ color, name, value, dots }) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
       <View style={{ flexDirection: 'row', gap: 2 }}>{dots ? [0, 1, 2].map((k) => <View key={k} style={{ width: 4, height: 3, borderRadius: 2, backgroundColor: color }} />) : <View style={{ width: 16, height: 3, borderRadius: 2, backgroundColor: color }} />}</View>
       <Txt t="small" c="soft">{name}</Txt>{value !== undefined ? <Txt t="small" style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{value}</Txt> : null}
     </View>
