@@ -40,8 +40,8 @@ export default function IdeaCard({ r, photo, isNew, onPress }) {
       <Press still onPress={onPress} label={`${K.one}: ${r.title || r.text || 'My idea'}`} testID="idea-card">
         <Photo uri={photo} style={{ height: 170 }} instead={<K.icon size={34} color={C.gold} strokeWidth={1.2} style={{ marginTop: S.lg, marginLeft: S.lg, marginBottom: -S.xs }} />} />
         <View style={{ padding: S.lg, gap: S.sm, paddingBottom: 0 }}>
-          <Txt style={{ fontFamily: SERIF, fontSize: 27, lineHeight: 30 }} maxFontSizeMultiplier={1.4}>{r.title || r.text || 'My idea'}</Txt>
-          {(r.line || (r.title && r.text)) ? <Txt t="small" c="soft" numberOfLines={5} style={{ fontSize: 15, lineHeight: 21 }}>{r.line || r.text}</Txt> : null}
+          <Txt t="name" maxFontSizeMultiplier={1.4}>{r.title || r.text || 'My idea'}</Txt>
+          {(r.line || (r.title && r.text)) ? <Txt t="small" c="soft" numberOfLines={5}>{r.line || r.text}</Txt> : null}
           {r.tried || isNew ? <View style={{ flexDirection: 'row', gap: S.xs }}>{isNew ? <Pill tone="gold" text="New" /> : null}{r.tried ? <Pill tone="ok" icon={Icons.Check} text="Tried" /> : null}</View> : null}
         </View>
       </Press>

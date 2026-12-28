@@ -2847,6 +2847,7 @@ app.use(express.static(path.join(ROOT, 'public'), {
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   const tooBig = err && err.type === 'entity.too.large';
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'That could not be read. Please try again.' });
   if (!tooBig) console.error(err);
   res.status(tooBig ? 413 : 500).json({ error: tooBig ? `That file is too large (${Math.max(1, Math.round((err.limit || 8 * 1048576) / 1048576))} MB at most).` : 'Something went wrong. Please try again.' });
 });

@@ -34,14 +34,30 @@ module.exports = function ipad(x) {
   const now = () => new Date().toISOString();
 
   /* ---------- signing in, once ---------- */
-  const alive = (id) => { const d = devices.get().rows.find((r) => r.id === id); return Boolean(d && !d.outAt); };
+  const known = (id) => { const d = devices.get().rows.find((r) => r.id === id); return Boolean(d && !d.outAt); };
+  // Asked with every call of an iPad: "last opened" moves at most once an hour, also when the app stays open for weeks.
+  const alive = (id) => {
+    const d = devices.get(); const row = d.rows.find((r) => r.id === id);
+    if (!row || row.outAt) return false;
+    if (Date.now() - Date.parse(row.seen || row.at) > 3600e3) { row.seen = now(); Promise.resolve(devices.set(d)).catch(() => {}); }
+    return true;
+  };
+  // Every sign-in was ended (a new password, "Sign out everywhere"), or those of one owner: their iPads leave the list and get no more notices.
+  async function outAll(whose) {
+    const d = devices.get(); const gone = d.rows.filter((r) => !r.outAt && (!whose || r.who === whose));
+    if (!gone.length) return;
+    gone.forEach((r) => { r.outAt = now(); });
+    await devices.set(d);
+    for (const r of gone) if (dropPush) await dropPush(r.id);
+  }
   const person = (o) => (o ? o.id : 'owner');
   app.post('/api/ipad/login', limit('ipad-login', 20, 15 * 60e3), json, async (req, res) => {
+    const b = req.body || {};
     if (loginBlocked(req)) return res.status(429).json({ error: 'Too many wrong passwords. Please wait 15 minutes.' });
-    const found = checkOwner(str(req.body.username, 40).toLowerCase(), typeof req.body.password === 'string' ? req.body.password : '');
+    const found = checkOwner(str(b.username, 40).toLowerCase(), typeof b.password === 'string' ? b.password : '');
     if (!found) { loginFailed(req); audit('owner', 'login-failed', 'iPad app'); return res.status(401).json({ error: 'That login ID or password is not right. Try again.' }); }
     const d = devices.get();
-    const row = { id: crypto.randomBytes(12).toString('base64url'), who: person(found.owner), name: found.owner ? found.owner.name : 'Arpana', device: line(req.body.device, 60) || 'iPad', at: now(), seen: now(), version: str(req.body.version, 20), outAt: '' };
+    const row = { id: crypto.randomBytes(12).toString('base64url'), who: person(found.owner), name: found.owner ? found.owner.name : 'Arpana', device: line(b.device, 60) || 'iPad', at: now(), seen: now(), version: str(b.version, 20), outAt: '' };
     // At most 60: the signed-out ones go first, then those that were used longest ago, never one that is in use.
     const seen = (r) => `${r.outAt ? 0 : 1}${r.seen || r.at}`;
     d.rows = [row, ...d.rows.sort((a, b) => (seen(a) < seen(b) ? 1 : -1))].slice(0, 60);
@@ -51,11 +67,11 @@ module.exports = function ipad(x) {
   });
   // The app opens: the token is renewed, so it never runs out while the iPad is used.
   app.post('/api/admin/ipad/open', admin, json, async (req, res) => {
-    const s = req.session;
+    const s = req.session; const b = req.body || {};
     const d = devices.get();
     const row = s.dev && d.rows.find((r) => r.id === s.dev);
     if (!row) return res.json({ ok: true, name: s.owner ? s.owner.name : 'Arpana', second: Boolean(s.owner) });
-    row.seen = now(); row.version = str(req.body.version, 20) || row.version; row.device = line(req.body.device, 60) || row.device;
+    row.seen = now(); row.version = str(b.version, 20) || row.version; row.device = line(b.device, 60) || row.device;
     await devices.set(d);
     res.json({ ok: true, token: issueFor(s.owner || null, row.id, YEARS10), name: row.name, second: Boolean(s.owner) });
   });
@@ -96,7 +112,7 @@ module.exports = function ipad(x) {
   }
   // Both ways in one call: the app sends what changed on it, and gets every note as it stands now.
   app.post('/api/admin/ipad/notes', admin, json, async (req, res) => {
-    const owner = mine(req);
+    const owner = mine(req); const { changes } = req.body || {};
     const d = notes.get();
     let changed = false; let full = false; const dev = req.session.dev || '';
     // Two iPads changed the words of one note without knowing of each other: the newer one stays, the other one is kept as a copy.
@@ -108,13 +124,15 @@ module.exports = function ipad(x) {
     };
     // 10 MB for one owner. Making a note shorter, ticking or deleting always works.
     const weight = (n) => Buffer.byteLength(JSON.stringify(n)); let room = 10e6 - d.rows.reduce((s, r) => s + (r.owner === owner ? weight(r) : 0), 0);
-    for (const raw of (Array.isArray(req.body.changes) ? req.body.changes : []).slice(0, 2000)) {
+    for (const raw of (Array.isArray(changes) ? changes : []).slice(0, 2000)) {
       const n = tidy(raw, owner);
       if (!n) continue;
       const i = d.rows.findIndex((r) => r.id === n.id);
       if (i >= 0 && d.rows[i].owner !== owner) continue;
       if (dev) n.dev = dev;
       const was = i >= 0 ? d.rows[i] : null; const base = str(raw.base, 40);
+      // An iPad whose clock runs slow: a change made on the very state the server has (or a later one of the same iPad) is newer whatever its time says.
+      if (was && Date.parse(was.at) >= Date.parse(n.at) && was.at !== n.at && (base === was.at || (dev && was.dev === dev && was.sent && was.sent < n.at))) { n.sent = n.at; n.at = new Date(Date.parse(was.at) + 1).toISOString(); }
       if (was && Date.parse(was.at) >= Date.parse(n.at)) { if (was.at !== n.at) keep(n, was, n, base); continue; }
       const more = weight(n) - (i >= 0 ? weight(d.rows[i]) : 0);
       if (more > 200 && more > room) { full = true; continue; }
@@ -137,7 +155,7 @@ module.exports = function ipad(x) {
   const pub = (r) => r;
   app.get('/api/admin/ipad/reports', admin, (req, res) => res.json({ rows: reports.get().rows.map(pub) }));
   app.post('/api/admin/ipad/reports', admin, limit('ipad-report', 60, 60 * 60e3), json, async (req, res) => {
-    const b = req.body;
+    const b = req.body || {};
     const kind = ['feature', 'bug', 'crash'].includes(b.kind) ? b.kind : '';
     if (!kind) return bad(res, 'Please choose what it is.');
     const text = kind === 'crash' ? clean(str(b.text, 600)) : str(b.text, 3000);
@@ -175,11 +193,11 @@ module.exports = function ipad(x) {
     res.json({ ok: true, row: pub(row) });
   });
   app.patch('/api/admin/ipad/reports/:id', admin, json, async (req, res) => {
-    const d = reports.get();
+    const b = req.body || {}; const d = reports.get();
     const row = d.rows.find((r) => r.id === req.params.id);
     if (!row) return res.status(404).json({ error: 'That one is no longer in the list.' });
-    if (['new', 'planned', 'done', 'no'].includes(req.body.status)) row.status = req.body.status;
-    if (typeof req.body.answer === 'string') row.answer = str(req.body.answer, 600);
+    if (['new', 'planned', 'done', 'no'].includes(b.status)) row.status = b.status;
+    if (typeof b.answer === 'string') row.answer = str(b.answer, 600);
     row.changed = now();
     await reports.set(d);
     res.json({ ok: true, row: pub(row) });
@@ -201,6 +219,6 @@ module.exports = function ipad(x) {
     }
     return {};
   }
-  return { alive, addToBackup, restoreFromBackup };
+  return { alive, known, outAll, addToBackup, restoreFromBackup };
 };
 module.exports.clean = clean;

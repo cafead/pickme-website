@@ -51,17 +51,19 @@ export function NoteSheet({ note, onClose }) {
   const C = useC();
   const [n, setN] = useState(null);
   const [day, setDay] = useState(false);
-  useEffect(() => { setN(note ? { title: '', text: '', items: [], color: 'plain', due: '', pinned: false, ...note } : null); setDay(false); }, [note]);
+  const [at, setAt] = useState(''); // the line just added: the cursor goes there
+  useEffect(() => { setN(note ? { title: '', text: '', items: [], color: 'plain', due: '', pinned: false, ...note } : null); setDay(false); setAt(''); }, [note]);
   if (!n) return <Sheet open={false} onClose={onClose} title="" />;
   const task = n.kind === 'task';
   const put = (x) => setN((o) => ({ ...o, ...x }));
   const items = n.items || [];
+  const line = (i) => { const x = { id: newId('i'), text: '', done: false }; setAt(x.id); put({ items: [...items.slice(0, i), x, ...items.slice(i)] }); };
   const words = (x) => JSON.stringify([x.title || '', x.text || '', (x.items || []).filter((i) => i.text.trim()).map((i) => [i.text, Boolean(i.done)]), x.color || 'plain', x.due || '', Boolean(x.pinned)]);
   const changed = words(n) !== words(note || {});
   const drop = async () => { if (await ask(task ? 'Delete this task?' : 'Delete this note?', 'It cannot be brought back.', 'Delete')) { dropNote(n.id); onClose(); } };
   const save = () => {
     const clean = { ...n, title: n.title.trim(), items: items.filter((x) => x.text.trim()) };
-    if (clean.title || clean.text.trim() || clean.items.length) { saveNote(clean); onClose(); }
+    if (clean.title || clean.text.trim() || clean.items.length) { saveNote(clean, note); onClose(); }
     else if (n.id) drop(); // everything was taken out: she means to delete it, but it is asked
     else onClose();
   };
@@ -83,10 +85,10 @@ export function NoteSheet({ note, onClose }) {
             {items.map((x, i) => (
               <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <IconBtn icon={x.done ? I.CircleCheck : I.Circle} color={x.done ? C.ok : C.faint} label={x.done ? 'Mark as not done' : 'Mark as done'} onPress={() => put({ items: items.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)) })} />
-                <TextInput value={x.text} autoFocus={!x.text && i === items.length - 1 && i > 0} maxLength={300} accessibilityLabel={`Line ${i + 1}`} onChangeText={(text) => put({ items: items.map((y) => (y.id === x.id ? { ...y, text } : y)) })} onSubmitEditing={() => put({ items: [...items, { id: newId('i'), text: '', done: false }] })} submitBehavior="submit" style={[T.body, { flex: 1, minHeight: 44, color: C.ink, lineHeight: undefined, outlineStyle: 'none', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]} />
+                <TextInput value={x.text} autoFocus={x.id === at} maxLength={300} accessibilityLabel={`Line ${i + 1}`} onChangeText={(text) => put({ items: items.map((y) => (y.id === x.id ? { ...y, text } : y)) })} onSubmitEditing={() => line(i + 1)} submitBehavior="submit" style={[T.body, { flex: 1, minHeight: 44, color: C.ink, lineHeight: undefined, outlineStyle: 'none', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]} />
                 <IconBtn icon={I.X} size={18} label="Take this line off" onPress={() => put({ items: items.filter((y) => y.id !== x.id) })} />
               </View>))}
-            <Btn kind="quiet" icon={I.Plus} title="Add a line" onPress={() => put({ items: [...items, { id: newId('i'), text: '', done: false }] })} style={{ alignSelf: 'flex-start' }} />
+            <Btn kind="quiet" icon={I.Plus} title="Add a line" onPress={() => line(items.length)} style={{ alignSelf: 'flex-start' }} />
           </View>
           <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Colour</Txt><Chips options={COLORS} value={n.color || 'plain'} onChange={(color) => put({ color })} /></View>
           <Btn icon={I.Pin} title={n.pinned ? 'Take it off the top' : 'Keep it on top'} onPress={() => put({ pinned: !n.pinned })} style={{ alignSelf: 'flex-start' }} />
@@ -111,7 +113,7 @@ export default function Notes({ params }) {
         <QuickTask />
         {shown.length ? <View>{shown.map((t, i) => <TaskRow key={t.id} t={t} onOpen={setOpen} last={i === shown.length - 1} />)}</View> : <Txt t="small" c="faint">{q ? 'No task has these words.' : done ? 'Everything is done.' : 'Nothing to do yet.'}</Txt>}
       </Section>
-      {list.length ? <Grid min={230}>{list.map((n) => <NoteCard key={n.id} n={n} onPress={() => setOpen(n)} />)}</Grid> : <Card><Empty icon={I.NotebookPen} title={q ? 'No note has these words' : 'No notes yet'} text={q ? 'Try other words, or clear the search.' : 'Recipes, ideas, things to tell the staff. A note can also be a list to tick off.'} action={q ? 'Clear the search' : 'Write a note'} onAction={() => (q ? setQ('') : setOpen({ kind: 'note' }))} /></Card>}
+      {list.length ? <Grid min={230}>{list.map((n) => <NoteCard key={n.id} n={n} onPress={() => setOpen(n)} />)}</Grid> : <Card><Empty quiet={!q} icon={I.NotebookPen} title={q ? 'No note has these words' : 'No notes yet'} text={q ? 'Try other words, or clear the search.' : 'Recipes, ideas, things to tell the staff. A note can also be a list to tick off.'} action={q ? 'Clear the search' : 'Write a note'} onAction={() => (q ? setQ('') : setOpen({ kind: 'note' }))} /></Card>}
       <NoteSheet note={open} onClose={() => setOpen(null)} />
     </Screen>
   );

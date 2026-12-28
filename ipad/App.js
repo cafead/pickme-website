@@ -13,11 +13,20 @@ import { SessionProvider, useSession } from './src/core/session';
 import { CoverProvider, useLock } from './src/core/lock';
 import { appear } from './src/core/motion';
 import { Guard, watch } from './src/core/crash';
-import { Btn, Card, Empty, Field, IconBtn, Txt, Icons as I } from './src/ui';
+import { whenRefused } from './src/core/outbox';
+import { saveNote } from './src/core/notes';
+import { Btn, Card, Empty, Field, IconBtn, Txt, Icons as I, toast } from './src/ui';
 import Shell from './src/nav';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 watch();
+// Something written without internet that the cafe's server does not take: she is told, and the words wait in her notes.
+whenRefused((r, why) => {
+  if (r.body.kind === 'crash') return;
+  const words = [r.body.title, r.body.text].filter(Boolean).join('\n');
+  if (words) saveNote({ title: 'This could not be sent', text: `${words}\n\n${why}` });
+  toast(words ? `Something you wrote could not be sent: ${why} The words are in your notes.` : `One change could not be sent: ${why}`, 'bad');
+});
 
 // In the button's gold: two golds side by side look like a mistake.
 const Mark = ({ size }) => { const C = useC(); return <Image source={require('./assets/logo.png')} tintColor={C.goldFill} style={{ width: size, height: size }} contentFit="contain" accessibilityLabel="Pick Me" />; };

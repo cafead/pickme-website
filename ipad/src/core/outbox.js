@@ -21,21 +21,28 @@ export async function put(path, body) {
   const result = await flush(row.id);
   return { sent: !rows.some((r) => r.id === row.id), result };
 }
+// What the server will never take: said once, and the words are kept (App.js gives the place to say it).
+let onRefused = () => {};
+export const whenRefused = (fn) => { onRefused = fn; };
+const about = (r) => `${r.path} ${r.body.idea || r.body.id}`; // changes of one thing stay in their order
 export async function flush(want) {
   await ready;
   if (sending || !api.getToken()) return null;
   sending = true;
-  let got = null;
+  let got = null; const held = new Set();
   try {
     for (const r of rows.slice()) {
+      if (held.has(about(r))) continue;
       try {
         const a = await api.post(r.path, r.body);
         if (r.id === want) got = a;
         rows = rows.filter((q) => q.id !== r.id); await save();
       } catch (e) {
-        if (e.offline || e.status === 401 || e.status === 429 || e.status >= 500) break; // later
+        if (e.offline || e.status === 401) break; // later
+        if (e.status === 429 || e.status >= 500) { held.add(about(r)); continue; } // this one later, the next one now
         rows = rows.filter((q) => q.id !== r.id); await save(); // the server will never take it
         if (r.id === want) throw e;
+        onRefused(r, e.message);
       }
     }
   } finally { sending = false; }

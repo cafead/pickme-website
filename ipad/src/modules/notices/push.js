@@ -7,6 +7,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import * as api from '../../core/api';
+import { useSession } from '../../core/session';
 import { refresh, useLive } from '../../core/live';
 import { about, open } from './kinds';
 
@@ -53,6 +54,8 @@ export const showOne = () => Notifications.scheduleNotificationAsync({ content: 
 export const iPadSettings = () => Linking.openSettings();
 
 export function usePush(go) {
+  const { turn } = useSession();
+  useEffect(() => { if (turn && !web) ready.then(() => { if (st.on && st.allowed === 'yes') register(); }); }, [turn]); // signed in anew with the app open: the cafe needs this iPad's address again
   const goto = useRef(go);
   goto.current = go;
   const live = useLive('/api/desk/notices', 60);

@@ -28,11 +28,12 @@ export async function sync() {
 }
 let timer = null;
 const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 900); };
-export function saveNote(note) {
+// `seen`: the note as it was when its sheet was opened. Another iPad's words that came in meanwhile are then kept as a copy.
+export function saveNote(note, seen) {
   const at = new Date().toISOString();
   const old = note.id && st.rows.find((r) => r.id === note.id);
   // `base` = the state this change was made on: when another iPad changed the note meanwhile, the server keeps both.
-  const base = !old ? '' : st.dirty.includes(old.id) ? old.base || '' : old.at;
+  const base = !old ? '' : seen && seen.at && seen.at !== old.at ? seen.at : st.dirty.includes(old.id) ? old.base || '' : old.at;
   const row = { kind: 'note', title: '', text: '', items: [], done: false, pinned: false, color: 'plain', due: '', made: at, ...old, ...note, id: note.id || newId('n'), at, base };
   set({ rows: [row, ...st.rows.filter((r) => r.id !== row.id)], dirty: [...new Set([...st.dirty, row.id])] });
   soon();

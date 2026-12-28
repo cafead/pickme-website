@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { S } from '../../core/theme';
 import { get } from '../../core/api';
+import { whenForgotten } from '../../core/live';
 import { choosePhoto, sendPhoto } from '../../core/photo';
 import { newId } from '../../core/format';
 import { Btn, Field, IconBtn, Icons, Pic, Sheet, Txt, act, toast } from '../../ui';
@@ -10,7 +11,8 @@ import { hostOf } from './kinds';
 import { keepOwn } from './data';
 
 const EMPTY = { title: '', text: '', link: '', photo: '' };
-const left = {}; // closed without "Keep it": the words wait here until she opens the same sheet again
+let left = {}; // closed without "Keep it": the words wait here until she opens the same sheet again
+whenForgotten(() => { left = {}; }); // signed out: the next person finds nothing here
 // Something she saw or thought of: a few words, a link from Instagram or TikTok, a photo. `row` = the one being changed.
 export default function OwnSheet({ open, row, onClose }) {
   const [f, setF] = useState(EMPTY);

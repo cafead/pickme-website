@@ -69,5 +69,11 @@ const call = async (m, p, body, token) => { const r = await fetch(base + p, { me
     const d0 = (await put({ dev: 'aaaa' })).d; const d1 = await put({ id: d0.id, base: d0.updatedAt, dev: 'bbbb' }); const no = await put({ id: d0.id, base: d0.updatedAt, dev: 'aaaa' });
     ok('a design changed on another device is not written over', d1.s === 200 && no.s === 409 && no.d.code === 'newer');
     ok('keep mine goes, and so does a page without base', (await put({ id: d0.id, base: no.d.updatedAt, dev: 'aaaa' })).s === 200 && (await put({ id: d0.id })).s === 200); await call('DELETE', `${D}/${d0.id}`, null, a.token); }
+  { const two = (await call('POST', '/api/ipad/login', { password: pass, device: 'Slow clock' })).d.token; const at = (x) => new Date(t + x).toISOString(); const n1 = `${id}-3`; const put = (token, o) => call('POST', '/api/admin/ipad/notes', { changes: [{ id: n1, title: 'Clock', ...o }] }, token);
+    await put(a.token, { at: at(0), text: 'one' }); const r = (await put(two, { at: at(-60000), text: 'two', base: at(0) })).d.rows.filter((x) => x.id.startsWith(n1)); ok('an iPad with a slow clock keeps its change', r.length === 1 && r[0].text === 'two'); }
+  { const w = (await call('POST', '/api/admin/owners', { name: 'Second Owner', username: `own${t % 1e6}`, password: 'secret99' }, a.token)).d; await call('POST', '/api/ipad/login', { username: w.username, password: 'secret99', device: 'Second owner' });
+    const list = async () => (await call('GET', '/api/admin/ipad/devices', null, a.token)).d.rows.some((x) => x.device === 'Second owner'); const before = await list();
+    await call('PATCH', `/api/admin/owners/${w.id}`, { active: false }, a.token); ok('an owner switched off: the iPad leaves the list', before && !(await list())); await call('DELETE', `/api/admin/owners/${w.id}`, null, a.token); }
+  ok('a body of null is refused, not a fault', (await fetch(`${base}/api/ipad/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'null' })).status === 400);
   console.log(bad ? `${bad} FAILED` : 'All passed'); process.exit(bad ? 1 : 0);
 })();

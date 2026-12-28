@@ -44,7 +44,7 @@ module.exports = function alerts(x) {
     if (SKIP.has(kind)) return;
     note({ kind, title, body, ref: data && data.id });
   }
-  const ownerTokens = () => DELIV.tokens.get().filter((t) => t.kind === 'staff' && t.staffId === 'owner');
+  const ownerTokens = () => DELIV.tokens.get().filter((t) => t.kind === 'staff' && t.staffId === 'owner' && (!t.dev || !x.padIn || x.padIn(t.dev))); // an iPad that was signed out gets nothing
   // Something only the owner should be told (a cash difference, a count that was skipped).
   function owner(title, body, data) {
     note({ kind: (data && data.kind) || 'owner', title, body, ref: data && data.id, to: 'owner' });

@@ -3,7 +3,7 @@
 import React from 'react';
 import { PixelRatio, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { SERIF_ITALIC, S, R, T, useC } from '../../core/theme';
+import { S, R, T, useC } from '../../core/theme';
 import { settle, vanish } from '../../core/motion';
 import { useSession } from '../../core/session';
 import { useLive } from '../../core/live';
@@ -58,15 +58,14 @@ function Bell() {
 function Quote() {
   const live = useLive('/api/admin/ipad/today', 3600);
   const q = live.data && live.data.quote;
-  return <View style={{ minHeight: 32, paddingBottom: S.xs, justifyContent: 'center' }}>{q ? <Txt c="goldText" style={{ fontFamily: SERIF_ITALIC, fontSize: 25, lineHeight: 32 }}>{q.text}{q.by ? <Txt t="small" c="faint">{`   ${q.by}`}</Txt> : null}</Txt> : <Bone w={320} h={20} />}</View>;
+  return <View style={{ minHeight: 32, paddingBottom: S.xs, justifyContent: 'center' }}>{q ? <Txt t="quote" c="goldText">{q.text}{q.by ? <Txt t="small" c="faint">{`   ${q.by}`}</Txt> : null}</Txt> : <Bone w={320} h={20} />}</View>;
 }
 
 /* ---------- today at a glance ---------- */
-const SMALL = { ...T.figure, fontSize: 22, lineHeight: 28 }; // four beside each other in half a page
 function Figure({ label, value, format = rs, sub, onPress, tone, long }) {
   const C = useC();
   const none = value === null || value === undefined;
-  const inside = <><Txt t="small" c="soft" numberOfLines={1}>{label}</Txt>{none ? <Bone w={90} h={24} style={{ marginVertical: S.xs }} /> : <Count value={value} format={format} style={[SMALL, { color: C.ink }]} numberOfLines={1} adjustsFontSizeToFit />}{sub ? <Txt t="tiny" c={tone || 'faint'} numberOfLines={2}>{sub}</Txt> : null}</>;
+  const inside = <><Txt t="small" c="soft" numberOfLines={1}>{label}</Txt>{none ? <Bone w={90} h={24} style={{ marginVertical: S.xs }} /> : <Count value={value} format={format} style={[T.figureSmall, { color: value < 0 ? C.bad : C.ink }]} numberOfLines={1} adjustsFontSizeToFit />}{sub ? <Txt t="tiny" c={tone || 'faint'} numberOfLines={2}>{sub}</Txt> : null}</>;
   const box = { flexGrow: 1, flexBasis: long || PixelRatio.getFontScale() > 1.15 ? 180 : 108, gap: S.xxs };
   return onPress ? <Press still onPress={onPress} label={`${label}: ${none ? 'loading' : format(value)}`} style={box}>{inside}</Press> : <View accessible style={box}>{inside}</View>;
 }
@@ -96,7 +95,7 @@ function Glance({ sales, orders, width }) {
       <Line />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.lg }}>
         <Figure long={long} label="Live orders" value={sales.now.data ? orders.length : null} format={(n) => String(n)} sub={wait ? `${wait} not received` : orders.length ? 'All received' : 'None open'} tone={wait ? 'bad' : undefined} onPress={() => go('orders', 'main', { tab: 'live', at: Date.now() })} />
-        <Figure long={long} label="Cash drawer" value={drawer} sub={cash.data && !cash.data.open ? 'Not open' : 'Should be there'} onPress={() => go('money', 'main', { at: Date.now() })} />
+        <Figure long={long} label="Cash drawer" value={drawer} sub={cash.data && !cash.data.open ? 'Not open' : drawer < 0 ? 'Below zero: check today\'s entries' : 'Should be there'} tone={drawer < 0 ? 'bad' : undefined} onPress={() => go('money', 'main', { at: Date.now() })} />
         <Figure long={long} label="Paid online" value={online} sub="Goes to the bank" onPress={() => go('money', 'bank')} />
         <Figure long={long} label="Average order" value={t ? t.average : null} sub={t ? plural(t.orders, 'order') : ' '} />
       </View>
@@ -120,7 +119,7 @@ function LiveOrders({ live, list }) {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><Txt t="strong" numberOfLines={1} style={{ flex: 1 }}>{o.tableNo ? `Table ${o.tableNo}` : o.name || 'Guest'}</Txt><Pill text={name} tone={tone} /></View>
                 <Steps n={n} tone={tone} />
                 <Txt t="small" c="soft" numberOfLines={2} style={{ minHeight: 38 }}>{lines(o.lines)}</Txt>
-                <View style={{ flexDirection: 'row' }}><Txt t="tiny" c="faint" style={{ flex: 1 }} numberOfLines={1}>{stage || KIND[o.type] || o.type}, {ago(o.createdAt)}</Txt><Txt t="small" style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{rs(o.total)}</Txt></View>
+                <View style={{ flexDirection: 'row' }}><Txt t="tiny" c="faint" style={{ flex: 1 }} numberOfLines={1}>{stage || KIND[o.type] || o.type}, {ago(o.createdAt)}</Txt><Txt t="small" style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>{rs(o.total)}</Txt></View>
               </Press>
             </Animated.View>); })}
         </ScrollView>) : <Empty icon={I.Coffee} title="No open orders" text="The kitchen is free right now." style={{ paddingVertical: S.lg }} />)}</Load>
@@ -205,7 +204,7 @@ function Everything() {
   const { go } = useNav();
   const { MODULES, GROUPS } = require('..'); // eslint-disable-line global-require
   const groups = GROUPS.map((g) => ({ ...g, list: MODULES.filter((m) => m.group === g.id && m.id !== 'home' && !m.hidden) })).filter((g) => g.list.length);
-  const part = (list) => list.map((g) => <Section key={g.id} title={g.name || 'You'} gap={S.xs}><View>{g.list.map((m, i) => <Row key={m.id} icon={m.icon} title={m.name} sub={m.hint} lines={1} last={i === g.list.length - 1} onPress={() => go(m.id)} testID={`tile-${m.id}`} />)}</View></Section>);
+  const part = (list) => list.map((g) => <Section key={g.id} title={g.name || 'You'} gap={S.xs}><View>{g.list.map((m, i) => <Row key={m.id} icon={m.icon} title={m.name} sub={m.hint} lines={2} last={i === g.list.length - 1} onPress={() => go(m.id)} testID={`tile-${m.id}`} />)}</View></Section>);
   const left = []; const right = []; let a = 0; let b = 0;
   groups.forEach((g) => { if (a <= b) { left.push(g); a += g.list.length + 1; } else { right.push(g); b += g.list.length + 1; } });
   return (

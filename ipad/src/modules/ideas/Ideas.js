@@ -68,14 +68,14 @@ export default function Ideas({ push }) {
             {!list.length && d.making ? <Grid min={260}>{[1, 2, 3].map((k) => <Bone key={k} h={220} r={R.lg} />)}</Grid> : null}
             {!list.length && !d.making ? (NONE[pick]
               ? <Empty icon={pick === 'heart' ? Icons.Heart : pick === 'tried' ? Icons.CircleCheck : Icons.Lightbulb} title={NONE[pick][0]} text={NONE[pick][1]} action={pick === 'own' ? 'Add my own idea' : 'Show all ideas'} onAction={() => (pick === 'own' ? setOwn(true) : setPick('all'))} />
-              : <Empty icon={Icons.Lightbulb} title={d.rows.length ? 'No ideas of this kind now' : 'Your ideas will be here'} text={d.on ? 'Press Find new ideas and Claude looks for drinks, food, design, posts and festivals that fit Pick Me.' : 'Keep your own, or look on Instagram and TikTok below.'} action={d.on ? undefined : 'Add my own idea'} onAction={() => setOwn(true)} />) : null}
+              : <Empty icon={Icons.Lightbulb} title={d.rows.length ? 'No ideas of this kind now' : 'Your ideas will be here'} text={d.on ? 'Press Find new ideas and Claude looks for drinks, food, design, posts and festivals that fit Pick Me.' : 'Keep your own, or look on Instagram and TikTok below.'} quiet />) : null}
             {cover ? <Cover r={cover} photo={photoOf(cover)} wide={width >= 700} isNew={isNew(cover)} onPress={() => open(cover)} /> : null}
             {pick === 'all' ? <Pages n={n} rows={now.slice(1)} draw={card} /> : <Pages n={n} rows={list} draw={card} />}
             {pick === 'all' && old.length ? <><Txt t="head" accessibilityRole="header" style={{ marginTop: S.lg }}>Earlier ideas</Txt><Pages n={n} rows={old} draw={card} /></> : null}
             <Grid min={340}>
               <Section title="Look yourself"><Look /></Section>
               <Section title="About this page" gap={0}>
-                <Toggle title="New ideas every week" note={d.sets[0] ? `Last on ${adLabel(dayOf(d.sets[0].at))}, it cost ${usd(d.sets[0].usd)}` : 'Paid from the Claude credit'} value={d.weekly} onChange={(on) => { change(PATH, (q) => ({ ...q, weekly: on })); act(() => post(`${PATH}/weekly`, { on })).then(() => refresh(PATH)); }} />
+                <Toggle title="New ideas every week" disabled={!d.on && !d.weekly} note={!d.on ? 'Not possible until Claude is switched on' : d.sets[0] ? `Last on ${adLabel(dayOf(d.sets[0].at))}, it cost ${usd(d.sets[0].usd)}` : 'Paid from the Claude credit'} value={d.weekly} onChange={(on) => { change(PATH, (q) => ({ ...q, weekly: on })); act(() => post(`${PATH}/weekly`, { on })).then(() => refresh(PATH)); }} />
                 <Row icon={Icons.Link} title="Connections" sub="Google, TikTok and WhatsApp" onPress={() => push('connect')} last testID="idea-connect" />
               </Section>
             </Grid>

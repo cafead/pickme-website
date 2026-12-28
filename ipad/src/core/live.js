@@ -90,7 +90,11 @@ export function refresh(...paths) {
 }
 // Shows a change at once, before the server's answer: change('/api/desk/orders', (d) => newD). Follow it with refresh().
 export function change(path, fn) { const e = all.get(path); if (!e || e.state.data == null) return; e.turn += 1; e.text = ''; set(e, { data: fn(e.state.data) }); }
+// Parts that keep something of the person in memory (unfinished words) clear it here when she signs out.
+const alsoForget = new Set();
+export const whenForgotten = (fn) => { alsoForget.add(fn); };
 export async function forgetAll() {
+  alsoForget.forEach((f) => f());
   all.forEach((e) => { e.turn += 1; e.text = ''; e.last = 0; set(e, EMPTY); });
   // Everything kept on the iPad goes, but her look and what is known about money that already came in.
   const stay = ['look', 'pm.bills.paidin', 'billing:sides'];

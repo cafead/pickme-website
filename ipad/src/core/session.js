@@ -11,20 +11,49 @@ import { VERSION } from './version';
 
 const KEY = 'pm_ipad_token';
 const WHO = 'pm_ipad_who';
+const LEFT = 'pm_ipad_left'; // signed out without internet: the cafe is told with the next connection
 const Ctx = createContext(null);
+async function call(path, token, method = 'GET') {
+  const stop = new AbortController(); const t = setTimeout(() => stop.abort(), 15000);
+  try { return await fetch(api.BASE + path, { method, signal: stop.signal, headers: { Accept: 'application/json', 'X-PM-Auth': token } }); } finally { clearTimeout(t); }
+}
+// Ends this sign-in at the cafe's server, which also stops this iPad's notices. false = the cafe could not be reached.
+async function tell(token) {
+  try {
+    const r = await call('/api/admin/ipad/devices', token);
+    if (r.status === 401) return true; // already out
+    if (!r.ok) return false;
+    const { here } = await r.json();
+    if (!here) return true;
+    const a = await call(`/api/admin/ipad/devices/${here}/out`, token, 'POST');
+    return a.ok || a.status === 404 || a.status === 401;
+  } catch (e) { return false; }
+}
+const left = async () => JSON.parse((await secret.read(LEFT)) || '[]');
+let telling = false;
+async function tellLeft() {
+  if (telling) return; telling = true;
+  try {
+    const gone = [];
+    for (const t of await left()) if (await tell(t)) gone.push(t);
+    if (gone.length) { const still = (await left()).filter((t) => !gone.includes(t)); await (still.length ? secret.write(LEFT, JSON.stringify(still)) : secret.drop(LEFT)); }
+  } catch (e) { /* next time */ } finally { telling = false; }
+}
+setInterval(tellLeft, 30000);
 // iPadOS calls every iPad just "iPad", so the model stands behind its name.
 const device = () => { const [name, model] = [Device.deviceName || '', Device.modelName || '']; return !name ? model || 'iPad' : model && !name.includes(model) ? `${name}, ${model}` : name; };
 export function SessionProvider({ children }) {
-  const [state, setState] = useState({ ready: false, in: false, name: '', second: false, why: '' });
+  const [state, setState] = useState({ ready: false, in: false, name: '', second: false, why: '', turn: 0 });
   const out = useCallback(async (why) => {
     api.setToken('');
     await Promise.all([secret.drop(KEY), secret.drop(WHO), forgetAll(), forgetNotes(), forgetOutbox()]).catch(() => {});
-    setState({ ready: true, in: false, name: '', second: false, why: why || '' });
+    setState({ ready: true, in: false, name: '', second: false, why: why || '', turn: 0 });
   }, []);
-  const keep = useCallback(async (r) => {
+  // `turn` moves with every new sign-in, so what belongs to a sign-in (the notices) is set up again.
+  const keep = useCallback(async (r, at = 0) => {
     if (r.token) { api.setToken(r.token); await secret.write(KEY, r.token); }
     await secret.write(WHO, JSON.stringify({ name: r.name, second: r.second }));
-    setState({ ready: true, in: true, name: r.name, second: Boolean(r.second), why: '' });
+    setState({ ready: true, in: true, name: r.name, second: Boolean(r.second), why: '', turn: at });
   }, []);
   useEffect(() => {
     api.whenSignedOut(() => out('This iPad was signed out from another place. Sign in again to go on.'));
@@ -33,16 +62,18 @@ export function SessionProvider({ children }) {
       try { t = await secret.read(KEY); who = JSON.parse((await secret.read(WHO)) || '{}'); } catch (e) { /* first opening */ }
       if (!t) { setState((s) => ({ ...s, ready: true })); return; }
       api.setToken(t);
-      setState({ ready: true, in: true, name: who.name || 'Arpana', second: Boolean(who.second), why: '' });
+      setState({ ready: true, in: true, name: who.name || 'Arpana', second: Boolean(who.second), why: '', turn: 0 });
       try { await keep(await api.post('/api/admin/ipad/open', { device: device(), version: VERSION })); } catch (e) { /* no internet: goes on with the sign-in it has */ }
     })();
   }, [keep, out]);
   const value = useMemo(() => ({
     ...state,
-    signIn: async (username, password) => keep(await api.post('/api/ipad/login', { username, password, device: device(), version: VERSION })),
+    signIn: async (username, password) => keep(await api.post('/api/ipad/login', { username, password, device: device(), version: VERSION }), Date.now()),
     signOut: async () => {
-      try { const d = await api.get('/api/admin/ipad/devices'); if (d.here) await api.post(`/api/admin/ipad/devices/${d.here}/out`); } catch (e) { /* signed out here anyway */ }
-      await out('');
+      const token = api.getToken();
+      const told = await tell(token);
+      if (!told) { try { await secret.write(LEFT, JSON.stringify([...(await left()), token].slice(-5))); } catch (e) { /* signed out here anyway */ } }
+      await out(told ? '' : 'Signed out here. No internet: the cafe has not been told yet. It is told by itself when the internet is back and the app is open.');
     },
   }), [state, keep, out]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

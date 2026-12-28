@@ -2,6 +2,8 @@
 // asked once (core/live.js).
 import { useEffect, useState } from 'react';
 import { useLive } from '../../core/live';
+import { isNew, kindOf, useMessages, useReviews } from '../bookings/data';
+import { shopping } from '../stock/data';
 import { addDays, hourNow, plural, rs, today, weekday } from '../../core/format';
 
 export const FAST = 8, CALM = 30, SLOW = 120;
@@ -45,13 +47,17 @@ export function useNeeds() {
   const orders = useLive('/api/desk/orders', FAST); const duties = useLive('/api/desk/duties', CALM); const asks = useLive('/api/desk/approvals', FAST);
   const calls = useLive('/api/desk/calls', FAST); const chats = useLive('/api/desk/chats', 15); const bookings = useLive('/api/desk/bookings', CALM); const stock = useLive('/api/desk/supplies', SLOW);
   const riders = useLive('/api/desk/rider-status', FAST);
+  const messages = useMessages(); const reviews = useReviews();
   const walks = useLive('/api/admin/walk/state', 300);
   const out = [];
   const fresh = (orders.data || []).filter((o) => o.status === 'pending');
   (asks.data || []).filter((a) => a.status === 'waiting').forEach((a) => out.push({ key: `ask-${a.id}`, icon: 'Percent', tone: 'bad', title: `${a.by} asks for ${a.percent}% off`, sub: [a.what, `${rs(a.amount)} off a bill of ${rs(a.total)}`].filter(Boolean).join(', '), ask: a }));
   if (fresh.length) out.push({ key: 'fresh', icon: 'Receipt', tone: 'bad', title: `${plural(fresh.length, 'order')} not received yet`, sub: fresh.length > 2 ? `${fresh.slice(0, 2).map(who).join(', ')} and ${fresh.length - 2} more` : fresh.map((o) => `${who(o)}, ${rs(o.total)}`).join(' and '), to: orderPage(fresh) });
   (calls.data || []).forEach((c) => out.push({ key: `call-${c.id}`, icon: 'Bell', tone: 'warn', title: `Table ${c.table}: ${c.label}`, sub: 'A guest is waiting', call: c }));
-  Object.entries(riders.data || {}).filter(([, r]) => r && (r.noAnswer || r.late)).forEach(([id, r]) => out.push({ key: `rider-${id}`, icon: 'Bike', tone: 'bad', title: r.noAnswer ? `${r.driver || 'The rider'} has not answered` : `${r.driver || 'The rider'} is late`, sub: 'Call him about the delivery', to: ['orders', 'order', { id }] }));
+  // One rider with several deliveries is one row.
+  const slow = {}; Object.entries(riders.data || {}).filter(([, r]) => r && (r.noAnswer || r.late)).forEach(([id, r]) => { const k = `${r.driver || 'The rider'} ${r.noAnswer ? 'has not answered' : 'is late'}`; (slow[k] = slow[k] || []).push(id); });
+  Object.entries(slow).forEach(([title, ids]) => { const about = ids.map((id) => (orders.data || []).find((o) => o.id === id)).filter(Boolean).map(who);
+    out.push({ key: `rider-${title}`, icon: 'Bike', tone: 'bad', title: ids.length > 1 ? `${title}, ${ids.length} deliveries` : title, sub: about.length ? `Call him about ${about.slice(0, 2).join(' and ')}${about.length > 2 ? ` and ${about.length - 2} more` : ''}` : 'Call him about the delivery', to: ids.length === 1 ? ['orders', 'order', { id: ids[0] }] : ['orders', 'main', { tab: 'live' }] }); });
   troubled(orders.data).forEach((x) => out.push({ key: `${x.kind}-${x.o.id}`, icon: x.icon, tone: x.tone, title: x.title, sub: x.sub, to: ['orders', 'order', { id: x.o.id }] }));
   const d = duties.data;
   if (d) {
@@ -64,9 +70,14 @@ export function useNeeds() {
   if (book.length) out.push({ key: 'book', icon: 'CalendarDays', tone: 'gold', title: `${plural(book.length, 'booking')} to confirm`, sub: book.slice(0, 2).map((b) => b.name).join(' and '), to: ['bookings', 'main', { tab: 'tables', day: book[0].date }] });
   const said = ((chats.data || {}).rows || []).filter((r) => r.unread);
   if (chats.data && chats.data.unread) out.push({ key: 'chat', icon: 'MessageCircle', tone: 'blue', title: `${plural(chats.data.unread, 'unread message')}`, sub: said.length ? `From ${said.slice(0, 2).map((r) => r.name || 'a guest').join(' and ')}` : 'From customers', to: ['chats', 'main', said.length ? { id: said[0].id } : {}] });
+  const post = (messages.data || []).filter((m) => !m.read); const rated = (reviews.data || []).filter(isNew);
+  if (post.length) out.push({ key: 'post', icon: 'Mail', tone: 'blue', title: post.length === 1 ? `${kindOf(post[0])} from ${post[0].name || 'the website'}` : `${post.length} messages from the website`, sub: post.length === 1 ? 'Sent from the website, not answered yet' : `From ${post.slice(0, 2).map((m) => m.name || 'a guest').join(' and ')}`, to: ['bookings', 'main', { tab: 'messages' }] });
+  if (rated.length) out.push({ key: 'rated', icon: 'Star', tone: 'gold', title: `${plural(rated.length, 'guest review')} to read`, sub: 'You decide whether the website shows it', to: ['bookings', 'main', { tab: 'reviews' }] });
   const low = lowOnes(stock.data);
+  const asked = stock.data && stock.data.needs ? shopping(stock.data).buy.filter((r) => r.need && !low.some((i) => r.item && i.id === r.item.id)) : [];
+  if (asked.length) out.push({ key: 'asked', icon: 'ShoppingBasket', tone: 'gold', title: asked.length === 1 ? `Staff asked for ${asked[0].name}` : `Staff asked for ${asked.length} things`, sub: asked.length === 1 ? 'It is on the shopping list' : asked.slice(0, 3).map((r) => r.name).join(', '), to: ['stock', 'shopping'] });
   if (low.length) out.push({ key: 'low', icon: 'Package', tone: low.some((i) => i.out) ? 'bad' : 'warn', title: low.length === 1 ? `${low[0].name} is running low` : `${low.length} things are running low`, sub: low.slice(0, 3).map((i) => i.name).join(', '), to: ['stock', 'shopping'] });
-  (((walks.data || {}).places) || []).filter((p) => p.waiting).forEach((p) => out.push({ key: `walk-${p.id}`, icon: 'Rotate3d', tone: 'gold', title: 'A new 3D version is ready', sub: 'It shows only after you say so', to: [p.id === 'new-cafe' ? 'newcafe' : 'walk'] }));
+  (((walks.data || {}).places) || []).filter((p) => p.waiting).forEach((p) => out.push({ key: `walk-${p.id}`, icon: 'Rotate3d', tone: 'gold', title: `${p.id === 'new-cafe' ? 'New cafe in 3D' : 'Cafe and garden in 3D'}: a new version is ready`, sub: 'It shows only after you say so', to: [p.id === 'new-cafe' ? 'newcafe' : 'walk'] }));
   // What could not be asked is named, and never hides what is known.
   const parts = [['orders', orders], ['the cash', duties], ['discount requests', asks], ['table calls', calls], ['chats', chats], ['bookings', bookings], ['stock', stock]];
   const dead = parts.filter(([, l]) => l.data == null && l.error);

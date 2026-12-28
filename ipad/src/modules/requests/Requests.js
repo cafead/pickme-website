@@ -5,13 +5,14 @@ import { ago } from '../../core/format';
 import { refresh, useLive } from '../../core/live';
 import { put, useOutbox } from '../../core/outbox';
 import { VERSION } from '../../core/version';
-import { act, Btn, Card, Empty, Field, Load, Pill, Screen, Section, Seg, Sheet, Txt, Line, Icons as I } from '../../ui';
+import { act, Btn, Card, Empty, Field, Load, Long, Pill, Screen, Section, Seg, Sheet, Txt, Line, Icons as I } from '../../ui';
 
 const PATH = '/api/admin/ipad/reports';
 const STATUS = { new: ['Waiting', 'gold'], planned: ['Planned', 'blue'], done: ['Done', 'ok'], no: ['Not possible', 'plain'] };
 export default function Requests() {
   const live = useLive(PATH, 60);
-  const waiting = useOutbox().filter((r) => r.path === PATH && r.body.kind !== 'crash');
+  const there = new Set(((live.data && live.data.rows) || []).map((r) => r.once));
+  const waiting = useOutbox().filter((r) => r.path === PATH && r.body.kind !== 'crash' && !there.has(r.body.id)); // in the list already: only its answer was lost
   const [tab, setTab] = useState('wish');
   const [open, setOpen] = useState('');
   const [text, setText] = useState('');
@@ -25,9 +26,9 @@ export default function Requests() {
   return (
     <Screen title="Ask for a feature" note="Tell what the app should do, or what does not work" live={live} actions={<><Btn icon={I.Bug} title="Report a fault" onPress={() => setOpen('bug')} testID="report-bug" /><Btn kind="main" icon={I.Plus} title="Ask for a feature" onPress={() => setOpen('feature')} testID="ask-feature" /></>}>
       <Seg value={tab} onChange={setTab} options={[['wish', 'Yours'], ['auto', 'Found by the app']]} />
-      {waiting.length ? <Section title="Waiting for the internet">{waiting.map((r) => <Txt key={r.id} t="small" c="soft">{r.body.text}</Txt>)}</Section> : null}
+      {waiting.length ? <Section title="Not sent yet" note="It goes by itself as soon as the cafe can be reached">{waiting.map((r) => <Txt key={r.id} t="small" c="soft">{r.body.text}</Txt>)}</Section> : null}
       <Card>
-        <Load of={live} empty={(d) => (d.rows.some((r) => (r.kind === 'crash') === (tab === 'auto')) ? null : tab === 'auto' ? <Empty icon={I.ShieldCheck} title="No faults found" text="When something in the app breaks, it is reported here by itself. You do not need to do anything." /> : <Empty icon={I.Lightbulb} title="Nothing asked for yet" text="Anything you wish the app could do. A few words are enough." action="Ask for a feature" onAction={() => setOpen('feature')} />)}>
+        <Load of={live} empty={(d) => (d.rows.some((r) => (r.kind === 'crash') === (tab === 'auto')) ? null : tab === 'auto' ? <Empty icon={I.ShieldCheck} title="No faults found" text="When something in the app breaks, it is reported here by itself. You do not need to do anything." /> : <Empty quiet icon={I.Lightbulb} title="Nothing asked for yet" text="Anything you wish the app could do. A few words are enough." action="Ask for a feature" onAction={() => setOpen('feature')} />)}>
           {(d) => (
             <View style={{ gap: S.md }}>
               {d.rows.filter((r) => (r.kind === 'crash') === (tab === 'auto')).map((r, i) => (
@@ -35,7 +36,7 @@ export default function Requests() {
                   {i ? <Line /> : null}
                   <View style={{ gap: S.xs }}>
                     <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}><Pill text={(STATUS[r.status] || STATUS.new)[0]} tone={(STATUS[r.status] || STATUS.new)[1]} />{r.kind === 'bug' ? <Pill text="Fault" icon={I.Bug} /> : null}<Txt t="tiny" c="faint">{ago(r.at)}{r.count > 1 ? `, ${r.count} times` : ''}</Txt></View>
-                    <Txt>{r.text}</Txt>
+                    <Long text={r.text} />
                     {r.where && r.kind === 'crash' ? <Txt t="small" c="faint">Where: {r.where}</Txt> : null}
                     {r.answer ? <Txt t="small" c="soft">Answer: {r.answer}</Txt> : null}
                   </View>

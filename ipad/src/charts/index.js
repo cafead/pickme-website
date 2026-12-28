@@ -150,10 +150,11 @@ export function Spark({ values, w = 84, h = 28, color }) {
 // Parts of a whole: one bar and its list. parts: [{ name, value }] ; keeps the colour of a name through `order`.
 // Ways to pay keep their colour everywhere, whatever their order in the set-up.
 const WAYS = ['Cash', 'Fonepay', 'Card', 'eSewa'];
+const ONLINE = ['Fonepay', 'eSewa', 'Card'];
 export function Split({ parts, format = exact, order }) {
   const C = useC();
   const list = parts.filter((p) => p.value > 0); const all = list.reduce((t, p) => t + p.value, 0);
-  const given = parts.map((p) => p.name); const names = order || (given.some((n) => WAYS.includes(n)) ? [...WAYS, ...given.filter((n) => !WAYS.includes(n))] : given); const color = (n) => (n === 'Fonepay' ? C.blue : C.series[names.indexOf(n)] || C.before); // online money is blue everywhere
+  const given = parts.map((p) => p.name); const names = order || (given.some((n) => WAYS.includes(n)) ? [...WAYS, ...given.filter((n) => !WAYS.includes(n))] : given); const color = (n) => (ONLINE.includes(n) ? C.blues[ONLINE.indexOf(n)] : C.series[names.indexOf(n)] || C.before); // online money is blue everywhere
   if (!all) return null;
   return (
     <View style={{ gap: S.md }}>

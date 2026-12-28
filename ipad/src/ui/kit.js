@@ -379,6 +379,12 @@ export async function act(run, ok) { try { const r = await run(); if (ok) toast(
 
 /* ---------- nothing yet, waiting, not working ---------- */
 // `quiet`: the page's header already has this button, so it is not shown a second time here.
+// Something she wrote that can be long: its first lines, and the rest when she wants it.
+export function Long({ text, lines = 6, t }) {
+  const [all, setAll] = useState(false);
+  const long = String(text || '').length > lines * 90 || String(text || '').split('\n').length > lines;
+  return <View style={{ gap: S.xs }}><Txt t={t} numberOfLines={long && !all ? lines : undefined}>{text}</Txt>{long ? <Btn small kind="quiet" title={all ? 'Show less' : 'Show all'} onPress={() => setAll(!all)} style={{ alignSelf: 'flex-start', marginLeft: -S.md }} testID="show-all" /> : null}</View>;
+}
 export function Empty({ icon: Icon = I.Coffee, title, text, action, onAction, quiet, style }) {
   const C = useC();
   return (
