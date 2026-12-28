@@ -4,11 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { S } from '../../core/theme';
-import { post } from '../../core/api';
+import { get, post } from '../../core/api';
 import { useLive } from '../../core/live';
 import { rs } from '../../core/format';
 import { ask, Btn, Card, Chips, Columns, Empty, Field, Line, Row, Screen, Section, Stepper, Txt, Icons as I } from '../../ui';
-import { CALM, doIt, useOrders } from './data';
+import { CALM, doIt, LIVE, useOrders } from './data';
 import { Notice } from './bits';
 import { addTo, each, lineSub, sumOf, useMenu } from './menu';
 import { LineSheet, MenuSheet } from './ItemSheets';
@@ -19,6 +19,18 @@ const KEEP = 'pm.orders.delivery';
 const EMPTY = { name: '', phone: '', address: '', pin: null, way: null, lines: [], fee: 'auto', typed: '', pay: 'cod', change: 0, notes: '' };
 const PHONE = /^\+?\d[\d\s-]{6,17}$/; // the server's own rule
 const digits = (t) => String(t || '').replace(/\D/g, '').slice(-10);
+// No answer does not mean "not sent": the server may have made the order while the internet broke off. So after a try without
+// an answer the list is looked through first, and the same delivery is never made twice.
+async function sendOnce(body, total, before) {
+  const made = async (since) => (await get(LIVE)).find((o) => o.source === 'phone' && digits(o.phone) === digits(body.phone) && Number(o.total) === total && Date.parse(o.createdAt) > since - 120e3);
+  if (before) { const o = await made(before); if (o) return o; }
+  try { return await post('/api/desk/orders/phone', body); } catch (e) {
+    if (!e.offline) throw e;
+    const o = await made(before || Date.now() - 25e3).catch(() => null);
+    if (o) return o;
+    throw Object.assign(new Error('No answer yet. Nothing is lost: press Send again when the internet is back. It will not go twice.'), { offline: true });
+  }
+}
 export default function NewDelivery({ back, push }) {
   const [d, setD] = useState(EMPTY); const [ready, setReady] = useState(false); const [sent, setSent] = useState(''); const [tried, setTried] = useState(false);
   const [adding, setAdding] = useState(false); const [line, setLine] = useState(null); const [pinning, setPinning] = useState(false); const sending = useRef(false);
@@ -45,12 +57,13 @@ export default function NewDelivery({ back, push }) {
   const send = async () => {
     setTried(true);
     if (Object.values(wrong).some(Boolean) || sending.current) return;
-    sending.current = true;
-    const r = await doIt(() => post('/api/desk/orders/phone', {
+    sending.current = true; const started = Date.now();
+    const r = await doIt(() => sendOnce({
       name: d.name.trim(), phone: d.phone.trim(), address: d.address.trim(), ...(d.pin ? { location: d.pin } : {}), fee, pay: d.pay, ...(d.pay === 'cod' && d.change ? { change: d.change } : {}), notes: d.notes.trim(),
       lines: d.lines.map((l) => ({ key: l.key, name: l.name, label: l.label, price: each(l), qty: l.qty, extras: l.extras.map((x) => x.name), note: l.note })),
-    }), undefined, '/api/desk/bill-setup');
+    }, total, d.sentAt), undefined, '/api/desk/bill-setup');
     sending.current = false;
+    if (!r) set({ sentAt: d.sentAt || started });
     if (r) { setD(EMPTY); setTried(false); setSent(r.id); }
   };
   const clear = async () => { if (await ask('Clear this delivery?', 'Name, address and items are taken away.', 'Clear it')) { setD(EMPTY); setTried(false); } };
