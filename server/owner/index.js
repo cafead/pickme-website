@@ -17,11 +17,11 @@ module.exports = function owner(x) {
   }
   return {
     claude,
-    addToBackup(zip) { for (const p of on) if (p.addToBackup) p.addToBackup(zip); },
+    addToBackup(zip, opts) { for (const p of on) if (p.addToBackup) p.addToBackup(zip, opts); },
     async renameKeys(list) { for (const p of on) if (p.renameKeys) await p.renameKeys(list); },
-    async restoreFromBackup(read) {
+    async restoreFromBackup(read, file) {
       const out = {};
-      for (const p of on) if (p.restoreFromBackup) Object.assign(out, await p.restoreFromBackup(read));
+      for (const p of on) if (p.restoreFromBackup) Object.assign(out, await p.restoreFromBackup(read, file));
       return out;
     },
   };

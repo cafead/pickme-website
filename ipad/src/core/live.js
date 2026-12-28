@@ -84,6 +84,8 @@ export function refresh(...paths) {
 export function change(path, fn) { const e = all.get(path); if (!e || e.state.data == null) return; e.turn += 1; e.text = ''; set(e, { data: fn(e.state.data) }); }
 export async function forgetAll() {
   all.forEach((e) => { e.turn += 1; e.text = ''; e.last = 0; set(e, EMPTY); });
-  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(KEEP));
+  // Everything kept on the iPad goes, but her look and what is known about money that already came in.
+  const stay = ['look', 'pm.bills.paidin', 'billing:sides'];
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => !stay.includes(k));
   await AsyncStorage.multiRemove(keys);
 }

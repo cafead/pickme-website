@@ -46,7 +46,7 @@ export async function request(path, { method = 'GET', body, raw, type, timeout =
   try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { text }; }
   if (!res.ok) {
     // Only the answer to the sign-in in use now counts: an old answer must not sign a new sign-in out.
-    if (res.status === 401 && used && used === token && path !== '/api/ipad/login') onOut();
+    if (res.status === 401 && used && used === token && path !== '/api/ipad/login' && !/password is not right/.test((data && data.error) || '')) onOut();
     const err = new Error((data && data.error) || `The cafe's server could not do that (${res.status}). Try again.`);
     err.status = res.status; err.code = data && data.code; err.data = data; throw err;
   }

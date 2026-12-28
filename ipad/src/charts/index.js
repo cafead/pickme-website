@@ -118,7 +118,7 @@ export function Bars({ rows, height = 150, format = rs, on, onPick, name }) {
         {w ? rows.map((r, n) => (
           <Pressable key={r.key} accessibilityRole={onPick ? 'button' : 'text'} accessibilityLabel={`${r.name || r.label}: ${format(r.value)}`} onPress={() => { setTip(r.key); if (onPick) onPick(r.key); }} onHoverIn={() => setTip(r.key)} onHoverOut={() => setTip(null)} style={{ width: each, height, alignItems: 'center', justifyContent: 'flex-end' }}>
             <Grow h={Math.max(r.value > 0 ? 4 : 2, (r.value / max) * (height - 34))} w={bar} n={n} color={r.value <= 0 ? C.line : r.key === strong ? C.gold : tip === r.key ? C.goldText : C.dark ? '#5A4A2C' : '#E3CD9C'} />
-            <Text style={[T.tiny, { color: r.key === strong ? C.ink : C.faint, fontWeight: r.key === strong ? '700' : '400', height: 20, marginTop: 4 }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{(rows.length - 1 - n) % every === 0 ? r.label : ' '}</Text>
+            <Text style={[T.tiny, { color: r.key === strong ? C.ink : C.faint, fontWeight: r.key === strong ? '700' : '400', height: 20, marginTop: 4, width: each * every, textAlign: 'center' }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{(rows.length - 1 - n) % every === 0 ? r.label : ' '}</Text>
           </Pressable>
         )) : null}
       </View>

@@ -56,7 +56,7 @@ function Body({ d, path, q, view, push }) {
         <Card style={{ gap: S.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
             <View style={{ flex: 1 }}>
-              <Txt t="figure">{news ? `${news} new to look at` : 'Nothing new to look at'}</Txt>
+              <Txt t="figure">{news ? `${news} new to look at` : 'You have seen everything'}</Txt>
               <Txt t="small" c="soft">{plural(d.total, 'entry', 'entries')} beside {plural(d.bills, 'bill')} of {rs(d.sales)}. It shows what was written down, not who is right or wrong.</Txt>
             </View>
             {fresh.length > 1 ? <Btn small title="Mark all as seen" onPress={all} testID="all-seen" /> : null}

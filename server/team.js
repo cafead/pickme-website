@@ -997,7 +997,7 @@ module.exports = function team(x) {
     if (!had) m.reacts[e] = [...(m.reacts[e] || []), me];
     return !had;
   }
-  const teamPhones = (filter) => DELIV.tokens.get().filter((t) => (t.kind === 'staff' || t.kind === 'driver') && t.app === 'team' && filter(t));
+  const teamPhones = (filter) => DELIV.tokens.get().filter((t) => (t.kind === 'staff' || t.kind === 'driver') && (t.app === 'team' || t.app === 'owner') && filter(t));
   // The key a phone answers to (its login; a second owner's phone carries his id).
   const tokenKey = (t) => (t.staffId === 'owner' ? (t.oid ? `owner:${t.oid}` : 'owner') : t.staffId);
   const mutedBy = (roomId) => { const m = room.get().mutes || {}; return new Set(Object.keys(m).filter((k) => (m[k] || []).includes(roomId))); };

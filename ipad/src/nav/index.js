@@ -10,6 +10,7 @@ import { Active } from '../core/live';
 import { Guard, setWhere } from '../core/crash';
 import { Badge, Empty, IconBtn, ToastHost, Words, Icons as I } from '../ui';
 import { MODULES, GROUPS } from '../modules';
+import { usePush } from '../modules/notices/push';
 import { Nav } from './context';
 
 const FULL = 244, SLIM = 72;
@@ -113,6 +114,7 @@ export default function Shell() {
     });
     setWhere(id);
   }, []);
+  usePush(go); // notifications while the app is closed, and what a tap on one opens
   const slim = roomy ? slimPick === true : true;
   const pane = width - (bare ? 0 : slim ? SLIM : FULL) - inset.right;
   const nav = useMemo(() => ({ go, at, width: pane, setBare }), [go, at, pane]);

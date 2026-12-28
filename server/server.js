@@ -2552,7 +2552,7 @@ function makeBackup(full, opts) {
     FP.addToBackup(zip);
     LETTERS.addToBackup(zip, { light });
     IPAD.addToBackup(zip);
-    OWNERAPP.addToBackup(zip);
+    OWNERAPP.addToBackup(zip, { light });
     STUDIO.addToBackup(zip, { light });
   }
   return zip.toBuffer();
@@ -2597,7 +2597,7 @@ async function restoreBackup(buf, by) {
   Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await FP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await IPAD.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
-  Object.assign(out, await OWNERAPP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
+  Object.assign(out, await OWNERAPP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   Object.assign(out, await LETTERS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   Object.assign(out, await STUDIO.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   const saved = read('content.json');

@@ -57,6 +57,7 @@ module.exports = function chatkit(x) {
     if (head.slice(0, 4) === 'RIFF' && head.slice(8, 12) === 'WAVE') return 'wav';
     if (head.slice(0, 4) === 'GIF8') return 'gif';
     if (head.slice(0, 5) === '%PDF-') return 'pdf';
+    if (head.slice(4, 8) === 'ftyp' && /^(hei|hev|mif|msf|avi)/.test(head.slice(8, 12))) return null; // a photo in Apple's own form, not a voice
     if (head.slice(4, 8) === 'ftyp') return 'm4a'; // also .mp4 / .3gp voice from phones (audio only is played)
     if (head.slice(0, 4) === 'OggS') return 'ogg';
     if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return 'webm';

@@ -141,7 +141,7 @@ module.exports = function cafe(x) {
   const view = (s) => (s ? Object.assign({}, s, s.closedAt ? {} : expected(s)) : null);
   app.get('/api/desk/cash', desk, (req, res) => {
     const all = cash.get().sessions;
-    res.json({ open: view(openSession()), last: all.filter((s) => s.closedAt).slice(-10).reverse(), carry: openSession() ? null : carry() });
+    res.json({ open: view(openSession()), last: all.filter((s) => s.closedAt).slice(-60).reverse(), carry: openSession() ? null : carry() });
   });
   app.post('/api/desk/cash/open', desk, json, async (req, res) => {
     const float = money(req.body && req.body.float);

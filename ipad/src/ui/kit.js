@@ -197,7 +197,7 @@ const useField = styles((C) => ({
 }));
 export function SearchBox({ value, onChange, placeholder = 'Search', style }) {
   const C = useC();
-  return <View style={[{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.sunk, borderRadius: R.md, paddingLeft: S.md, minHeight: 44 }, style]}><I.Search size={18} color={C.faint} /><TextInput value={value} onChangeText={onChange} placeholder={placeholder} accessibilityLabel={placeholder} placeholderTextColor={C.faint} autoCorrect={false} returnKeyType="search" style={[T.body, { flex: 1, minHeight: 44, paddingHorizontal: S.sm, color: C.ink, lineHeight: undefined, outlineStyle: 'none' }]} />{value ? <IconBtn icon={I.X} label="Clear the search" size={18} onPress={() => onChange('')} /> : null}</View>;
+  return <View style={[{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.sunk, borderRadius: R.md, paddingLeft: S.md, minHeight: 44 }, style]}><I.Search size={18} color={C.faint} /><TextInput value={value} onChangeText={onChange} placeholder={placeholder} accessibilityLabel={placeholder} placeholderTextColor={C.faint} autoCorrect={false} returnKeyType="search" style={[T.body, { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: S.sm, color: C.ink, lineHeight: undefined, outlineStyle: 'none' }]} />{value ? <IconBtn icon={I.X} label="Clear the search" size={18} onPress={() => onChange('')} /> : null}</View>;
 }
 // Two to five choices side by side. options: [['day', 'Day'], …] or ['Day', …]
 export function Seg({ options, value, onChange, style, small }) {
@@ -257,7 +257,7 @@ function Panel({ open, onClose, title, action, onAction, actionOff, busy, childr
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={60}>
             <Typed.Provider value={mark}><Body style={{ flex: 1 }} {...(scroll ? { contentContainerStyle: { padding: S.xl, gap: S.lg, paddingBottom: S.xxxl }, keyboardShouldPersistTaps: 'handled', keyboardDismissMode: 'interactive' } : {})}>{open ? children : null}</Body></Typed.Provider>
           </KeyboardAvoidingView>
-          <ToastHost />
+          <ToastHost under={60} />
           <LockCover />
         </View>
       </GestureHandlerRootView>
@@ -284,7 +284,8 @@ export function ask(title, text, yes, { bad = true, no = 'Keep it' } = {}) {
 let say = []; let last = null; // the panel on top shows it; when that panel closes, the page under it goes on with it
 const LASTS = { bad: 6000, ok: 3200 };
 export function toast(text, tone = 'ok') { last = { text, tone, at: Date.now() }; (say[say.length - 1] || (() => {}))(last); }
-export function ToastHost() {
+// At the top, so it never lies over the buttons she wants to press next; in a sheet under its title.
+export function ToastHost({ under = 0 }) {
   const C = useC();
   const [m, setM] = useState(null);
   React.useEffect(() => {
@@ -295,7 +296,7 @@ export function ToastHost() {
   if (!m) return null;
   const Icon = m.tone === 'bad' ? I.TriangleAlert : I.CircleCheck;
   return (
-    <SafeAreaView edges={['bottom']} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: S.lg, alignItems: 'center' }}>
+    <SafeAreaView edges={under ? [] : ['top']} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: under + S.md, alignItems: 'center' }}>
       <Animated.View key={m.at} entering={appear}>
         <Pressable onPress={() => { last = null; setM(null); }} accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, maxWidth: 520, marginHorizontal: S.lg, backgroundColor: C.dark ? C.edge : C.ink, borderRadius: R.md, paddingHorizontal: S.lg, paddingVertical: S.md }}>
           <Icon size={18} color={m.tone === 'bad' ? '#F0A08F' : '#9AD8B4'} /><Words style={[T.small, { color: '#FFFFFF', fontWeight: '500', flexShrink: 1 }]}>{m.text}</Words>

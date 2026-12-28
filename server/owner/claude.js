@@ -33,7 +33,7 @@ module.exports = function claude({ app, Store }) {
     let usd = 0;
     for (const q of all) {
       const p = PRICES[q.model] || PRICES[model];
-      const read = (Number(q.input_tokens) || 0) + (Number(q.cache_creation_input_tokens) || 0) * 1.25 + (Number(q.cache_read_input_tokens) || 0) * 0.1;
+      const read = (Number(q.input_tokens) || 0) + (Number(q.cache_creation_input_tokens) || 0) * 1.25 + (Number(q.cache_read_input_tokens) || 0) * 0.05;
       usd += (read * p[0] + (Number(q.output_tokens) || 0) * p[1]) / 1e6;
     }
     return usd + (Number(u.server_tool_use && u.server_tool_use.web_search_requests) || 0) * SEARCH_USD;

@@ -154,12 +154,12 @@ module.exports = function alerts(x) {
     const names = new Map((a.staff || []).filter((s) => s.active !== false).map((s) => [s.id, s.name || s.username]));
     const ownerName = (t) => (t.oid ? (((a.owners || []).find((o) => o.id === t.oid) || {}).name || 'Second owner') : 'Arpana (owner)');
     const per = new Set();
-    return DELIV.tokens.get().filter((t) => (t.kind === 'staff' || t.kind === 'driver') && t.app === 'team' && (t.staffId === 'owner' || names.has(t.staffId)) && Date.now() - ms(t.at) < 45 * 86400e3)
+    return DELIV.tokens.get().filter((t) => (t.kind === 'staff' || t.kind === 'driver') && (t.app === 'team' || t.app === 'owner') && (t.staffId === 'owner' || names.has(t.staffId)) && Date.now() - ms(t.at) < 45 * 86400e3)
       .sort((t1, t2) => String(t2.at).localeCompare(String(t1.at)))
-      .filter((t) => { const k = `${t.staffId}|${t.oid || ''}|${t.platform || t.type || ''}`; if (per.has(k)) return false; per.add(k); return true; })
+      .filter((t) => { const k = `${t.staffId}|${t.oid || ''}|${t.app}|${t.platform || t.type || ''}`; if (per.has(k)) return false; per.add(k); return true; })
       .map((t) => ({
       staffId: t.staffId, login: t.staffId === 'owner' ? ownerName(t) : names.get(t.staffId), kind: t.kind, platform: t.platform || (t.type === 'fcm' ? 'android' : 'ios'),
-      app: t.app === 'team' ? `Staff app ${t.build ? vlabel(t.build) : '?'}` : "Customers' app (old staff mode)", onDuty: !t.off, tone: t.tone || '', at: t.at,
+      app: t.app === 'owner' ? 'iPad app' : t.app === 'team' ? `Staff app ${t.build ? vlabel(t.build) : '?'}` : "Customers' app (old staff mode)", onDuty: !t.off, tone: t.tone || '', at: t.at,
       openNow: Date.now() - (lastSeen.get(t.staffId) || 0) < 25e3,
       // Build of 9 Dec 2026: a short id for "Test ring" and the last answer from Firebase / Expo for this phone.
       id: DELIV.tokId(t.token), lastRing: DELIV.ringStat(t.token) || null,

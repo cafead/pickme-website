@@ -12,8 +12,12 @@ export function usePictures() {
   useLive(running(live.data) ? PATH : null, 2);
   return live;
 }
+let job = { of: '', id: '' }; // kept until the answer is there, so a second press makes the same pictures and not more
 export async function make({ words, many, quality, start, change, ...choices }) {
-  const r = await post(`${PATH}/make`, { id: newId('j'), words, many, quality, start, change, choices });
+  const of = JSON.stringify([words, many, quality, start, change, choices]);
+  if (job.of !== of) job = { of, id: newId('j') };
+  const r = await post(`${PATH}/make`, { id: job.id, words, many, quality, start, change, choices });
+  job = { of: '', id: '' };
   await refresh(PATH);
   return r;
 }

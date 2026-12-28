@@ -40,7 +40,7 @@ export default function People({ live, open }) {
   };
   const nothing = view.q ? <Empty icon={I.Search} title={look ? 'No account' : 'Nobody found'} text={look ? `${typed} has no account.${beside ? ' Its points and orders are shown beside.' : ' It may still have points from the counter.'}` : 'Search by name, phone number, email or login. Type a whole phone number to look up its points.'} action={look && !beside ? `Look up ${typed}` : 'Clear the search'} onAction={() => (look && !beside ? pick(look) : put({ q: '' }))} />
     : view.only ? <Empty icon={I.Filter} title="Nobody in this group" action="Show everyone" onAction={() => put({ only: '' })} />
-      : <Empty icon={I.Users} title="No accounts yet" text="A customer makes one on the website or in the app. Points given at the counter show here too." />;
+      : <Empty icon={I.Users} title="No accounts yet" text="A customer makes one on the website or in the app. A guest with points but without an account is found by typing the phone number." />;
   return (
     <View style={{ flex: 1, flexDirection: 'row', gap: S.xl, marginTop: S.md }}>
       <View style={{ width: beside ? 340 : undefined, flex: beside ? undefined : 1 }}>
