@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Btn, Card, Chips, Columns, Empty, Field, Grid, Icons as I, Pill, Txt } from '../../ui';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { useContent } from '../../core/content';
 import { ask } from './client';
 import { Head, Notice, Page, site, useStage } from './Stage';
@@ -65,7 +65,7 @@ const BARS = [['hands', 'Hands-on'], ['career', 'Career'], ['difficulty', 'Diffi
 function Bar({ label, v }) {
   const C = useC();
   const n = Math.max(0, Math.min(100, Number(v) || 0));
-  return <View accessibilityLabel={`${label}, ${n} of 100`} style={{ gap: S.xxs }}><Txt t="tiny" c="soft">{label}</Txt><View style={{ height: 6, borderRadius: 3, backgroundColor: C.sunk }}><View style={{ height: 6, borderRadius: 3, width: `${n}%`, backgroundColor: C.gold }} /></View></View>;
+  return <View accessibilityLabel={`${label}, ${n} of 100`} style={{ gap: S.xxs }}><Txt t="tiny" c="soft">{label}</Txt><View style={{ height: 6, borderRadius: R.pill, backgroundColor: C.sunk }}><View style={{ height: 6, borderRadius: R.pill, width: `${n}%`, backgroundColor: C.gold }} /></View></View>;
 }
 function Levels({ s, levels, push }) {
   const { phone } = useStage();

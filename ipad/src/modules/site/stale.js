@@ -4,7 +4,7 @@ const num = (t) => Number(String(t).replace(/,/g, ''));
 export function staleDelivery(c) {
   const p = c.payment || {}; const d = c.delivery || {};
   const fees = [p.deliveryFee, p.farFee].map(Number); const kms = [p.farKm, d.radiusKm].map(Number);
-  const wrong = (text) => String(text || '').replace(/\b(Rs|NPR)\.\s*/gi, 'Rs ').split(/[.!?]\s+|\n/).find((s) => /deliver/i.test(s)
+  const wrong = (text) => String(text || '').replace(/\b(Rs|NPR)\.\s*(?=\d)/gi, 'Rs ').split(/[.!?]\s+|\n/).find((s) => /deliver/i.test(s)
     && ([...s.matchAll(/\b(?:Rs|NPR)\s*(\d[\d,]*)/gi)].some((m) => !fees.includes(num(m[1]))) || [...s.matchAll(/(\d+(?:\.\d+)?)\s*km\b/gi)].some((m) => !kms.includes(num(m[1])))));
   const out = [];
   const look = (where, text, to) => { const s = wrong(text); if (s) out.push({ where, says: s.trim(), to }); };

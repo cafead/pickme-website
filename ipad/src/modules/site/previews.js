@@ -98,7 +98,7 @@ export function DeliveryPreview({ c, open }) {
     <View style={{ gap: S.md }}>
       <DeliveryNow c={c} />
       {old.length ? (
-        <Notice title={old.length === 1 ? 'A text on the website names another charge or distance' : `${old.length} texts on the website name another charge or distance`} text="These are typed by hand and do not follow the numbers below. Correct them too.">
+        <Notice title={old.length === 1 ? 'A text on the website names another charge or distance' : `${old.length} texts on the website name another charge or distance`} text="The words are typed by hand and do not follow the numbers below. Correct them too.">
           {old.map((x, i) => <Row key={i} title={x.where} sub={x.says} lines={3} onPress={x.to ? () => (x.to.part ? go(x.to.part, x.to.page) : open(x.to.id, x.to.at || [])) : undefined} last={i === old.length - 1} testID={`stale-${i}`} />)}
         </Notice>) : null}
     </View>

@@ -3,7 +3,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useC } from '../../core/theme';
+import { R, useC } from '../../core/theme';
 import { tick } from '../../core/haptic';
 
 const KNOB = 26;
@@ -32,8 +32,8 @@ export default function Slide({ value, onChange, min = 0, max = 100, step = 1, l
   return (
     <GestureDetector gesture={gesture}>
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min, max, now: v, text: say(v) }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => move(e.nativeEvent.actionName === 'increment' ? 1 : -1)} style={{ height: 44, justifyContent: 'center' }}>
-        {colors ? <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 14, borderRadius: 7 }} /> : (
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden' }}><View style={{ height: 6, width: `${part * 100}%`, backgroundColor: C.gold }} /></View>
+        {colors ? <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 14, borderRadius: R.pill }} /> : (
+          <View style={{ height: 6, borderRadius: R.pill, backgroundColor: C.line, overflow: 'hidden' }}><View style={{ height: 6, width: `${part * 100}%`, backgroundColor: C.gold }} /></View>
         )}
         {w ? <View style={{ position: 'absolute', left: part * (w - KNOB), width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: C.dark ? C.ink : C.card, borderWidth: 1, borderColor: C.line, boxShadow: '0 1px 4px rgba(33,26,19,0.22)' }} /> : null}
       </View>

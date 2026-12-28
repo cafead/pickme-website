@@ -9,7 +9,7 @@ export default function Preview({ title, body, android }) {
   const C = useC();
   const size = android ? 26 : 38;
   const words = (
-    <View style={{ flex: 1, gap: 1 }}>
+    <View style={{ flex: 1, gap: S.xxs }}>
       {android ? <Text style={[T.tiny, { color: C.soft }]}>Pick Me Cafe  now</Text> : null}
       <View style={{ flexDirection: 'row', gap: S.sm }}><Text style={[T.small, { color: C.ink, fontWeight: '600', flex: 1 }]} numberOfLines={1}>{title || 'Your title'}</Text>{android ? null : <Text style={[T.tiny, { color: C.faint }]}>now</Text>}</View>
       <Text style={[T.small, { color: title || body ? C.ink : C.faint }]} numberOfLines={android ? 2 : 4}>{body || 'Your message'}</Text>

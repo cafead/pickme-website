@@ -26,7 +26,7 @@ export default function PointsSheet({ open, onClose, phone, name, balance, rules
   const after = balance + (take ? -n : n);
   return (
     <Sheet open={open} onClose={onClose} title="Add or take points" action={take ? 'Take points' : 'Add points'} onAction={save} busy={busy}>
-      <View style={{ gap: 2 }}><Txt t="head">{name}</Txt><Txt t="small" c="soft">{phone}, {points(balance)} now</Txt></View>
+      <View style={{ gap: S.xxs }}><Txt t="head">{name}</Txt><Txt t="small" c="soft">{phone}, {points(balance)} now</Txt></View>
       <Seg value={f.way} onChange={(way) => put({ way, note: WHY[way === 'add' ? 'take' : 'add'].includes(f.note) ? '' : f.note })} options={[['add', 'Add'], ['take', 'Take away']]} />
       <View style={{ gap: S.sm }}>
         <Field label="How many points" value={f.amount} onChangeText={(t) => put({ amount: t.replace(/\D/g, '').slice(0, 5) })} keyboardType="number-pad" autoFocus error={(tried || (take && n > balance)) && wrong.amount} hint={n ? `Worth ${worth(n, rules)}. The new total is ${points(Math.max(0, after))}.` : `1 point is worth ${worth(1, rules)}.`} testID="points-amount" />

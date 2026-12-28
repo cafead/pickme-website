@@ -69,7 +69,7 @@ function Spins({ rows }) {
       <Chips options={[['', 'All'], ['order', 'On orders'], ['cafe', 'At the cafe'], ['big', '10% and 50%'], ['unused', 'Not used']]} value={only} onChange={setOnly} />
       {list.length ? <More key={only} list={list} step={12} what="older spins">{(r, i, last) => {
         const [word, tone] = spinState(r); const order = r.order || (r.used && r.used.kind === 'order' && r.used.id);
-        return <Row key={r.id} last={last} title={r.name || r.phone || 'A guest'} sub={[moment(r.at), order || (r.where === 'cafe' ? 'at the cafe' : ''), r.givenNote].filter(Boolean).join(', ')} right={<View style={{ alignItems: 'flex-end', gap: 2 }}><Txt t="strong" c={r.percent === 50 ? 'goldText' : 'ink'}>{spinName(r)}{r.amount ? `, ${rs(r.amount)}` : ''}</Txt><Pill text={word} tone={tone} /></View>} onPress={order ? () => go('orders', 'order', { id: order }) : undefined} />;
+        return <Row key={r.id} last={last} title={r.name || r.phone || 'A guest'} sub={[moment(r.at), order || (r.where === 'cafe' ? 'at the cafe' : ''), r.givenNote].filter(Boolean).join(', ')} right={<View style={{ alignItems: 'flex-end', gap: S.xxs }}><Txt t="strong" c={r.percent === 50 ? 'goldText' : 'ink'}>{spinName(r)}{r.amount ? `, ${rs(r.amount)}` : ''}</Txt><Pill text={word} tone={tone} /></View>} onPress={order ? () => go('orders', 'order', { id: order }) : undefined} />;
       }}</More> : <Txt c="soft">No spins of this kind yet.</Txt>}
     </>
   );

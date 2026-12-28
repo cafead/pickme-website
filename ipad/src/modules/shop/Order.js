@@ -2,7 +2,7 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Btn, Card, Columns, Empty, Icons as I, Pill, Row, Txt, act, ask as sure, toast } from '../../ui';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { Active } from '../../core/live';
 import { call } from '../../core/out';
 import { adLabel, rs, t12, time } from '../../core/format';
@@ -109,7 +109,7 @@ function Rider({ o, d }) {
         <View accessibilityLabel={`${Math.round(far * 100)} percent of the way`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           <I.Coffee size={20} color={C.goldText} />
           <View style={{ flex: 1, height: 30, justifyContent: 'center' }}>
-            <View style={{ height: 4, borderRadius: 2, backgroundColor: C.line }}><View style={{ height: 4, borderRadius: 2, width: `${far * 100}%`, backgroundColor: C.ok }} /></View>
+            <View style={{ height: 4, borderRadius: R.pill, backgroundColor: C.line }}><View style={{ height: 4, borderRadius: R.pill, width: `${far * 100}%`, backgroundColor: C.ok }} /></View>
             <View style={{ position: 'absolute', left: `${far * 92}%`, width: 30, height: 30, borderRadius: 15, backgroundColor: C.okSoft, alignItems: 'center', justifyContent: 'center' }}><I.Bike size={18} color={C.ok} /></View>
           </View>
           <I.House size={20} color={C.goldText} />

@@ -2,7 +2,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { act, Btn, Field, Toggle, Txt, Icons as I } from '../../ui';
 import { edit } from './draft';
 import Framed, { NORMAL } from './Framed';
@@ -26,7 +26,7 @@ export function Crop({ uri, crop, ratio, arch }) {
   const side = (v, less, more) => (v === 50 ? 'Middle' : v < 50 ? `${50 - v} ${less}` : `${v - 50} ${more}`);
   return (
     <View style={{ gap: S.sm }}>
-      <GestureDetector gesture={gesture}><View accessibilityLabel="Drag the photo to move it, pinch to zoom" style={{ borderWidth: 2, borderColor: C.gold, borderRadius: 14, borderTopLeftRadius: arch ? 999 : 14, borderTopRightRadius: arch ? 999 : 14 }}><Framed uri={uri} crop={k} ratio={ratio} arch={arch} onLayout={(w, h) => { box.current = { w, h }; }} /></View></GestureDetector>
+      <GestureDetector gesture={gesture}><View accessibilityLabel="Drag the photo to move it, pinch to zoom" style={{ borderWidth: 2, borderColor: C.gold, borderRadius: R.md, borderTopLeftRadius: arch ? R.pill : R.md, borderTopRightRadius: arch ? R.pill : R.md }}><Framed uri={uri} crop={k} ratio={ratio} arch={arch} onLayout={(w, h) => { box.current = { w, h }; }} /></View></GestureDetector>
       <Txt t="small" c="faint">Drag the photo to move it. Pinch, or slide below, to zoom.</Txt>
       <Named name="Zoom" value={`${Math.round(k.z * 100)}%`}><Slide label="Zoom" value={k.z} min={0.3} max={4} step={0.05} say={(v) => `${Math.round(v * 100)}%`} onChange={(z) => put({ z })} /></Named>
       <Named name="Left and right" value={side(k.x, 'to the right', 'to the left')}><Slide label="Left and right" flip value={k.x} onChange={(x) => put({ x })} /></Named>

@@ -21,14 +21,23 @@ const copy = (x) => JSON.parse(JSON.stringify(x));
 const pick = (c) => Object.fromEntries(PARTS.map((k) => [k, c[k] || {}]));
 const mergeAll = (b, m, t) => Object.fromEntries(PARTS.map((k) => [k, k === 'menu' ? mergeMenu(b.menu, m.menu, t.menu) : merge(b[k], m[k], t[k])]));
 
+export const changed = (s) => Boolean(s.base) && s.now !== s.base && !same(s.base, s.now);
 function keep() { // a moment after the last touch, not at every letter
   clearTimeout(timer);
-  timer = setTimeout(() => ipad.write(st.base && { base: st.base, now: st.now, at: st.at }), 400);
+  timer = setTimeout(() => ipad.write(changed(st) ? { base: st.base, now: st.now, at: st.at } : null), 400);
 }
 const ipad = keeper(KEEP, () => { lastKey = ''; set(NONE); });
 function set(x) { st = { ...st, ...x }; subs.forEach((f) => f()); keep(); }
-AsyncStorage.getItem(KEEP).then((raw) => { if (raw && !st.base) { const d = JSON.parse(raw); if (d.base && d.now) { ipad.found(); set({ ...d, saving: false }); } } }).catch(() => {});
+AsyncStorage.getItem(KEEP).then((raw) => { if (raw && !st.base) { const d = JSON.parse(raw); if (changed(d)) { ipad.found(); set({ ...d, saving: false }); } } }).catch(() => {});
 
+// Somebody else saved the website meanwhile: her changes, and every step back, are put on top of the newest version, so she sees
+// theirs too and a step back never takes it away.
+function onto(c) {
+  if (!st.base || st.saving) return;
+  const now = pick(c); if (same(now, st.base)) return;
+  const on = (d) => mergeAll(st.base, d, now);
+  set({ base: now, now: on(st.now), past: st.past.map(on), next: st.next.map(on) });
+}
 // edit((d) => { d.menu.note = 'New'; }, 'note'): d is the draft, to be changed in place. The same key within two seconds is one step
 // back, so Undo takes a word away and not a letter.
 export function edit(fn, key = '') {
@@ -77,7 +86,8 @@ export function useDraft() {
   const live = useContent();
   const s = useDraftState();
   if (live.data) latest = live.data;
+  useEffect(() => { if (live.data) onto(live.data); }, [live.data]);
   const c = useMemo(() => (live.data ? { ...live.data, ...(s.now || {}) } : null), [live.data, s.now]);
-  const changes = useMemo(() => { if (!s.base || same(s.base, s.now)) return []; const l = changesOf(s.base, s.now); return l.length ? l : [{ title: 'Menu and photos', what: 'small changes' }]; }, [s.base, s.now]);
+  const changes = useMemo(() => { if (!changed(s)) return []; const l = changesOf(s.base, s.now); return l.length ? l : [{ title: 'Menu and photos', what: 'small changes' }]; }, [s.base, s.now]);
   return { c, live, changes, dirty: changes.length > 0, canUndo: s.past.length > 0, canRedo: s.next.length > 0, saving: s.saving, at: s.at };
 }

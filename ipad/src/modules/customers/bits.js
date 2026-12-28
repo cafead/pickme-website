@@ -26,7 +26,7 @@ export function Figures({ items, min = 130 }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.lg }}>
       {items.filter(Boolean).map((f) => (
-        <View key={f.label} accessible style={{ flexGrow: 1, flexBasis: min, gap: 2 }}>
+        <View key={f.label} accessible style={{ flexGrow: 1, flexBasis: min, gap: S.xxs }}>
           <Txt t="small" c="soft">{f.label}</Txt>
           {typeof f.value === 'number' ? <Count value={f.value} format={f.format || ((n) => n.toLocaleString('en-IN'))} style={[T.figure, { color: C.ink }]} /> : <Txt t="figure">{f.value}</Txt>}
           {f.sub ? <Txt t="tiny" c="faint">{f.sub}</Txt> : null}
@@ -54,7 +54,7 @@ export function Rules({ title, lines, onDoor, door = 'Change' }) {
   return (
     <Card style={{ gap: S.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="head" style={{ flex: 1 }} accessibilityRole="header">{title}</Txt><Btn kind="quiet" small title={door} onPress={onDoor} /></View>
-      {lines.filter(Boolean).map((t) => <View key={t} style={{ flexDirection: 'row', gap: S.sm }}><I.Check size={16} color={C.goldText} style={{ marginTop: 2 }} /><Txt t="small" c="soft" style={{ flex: 1 }}>{t}</Txt></View>)}
+      {lines.filter(Boolean).map((t) => <View key={t} style={{ flexDirection: 'row', gap: S.sm }}><I.Check size={16} color={C.goldText} style={{ marginTop: S.xxs }} /><Txt t="small" c="soft" style={{ flex: 1 }}>{t}</Txt></View>)}
     </Card>
   );
 }

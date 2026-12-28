@@ -84,7 +84,7 @@ export function Person({ id, phone, onGone, title }) {
         <Load of={orders}>{() => (mine.length ? (
           <>
             <Figures items={[{ label: 'Orders', value: paid.length }, { label: 'Spent', value: spentOn(mine), format: rs }, { label: 'Last order', value: ago(mine[0].createdAt).replace(/^\w/, (l) => l.toUpperCase()) }]} />
-            <More list={mine} step={6} what="older orders">{(o, i, last) => <Row key={o.id} last={last} title={lines(o.lines)} sub={`${o.id}, ${when(o.createdAt)}`} lines={1} right={<View style={{ alignItems: 'flex-end', gap: 2 }}><Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{rs(o.total)}</Txt><Pill text={(STATE[o.status] || [o.status])[0]} tone={(STATE[o.status] || [0, 'plain'])[1]} /></View>} onPress={() => go('orders', 'order', { id: o.id })} />}</More>
+            <More list={mine} step={6} what="older orders">{(o, i, last) => <Row key={o.id} last={last} title={lines(o.lines)} sub={`${o.id}, ${when(o.createdAt)}`} lines={1} right={<View style={{ alignItems: 'flex-end', gap: S.xxs }}><Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{rs(o.total)}</Txt><Pill text={(STATE[o.status] || [o.status])[0]} tone={(STATE[o.status] || [0, 'plain'])[1]} /></View>} onPress={() => go('orders', 'order', { id: o.id })} />}</More>
           </>) : <Txt c="soft">No orders on the website or in the app yet.</Txt>)}</Load>
       </Section>
 

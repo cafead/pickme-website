@@ -52,7 +52,7 @@ export function Month({ value, from, to, min, onPick }) {
 export function Box({ label, value, sub, onPress, open, empty, hint, icon: Icon = I.CalendarDays, testID }) {
   const C = useC();
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: S.sm }}>
       <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{label}</Txt>
       <Press still onPress={onPress} label={`${label}: ${value || empty}`} state={{ expanded: Boolean(open) }} testID={testID} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 48, paddingHorizontal: S.md, paddingVertical: S.xs, borderRadius: R.md, borderWidth: 1.5, borderColor: open ? C.gold : 'transparent', backgroundColor: open ? C.card : C.sunk }}>
         <Icon size={18} color={C.soft} />
