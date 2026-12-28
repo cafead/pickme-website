@@ -5,15 +5,16 @@ import { S } from '../../core/theme';
 import { useLive } from '../../core/live';
 import { addDays, dayOf, num, rs, today } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { Bars, Btn, Chips, Columns, Empty, Field, Icons as I, Load, Row, Section, Seg, Sheet, Split, Txt } from '../../ui';
+import { Bars, Chips, Columns, Empty, Field, Icons as I, Load, Row, Section, Seg, Sheet, Split, Txt } from '../../ui';
 import { date, nameOf, phone10, pointDays, points, useRules, WHAT, worth } from './data';
+import { latin } from '../orders/digits';
 import { Figures, Ledger, Rules } from './bits';
 
 const FROM = ['earn', 'birthday', 'cashback', 'referral', 'adjust'];
 const FROM_NAME = { earn: 'Orders', birthday: 'Birthdays', cashback: 'Santa\'s wheel', referral: 'Referrals', adjust: 'By hand' };
 export default function Points({ people, ledger, open }) {
   const rules = useRules(); const { go } = useNav();
-  const [days, setDays] = useState(30); const [kind, setKind] = useState(''); const [look, setLook] = useState(false);
+  const [days, setDays] = useState(30); const [kind, setKind] = useState('');
   const from = addDays(today(), 1 - days);
   const sum = useLive(`/api/admin/summary?from=${from}&to=${today()}`, 120);
   const everyone = useMemo(() => { const m = new Map(); if (people.data) { people.data.guests.forEach((g) => m.set(g.phone, { ...g, guest: true, id: `p${g.phone}`, name: '' })); people.data.customers.forEach((c) => c.phone && m.set(c.phone, c)); } return m; }, [people.data]);
@@ -34,12 +35,10 @@ export default function Points({ people, ledger, open }) {
   );
   const right = (
     <>
-      <Section title="Look up a phone" note="As at the counter: a number is enough, no account needed."><Btn kind="main" icon={I.Phone} title="Type a phone number" onPress={() => setLook(true)} testID="lookup-open" /></Section>
       {came.some((x) => x.value) ? <Section title="Where points came from" note={`Since ${date(`${start}T06:00:00Z`)}`}><Split parts={came} format={num} /></Section> : null}
       <Rules title="The rules now" onDoor={() => go('site', 'main', { panel: 'loyalty', stamp: Date.now() })} lines={rules.on ? [
         `An order gives ${rules.percent || 0}% of what was paid.`, `1 point is worth ${worth(1, rules)}, to use from ${points(rules.minSpend || 0)}.`,
         `Points last ${rules.expiryMonths || 0} months.`, rules.birthdayPoints ? `A birthday gives ${rules.birthdayPoints} points for ${rules.birthdayDays} days.` : '',] : ['Points are switched off on the website.']} />
-      <LookUp open={look} onClose={() => setLook(false)} onFound={(phone) => { setLook(false); open(everyone.get(phone) || { guest: true, phone }); }} />
     </>
   );
   return (
@@ -55,13 +54,14 @@ export default function Points({ people, ledger, open }) {
     </>
   );
 }
-function LookUp({ open, onClose, onFound }) {
+// As at the counter: a number is enough, no account needed.
+export function LookUp({ open, onClose, onFound }) {
   const [v, setV] = useState(''); const [tried, setTried] = useState(false);
   React.useEffect(() => { if (open) { setV(''); setTried(false); } }, [open]);
   const p = phone10(v); const go = () => { if (p.length === 10) onFound(p); else setTried(true); };
   return (
     <Sheet open={open} onClose={onClose} title="Look up a phone" action="Look up" onAction={go}>
-      <Field label="Phone number" value={v} onChangeText={setV} keyboardType="phone-pad" autoFocus placeholder="98XXXXXXXX" error={tried && p.length !== 10 && 'Write all 10 digits.'} onSubmitEditing={go} testID="lookup-phone" />
+      <Field label="Phone number" value={v} onChangeText={(t) => setV(latin(t))} keyboardType="phone-pad" autoFocus placeholder="98XXXXXXXX" error={tried && p.length !== 10 && 'Write all 10 digits.'} onSubmitEditing={go} testID="lookup-phone" />
     </Sheet>
   );
 }

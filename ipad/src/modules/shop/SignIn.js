@@ -6,6 +6,7 @@ import { S } from '../../core/theme';
 import { post } from './client';
 import { signedIn, useShop } from './store';
 import { Notice, Page } from './Stage';
+import { latin } from '../orders/digits';
 
 const MOBILE = /^(\+?977)?9[678]\d{8}$/;
 const PURPOSE = { phone: 'login', code: 'login', mail: 'signup', reset: 'reset' };
@@ -65,7 +66,7 @@ function Form({ c, sms, start, done }) {
       {sms || mode === 'reset' || mode === 'code' ? <Txt t="head">{TITLE[mode]}</Txt> : <Seg options={[['pw', 'Sign in'], ['mail', 'Create an account']]} value={mode} onChange={go} />}
       {mode === 'pw' ? <><Field label="Login name, email or phone" value={f.id} onChangeText={put('id')} autoCapitalize="none" maxLength={120} testID="c-id" />{secret('Password')}<Btn kind="main" title="Sign in" busy={busy} onPress={password} testID="c-signin" /></> : null}
       {mode !== 'pw' && step === 1 ? <>
-        <Field label={mode === 'phone' ? 'Mobile number' : mode === 'mail' ? 'Email' : sms ? 'Email or phone number' : 'Email'} value={f.to} onChangeText={put('to')} autoCapitalize="none" keyboardType={mode === 'phone' ? 'phone-pad' : 'email-address'} maxLength={120} placeholder={mode === 'phone' ? '98XXXXXXXX' : undefined} hint={mode === 'phone' ? 'A 6-digit code comes by SMS. For someone new, the same code makes the account.' : mode === 'reset' ? 'A code comes there, then you choose a new password.' : 'A 6-digit code comes there.'} testID="c-to" />
+        <Field label={mode === 'phone' ? 'Mobile number' : mode === 'mail' ? 'Email' : sms ? 'Email or phone number' : 'Email'} value={f.to} onChangeText={(t) => put('to')(latin(t))} autoCapitalize="none" keyboardType={mode === 'phone' ? 'phone-pad' : 'email-address'} maxLength={120} placeholder={mode === 'phone' ? '98XXXXXXXX' : undefined} hint={mode === 'phone' ? 'A 6-digit code comes by SMS. For someone new, the same code makes the account.' : mode === 'reset' ? 'A code comes there, then you choose a new password.' : 'A 6-digit code comes there.'} testID="c-to" />
         <Btn kind="main" title="Send the code" busy={busy} onPress={sendCode} testID="c-send" />
       </> : null}
       {mode !== 'pw' && step === 2 ? <>
@@ -77,7 +78,7 @@ function Form({ c, sms, start, done }) {
       {step === 3 ? <>
         {mode === 'mail' ? <Field label="Login name (optional)" value={f.user} onChangeText={put('user')} autoCapitalize="none" maxLength={60} hint="The email works too." /> : null}
         {secret(mode === 'reset' ? 'New password' : 'Password', 'At least 4 characters.')}
-        {mode === 'mail' ? <><Field label="Name (optional)" value={f.name} onChangeText={put('name')} maxLength={80} testID="c-name" /><Field label="Phone, for the points" value={f.phone} onChangeText={put('phone')} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" testID="c-phone" />{friend}</> : null}
+        {mode === 'mail' ? <><Field label="Name (optional)" value={f.name} onChangeText={put('name')} maxLength={80} testID="c-name" /><Field label="Phone, for the points" value={f.phone} onChangeText={(t) => put('phone')(latin(t))} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" testID="c-phone" />{friend}</> : null}
         <Btn kind="main" title={mode === 'reset' ? 'Save and sign in' : 'Create the account'} busy={busy} onPress={finish} testID="c-finish" />
       </> : null}
       {msg ? <Notice tone="ok" text={msg} /> : null}

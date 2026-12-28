@@ -26,7 +26,7 @@ export function Items({ o }) {
       {off.map(([n, v]) => <Money key={n} name={n} value={`- ${rs(v)}`} c="ok" />)}
       <Money strong name="Total" value={rs(o.total)} />
       <Fact label="Payment" c={o.paid ? 'ok' : 'ink'}>{[o.paid ? 'Paid' : 'Not paid yet', col ? `${PAY[col.method] || col.method} at the door` : PAY[p.method] || p.method, p.api && 'confirmed by Fonepay', p.txn && `code ${p.txn}`].filter(Boolean).join(', ')}</Fact>
-      {p.change && !o.paid ? <Fact label="Change" c="warn">The rider brings change for a Rs {p.change} note</Fact> : null}
+      {p.change && !o.paid ? <Fact label="Change" c="warn">The rider brings change for a {rs(p.change)} note</Fact> : null}
       {p.proof && o.paid ? <Proof file={p.proof} title="Payment picture" /> : null}
       {o.pointsEarned ? <Fact label="Points earned">{o.pointsEarned}</Fact> : o.pointsWait ? <Fact label="Points">Given when the cash is received</Fact> : null}
       {o.cakeMessage || o.occasion || o.refPhoto ? <Line /> : null}

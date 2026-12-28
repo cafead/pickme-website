@@ -9,6 +9,7 @@ import { del, post, upload } from './client';
 import { loadAccount, saveMe, set, setMe, signOut, signedIn, useShop } from './store';
 import { Notice, Page } from './Stage';
 import { Block } from './parts';
+import { latin } from '../orders/digits';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -33,7 +34,7 @@ function Mine({ me }) {
       </View>
       <Txt t="small" c="soft">Signed in as {me.username || me.email || me.phone}{me.email && me.username ? `, ${me.email}` : ''}</Txt>
       <Field label="Name" value={name} onChangeText={setName} maxLength={80} testID="d-name" />
-      <Field label={me.phone && me.phoneVerified ? 'Phone (confirmed)' : 'Phone'} value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={20} testID="d-phone" />
+      <Field label={me.phone && me.phoneVerified ? 'Phone (confirmed)' : 'Phone'} value={phone} onChangeText={(t) => setPhone(latin(t))} keyboardType="phone-pad" maxLength={20} testID="d-phone" />
       <Btn kind="main" title="Save" onPress={save} testID="d-save" />
     </Card>
   );

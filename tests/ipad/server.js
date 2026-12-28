@@ -50,6 +50,21 @@ const call = async (m, p, body, token) => { const r = await fetch(base + p, { me
   ok('declined on one device', (await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'declined', from: 'confirmed' }, a.token)).s === 200);
   const late = await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'seated', from: 'confirmed' }, a.token); ok('the other device is told, not obeyed', late.s === 409 && /already declined/.test(late.d.error));
   ok('old pages without "from" go on', (await call('PATCH', `/api/desk/bookings/${nb.id}`, { status: 'confirmed' }, a.token)).s === 200);
+  // Orders: a step pressed on an old card is refused in words; phones that send no `from` go on as before.
+  { const O = '/api/desk/orders'; const O1 = (await call('GET', O, null, a.token)).d; const old = O1.find((r) => r.type === 'delivery' && (r.lines || []).length) || O1.find((r) => (r.lines || []).length); const row = async (id) => (await call('GET', O, null, a.token)).d.find((r) => r.id === id);
+    const mk = async () => (await call('POST', `${O}/phone`, { name: 'Old card', phone: '९८००००००४४', address: 'Main road', pay: 'cod', fee: 150, lines: old.lines.map((l) => ({ key: l.itemId ? `${l.itemId}|${l.label || ''}` : '', name: l.name, label: l.label, price: l.price, qty: 1, extras: [] })) }, a.token)).d;
+    const x = await mk(); const is = (r) => `${r.status}.${(r.delivery || {}).status || ''}.${(r.driver || {}).id || ''}`; const was = await row(x.id);
+    ok('a delivery is made, Nepali digits and all', was && was.phone === '9800000044');
+    ok('staff mark it ready', (await call('PATCH', `${O}/${x.id}`, { status: 'ready' }, a.token)).s === 200);
+    const back = await call('PATCH', `${O}/${x.id}`, { status: 'preparing', from: 'acknowledged' }, a.token); ok('an old card cannot put it back', back.s === 409 && /already marked as ready/.test(back.d.error) && (await row(x.id)).status === 'ready');
+    ok('a new time and a ride on an old card are refused', (await call('POST', `${O}/${x.id}/time?from=acknowledged`, { readyMin: 5 }, a.token)).s === 409 && (await call('POST', `${O}/${x.id}/driver?from=${encodeURIComponent(is(was))}`, { driverId: '' }, a.token)).s === 409);
+    ok('the card as it is now goes through', (await call('POST', `${O}/${x.id}/time?from=ready`, { readyMin: 5 }, a.token)).s === 200);
+    ok('without "from" as before', (await call('PATCH', `${O}/${x.id}`, { status: 'preparing' }, a.token)).s === 200);
+    await call('POST', `${O}/${x.id}/cancel`, { reason: 'nostock' }, a.token); const c = await call('POST', `${O}/${x.id}/cancel?from=preparing`, { reason: 'asked' }, a.token);
+    ok('cancelled twice: the first reason is told', c.s === 409 && /already cancelled.*: /.test(c.d.error)); await call('DELETE', `/api/admin/orders/${x.id}`, null, a.token); }
+  { const now = await find(); const other = await call('PATCH', `/api/admin/bookings/${nb.id}`, { ...table, people: 7, date: farther, time: '15:00' }, a.token);
+    const no = await call('PATCH', `/api/admin/bookings/${nb.id}`, { ...table, people: 4, seen: now.updatedAt }, a.token); ok('a booking changed meanwhile is not written over', other.s === 200 && no.s === 409 && no.d.code === 'newer' && /7 people/.test(no.d.error) && (await find()).people === 7);
+    ok('saving once more goes through', (await call('PATCH', `/api/admin/bookings/${nb.id}`, { ...table, people: 4, seen: no.d.seen }, a.token)).s === 200); }
   { const D = '/api/admin/studio/designs'; const doc = { v: 1, kind: 'photo', w: 1080, h: 1080, layers: [] }; const put = (o) => call('POST', D, { name: 'Two devices', doc, ...o }, a.token);
     const d0 = (await put({ dev: 'aaaa' })).d; const d1 = await put({ id: d0.id, base: d0.updatedAt, dev: 'bbbb' }); const no = await put({ id: d0.id, base: d0.updatedAt, dev: 'aaaa' });
     ok('a design changed on another device is not written over', d1.s === 200 && no.s === 409 && no.d.code === 'newer');

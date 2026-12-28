@@ -4,17 +4,18 @@ import { S } from '../../core/theme';
 import { post } from '../../core/api';
 import { useContent } from '../../core/content';
 import { plural, rs } from '../../core/format';
-import { Chips, Empty, Load, Row, Sheet, Txt, Icons as I } from '../../ui';
+import { Chips, Load, Row, Sheet, Txt, Icons as I } from '../../ui';
 import { useNav } from '../../nav/context';
-import { arrivesAt, doIt, first, online, PAY, QUICK, useRiders } from './data';
+import { doIt, first, online, PAY, QUICK, seen, useRiders } from './data';
 import { Minutes } from './bits';
+import { NoRider } from './NoRider';
 
 const url = (o, what) => `/api/desk/orders/${encodeURIComponent(o.id)}/${what}`;
 export function PhoneSheet({ o, onClose }) {
   const [come, setCome] = useState(null); const [food, setFood] = useState(15);
   const id = o && o.id;
   useEffect(() => { if (o) { setCome(null); setFood((o.prep && o.prep.min) || 15); } }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = async () => { if (await doIt(() => post(url(o, 'rider-phone'), { riderMin: come, readyMin: food }), 'Written down') !== null) onClose(); };
+  const save = async () => { if (await doIt(() => post(url(o, 'rider-phone') + seen(o), { riderMin: come, readyMin: food }), 'Written down') !== null) onClose(); };
   return (
     <Sheet open={Boolean(o)} onClose={onClose} title="He told me on the phone" action="Save" actionOff={come === null || !food} onAction={save}>
       {o ? <>
@@ -27,10 +28,10 @@ export function PhoneSheet({ o, onClose }) {
 }
 export function GiveSheet({ o, open, onClose }) {
   const riders = useRiders(); const { go } = useNav();
-  const give = async (r) => { if (await doIt(() => post(url(o, 'driver'), { driverId: r ? r.id : '' }), r ? `Given to ${r.name}` : 'Taken back from the rider') !== null) onClose(); };
+  const give = async (r) => { if (await doIt(() => post(url(o, 'driver') + seen(o), { driverId: r ? r.id : '' }), r ? `Given to ${r.name}` : 'Taken back from the rider') !== null) onClose(); };
   return (
     <Sheet open={open} onClose={onClose} title="Which rider takes it?">
-      <Load of={riders} rows={2} empty={(d) => (d.length ? null : <Empty icon={I.Bike} title="No rider login yet" text="Add a login for a delivery rider under Team." action="Open Team" onAction={() => { onClose(); go('team'); }} />)}>{(list) => (
+      <Load of={riders} rows={2} empty={(d) => (d.length ? null : <NoRider go={(...a) => { onClose(); go(...a); }} />)}>{(list) => (
         <>
           {list.map((r) => { const his = o.driver && o.driver.id === r.id; return <Row key={r.id} icon={I.Bike} tone={his ? 'ok' : undefined} title={r.name} sub={his ? 'Has this order now' : [r.online ? 'His phone is on' : 'His phone is not sharing now', r.busy ? `${plural(r.busy, 'order')} on hand` : 'free'].join(', ')} onPress={his ? undefined : () => give(r)} testID={`give-${r.id}`} />; })}
           {o.driver ? <Row icon={I.Undo2} tone="bad" title={`Take it back from ${first(o.driver.name)}`} sub="No rider has it then" last onPress={() => give(null)} testID="take-back" /> : null}
@@ -43,7 +44,7 @@ export function DeliveredSheet({ o, open, onClose }) {
   const web = useContent(); const settled = o.paid || online(o);
   const [how, setHow] = useState('cash');
   const p = (web.data && web.data.payment) || {};
-  const save = async () => { if (await doIt(() => post(`/api/driver/orders/${encodeURIComponent(o.id)}/step`, { step: 'delivered', ...(settled ? {} : { method: how }) }), 'Delivered') !== null) onClose(); };
+  const save = async () => { if (await doIt(() => post(`/api/driver/orders/${encodeURIComponent(o.id)}/step${seen(o)}`, { step: 'delivered', ...(settled ? {} : { method: how }) }), 'Delivered') !== null) onClose(); };
   return (
     <Sheet open={open} onClose={onClose} title="It is delivered" action="Save" onAction={save}>
       <Txt t="body">Use this when {first(o.driver && o.driver.name)} told you, or his phone does not work. The customer sees that the order is delivered.</Txt>

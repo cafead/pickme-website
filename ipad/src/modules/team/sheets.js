@@ -5,6 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import { S } from '../../core/theme';
 import { shareText, whatsapp } from '../../core/out';
 import { act, Btn, Card, Field, IconBtn, Icons as I, Sheet, toast, Txt } from '../../ui';
+import { latin } from '../orders/digits';
 
 const digits = (v) => String(v || '').replace(/\D/g, '');
 export const phoneFault = (v) => (digits(v) && digits(v).length < 7 ? 'This number looks too short. Check it once more.' : '');
@@ -22,7 +23,7 @@ export function PhoneSheet({ open, p, onClose, save }) {
   const [v, setV, fault, setFault] = useDraft(open, p.phone || '');
   const [busy, wait] = useBusy();
   const go = async () => { const f = phoneFault(v); if (f) { setFault(f); return; } if (await wait(() => save(v.trim()))) onClose(); };
-  return <Sheet open={open} onClose={onClose} title="Phone number" action="Save" onAction={go} busy={busy}><Field label={`${p.name}'s phone number`} value={v} onChangeText={setV} error={fault} keyboardType="phone-pad" autoFocus hint={p.role === 'driver' ? 'Customers call this number about their delivery' : 'For Call and WhatsApp in this app'} testID="phone" /></Sheet>;
+  return <Sheet open={open} onClose={onClose} title="Phone number" action="Save" onAction={go} busy={busy}><Field label={`${p.name}'s phone number`} value={v} onChangeText={(t) => setV(latin(t))} error={fault} keyboardType="phone-pad" autoFocus hint={p.role === 'driver' ? 'Customers call this number about their delivery' : 'For Call and WhatsApp in this app'} testID="phone" /></Sheet>;
 }
 export function NameSheet({ open, p, onClose, save }) {
   const [v, setV, fault, setFault] = useDraft(open, p.name);

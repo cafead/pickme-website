@@ -8,6 +8,7 @@ import { post } from './client';
 import { useShop } from './store';
 import { Head, Notice, Page, SendBtn, site } from './Stage';
 import { Block } from './parts';
+import { latin } from '../orders/digits';
 import { phoneFault } from './Book';
 
 export function Ask({ c, kind, topics, topic: first, title, text, change }) {
@@ -23,7 +24,7 @@ export function Ask({ c, kind, topics, topic: first, title, text, change }) {
       <Head title={title} text={text} change={change} />
       <Block label={kind === 'class' ? 'Which class?' : 'What kind of work?'}><Chips options={topics} value={f.topic} onChange={put('topic')} /></Block>
       <Field label="Name" value={f.name} onChangeText={put('name')} maxLength={80} testID="ask-name" />
-      <Field label="Phone" value={f.phone} onChangeText={put('phone')} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" error={tried ? phoneFault(f.phone) : ''} testID="ask-phone" />
+      <Field label="Phone" value={f.phone} onChangeText={(t) => put('phone')(latin(t))} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" error={tried ? phoneFault(f.phone) : ''} testID="ask-phone" />
       <Field label={kind === 'class' ? 'Message (optional)' : 'About you'} value={f.text} onChangeText={put('text')} multiline maxLength={600} testID="ask-text" />
       {sent ? <Notice tone="ok" text="Sent. It is under Bookings, reviews and messages." /> : null}
       <SendBtn form={f} icon={I.Send} title="Send to the cafe" testID="ask-send" check={() => { setTried(true); return !f.topic ? 'Choose one first.' : !f.name.trim() ? 'Write a name.' : phoneFault(f.phone); }}

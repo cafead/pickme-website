@@ -27,7 +27,7 @@ export default function ComingUp({ live, push, onAdd }) {
   const left = (
     <Card style={{ gap: S.lg }} testID="coming">
       {kinds.length > 1 ? <Chips options={[['all', `All (${rows.length})`], ...Object.keys(KIND).filter((k) => kinds.includes(k)).map((k) => [k, `${{ table: 'Tables', cake: 'Cakes', delivery: 'Deliveries', pickup: 'Pickups', dinein: 'At the cafe' }[k]} (${rows.filter((r) => kindOf(r) === k).length})`])]} value={kinds.includes(show) ? show : 'all'} onChange={setShow} /> : null}
-      {!rows.length ? <Empty icon={I.CalendarDays} title="Nothing is coming up" text="Booked tables, whole cakes and orders for later show here, day by day." action="Add a booking" onAction={onAdd} /> : null}
+      {!rows.length ? <Empty icon={I.CalendarDays} title="Nothing is coming up" text="Booked tables, whole cakes and orders for later show here, day by day." quiet action="Add a booking" onAction={onAdd} /> : null}
       {days.map((d) => <Day key={d} d={d} rows={list.filter((r) => r.date === d)} onOpen={open} />)}
     </Card>);
   const right = <>{cakes.length ? <Cakes list={cakes} onOpen={open} /> : null}{rows.length ? <Next day={day} rows={rows} /> : null}</>;

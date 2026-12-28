@@ -21,4 +21,4 @@ import Level from './Level';
 import Jobs from './ClassForm';
 
 const screens = { main: Main, item: Item, event: EventPage, cake: CakePage, book: Book, basket: Basket, checkout: Checkout, map: MapPage, pay: Pay, order: Order, spin: CafeSpin, signin: SignIn, points: Points, addresses: Addresses, refer: Refer, details: Details, security: Security, faq: Faq, privacy: Privacy, settings: Settings, help: Help, school: School, level: Level, jobs: Jobs };
-export default { id: 'shop', name: 'What customers see', hint: 'The customers\' side, to look and order', group: 'web', icon: Coffee, screens };
+export default { id: 'shop', name: 'What customers see', short: 'Shop', hint: 'The customers\' side, to look and order', group: 'web', icon: Coffee, screens };

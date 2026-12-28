@@ -14,6 +14,7 @@ import { samePhone, sums } from './sums';
 import { Notice, Page, SendBtn } from './Stage';
 import { Block, Options, SumLines, When } from './parts';
 import { Wish } from './Cake';
+import { latin } from '../orders/digits';
 import { phoneFault } from './Book';
 import { Address, WAYS } from './Where';
 import { PayWays } from './PayWays';
@@ -94,13 +95,13 @@ function Form({ c, push, navigation }) {
         cakeMessage: (wish.message || '').trim(), occasion: (wish.occasion || '').trim(), refPhoto,
         notes: [f.notes.trim(), `Ordered on ${owner}'s iPad`].filter(Boolean).join('\n'),
         method, txn: ['esewa', 'fonepay'].includes(method) ? f.txn.trim() : '', change: method === 'cod' ? f.change : 0,
-        device: s.device, location: at ? { lat: at.lat, lng: at.lng, acc: 0 } : null, usePoints: f.usePoints ? m.pointsUse : 0, spinId: spin ? spin.id : '',
+        device: s.device, location: at ? { lat: at.lat, lng: at.lng, acc: 0 } : null, usePoints: f.usePoints ? m.pointsUse : 0, spinId: spin && m.wheelOff ? spin.id : '',
       });
     } catch (e) { if (/spin/i.test(e.message)) setSpin(null); throw e; }
     set({ profile: { ...s.profile, name: f.name.trim(), phone: f.phone.trim(), address: type === 'delivery' ? f.address.trim() : s.profile.address } });
     const order = {
       kind: 'order', id: r.id, key: r.key, status: 'pending', total: r.total, type, tableNo: type === 'dinein' ? f.table : '', createdAt: new Date().toISOString(), hasWhole: whole,
-      sum: { food: m.food, fee: m.fee, welcome: m.welcome, points: m.pointsOff, wheel: m.wheelOff, percent: spin ? spin.percent : 0, total: r.total },
+      sum: { food: m.food, fee: m.fee, welcome: m.welcome, points: m.pointsOff, wheel: m.wheelOff, percent: spin && m.wheelOff ? spin.percent : 0, total: r.total },
       lines: cart.map((l) => ({ itemId: l.itemId, name: l.name, label: l.label, qty: l.qty, extras: l.extraNames || [], extraIds: l.extras || [], whole: Boolean(l.whole) })),
       schedule: later ? { date: f.date, time: f.time, bs: BS.label(f.date) } : null, pointsAsked: f.usePoints && !points.sure ? m.pointsUse : 0,
     };
@@ -135,13 +136,13 @@ function Form({ c, push, navigation }) {
         </Card>
         {whole ? <Card style={{ gap: S.lg }}><Wish /></Card> : null}
         <Card style={{ gap: S.lg }}>
-          <Field label={['esewa', 'fonepay'].includes(method) ? 'Phone (the cafe calls to confirm the payment)' : 'Phone'} value={f.phone} onChangeText={(phone) => change({ phone })} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" error={tried ? phoneBad : ''} testID="phone" />
+          <Field label={['esewa', 'fonepay'].includes(method) ? 'Phone (the cafe calls to confirm the payment)' : 'Phone'} value={f.phone} onChangeText={(phone) => change({ phone: latin(phone) })} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" error={tried ? phoneBad : ''} testID="phone" />
           <Field label="Name (optional)" value={f.name} onChangeText={(name) => change({ name })} maxLength={80} hint="Ordering from abroad? Write the name and phone of the person who gets it." />
           <Field label="Note for the cafe (optional)" value={f.notes} onChangeText={(notes) => change({ notes })} multiline maxLength={440} placeholder="Less sweet, no ice, extra napkins" />
         </Card>
       </>}
       right={<>
-        <CheckoutSpin wheel={wheel} spin={spin} onSpin={setSpin} />
+        <CheckoutSpin wheel={wheel} spin={spin} nothing={Boolean(spin) && !m.wheelOff} onSpin={setSpin} />
         <Card style={{ gap: S.lg }}>
           <PayWays c={c} type={type} door={door} fonepay={fonepay} method={method} f={f} change={change} total={m.total} />
           {m.canPoints ? <Toggle title={`Use ${m.pointsUse} of ${points.balance} points`} note={`${rs(m.pointsWorth)} off${points.sure ? '' : '. Staff take them off at the counter, once they know the phone is yours'}`} value={f.usePoints} onChange={(usePoints) => change({ usePoints })} last /> : points.balance ? <Txt t="small" c="soft">This number has {points.balance} points. They can be used from {(c.loyalty || {}).minSpend} points, signed in or when paying at the cafe or the door.</Txt> : null}

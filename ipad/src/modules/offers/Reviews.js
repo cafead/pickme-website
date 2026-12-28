@@ -18,6 +18,6 @@ export default function Reviews({ live, content }) {
         <Toggle title="Ask guests after a visit" note="Only the app asks, never by SMS." value={on} disabled={!c} onChange={flip} last />
       </Section>
       {link ? <View style={{ flexDirection: 'row' }}><Btn icon={I.Star} title="Open your Google review page" onPress={() => act(() => openUrl(link))} /></View> : <Txt c="soft">No Google review link is saved. Add it in the website editor, under Reviews.</Txt>}
-    </>} right={<Rules title="How it works" door="Edit the texts" onDoor={() => go('site', 'main', { panel: 'reviews', stamp: Date.now() })} lines={['About an hour after a table order is done, or a bill with a table and the guest\'s phone.', 'Any number of stars opens Google. Nobody is filtered out.', 'At most twice for one customer, three days apart, and never again after they tapped it.', 'Pickup and delivery are never asked.']} />} />
+    </>} right={<Rules title="How it works" door="Reviews on the website" onDoor={() => go('site', 'main', { panel: 'reviews', stamp: Date.now() })} lines={['About an hour after a table order is done, or a bill with a table and the guest\'s phone.', 'Any number of stars opens Google. Nobody is filtered out.', 'At most twice for one customer, three days apart, and never again after they tapped it.', 'Pickup and delivery are never asked.']} />} />
   );
 }

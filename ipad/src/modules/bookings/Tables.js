@@ -6,7 +6,7 @@ import { R, S, useC } from '../../core/theme';
 import { BS } from '../../core/bs';
 import { addDays, adLabel, bsLabel, dayName, plural, t12, time as clock, today } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { Btn, Card, Chips, Columns, Empty, IconBtn, Load, Press, Row, SearchBox, Section, Seg, Sheet, Txt, Icons as I } from '../../ui';
+import { Btn, Card, Chips, Columns, Empty, FilterGroup, Filters, IconBtn, Load, Press, Row, Section, Seg, Sheet, Txt, Icons as I } from '../../ui';
 import { byTime, fullDay, isForgotten, isLate, isOpen, people, setStep, stepOf, sumUp, useBookingNotes, waitingBookings, weekOf, whenOf, whenText } from './data';
 import { BookingCard, StepPill } from './Booking';
 import { Month } from './Dates';
@@ -179,9 +179,9 @@ function All({ list, on, onOpen, onAdd }) {
   const days = [...new Set(rows.slice(0, many).map((b) => b.date))];
   return (
     <Card style={{ gap: S.md }}>
-      <SearchBox value={q} onChange={setQ} placeholder="Name, phone or booking number" />
-      {words ? <Txt t="small" c="faint">{plural(rows.length, 'booking')} found, the newest first</Txt> : <Chips options={Object.entries(SHOW).map(([k, v]) => [k, v[0]])} value={show} onChange={(v) => { setShow(v); setMany(40); }} />}
-      {!rows.length ? <Empty icon={words ? I.Search : I.Armchair} title={words ? 'No booking has these words' : show === 'next' ? 'Nothing booked ahead' : 'Nothing here'} text={words ? 'Try a part of the name or the number.' : show === 'next' ? 'New bookings appear here by themselves.' : undefined} action={words ? 'Clear the search' : show === 'next' ? 'Add a booking' : undefined} onAction={() => (words ? setQ('') : onAdd())} /> : null}
+      <Filters value={q} onChange={setQ} placeholder="Name, phone or booking number" set={show !== 'next'} onClear={() => setShow('next')}><FilterGroup label="Which bookings"><Chips options={Object.entries(SHOW).map(([k, v]) => [k, v[0]])} value={show} onChange={(v) => { setShow(v); setMany(40); }} /></FilterGroup></Filters>
+      {words ? <Txt t="small" c="faint">{plural(rows.length, 'booking')} found, the newest first</Txt> : <Txt t="small" c="faint">{{ next: 'Booked ahead', past: 'Past bookings', declined: 'Declined bookings', all: 'All bookings' }[show]}, {rows.length}</Txt>}
+      {!rows.length ? <Empty icon={words ? I.Search : I.Armchair} title={words ? 'No booking has these words' : show === 'next' ? 'Nothing booked ahead' : 'Nothing here'} text={words ? 'Try a part of the name or the number.' : show === 'next' ? 'New bookings appear here by themselves.' : undefined} action={words ? 'Clear the search' : show === 'next' ? 'Add a booking' : undefined} quiet={!words} onAction={() => (words ? setQ('') : onAdd())} /> : null}
       {days.map((d) => (
         <View key={d}>
           <Txt t="small" c="soft" style={{ fontWeight: '600', paddingTop: S.xs }}>{fullDay(d)}</Txt>

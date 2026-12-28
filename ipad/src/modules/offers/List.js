@@ -30,7 +30,7 @@ export default function List({ live, content, push }) {
           {planned.length ? <Section title="Waiting for its time"><View style={{ gap: S.lg }}>{planned.map((o) => <Offer key={o.id} o={o} items={items}><Btn small title="Cancel the offer" kind="bad" onPress={() => cancel(o)} testID={`cancel-${o.id}`} /></Offer>)}</View></Section> : null}
           <Section title="Sent">
             {sent.length ? <More list={sent} step={10} what="older offers">{(o, i, last) => <Offer key={o.id} o={o} items={items} line={!last}><Btn small title="Use again" kind="quiet" label={`Use ${o.title} again`} onPress={() => again(o)} /></Offer>}</More>
-              : <Empty icon={I.Megaphone} title="No offer sent yet" text={d.optedIn ? `${phones(d.optedIn)} can get one. A short, real offer works best.` : 'No phone has offers switched on yet. Customers do it in the app, under Me, App settings.'} action="Write an offer" onAction={() => push('compose')} />}
+              : <Empty icon={I.Megaphone} title="No offer sent yet" text={d.optedIn ? `${phones(d.optedIn)} can get one. A short, real offer works best.` : 'No phone has offers switched on yet. Customers do it in the app, under Me, App settings.'} />}
           </Section></>}
         right={<>
           {beside ? limit : null}

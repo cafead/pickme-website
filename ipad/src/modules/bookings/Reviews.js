@@ -23,7 +23,7 @@ export default function Reviews({ live, adding, setAdding }) {
     <Load of={live}>{() => (
       <View style={{ gap: S.md }}>
         {list.length ? <Chips options={SHOW.map(([k, name, f]) => [k, `${name} (${list.filter(f).length})`])} value={pick} onChange={setShow} /> : null}
-        {rows.length ? rows.map((r) => <Review key={r.id} r={r} />) : <Card><Empty icon={list.length ? I.CircleCheck : I.Star} title={!list.length ? 'No reviews yet' : pick === 'new' ? 'You have read them all' : 'Nothing here'} text={!list.length ? 'Reviews that guests write on the website arrive here first. Nothing shows on the website before you say so.' : undefined} action={list.length ? undefined : 'Add a review yourself'} onAction={() => setAdding(true)} /></Card>}
+        {rows.length ? rows.map((r) => <Review key={r.id} r={r} />) : <Card><Empty icon={list.length ? I.CircleCheck : I.Star} title={!list.length ? 'No reviews yet' : pick === 'new' ? 'You have read them all' : 'Nothing here'} text={!list.length ? 'Reviews that guests write on the website arrive here first. Nothing shows on the website before you say so.' : undefined} /></Card>}
       </View>)}
     </Load>);
   return <><Columns share={1.35} left={wide ? left : <>{left}<Google /></>} right={wide ? <Google /> : null} /><AddReview open={adding} onClose={() => setAdding(false)} onSaved={() => setShow('on')} /></>;

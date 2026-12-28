@@ -29,8 +29,8 @@ export function RideLine({ progress, back }) {
   return (
     <View accessible accessibilityLabel={back ? 'Coming back to the cafe' : `${Math.round(p * 100)} percent of the way to the customer`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 32 }}>
       <I.Coffee size={18} color={C.goldText} />
-      <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: C.sunk, marginHorizontal: S.lg }}>
-        <View style={{ width: `${p * 100}%`, height: 6, borderRadius: 3, backgroundColor: C.ok }} />
+      <View style={{ flex: 1, height: 6, borderRadius: R.pill, backgroundColor: C.sunk, marginHorizontal: S.lg }}>
+        <View style={{ width: `${p * 100}%`, height: 6, borderRadius: R.pill, backgroundColor: C.ok }} />
         <View style={{ position: 'absolute', left: `${p * 100}%`, top: -11, marginLeft: -14, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.okSoft, borderWidth: 1, borderColor: C.ok }}><I.Bike size={16} color={C.ok} style={back ? { transform: [{ scaleX: -1 }] } : null} /></View>
       </View>
       <I.House size={18} color={C.goldText} />

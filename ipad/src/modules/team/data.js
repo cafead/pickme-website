@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLive } from '../../core/live';
+import { useSession } from '../../core/session';
 import { ago } from '../../core/format';
 
 export const STAFF = '/api/admin/staff', OWNERS = '/api/admin/owners', NOW = '/api/admin/team-now', ASKS = '/api/desk/approvals';
@@ -17,6 +18,17 @@ export function usePeople() {
     ...(owners.data || []).map((p) => ({ ...p, role: 'owner', now: seen.get(`owner:${p.id}`) })),
   ];
   return { staff, owners, now, team, heads, lives: [staff, owners, now], find: (id) => [...team, ...heads].find((p) => p.id === id) };
+}
+// "staff:niruta" is written in every log; she reads "Niruta Thapa", and "you" for her own.
+export function useNames() {
+  const staff = useLive(STAFF, 60).data; const owners = useLive(OWNERS, 60).data; const { second } = useSession();
+  return (by) => {
+    const t = String(by || '');
+    if (t === 'owner') return second ? 'Arpana' : 'you';
+    const id = t.replace(/^(owner|staff|driver):/, '');
+    const p = [...(t.startsWith('owner:') ? owners || [] : staff || []), ...(owners || [])].find((x) => x.username === id);
+    return p ? p.name : id.charAt(0).toUpperCase() + id.slice(1);
+  };
 }
 // One line that says how a person stands right now: [words, tone].
 export function standing(p) {

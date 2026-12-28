@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { R, S, useC } from '../../core/theme';
 import { ago, dayName, dayOf, plural, time } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { ask, Btn, Card, Chips, Columns, Empty, Line, Load, Pill, Press, Screen, SearchBox, Section, Txt, Icons as I } from '../../ui';
+import { ask, Btn, Card, Chips, Columns, Empty, FilterGroup, Filters, Line, Load, Pill, Press, Screen, Section, Txt, Icons as I } from '../../ui';
 import { dropMessage, kindOf, setRead, useMessages } from './data';
 import { Call, useStay, WriteSheet } from './bits';
 
@@ -70,10 +70,10 @@ export default function Messages({ live, push }) {
   const chosen = useStay(rows, sel, `${pick} ${words}`, () => rows[0]);
   shown.current = chosen && !words ? chosen.id : '';
   // The chosen one stays in the "New" list after it is answered, until she goes to another.
+  const chips = <Chips options={SHOW.filter((s) => ['new', 'all'].includes(s[0]) || list.some(s[2])).map(([k, name, f]) => [k, `${name} (${list.filter(f).length})`])} value={pick} onChange={(v) => { shown.current = ''; setShow(v); setSel(''); setQ(''); }} />;
   const left = (
     <Card style={{ gap: S.md }} pad={S.md}>
-      {list.length > 8 ? <SearchBox value={q} onChange={setQ} placeholder="Name, phone or words" /> : null}
-      <Chips options={SHOW.filter((s) => ['new', 'all'].includes(s[0]) || list.some(s[2])).map(([k, name, f]) => [k, `${name} (${list.filter(f).length})`])} value={pick} onChange={(v) => { shown.current = ''; setShow(v); setSel(''); setQ(''); }} />
+      {list.length > 8 ? <><Filters value={q} onChange={setQ} placeholder="Name, phone or words" set={Boolean(show)} onClear={() => setShow('')}><FilterGroup label="Which messages">{chips}</FilterGroup></Filters>{words ? null : <Txt t="small" c="faint">{SHOW.find((s) => s[0] === pick)[1]}, {rows.length}</Txt>}</> : chips}
       {rows.length ? <View style={{ gap: S.xs }}>{rows.slice(0, 200).map((m, i, a) => <MessageRow key={m.id} m={m} on={wide && chosen === m} last={i === a.length - 1} onPress={() => (wide ? (shown.current = '', setShow(pick), setSel(m.id)) : push('message', { id: m.id }))} />)}</View> : <Empty icon={words ? I.Search : I.CircleCheck} title={words ? 'No message has these words' : 'Nothing new'} text={words ? undefined : `${plural(list.length, 'message')} in all.`} action={words ? 'Clear the search' : 'Show all messages'} onAction={() => (words ? setQ('') : setShow('all'))} />}
     </Card>);
   return (
@@ -86,5 +86,5 @@ export default function Messages({ live, push }) {
 export function MessagePage({ params, back }) {
   const live = useMessages();
   const m = (live.data || []).find((x) => x.id === params.id);
-  return <Screen title="Message" back={back} live={live}><Load of={live}>{() => (m ? <MessageCard m={m} onGone={back} /> : <Card><Empty icon={I.Mail} title="This message is not in the list any more" text="Deleted messages can be brought back." action="See all messages" onAction={back} /></Card>)}</Load></Screen>;
+  return <Screen narrow title="Message" back={back} live={live}><Load of={live}>{() => (m ? <MessageCard m={m} onGone={back} /> : <Card><Empty icon={I.Mail} title="This message is not in the list any more" text="Deleted messages can be brought back." action="See all messages" onAction={back} /></Card>)}</Load></Screen>;
 }

@@ -9,6 +9,7 @@ import { loadAccount, useShop } from './store';
 import { pointsRules } from './rules';
 import { Head, Notice, Page, site } from './Stage';
 import { Ticks } from './parts';
+import { latin } from '../orders/digits';
 
 export default function Points({ push, back }) {
   useEffect(() => { loadAccount(); }, []);
@@ -51,7 +52,7 @@ function ByPhone({ c }) {
   return (
     <Card style={{ gap: S.md }}>
       <Txt c="soft">{(c.loyalty || {}).text}</Txt>
-      <Field label="Phone number of the orders" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" />
+      <Field label="Phone number of the orders" value={phone} onChangeText={(t) => setPhone(latin(t))} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" />
       <Btn title="Check the points" onPress={look} testID="points-look" />
       {said ? <Notice {...said} /> : null}
     </Card>

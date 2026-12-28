@@ -36,6 +36,10 @@ let stepped = 0;
 export function oneStep(run) { if (Date.now() - stepped < 1000) return null; stepped = Date.now(); return run(); }
 // Who did it: she reads "you" for her own, the server writes "Owner".
 export const byName = (by, name, second) => (by === 'owner' ? (second ? 'Arpana' : 'you') : name === 'Owner' ? 'the owner' : name || 'somebody');
+// What this card shows, sent along with every step: when the order has moved on meanwhile the server says who did what, and
+// nothing goes backwards. How much of it matters for this step: 1 its status, 2 and the ride, 3 and whose ride it is.
+export const seen = (o, much = 3) => `?from=${[o.status, (o.delivery || {}).status || '', (o.driver || {}).id || ''].slice(0, much).map(encodeURIComponent).join('.')}`;
+export const settled = (o) => Boolean(o.refund && !o.refund.need); // the money is back with the customer, or kept as points
 // Does it, says it, and asks for everything about orders again.
 export async function doIt(run, text, ...more) {
   const r = await act(run, text);
@@ -68,7 +72,7 @@ export function holdHint(o, minutes) {
   return `${first(o.driver.name)} reaches the cafe in ${come} min but this order takes ${food} min. Start the food ${plural(come - food, 'minute')} later, about ${time(new Date(Date.now() + (come - food) * 60e3).toISOString())}.`;
 }
 // A time, with its day when that is not today.
-const when = (iso) => (dayOf(iso) === today() ? time(iso) : `${dayName(dayOf(iso)).toLowerCase()}, ${time(iso)}`);
+const when = (iso) => (dayOf(iso) === today() ? time(iso) : `${dayName(dayOf(iso)).replace(/^(Tomorrow|Yesterday)/, (w) => w.toLowerCase())}, ${time(iso)}`);
 export const isLater = (o) => Boolean(o.schedule && Date.parse(`${o.schedule.date}T${o.schedule.time}:00+05:45`) - Date.now() > 60 * 60e3);
 // One line that says where the order stands: [text, tone].
 export function planLine(o, ride) {

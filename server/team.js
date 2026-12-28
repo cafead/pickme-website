@@ -1029,7 +1029,7 @@ module.exports = function team(x) {
       const vis = visible(t.msgs, req);
       const last = vis[vis.length - 1];
       const other = isOwnerReq(req) ? id : 'owner';
-      return { id, name: title, photo: photo || '', last: last ? { text: CK.line(last).slice(0, 90), at: last.at, mine: own(last, me, subOf(req)) } : null, unread: t.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seenAt && !m.deleted).length, online: presenceOf(other).online, ...(muted.includes(`dm:${id}`) ? { muted: true } : {}) };
+      return { id, name: title, photo: photo || '', last: last ? { text: CK.line(last).slice(0, 90), at: last.at, mine: own(last, me, subOf(req)), name: last.name || '' } : null, unread: t.msgs.filter((m) => !own(m, me, subOf(req)) && m.at > seenAt && !m.deleted).length, online: presenceOf(other).online, ...(muted.includes(`dm:${id}`) ? { muted: true } : {}) };
     };
     if (isOwnerReq(req)) return staffLogins().map((st) => Object.assign(row(st.id, st.name || st.username, st.photo), { role: st.role === 'driver' ? 'rider' : 'staff' })).sort((a, b) => String((b.last || {}).at || '').localeCompare(String((a.last || {}).at || '')) || a.name.localeCompare(b.name));
     return [Object.assign(row(me, 'Owner', x.photoOf ? x.photoOf({}) : ''), { role: 'owner' })];

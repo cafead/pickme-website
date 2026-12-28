@@ -6,12 +6,12 @@ import { patch, post } from '../../core/api';
 import { tick } from '../../core/haptic';
 import { useSession } from '../../core/session';
 import { Btn, Card, Sheet, Txt, Icons as I } from '../../ui';
-import { byName, canStart, doIt, first, dueText, holdHint, isLater, isOpen, oneStep, planLine, QUICK, riding, STEP } from './data';
+import { byName, canStart, doIt, first, dueText, holdHint, isLater, isOpen, oneStep, planLine, QUICK, riding, seen, STEP } from './data';
 import { Minutes } from './bits';
 import { Steps } from './OrderRow';
 
 const url = (o, what) => `/api/desk/orders/${encodeURIComponent(o.id)}${what ? `/${what}` : ''}`;
-export const setStatus = (o, status, text) => oneStep(() => { tick(); return doIt(() => patch(url(o), { status }), text); });
+export const setStatus = (o, status, text) => oneStep(() => { tick(); return doIt(() => patch(url(o), { status, from: o.status }), text); });
 
 export function NextStep({ o, ride, onDelivered }) {
   const { second } = useSession();
@@ -54,12 +54,12 @@ export function NextStep({ o, ride, onDelivered }) {
 }
 function StartRide({ o, main }) {
   const name = first(o.driver.name);
-  return <Btn kind={main ? 'main' : 'plain'} icon={I.Bike} title={`${name} leaves with it now`} label={`Start the ride for ${name}, he is leaving the cafe with the order`} onPress={() => oneStep(() => doIt(() => post(url(o, 'start-ride')), `Ride started. The customer sees ${name} on the way`))} testID="start-ride" />;
+  return <Btn kind={main ? 'main' : 'plain'} icon={I.Bike} title={`${name} leaves with it now`} label={`Start the ride for ${name}, he is leaving the cafe with the order`} onPress={() => oneStep(() => doIt(() => post(url(o, 'start-ride') + seen(o)), `Ride started. The customer sees ${name} on the way`))} testID="start-ride" />;
 }
 function NewTime({ o, open, onClose }) {
   const [min, setMin] = useState(10);
   return (
-    <Sheet open={open} onClose={onClose} title="New ready time" action="Save" actionOff={!min} onAction={async () => { if (await doIt(() => post(url(o, 'time'), { readyMin: min }), 'New time saved. The customer sees it') !== null) onClose(); }}>
+    <Sheet open={open} onClose={onClose} title="New ready time" action="Save" actionOff={!min} onAction={async () => { if (await doIt(() => post(url(o, 'time') + seen(o, 1), { readyMin: min }), 'New time saved. The customer sees it') !== null) onClose(); }}>
       <Minutes label="From now, it is ready in" options={QUICK} value={min} onChange={setMin} />
       <Txt t="small" c="soft">The customer and the rider see the new time.</Txt>
     </Sheet>

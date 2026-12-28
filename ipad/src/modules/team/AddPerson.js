@@ -9,6 +9,7 @@ import { shareText, whatsapp } from '../../core/out';
 import { act, Btn, Card, Field, Icons as I, Seg, Sheet, Txt } from '../../ui';
 import { NOW, OWNERS, RIDERS, STAFF, usePeople } from './data';
 import { LinkCard, PasswordField, phoneFault } from './sheets';
+import { latin } from '../orders/digits';
 
 const NEW = { role: 'staff', name: '', username: '', typed: false, phone: '', password: '' };
 const FOR = {
@@ -60,7 +61,7 @@ export default function AddPerson({ open, onClose, made }) {
       </View>
       <Field label="Name" value={d.name} onChangeText={set('name')} error={fault.name} autoCapitalize="words" autoCorrect={false} testID="new-name" />
       <Field label="Login ID" value={d.username} onChangeText={set('username')} error={fault.username} hint="Small English letters. Typed when signing in; it cannot be changed later." autoCapitalize="none" autoCorrect={false} testID="new-id" />
-      {owner ? null : <Field label={d.role === 'driver' ? 'Phone number' : 'Phone number (if you like)'} value={d.phone} onChangeText={set('phone')} error={fault.phone} hint={d.role === 'driver' ? 'Customers call it about their delivery' : ''} keyboardType="phone-pad" testID="new-phone" />}
+      {owner ? null : <Field label={d.role === 'driver' ? 'Phone number' : 'Phone number (if you like)'} value={d.phone} onChangeText={(t) => set('phone')(latin(t))} error={fault.phone} hint={d.role === 'driver' ? 'Customers call it about their delivery' : ''} keyboardType="phone-pad" testID="new-phone" />}
       {owner ? null : <PasswordField label="Password" value={d.password} onChange={set('password')} error={fault.password} hint="At least 6 characters. You pass it on; it can be changed any time." testID="new-pass" />}
       {fault.all ? <Txt t="small" c="bad" accessibilityLiveRegion="polite">{fault.all}</Txt> : null}
     </Sheet>

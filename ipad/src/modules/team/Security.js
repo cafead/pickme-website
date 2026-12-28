@@ -1,4 +1,4 @@
-// Her own login: photo, password, the iPads that are signed in, signing everybody out, and how the key for Fonepay stands.
+// Her own login: photo, password, the iPads that are signed in, signing everybody out.
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../core/theme';
@@ -6,14 +6,13 @@ import { del, post } from '../../core/api';
 import { refresh, useLive } from '../../core/live';
 import { useSession } from '../../core/session';
 import { choosePhoto, sendPhoto } from '../../core/photo';
-import { adLabel, ago, dayOf, plural } from '../../core/format';
-import { useNav } from '../../nav/context';
+import { ago, plural } from '../../core/format';
 import { act, ask, Btn, Columns, Field, Icons as I, Load, Pic, Pill, Row, Screen, Section, Sheet, toast, Txt } from '../../ui';
 import { IPADS, OWNERS } from './data';
 import { PasswordField } from './sheets';
 import { changePassword, signOutEverywhere } from './safe';
 
-const ME = '/api/auth/me', KEY = '/api/admin/fonepay-key';
+const ME = '/api/auth/me';
 
 export default function Security({ back }) {
   const me = useSession();
@@ -28,7 +27,7 @@ export default function Security({ back }) {
         <Section title="Sign out everywhere" note="When a phone is lost, or someone knows a password who should not">
           <Btn kind="bad" icon={I.LogOut} title="Sign everybody out" onPress={() => setSheet('out')} style={{ alignSelf: 'flex-start' }} testID="everybody-out" />
         </Section>
-      </>} right={<><Pads /><Fonepay /></>} />
+      </>} right={<Pads />} />
       <ChangeOwn open={sheet === 'password'} me={me} onClose={() => setSheet('')} />
       <EverybodyOut open={sheet === 'out'} me={me} onClose={() => setSheet('')} />
     </Screen>
@@ -109,17 +108,6 @@ function Pads() {
   return (
     <Section title="iPads signed in" note="Lost one? Sign it out here at once." gap={S.xs} testID="ipads">
       <Load of={live} rows={2}>{(d) => { const rows = all ? d.rows : d.rows.filter((r) => !old(r, d.here)); const more = d.rows.length - rows.length; return <View>{rows.map((r, i) => <Row key={r.id} icon={I.ShieldCheck} title={r.device} sub={`${r.name}, last opened ${ago(r.seen || r.at)}`} last={i === rows.length - 1} right={r.id === d.here ? <Pill text="This one" tone="gold" style={{ alignSelf: 'center' }} /> : <Btn small kind="quiet" title="Sign out" label={`Sign out ${r.device}`} onPress={() => out(r)} />} />)}{more ? <Btn icon={I.ChevronDown} title={`Show ${plural(more, 'older one', 'older ones')}`} onPress={() => setAll(true)} style={{ alignSelf: 'flex-start', marginTop: S.sm }} testID="old-ipads" /> : null}</View>; }}</Load>
-    </Section>
-  );
-}
-
-// How the key stands; making it, sending it to the bank and testing it are on the Fonepay page of Money.
-function Fonepay() {
-  const { go } = useNav();
-  const live = useLive(KEY, 300);
-  return (
-    <Section title="Key for Fonepay" note="The bank needs it for a QR that already has the amount" testID="fonepay">
-      <Load of={live} rows={1}>{(k) => <Row icon={I.Key} tone={k.publicKeyPem ? 'ok' : undefined} title={k.publicKeyPem ? 'The key is ready' : 'There is no key yet'} sub={k.publicKeyPem ? `Made on ${adLabel(dayOf(k.createdAt))}` : 'It is made once, under Money'} right={<Btn small title="Open Fonepay" onPress={() => go('money', 'fonepay')} />} last />}</Load>
     </Section>
   );
 }

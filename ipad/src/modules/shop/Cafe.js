@@ -12,6 +12,7 @@ import { useShop } from './store';
 import { Head, Notice, SendBtn, menu, site } from './Stage';
 import { Album, Block, Photo, Stars, Strip } from './parts';
 import { Visit } from './Home';
+import { latin } from '../orders/digits';
 
 const shows = (c, id) => !(c.sections || []).some((x) => x.id === id && x.show === false);
 export default function Cafe({ c, push }) {
@@ -123,7 +124,7 @@ function Message({ c, push }) {
     <Card style={{ gap: S.md }}>
       <Head title={v.messageTitle || 'Send us a message'} text={v.messageText} change={site('visit', 'the words above the message form')} />
       <Field label="Name (optional)" value={f.name} onChangeText={put('name')} maxLength={80} />
-      <Field label="Phone (optional)" value={f.phone} onChangeText={put('phone')} keyboardType="phone-pad" maxLength={20} />
+      <Field label="Phone (optional)" value={f.phone} onChangeText={(t) => put('phone')(latin(t))} keyboardType="phone-pad" maxLength={20} />
       <Field label="Message" value={f.text} onChangeText={put('text')} multiline maxLength={600} testID="msg-text" />
       {sent ? <Notice tone="ok" text="Sent. It is under Bookings, reviews and messages." /> : null}
       <SendBtn form={f} icon={I.Send} title="Send the message" testID="msg-send" check={() => (f.text.trim() ? '' : 'Write the message first.')} onSend={async () => { await post('/api/messages', { name: f.name.trim(), phone: f.phone.trim(), text: f.text.trim() }); setSent(true); setF({ ...f, text: '' }); }} would={['Save this message for the cafe', 'Tell the owner by email, when email is set up']} />

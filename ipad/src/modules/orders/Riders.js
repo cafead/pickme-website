@@ -6,13 +6,14 @@ import { post } from '../../core/api';
 import { useLive } from '../../core/live';
 import { saveContent, useContent } from '../../core/content';
 import { ago, plural, rs } from '../../core/format';
-import { act, ask, Btn, Bones, Chips, Columns, Empty, Line, Load, Pill, Row, Screen, Section, Toggle, Txt, Icons as I } from '../../ui';
+import { act, ask, Btn, Bones, Chips, Columns, Line, Load, Pill, Row, Screen, Section, Toggle, Txt, Icons as I } from '../../ui';
 import { useNav } from '../../nav/context';
 import { CALM, doIt, first, useOrders, useRiders, useRides, useRiderStatus, who } from './data';
 import { RideLine } from './bits';
 import { whereText } from './Delivery';
 import { Call } from './Attention';
 import { Record } from './Record';
+import { NoRider } from './NoRider';
 
 const STATE = '/api/driver/state';
 export default function Riders({ back, push }) {
@@ -38,7 +39,7 @@ export default function Riders({ back, push }) {
           <Chips options={[['1', '1 minute'], ['2', '2 minutes'], ['3', '3 minutes']]} value={wait} onChange={(v) => act(() => saveContent((c) => { c.delivery = { ...c.delivery, noAnswerMin: v }; }, 'Waiting time for the rider'), 'Saved')} />
         </Section>
         <Section title="The riders" testID="rider-list">
-          <Load of={riders} rows={2} empty={(d) => (d.length ? null : <Empty icon={I.Bike} title="No rider login yet" text="Add a login for a delivery rider under Team. Until then, delivery stays open and nobody is told by phone." action="Open Team" onAction={() => go('team')} />)}>{(list) => <View style={{ gap: S.md }}>{list.map((r, i) => (
+          <Load of={riders} rows={2} empty={(d) => (d.length ? null : <NoRider go={go} />)}>{(list) => <View style={{ gap: S.md }}>{list.map((r, i) => (
             <View key={r.id} style={{ gap: S.sm }}>
               {i ? <Line /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>

@@ -6,7 +6,7 @@ import { S, useC } from '../../core/theme';
 import { useLive } from '../../core/live';
 import { shareFromServer } from '../../core/out';
 import { addDays, adLabel, bsLabel, dayName, dayOf, plural, rs, today } from '../../core/format';
-import { act, Btn, Card, Chips, Empty, IconBtn, Load, Press, SearchBox, Seg, Sheet, Txt, Icons as I } from '../../ui';
+import { act, Btn, Card, Chips, Empty, FilterGroup, Filters, IconBtn, Load, Press, Seg, Sheet, Txt, Icons as I } from '../../ui';
 import { CALM, hits, LIVE, STEP } from './data';
 import { OrderRow } from './OrderRow';
 
@@ -19,10 +19,16 @@ export function Past({ latest, on, pick }) {
   const one = useLive(searching ? null : `${LIVE}?date=${day}${by === 'due' ? '&by=due' : ''}`, CALM);
   const live = searching ? latest : one;
   const move = (d) => { setDay(d); setMany(PAGE); };
+  const found = (live.data || []).filter((o) => !searching || hits(o, q));
+  const kinds = [...Object.keys(STEP).map((k) => [k, STEP[k][0], found.filter((o) => o.status === k).length]), ['unpaid', 'Not paid', found.filter(TESTS.unpaid).length], ['delivery', 'Deliveries', found.filter(TESTS.delivery).length], ['cakes', 'Cakes', found.filter(TESTS.cakes).length]].filter((k) => k[2]);
+  const f = kinds.some((k) => k[0] === only) ? only : 'all';
   const oldest = latest.data && latest.data.length ? dayOf(latest.data[latest.data.length - 1].createdAt) : '';
   return (
     <>
-      <SearchBox value={q} onChange={(t) => { setQ(t); setMany(PAGE); }} placeholder="Name, phone, number or item" />
+      <Filters value={q} onChange={(t) => { setQ(t); setMany(PAGE); }} placeholder="Name, phone, number or item" set={f !== 'all' || by === 'due'} onClear={() => { setOnly('all'); setBy('placed'); setMany(PAGE); }}>
+        {searching ? null : <FilterGroup label="The day"><Seg small options={[['placed', 'Came in this day'], ['due', 'Wanted for this day']]} value={by} onChange={(v) => { setBy(v); setMany(PAGE); }} /></FilterGroup>}
+        <FilterGroup label="Which orders"><Chips options={[['all', `All ${found.length}`], ...kinds.map(([k, t, n]) => [k, `${t} ${n}`])]} value={f} onChange={(v) => { setOnly(v); setMany(PAGE); }} /></FilterGroup>
+      </Filters>
       {searching ? <Txt t="small" c="soft">{latest.data && latest.data.length >= 400 ? `Looking in the newest 400 orders, back to ${adLabel(oldest)}. For an older one, clear the search and go to its day.` : 'Looking in all orders.'}</Txt> : (
         <Card style={{ gap: S.md }} pad={S.md}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -30,22 +36,18 @@ export function Past({ latest, on, pick }) {
             <Press onPress={() => setCal(true)} label={`${dayName(day)}. Choose another day`} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }} testID="day-pick"><Txt t="strong" center>{dayName(day)}</Txt><Txt t="tiny" c="soft" center>{bsLabel(day)}</Txt></Press>
             <IconBtn icon={I.ChevronRight} label="The day after" onPress={() => move(addDays(day, 1))} testID="day-after" />
           </View>
-          <Seg small options={[['placed', 'Came in this day'], ['due', 'Wanted for this day']]} value={by} onChange={(v) => { setBy(v); setMany(PAGE); }} />
           <View style={{ flexDirection: 'row', gap: S.sm, flexWrap: 'wrap' }}>
             {day !== today() ? <Btn small title="Today" onPress={() => move(today())} /> : null}
             <Btn small icon={I.Download} title="Save as a table (CSV)" onPress={() => act(() => shareFromServer(`/api/desk/day.csv?date=${day}${by === 'due' ? '&by=due' : ''}`, `Orders ${day}.csv`))} testID="csv" />
           </View>
         </Card>)}
-      <Load of={live} rows={4}>{(all) => {
-        const found = searching ? all.filter((o) => hits(o, q)) : all;
-        const kinds = [...Object.keys(STEP).map((k) => [k, STEP[k][0], found.filter((o) => o.status === k).length]), ['unpaid', 'Not paid', found.filter(TESTS.unpaid).length], ['delivery', 'Deliveries', found.filter(TESTS.delivery).length], ['cakes', 'Cakes', found.filter(TESTS.cakes).length]].filter((k) => k[2]);
-        const f = kinds.some((k) => k[0] === only) ? only : 'all';
+      <Load of={live} rows={4}>{() => {
         const list = found.filter((o) => f === 'all' || (TESTS[f] ? TESTS[f](o) : o.status === f));
         if (!found.length) return <Card><Empty icon={I.Receipt} title={searching ? 'No order found' : 'No orders on this day'} text={searching ? 'Try a shorter word or only the last digits of the phone.' : 'Counter bills are under Bills.'} action={searching ? 'Clear the search' : undefined} onAction={() => setQ('')} /></Card>;
         return (
           <View style={{ gap: S.md }}>
             {searching ? null : <Sum list={found} />}
-            {kinds.length > 1 ? <Chips options={[['all', `All ${found.length}`], ...kinds.map(([k, t, n]) => [k, `${t} ${n}`])]} value={f} onChange={(v) => { setOnly(v); setMany(PAGE); }} /> : null}
+            {f !== 'all' || (by === 'due' && !searching) ? <Txt t="small" c="soft">{[f !== 'all' && `Only: ${kinds.find((k) => k[0] === f)[1]}, ${list.length} of ${found.length}`, by === 'due' && !searching && 'Wanted for this day, not only taken on it'].filter(Boolean).join('. ')}</Txt> : null}
             {list.slice(0, many).map((o) => <View key={o.id} style={{ gap: S.xs }}>{searching ? <Txt t="tiny" c="soft">{dayName(dayOf(o.createdAt))}</Txt> : null}<OrderRow o={o} past on={on ? on === o.id : undefined} onPress={() => pick(o.id)} /></View>)}
             {list.length > many ? <Btn title={`Show ${Math.min(PAGE, list.length - many)} more of ${list.length}`} onPress={() => setMany(many + PAGE)} testID="more" /> : null}
           </View>);

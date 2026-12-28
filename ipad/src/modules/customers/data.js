@@ -2,6 +2,7 @@
 import { useLive } from '../../core/live';
 import { addDays, adLabel, dayName, dayOf, rs, time, today } from '../../core/format';
 import { BS } from '../../core/bs';
+import { latin } from '../orders/digits';
 
 export const PEOPLE = '/api/admin/customers', LEDGER = '/api/admin/points', FRIENDS = '/api/admin/referrals', ORDERS = '/api/desk/orders', CONFIG = '/api/account/config';
 export const pointsPath = (phone) => `/api/desk/points/${phone}`;
@@ -12,7 +13,7 @@ export const worth = (points, rules) => rs(points * (Number(rules.rupeesPerPoint
 
 // A Nepali number as its 10 digits, the way the server compares phones.
 export function phone10(p) {
-  let d = String(p || '').replace(/\D/g, '');
+  let d = latin(p).replace(/\D/g, '');
   if (d.length === 13 && d.startsWith('977')) d = d.slice(3);
   if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
   return d.length >= 7 && d.length <= 15 ? d : '';
@@ -28,16 +29,15 @@ export const signed = (n) => `${n > 0 ? '+' : '−'}${Math.abs(n).toLocaleString
 /* ---------- one change of points ---------- */
 export const WHAT = { earn: 'Order', spend: 'Used on an order', refund: 'Given back, order cancelled', reverse: 'Taken back, order cancelled', adjust: 'By hand', birthday: 'Birthday gift', closed: 'Account closed', referral: 'Referred a friend', cashback: 'Santa\'s wheel' };
 export const whatOf = (l) => (l.kind === 'adjust' ? (l.amount > 0 ? 'Added by hand' : 'Taken away by hand') : l.kind === 'referral' && l.amount < 0 ? 'Referral taken back' : WHAT[l.kind] || l.kind);
-// "staff:niruta" is for the server's log; people read "Niruta". What the website did by itself needs no name.
-export const byWhom = (by) => { const t = String(by || ''); if (t === 'owner' || t.startsWith('owner:')) return t === 'owner' ? 'by the owner' : `by ${cap(t.slice(6))}`; const m = t.match(/^(staff|driver):(.+)$/); return m ? `by ${cap(m[2])}` : ''; };
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// "staff:niruta" is for the server's log; people read "Niruta Thapa" (names = useNames of the team). What the website did by itself needs no name.
+export const byWhom = (by, names) => (/^(owner$|owner:|staff:|driver:)/.test(String(by || '')) ? `by ${names(by)}` : '');
 
 /* ---------- finding and ordering ---------- */
 export const SORTS = [['new', 'Newest first'], ['points', 'Most points'], ['spent', 'Spent most'], ['seen', 'Last signed in'], ['name', 'Name']];
 export const FILTERS = [['', 'Everyone'], ['points', 'With points'], ['confirm', 'Phone not confirmed'], ['offers', 'Offers allowed'], ['guests', 'Points, no account']];
 export function listOf(data, { q, sort, only }, spent) {
   const all = [...data.customers, ...data.guests.map((g) => ({ ...g, guest: true, id: `p${g.phone}`, name: '' }))];
-  const t = q.trim().toLowerCase(); const digits = q.replace(/\D/g, '');
+  const t = q.trim().toLowerCase(); const digits = latin(q).replace(/\D/g, '');
   const hit = (c) => !t || [c.name, c.email, c.username, c.refCode].some((v) => String(v || '').toLowerCase().includes(t)) || (digits.length > 2 && !/[a-z]/i.test(t) && String(c.phone || '').includes(phone10(digits) || digits));
   const keep = { points: (c) => c.points > 0, confirm: (c) => !c.guest && c.phone && !c.phoneVerified, offers: (c) => c.prefs && c.prefs.offers, guests: (c) => c.guest }[only] || (() => true);
   const down = (f) => (a, b) => (f(a) < f(b) ? 1 : f(a) > f(b) ? -1 : 0);

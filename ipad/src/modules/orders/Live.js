@@ -7,7 +7,7 @@ import { S } from '../../core/theme';
 import { post } from '../../core/api';
 import { refresh, useLive } from '../../core/live';
 import { ago } from '../../core/format';
-import { act, Btn, Card, Chips, Empty, Load, Section, Row, SearchBox, Txt, Icons as I } from '../../ui';
+import { act, Btn, Card, Chips, Empty, FilterGroup, Filters, Load, Section, Row, Txt, Icons as I } from '../../ui';
 import { asksPoints, FAST, hits, leftOver, openOrders, toCheck } from './data';
 import { OrderRow } from './OrderRow';
 
@@ -21,12 +21,13 @@ export function Live({ live, rides, status, on, pick }) {
   const kinds = ONLY.map(([k, t, f]) => [k, t, open.filter(f).length]).filter((x) => x[2] || x[0] === only);
   const test = (ONLY.find((x) => x[0] === only) || [])[2] || (() => true);
   const list = open.filter((o) => test(o) && hits(o, q));
+  const chips = <Chips options={[['all', `All ${open.length}`], ...kinds.map(([k, t, n]) => [k, `${t} ${n}`])]} value={only} onChange={setOnly} />;
   const row = (o) => <Animated.View key={o.id} layout={settle} exiting={vanish}><OrderRow o={o} st={(status || {})[o.id]} ride={(rides || {})[o.id]} on={on ? on === o.id : undefined} onPress={() => pick(o.id)} /></Animated.View>;
   return (
     <>
       <Calls />
-      {open.length > 2 ? <Chips options={[['all', `All ${open.length}`], ...kinds.map(([k, t, n]) => [k, `${t} ${n}`])]} value={only} onChange={setOnly} /> : null}
-      {open.length > 6 ? <SearchBox value={q} onChange={setQ} placeholder="Name, phone, number or item" /> : null}
+      {open.length > 6 || q ? <Filters value={q} onChange={setQ} placeholder="Name, phone, number or item" set={only !== 'all'} onClear={() => setOnly('all')}><FilterGroup label="Which orders">{chips}</FilterGroup></Filters> : open.length > 2 || only !== 'all' ? chips : null}
+      {open.length > 6 && only !== 'all' ? <Txt t="small" c="soft">Only: {(ONLY.find((x) => x[0] === only) || [])[1]}, {list.length} of {open.length}</Txt> : null}
       <Load of={live} rows={4}>{() => (
         <View style={{ gap: S.md }}>
           {list.map(row)}

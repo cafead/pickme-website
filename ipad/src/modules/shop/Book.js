@@ -10,6 +10,7 @@ import { addOrder, set, useShop } from './store';
 import { slotText } from './logic';
 import { Head, Page, SendBtn, site } from './Stage';
 import { Block, Photo, When } from './parts';
+import { latin } from '../orders/digits';
 
 export const PHONE = /^\+?\d[\d\s-]{6,17}$/;
 export const phoneFault = (p) => (!p.trim() ? 'Write a phone number, so the cafe can reach the customer.' : PHONE.test(p.trim()) ? '' : 'This phone number does not look right. Check it.');
@@ -40,7 +41,7 @@ export default function Book({ push, back, navigation }) {
                 <When c={c} date={f.date} time={f.time} error={tried} onChange={(date, time) => setF((x) => ({ ...x, date, time }))} />
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt style={{ flex: 1 }}>People</Txt><Stepper value={f.people} min={1} max={Number(k.maxPeople) || 30} onChange={change('people')} label="people" /></View>
                 {seats.length ? <Block label="Where would you like to sit?"><Chips options={seats} value={f.seating} onChange={(v) => change('seating')(v === f.seating ? '' : v)} /></Block> : null}
-                <Field label="Phone" value={f.phone} onChangeText={change('phone')} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" error={tried ? phoneBad : ''} testID="phone" />
+                <Field label="Phone" value={f.phone} onChangeText={(t) => change('phone')(latin(t))} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" error={tried ? phoneBad : ''} testID="phone" />
                 <Field label="Name (optional)" value={f.name} onChangeText={change('name')} maxLength={80} />
               </Card>}
               right={<>

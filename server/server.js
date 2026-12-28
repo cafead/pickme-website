@@ -917,6 +917,18 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 require('./watch')({ app, tell: (title, text) => { console.error(`Alert: ${title}. ${text}`); ownerEmail(`Pick Me Cafe: ${title}`, text).catch(() => {}); try { ALERTS.owner(title, text.split('\n\nThis was sent')[0].replace(/\n+/g, ' '), { page: 'security' }); } catch (e) { /* the email still goes */ } } });
 app.use('/api/desk', (req, res, next) => { res.set('X-PM-Build', BUILD); next(); });
 app.use('/api', require('./once')(readSession)); // a second press after a lost answer is not done twice (iPad app)
+// 28 Dec 2026: the owner's iPad says which state of the order it shows (?from=<status>.<delivery>.<rider id>, as many of the
+// three as matter). A step pressed on an old card is refused in words. The staff app, counter and rider app send no `from`.
+app.use(['/api/desk/orders/:id', '/api/driver/orders/:id'], (req, res, next) => {
+  if (req.method !== 'POST' || typeof req.query.from !== 'string') return next();
+  const ses = readSession(req);
+  const o = ses && ses.role === 'admin' && orders.get().find((x) => x.id === req.params.id);
+  if (!o) return next();
+  const now = [o.status, (o.delivery || {}).status || '', (o.driver || {}).id || ''];
+  const old = req.query.from.split('.').findIndex((v, i) => i < 3 && v !== now[i]);
+  if (old < 0) return next();
+  res.status(409).json({ error: old < 2 ? orderMoved(o) : o.driver ? `${o.driver.name} has this order now.` : 'No rider has this order any more.', code: 'moved' });
+});
 require('./photos')({ app, DATA_DIR, UPLOADS });
 
 /* ---------- pages: what Google and link previews (WhatsApp, Facebook) read ---------- */
@@ -1594,7 +1606,7 @@ app.post('/api/desk/orders/phone', desk, json, async (req, res) => {
   const b = req.body || {};
   const c = content.get();
   const name = str(b.name, 80);
-  const phone = str(b.phone, 20);
+  const phone = str(plainPhone(b.phone), 20);
   if (!name) return bad(res, 'Please write the customer\'s name.');
   if (!PHONE.test(phone)) return bad(res, 'Please write the customer\'s phone number: the rider calls it.');
   if (TEAM && TEAM.deliveryOff()) return bad(res, 'Delivery is switched off right now (Admin or the rider is on leave). Switch it on first, or make it a takeaway.');
@@ -1876,6 +1888,8 @@ app.patch('/api/admin/bookings/:id', admin, json, async (req, res) => {
   const old = bookings.get().find((x) => x.id === req.params.id);
   if (!old) return res.status(404).json({ error: 'This booking is not in the list any more. It may have been deleted.' });
   if (['done', 'declined'].includes(old.status)) return res.status(409).json({ error: `${bookingMoved(old)} Book the guest again instead.`, code: 'moved' });
+  // `seen` = the state of the booking she started from: somebody else's newer change is not written over without a word.
+  if (typeof b.seen === 'string' && b.seen !== (old.updatedAt || '')) return res.status(409).json({ error: `Meanwhile this booking was changed${byPerson(old.updatedBy)}: ${old.people} people, ${old.bs || old.date}, ${t12(old.time)}. Save once more to use what stands here instead.`, code: 'newer', seen: old.updatedAt || '' });
   const name = str(b.name, 80); const phone = str(plainPhone(b.phone), 20); const people = Math.round(Number(b.people));
   const max = Math.max(Number(content.get().booking.maxPeople) || 30, Number(old.people) || 0);
   if (!PHONE.test(phone)) return bad(res, 'That phone number does not look right. Please check it.');
@@ -2118,6 +2132,7 @@ app.post('/api/admin/password', admin, json, async (req, res) => {
   Object.assign(a, makeHash(req.body.next), { secret: newSecret() });
   await auth.set(a);
   audit('owner', 'password-changed');
+  await IPAD.outAll();
   setCookie(req, res, issue('admin', true), true);
   res.json({ ok: true });
 });
@@ -2154,6 +2169,7 @@ app.post('/api/admin/signout-all', admin, async (req, res) => {
   (a.owners || []).forEach((o) => { o.v = (o.v || 0) + 1; });
   await auth.set(a);
   audit('owner', 'signed-out-everywhere');
+  await IPAD.outAll();
   setCookie(req, res, issue('admin', true), true);
   res.json({ ok: true });
 });
@@ -2198,6 +2214,11 @@ app.post('/api/admin/owners', admin, json, async (req, res) => {
   audit(who(req), 'owner-added', username);
   res.json({ ...ownerPublic(o), ...(link ? { setupLink: link } : {}) });
 });
+// A second owner's sign-ins were ended: his iPads leave the list, and his phones and iPads get no more of the owner's notices.
+async function ownerOut(o) {
+  await IPAD.outAll(o.id);
+  if (DELIV.tokens.get().some((t) => t.oid === o.id)) await DELIV.tokens.set(DELIV.tokens.get().filter((t) => t.oid !== o.id));
+}
 // A one-time link (3 days) for an owner login to choose its own password. Only a hash of the link is kept.
 const SETUP_DAYS = 3;
 function setupLinkFor(o) {
@@ -2236,6 +2257,7 @@ app.post('/api/owner-setup', limit('ownersetup', 30, 15 * 60e3), json, async (re
   delete o.setup;
   o.active = o.active !== false;
   await auth.set(a);
+  await ownerOut(o);
   audit(`owner:${o.username}`, 'owner-password-set-by-link');
   res.json({ ok: true, username: o.username, name: o.name });
 });
@@ -2243,6 +2265,7 @@ app.patch('/api/admin/owners/:id', admin, json, async (req, res) => {
   const a = auth.get();
   const o = (a.owners || []).find((x) => x.id === req.params.id);
   if (!o) return res.sendStatus(404);
+  const was = o.v || 0;
   if (typeof req.body.password === 'string' && req.body.password) {
     if (req.body.password.length < 6) return bad(res, 'The password needs at least 6 characters.');
     Object.assign(o, makeHash(req.body.password));
@@ -2252,6 +2275,7 @@ app.patch('/api/admin/owners/:id', admin, json, async (req, res) => {
   if (req.body.name !== undefined && str(req.body.name, 80)) o.name = str(req.body.name, 80);
   if (typeof req.body.active === 'boolean' && req.body.active !== (o.active !== false)) { o.active = req.body.active; o.v = (o.v || 0) + 1; audit(who(req), o.active ? 'owner-enabled' : 'owner-disabled', o.username); }
   await auth.set(a);
+  if ((o.v || 0) !== was) await ownerOut(o);
   res.json(ownerPublic(o));
 });
 app.delete('/api/admin/owners/:id', admin, async (req, res) => {
@@ -2260,6 +2284,7 @@ app.delete('/api/admin/owners/:id', admin, async (req, res) => {
   if (o) audit(who(req), 'owner-removed', o.username);
   a.owners = (a.owners || []).filter((x) => x.id !== req.params.id);
   await auth.set(a);
+  if (o) await ownerOut(o);
   res.json({ ok: true });
 });
 app.post('/api/admin/staff', admin, json, async (req, res) => {
@@ -2341,6 +2366,7 @@ function listRoutes(base, name, store, fields, guard) {
     if (name === 'orders' && riderOnly(row, req) && ((req.body.status === 'done' && row.status !== 'done') || (req.body.paid === true && !row.paid))) return res.status(403).json({ error: RIDER_ONLY_TEXT, code: 'rider' });
     // The iPad also sends the step it saw (`from`): a tap on an old card never undoes what somebody else did meanwhile.
     if (name === 'bookings' && req.body.from && row.status !== req.body.from && row.status !== req.body.status) return res.status(409).json({ error: bookingMoved(row), code: 'moved' });
+    if (name === 'orders' && req.body.from && row.status !== req.body.from && row.status !== req.body.status) return res.status(409).json({ error: orderMoved(row), code: 'moved' });
     const before = row.status;
     const done = [];
     for (const [k, check] of Object.entries(fields)) {
@@ -2356,6 +2382,8 @@ function listRoutes(base, name, store, fields, guard) {
         row.log.push({ at: row.updatedAt, by: who(req), what });
       }
     }
+    // An online payment confirmed here pays the bill that was printed for it meanwhile.
+    if (name === 'orders' && done.includes('paid=true') && row.billNo && ['esewa', 'fonepay'].includes((row.payment || {}).method) && BILLS) await BILLS.settleForOrder(row, row.payment.method, who(req));
     if (name === 'orders' && row.status !== before) { if (TEAM) TEAM.onDeskStatus(row, before); await CUST.onStatus(row, before, who(req)); DELIV.onStatus(row); }
     await store.set(list);
     audit(who(req), `${name}-updated ${done.join(' ')}`, row.id);
@@ -2369,11 +2397,22 @@ function listRoutes(base, name, store, fields, guard) {
   });
 }
 // Two devices: what somebody else did to a booking since it was last seen ("Declined by Niruta.").
+const byPerson = (by) => {
+  const [kind, id] = String(by || '').split(':');
+  const p = id && [...(auth.get().staff || []), ...(auth.get().owners || [])].find((x) => x.username === id);
+  return kind === 'customer' ? ', by the guest' : id ? `, by ${p ? p.name : id}` : kind === 'owner' ? ', by the owner' : '';
+};
 function bookingMoved(row) {
   const l = (row.log || [])[(row.log || []).length - 1] || {};
-  const [kind, id] = String(l.by || '').split(':');
-  const p = id && [...(auth.get().staff || []), ...(auth.get().owners || [])].find((x) => x.username === id);
-  return `This booking is already ${{ pending: 'back on "to confirm"', seated: 'marked as here', done: 'finished' }[row.status] || row.status}${l.by ? `, by ${kind === 'customer' ? 'the guest' : id ? (p ? p.name : id) : 'the owner'}` : ''}.`;
+  return `This booking is already ${{ pending: 'back on "to confirm"', seated: 'marked as here', done: 'finished' }[row.status] || row.status}${byPerson(l.by)}.`;
+}
+// The same for an order ("This order is already marked as ready, by Niruta Thapa.").
+function orderMoved(o) {
+  const mark = { pending: /^Marked pending/, acknowledged: /^(Marked a|A)cknowledged/, preparing: /^Marked preparing/, ready: /^(Marked ready|Picked up|On the way)/, done: /^(Marked done|Delivered|Cash collected|Paid to the cafe)/, cancelled: /^(Marked c|C)ancelled/ }[o.status];
+  const l = (o.log || []).slice().reverse().find((x) => mark && mark.test(x.what)) || {};
+  const road = ['picked', 'onway'].includes((o.delivery || {}).status);
+  const now = o.notDelivered ? 'brought back, not delivered' : o.status === 'ready' && road ? 'on the way' : { pending: 'back on "not received"', acknowledged: 'received', preparing: 'being prepared', ready: 'marked as ready', done: 'finished' }[o.status] || o.status;
+  return `This order is already ${now}${byPerson(l.by)}${o.status === 'cancelled' && o.cancelReason ? `: ${o.cancelReason}` : ''}.`;
 }
 const oneOf = (...v) => (x) => v.includes(x);
 const isBool = (x) => typeof x === 'boolean';
@@ -2488,6 +2527,7 @@ WELCOME = require('./welcome')({
 ALERTS = require('./alerts')({
   app, Store, json, orders, auth, audit, allow, DELIV, BILLS, brand: () => content.get().brand,
   onDriverRelease: (o) => (TEAM ? TEAM.onNewOrder(o) : null),
+  padIn: (dev) => !IPAD || IPAD.known(dev),
 });
 // A data file that was damaged at start-up (read from its .prev copy) is told to the owner (13 Dec 2026).
 if (Store.damaged.length) setTimeout(() => { try { ALERTS.owner('A data file was damaged', `${Store.damaged.join(', ')} could not be read at start-up; the copy from before the last change was used. Check today's records.`, { page: 'history' }); } catch (e) { /* log only */ } }, 5000).unref();

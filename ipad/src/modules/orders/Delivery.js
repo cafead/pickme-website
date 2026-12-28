@@ -7,7 +7,7 @@ import { useContent } from '../../core/content';
 import { maps, openUrl } from '../../core/out';
 import { time } from '../../core/format';
 import { act, ask, Btn, Line, Pill, Section, Txt, Icons as I } from '../../ui';
-import { agoSec, arrivesAt, doIt, first, isOpen, riding } from './data';
+import { agoSec, arrivesAt, doIt, first, isOpen, riding, seen } from './data';
 import { Fact, RideLine } from './bits';
 import { Call } from './Attention';
 import { GiveSheet } from './RiderSheets';
@@ -24,11 +24,11 @@ export function whereText(r) {
 export function Rider({ o, st, ride }) {
   const [give, setGive] = useState(false);
   const d = o.delivery || {}; const open = isOpen(o); const name = o.driver ? first(o.driver.name) : '';
-  const his = (what, body, text) => doIt(() => post(`/api/driver/orders/${encodeURIComponent(o.id)}/${what}`, body), text);
+  const his = (what, body, text) => doIt(() => post(`/api/driver/orders/${encodeURIComponent(o.id)}/${what}${seen(o)}`, body), text);
   const back = async () => { if (await ask('Take the order back?', 'It is marked as not delivered, and the customer is told. This cannot be taken back.', 'Not delivered', { no: 'Go on trying' })) await his('return', {}, 'Marked as not delivered'); };
   const place = open && st ? whereText(st) : null;
   return (
-    <Section title={o.driver ? o.driver.name : 'No rider yet'} right={o.driver && d.status ? <Pill text={HIS[d.status] || d.status} tone={d.status === 'returned' ? 'bad' : d.status === 'assigned' ? 'plain' : 'ok'} /> : null} testID="rider">
+    <Section title={o.driver ? o.driver.name : 'No rider yet'} right={o.driver && d.status && (o.status !== 'cancelled' || d.status === 'returned') ? <Pill text={HIS[d.status] || d.status} tone={d.status === 'returned' ? 'bad' : d.status === 'assigned' ? 'plain' : 'ok'} /> : null} testID="rider">
       {ride ? <RideLine progress={ride.progress} back={ride.back} /> : null}
       {place ? <Fact label="Where" c={place[1]}>{place[0]}</Fact> : null}
       {open && d.eta && !riding(o) ? <Fact label="At the cafe">About {time(arrivesAt(d.eta))}. He said {d.eta.min} min{d.eta.byPhone ? ` on the phone (${d.eta.byPhone.name} wrote it down)` : ''}</Fact> : null}

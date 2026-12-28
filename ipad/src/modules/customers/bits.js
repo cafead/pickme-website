@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import { S, T, useC } from '../../core/theme';
 import { call, whatsapp } from '../../core/out';
 import { act, Btn, Card, Count, Icons as I, IconBtn, Pic, Row, toast, Txt } from '../../ui';
+import { useNames } from '../team/data';
 import { byWhom, initials, signed, whatOf, when } from './data';
 
 // A toast belongs to the panel in front and goes away with it. After a panel closes, this says it on the page instead.
@@ -41,10 +42,11 @@ export function More({ list, step = 25, children, what = 'more' }) {
 }
 // Changes of points, newest first. `who(line)` names the person when the list is about everybody.
 export function Ledger({ list, who, onPick, step }) {
+  const names = useNames();
   return (
     <More list={list} step={step} what="older changes">{(l, i, last) => {
       const name = who ? who(l) : ''; const what = whatOf(l);
-      return <Row key={l.id || i} last={last} title={name || what} sub={[name && what, l.order, l.kind === 'birthday' || l.kind === 'cashback' ? '' : l.note, when(l.at), byWhom(l.by)].filter(Boolean).join(', ')} right={<Txt t="strong" c={l.amount > 0 ? 'ok' : 'ink'} style={{ fontVariant: ['tabular-nums'] }}>{signed(l.amount)}</Txt>} onPress={onPick ? () => onPick(l) : undefined} />;
+      return <Row key={l.id || i} last={last} title={name || what} sub={[name && what, l.order, l.kind === 'birthday' || l.kind === 'cashback' ? '' : l.note, when(l.at), byWhom(l.by, names)].filter(Boolean).join(', ')} right={<Txt t="strong" c={l.amount > 0 ? 'ok' : 'ink'} style={{ fontVariant: ['tabular-nums'] }}>{signed(l.amount)}</Txt>} onPress={onPick ? () => onPick(l) : undefined} />;
     }}</More>
   );
 }

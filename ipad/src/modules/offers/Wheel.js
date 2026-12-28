@@ -16,6 +16,7 @@ const RULES = {
   cashback: ['Cashback after paying', 'One spin for each paid app order. Half of them win; the prize comes as points.'],
 };
 export default function Wheel({ live }) {
+  const { go } = useNav();
   const [limits, setLimits] = useState(false); const [give, setGive] = useState(null);
   const save = async (x, ok) => { const r = await act(() => put(SPIN, x), ok); if (r && r.ok) { change(SPIN, (d) => ({ ...d, on: r.on, rules: r.rules, maxRs: r.maxRs, days: r.days })); refresh(SPIN); } return r; };
   const flip = async (on) => { if (on && !(await ask('Turn the wheel on?', 'Customers see it in the app and win real money off from now on.', 'Turn it on', { bad: false, no: 'Leave it off' }))) return; await save({ on }, on ? 'The wheel is on' : 'The wheel is off'); };
@@ -33,7 +34,7 @@ export default function Wheel({ live }) {
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, paddingTop: S.md }}>{odds.map((o) => <Odd key={o.tier} o={o} discount={now} />)}</View>
               </View>
             </Card>
-            {owed.length ? <Section title="To give by hand" note="No points could be given by themselves: there was no phone number on the order, or points were switched off."><View>{owed.map((r, i) => <Row key={r.id} last={i === owed.length - 1} icon={I.Gift} tone="bad" title={`${rs(r.amount)} for ${r.name || 'a guest'}`} sub={[r.order, moment(r.at)].filter(Boolean).join(', ')} right={<Btn small title="Mark as given" label={`Mark ${rs(r.amount)} as given`} onPress={() => setGive(r)} testID={`give-${r.id}`} />} />)}</View></Section> : null}
+            {owed.length ? <Section title="To give by hand" note="No points could be given by themselves: there was no phone number on the order, or points were switched off."><View>{owed.map((r, i) => <Row key={r.id} last={i === owed.length - 1} icon={I.Gift} tone="bad" title={`${rs(r.amount)} for ${r.name || 'a guest'}`} sub={[r.phone, r.order, moment(r.at)].filter(Boolean).join(', ')} lines={2} onPress={r.order ? () => go('orders', 'order', { id: r.order }) : undefined} right={<Btn small title="Mark as given" label={`Mark ${rs(r.amount)} as given`} onPress={() => setGive(r)} testID={`give-${r.id}`} />} />)}</View></Section> : null}
             <Section title="Rules"><View accessibilityRole="radiogroup" style={{ gap: S.sm }}>{Object.keys(RULES).map((k) => <RuleRow key={k} on={(k === 'discount') === now} title={RULES[k][0]} text={`${RULES[k][1]} Gives away about ${average(k === 'discount' ? w.odds2 : w.odds).toFixed(1)}% on average.`} onPress={() => rules(k)} id={k} />)}</View></Section>
           </>}
           right={<>
@@ -88,12 +89,13 @@ function Limits({ open, onClose, w, save, discount }) {
   );
 }
 function Give({ r, onClose }) {
+  const { go: open } = useNav();
   const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => { if (r) setNote(''); }, [r]);
   const go = async () => { setBusy(true); const ok = await act(() => post(`/api/admin/spin/${r.id}/paid`, { note: note.trim() })); setBusy(false); if (ok) { refresh(SPIN); onClose(); tell('Marked as given'); } };
   return (
     <Sheet open={Boolean(r)} onClose={onClose} title="Cashback given" action="Mark as given" onAction={go} busy={busy}>
-      {r ? <><Txt>{rs(r.amount)} for {r.name || 'a guest'}{r.order ? `, order ${r.order}` : ''}. Mark it only after the guest has the money or the points.</Txt><Field label="How was it given? (optional)" value={note} onChangeText={setNote} maxLength={120} placeholder="Cash at the counter" autoFocus testID="give-note" /></> : null}
+      {r ? <><Txt>{rs(r.amount)} for {r.name || 'a guest'}{r.order ? `, order ${r.order}` : ''}. Mark it only after the guest has the money or the points.</Txt><Field label="How was it given? (optional)" value={note} onChangeText={setNote} maxLength={120} placeholder="Cash at the counter" testID="give-note" />{r.phone ? <><Txt t="small" c="soft">Not given yet? Add it as points to {r.phone}, then come back and mark it here.</Txt><Btn icon={I.Star} title="Give as points" onPress={() => { onClose(); open('customers', 'customer', { phone: r.phone }); }} style={{ alignSelf: 'flex-start' }} testID="give-points" /></> : <Txt t="small" c="soft">There is no phone number on it, so it cannot be given as points.</Txt>}</> : null}
     </Sheet>
   );
 }

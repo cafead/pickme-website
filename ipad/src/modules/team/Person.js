@@ -5,11 +5,12 @@ import { S } from '../../core/theme';
 import { del, patch, post } from '../../core/api';
 import { refresh, useLive } from '../../core/live';
 import { useSession } from '../../core/session';
-import { adLabel, ago, dayOf, time } from '../../core/format';
+import { adLabel, ago, dayOf, plural, time } from '../../core/format';
 import { call, whatsapp } from '../../core/out';
 import { useNav } from '../../nav/context';
 import { act, ask, Btn, Empty, Icons as I, Load, Pic, Pill, Row, Screen, Section, Toggle, Txt } from '../../ui';
 import { NOW, OWNERS, RIDERS, ROLE, STAFF, VERSIONS, standing, usePeople } from './data';
+import { isOpen, LIVE, riding } from '../orders/data';
 import { LinkSheet, NameSheet, PasswordSheet, PhoneSheet } from './sheets';
 
 const when = (iso) => (iso ? `${adLabel(dayOf(iso))}, ${time(iso)}` : 'Never');
@@ -19,7 +20,7 @@ export default function Person({ params, push, back }) {
   const people = usePeople();
   const p = people.find(params.id);
   return (
-    <Screen title={p ? p.name : 'Person'} note={p ? ROLE[p.role] : ''} back={back} live={people.lives} testID="person">
+    <Screen narrow title={p ? p.name : 'Person'} note={p ? ROLE[p.role] : ''} back={back} live={people.lives} testID="person">
       <Load of={people.staff} rows={4}>{() => (p ? <PersonCards p={p} push={push} gone={back} /> : <Empty icon={I.User} title="This login is no longer there" text="It was removed. The bills and orders of this person stay." action="Back to the team" onAction={back} />)}</Load>
     </Screen>
   );
@@ -51,12 +52,20 @@ function Member({ p, push, gone }) {
   const n = p.now;
   const phones = ((useLive(VERSIONS, 300).data || {}).phones || []).filter((x) => x.id === p.id);
   const change = (body, said) => act(() => patch(url, body).then(all), said);
+  // A rider's open deliveries go with him: those still at the cafe are taken back first, so they wait for another rider and
+  // nobody thinks he has them. One on the road stays with him and is finished from the order's page.
+  const orders = useLive(rider ? LIVE : null, 15);
+  const his = (orders.data || []).filter((o) => isOpen(o) && o.driver && o.driver.id === p.id); const road = his.filter(riding); const held = his.filter((o) => !riding(o));
+  const open = his.length ? [` ${p.name} still has ${plural(his.length, 'delivery', 'deliveries')} open.`,
+    held.length ? (road.length ? ` ${held.length} at the cafe ${held.length === 1 ? 'is' : 'are'} taken back and wait${held.length === 1 ? 's' : ''} for another rider.` : ` ${held.length === 1 ? 'It is' : 'They are'} taken back and wait${held.length === 1 ? 's' : ''} for another rider.`) : '',
+    road.length ? ` ${road.length} on the road ${road.length === 1 ? 'stays' : 'stay'} with him: press "It is delivered" on the order when he tells you.` : ''].join('') : '';
+  const letGo = async () => { for (const o of held) await post(`${LIVE}/${encodeURIComponent(o.id)}/driver`, { driverId: '' }); if (held.length) refresh(LIVE, '/api/desk/rider-status', '/api/desk/drivers'); };
   const role = async () => {
     const to = rider ? 'staff' : 'driver';
-    if (await ask(`Make ${p.name} ${rider ? 'counter staff' : 'a rider'}?`, `${rider ? 'The counter, orders and bills open for this login, deliveries no longer.' : 'This login then sees only its deliveries, not the counter or the bills.'} The phone is signed out and must sign in again.`, rider ? 'Make counter staff' : 'Make a rider', { bad: false, no: 'Leave it' })) await change({ role: to }, 'Changed');
+    if (await ask(`Make ${p.name} ${rider ? 'counter staff' : 'a rider'}?`, `${rider ? 'The counter, orders and bills open for this login, deliveries no longer.' : 'This login then sees only its deliveries, not the counter or the bills.'} The phone is signed out and must sign in again.${open}`, rider ? 'Make counter staff' : 'Make a rider', { bad: false, no: 'Leave it' })) await act(async () => { await letGo(); await patch(url, { role: to }); await all(); }, 'Changed');
   };
-  const onOff = async (on) => { if (on || await ask(`Switch off ${p.name}'s login?`, 'Every phone with this login is signed out at once. You can switch it on again at any time.', 'Switch it off', { no: 'Leave it on' })) await change({ active: on }, on ? 'Switched on' : 'Switched off'); };
-  const remove = async () => { if (await ask(`Remove ${p.name}?`, 'The login is gone for good and the phone is signed out. What this person did stays in the bills and the log.', 'Remove the login')) { const r = await act(() => del(url).then(all), 'Removed'); if (r && gone) gone(); } };
+  const onOff = async (on) => { if (on || await ask(`Switch off ${p.name}'s login?`, `Every phone with this login is signed out at once. You can switch it on again at any time.${open}`, 'Switch it off', { no: 'Leave it on' })) await act(async () => { if (!on) await letGo(); await patch(url, { active: on }); await all(); }, on ? 'Switched on' : 'Switched off'); };
+  const remove = async () => { if (await ask(`Remove ${p.name}?`, `The login is gone for good and the phone is signed out. What this person did stays in the bills and the log.${open}`, 'Remove the login')) { const r = await act(async () => { await letGo(); await del(url); await all(); }, 'Removed'); if (r && gone) gone(); } };
   return (
     <>
       <Section testID="member">

@@ -69,8 +69,8 @@ export default function Recorder({ children, onVoice, idle, quiet }) {
 }
 const useS = styles((C) => ({
   row: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: S.xs },
-  box: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: S.sm, backgroundColor: C.sunk, borderRadius: R.lg + 4, paddingHorizontal: S.md, overflow: 'hidden' },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.bad },
+  box: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: S.sm, backgroundColor: C.sunk, borderRadius: R.pill, paddingHorizontal: S.md, overflow: 'hidden' },
+  dot: { width: 10, height: 10, borderRadius: R.pill, backgroundColor: C.bad },
   bars: { flex: 1, height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: S.xs, overflow: 'hidden' },
-  mic: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.goldFill },
+  mic: { width: 44, height: 44, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' }, send: { width: 44, height: 44, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: C.goldFill },
 }));

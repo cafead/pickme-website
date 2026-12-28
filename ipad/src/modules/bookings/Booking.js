@@ -7,10 +7,10 @@ import { bsLabel, dayName, dayOf, plural, time as clock, t12, today } from '../.
 import { done } from '../../core/haptic';
 import { ask, Btn, Card, Chips, Empty, Field, Line, Load, Pill, Row, Screen, Section, Txt, Icons as I } from '../../ui';
 import { byTime, didNotCome, dropBooking, fullDay, isForgotten, isLate, STEPS, setStep, stepOf, useBookingNotes, useBookings, whenOf, whenText, writeNote } from './data';
+import { useNames } from '../team/data';
 import { Call, Fact, WriteSheet } from './bits';
 import NewBooking from './NewBooking';
 
-const WHO = (by) => (by === 'customer' ? 'the guest' : by === 'owner' ? 'you' : String(by || '').replace(/^(owner|staff):/, ''));
 const DID = { 'Marked pending': 'Put back to confirm', 'Marked confirmed': 'Confirmed', 'Marked seated': 'The guests arrived', 'Marked done': 'Finished', 'Marked declined': 'Declined', 'Booking requested': 'Asked for the table', 'Booking written in': 'Written in' };
 const CAME = { app: 'Came through the Pick Me app.', ipad: 'Written in on the iPad.' };
 const texts = (b) => {
@@ -45,7 +45,7 @@ export function BookingCard({ b, onOpen, onGone }) {
   const [write, setWrite] = useState(false);
   const [form, setForm] = useState(null);
   const [hand, setHand] = useState(false);
-  const { of, absent } = useBookingNotes();
+  const { of, absent } = useBookingNotes(); const names = useNames();
   const gone = absent(b); const past = whenOf(b) < Date.now(); const over = ['done', 'declined'].includes(b.status);
   const step = async (s, said) => { if (await setStep(b, s, said)) done(); };
   const confirm = () => step('confirmed', b.phone ? 'Confirmed. Now tell the guest.' : 'Confirmed');
@@ -80,7 +80,7 @@ export function BookingCard({ b, onOpen, onGone }) {
       {hand ? <Chips options={STEPS.map((s) => [s[0], s[1]])} value={b.status} onChange={(s) => (s === b.status ? null : s === 'declined' ? decline() : step(s))} /> : null}
       <View style={{ gap: S.xs }}>
         <Txt t="small" c="soft" style={{ fontWeight: '600' }}>What happened</Txt>
-        {(b.log || []).slice().reverse().map((l, i) => <Txt key={i} t="small" c="faint">{DID[l.what] || l.what}, by {WHO(l.by)}, {dayName(dayOf(l.at))}, {clock(l.at)}</Txt>)}
+        {(b.log || []).slice().reverse().map((l, i) => <Txt key={i} t="small" c="faint">{DID[l.what] || l.what}, by {l.by === 'customer' ? 'the guest' : names(l.by)}, {dayName(dayOf(l.at))}, {clock(l.at)}</Txt>)}
         <Txt t="small" c="faint">{CAME[b.source] || 'Came through the website.'}</Txt>
       </View>
       <WriteSheet open={write} onClose={() => setWrite(false)} to={b.name || 'the guest'} phone={b.phone} texts={texts(b)} />
@@ -93,7 +93,7 @@ export function BookingPage({ params, back, push }) {
   const live = useBookings();
   const b = (live.data || []).find((x) => x.id === params.id);
   return (
-    <Screen title="Table booking" note={b && b.date === today() ? 'For today' : undefined} back={back} live={live}>
+    <Screen narrow title="Table booking" note={b && b.date === today() ? 'For today' : undefined} back={back} live={live}>
       <Load of={live}>{() => (b ? <BookingCard b={b} onOpen={(x) => (x.id === b.id ? null : push('booking', { id: x.id }))} onGone={back} /> : <Card><Empty icon={I.CalendarDays} title="This booking is not in the list any more" text="It was changed or deleted. Deleted bookings can be brought back." action="See all bookings" onAction={back} /></Card>)}</Load>
     </Screen>
   );

@@ -1,16 +1,17 @@
 // A delivery ordered by phone or WhatsApp: who, where, what, how it is paid. It goes to the rider like an online order, and
 // the customer gets a tracking link. What is half written stays on the iPad until it is sent or cleared.
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { S } from '../../core/theme';
+import { S, useC } from '../../core/theme';
 import { get, post } from '../../core/api';
 import { refresh, useLive } from '../../core/live';
 import { newId, rs } from '../../core/format';
 import { done } from '../../core/haptic';
-import { ask, Btn, Card, Chips, Columns, Empty, Field, Line, Row, Screen, Section, Stepper, Txt, Icons as I } from '../../ui';
+import { ask, Btn, Chips, Columns, Empty, Field, Line, Row, Screen, Section, Stepper, Txt, Icons as I } from '../../ui';
 import { CALM, LIVE, ORDER_PATHS, useOrders } from './data';
 import { Notice } from './bits';
+import { latin } from './digits';
 import { addTo, each, lineSub, sumOf, useMenu } from './menu';
 import { LineSheet, MenuSheet } from './ItemSheets';
 import { PinSheet, quote, wayText } from './PinSheet';
@@ -34,6 +35,7 @@ async function sendOnce(body, total, before) {
   }
 }
 export default function NewDelivery({ back, push }) {
+  const C = useC();
   const [d, setD] = useState(EMPTY); const [ready, setReady] = useState(false); const [sent, setSent] = useState(''); const [fault, setFault] = useState(''); const [tried, setTried] = useState(false);
   const [adding, setAdding] = useState(false); const [line, setLine] = useState(null); const [pinning, setPinning] = useState(false); const sending = useRef(false);
   const menu = useMenu(); const orders = useOrders(); const riders = useLive('/api/driver/state', CALM);
@@ -75,11 +77,13 @@ export default function NewDelivery({ back, push }) {
   const change = (i, next) => set({ lines: next ? d.lines.map((l, k) => (k === i ? next : l)) : d.lines.filter((l, k) => k !== i) });
   const some = d.lines.length || d.name || d.phone || d.address || d.pin;
   return (
-    <Screen title="New delivery" note="Ordered by phone or WhatsApp" back={back} testID="new-delivery-page" actions={some ? <Btn title="Clear" icon={I.Trash2} onPress={clear} testID="clear" /> : null}>
+    <Screen title="New delivery" note="Ordered by phone or WhatsApp" back={back} testID="new-delivery-page" scroll={false} padded={false} actions={some ? <Btn title="Clear" icon={I.Trash2} onPress={clear} testID="clear" /> : null}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ width: '100%', maxWidth: 1180, alignSelf: 'center', paddingHorizontal: S.xl, paddingBottom: S.xl, gap: S.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
       {off ? <Notice tone="warn" title="Delivery is off right now" text={off === 'leave' ? 'Every rider is on leave. Put one back to work first.' : 'Switch it on first. Then this order can be sent.'}><Btn small title="Open Riders" onPress={() => push('riders')} /></Notice> : null}
       <Columns share={1.1} at={760} left={<View style={{ gap: S.lg }}>
         <Section title="Customer">
-          <Field label="Phone" value={d.phone} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" maxLength={18} error={bad.phone || undefined} testID="phone" />
+          <Field label="Phone" value={d.phone} onChangeText={(phone) => set({ phone: latin(phone) })} keyboardType="phone-pad" maxLength={18} error={bad.phone || undefined} testID="phone" />
           {useIt ? <Row icon={I.User} title={before.name || 'Ordered before'} sub={before.address || 'No address written then'} last right={<Btn small title="Fill in" onPress={() => set({ name: before.name || d.name, address: d.address || before.address || '', ...(before.location && !d.pin ? { pin: { lat: before.location.lat, lng: before.location.lng }, way: null } : {}) })} testID="fill" />} /> : null}
           <Field label="Name" value={d.name} onChangeText={(name) => set({ name })} maxLength={80} autoCapitalize="words" error={bad.name || undefined} testID="name" />
         </Section>
@@ -109,14 +113,19 @@ export default function NewDelivery({ back, push }) {
           {d.pay === 'cod' ? <><Txt t="small" c="soft">Will the customer pay with a big note? The rider then brings change.</Txt><Chips value={d.change} onChange={(v) => set({ change: v })} options={[[0, 'Not said'], [500, 'Rs 500 note'], [1000, 'Rs 1,000 note']]} /></> : <Txt t="small" c="soft">See the money in the bank first. It is written as paid with Fonepay, and the rider takes nothing.</Txt>}
           <Field label="Note for the kitchen and the rider" value={d.notes} onChangeText={(notes) => set({ notes })} maxLength={500} multiline testID="notes" />
         </Section>
-        <Card style={{ gap: S.md }}>
-          <Sum label="Items" value={items} /><Sum label="Delivery" value={fee} /><Line />
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="strong" style={{ flex: 1 }}>Total</Txt><Txt t="figure">{rs(total)}</Txt></View>
+      </View>} />
+      </ScrollView>
+      <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, backgroundColor: C.card, paddingHorizontal: S.xl, paddingVertical: S.md }}>
+        <View style={{ width: '100%', maxWidth: 1132, alignSelf: 'center', gap: S.sm }}>
           {tried && Object.values(wrong).some(Boolean) ? <Txt t="small" c="bad">{Object.values(wrong).filter(Boolean).join(' ')}</Txt> : null}
           {fault ? <Txt t="small" c="bad" accessibilityLiveRegion="polite" testID="fault">{fault}</Txt> : null}
-          <Btn kind="main" icon={I.Bike} title="Send to the rider" disabled={Boolean(off)} onPress={send} testID="send" />
-        </Card>
-      </View>} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }}>
+            <View style={{ flex: 1 }}><Txt t="figure" testID="total">{rs(total)}</Txt><Txt t="small" c="soft">Items {rs(items)}, delivery {rs(fee)}</Txt></View>
+            <Btn kind="main" icon={I.Bike} title="Send to the rider" disabled={Boolean(off)} onPress={send} testID="send" />
+          </View>
+        </View>
+      </View>
+      </KeyboardAvoidingView>
       <MenuSheet open={adding} onClose={() => setAdding(false)} menu={menu} lines={d.lines} onAdd={(it, z) => setD((v) => ({ ...v, lines: addTo(v.lines, it, z) }))} />
       <LineSheet line={line && line.l} content={menu.content} onClose={() => setLine(null)} onSave={(l) => { change(line.i, l); setLine(null); }} onRemove={() => { change(line.i, null); setLine(null); }} />
       <PinSheet open={pinning} onClose={() => setPinning(false)} start={d.pin} cafe={cafe} onSave={(pin, way) => { set({ pin, way }); setPinning(false); }} />
@@ -124,4 +133,3 @@ export default function NewDelivery({ back, push }) {
     </Screen>
   );
 }
-const Sum = ({ label, value }) => <View style={{ flexDirection: 'row' }}><Txt t="body" c="soft" style={{ flex: 1 }}>{label}</Txt><Txt t="body">{rs(value)}</Txt></View>;

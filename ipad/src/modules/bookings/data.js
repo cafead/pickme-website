@@ -36,6 +36,7 @@ async function set(path, id, body, said, from) {
   change(path, (d) => d.map((x) => { if (x.id !== id) return x; old = x; return { ...x, ...body, updatedAt: x.updatedAt || new Date().toISOString() }; }));
   const r = await act(() => patch(`${path}/${id}`, from ? { ...body, from } : body), said);
   if (!r && old) change(path, (d) => d.map((x) => (x.id === id ? old : x)));
+  if (r && r.id === id) change(path, (d) => d.map((x) => (x.id === id ? { ...x, ...r } : x)));
   refresh(path, COMING);
   return r;
 }
@@ -85,12 +86,15 @@ export async function didNotCome(b, was) {
 /* ---------- reviews ---------- */
 // A review that somebody decided about carries `updatedAt`, so "keep it off" can be told from "not read yet".
 export const isNew = (r) => !r.approved && !r.updatedAt;
-export const setShown = (r, approved) => set(REVIEWS, r.id, { approved }, approved ? 'On the website now' : r.approved ? 'Taken off the website' : 'Kept off the website');
+// The next card slides under the finger when one leaves the list, so one tap answers one card.
+let answered = 0;
+export const mayAnswer = () => { if (Date.now() - answered < 1000) return false; answered = Date.now(); return true; };
+export const setShown = (r, approved) => mayAnswer() && set(REVIEWS, r.id, { approved }, approved ? 'On the website now' : r.approved ? 'Taken off the website' : 'Kept off the website');
 export const dropReview = (r) => drop(REVIEWS, 'reviews', r.id, 'Review deleted');
 
 /* ---------- messages from the website ---------- */
 export const kindOf = (m) => (m.kind === 'job' ? 'Job' : m.kind === 'class' ? 'Class' : 'Question');
-export const setRead = (m, read, said) => set(MESSAGES, m.id, { read }, said === undefined ? (read ? 'Marked as answered' : 'Marked as new') : said);
+export const setRead = (m, read, said) => mayAnswer() && set(MESSAGES, m.id, { read }, said === undefined ? (read ? 'Marked as answered' : 'Marked as new') : said);
 export const dropMessage = (m) => drop(MESSAGES, 'messages', m.id, 'Message deleted');
 
 /* ---------- the number beside the part's name ---------- */

@@ -15,13 +15,14 @@ const prizeText = (p, what) => (p.tier === 'again' ? 'Not this time.' : `${{ p5:
 const Sample = ({ p, what }) => <Notice tone="blue" title={`Sample turn: ${prizeText(p, what)}`} text="Nothing was won. In a real spin the cafe's server picks the prize, once." />;
 
 // Before paying: the discount comes off this order. onSpin(spin) keeps it for the order.
-export function CheckoutSpin({ wheel, spin, onSpin }) {
+export function CheckoutSpin({ wheel, spin, nothing, onSpin }) {
   const { real, device } = useShop();
   const [open, setOpen] = useState(false);
   const [sample, setSample] = useState(null);
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => { tick((n) => n + 1); if (spin && !left(spin.until)) onSpin(null); }, 15000); return () => clearInterval(t); }, [spin, onSpin]);
   if (!wheel || !wheel.on || wheel.rules !== 'discount') return null;
+  if (spin && nothing) return <Notice tone="blue" title={`Your ${spin.percent}% stays with you`} text={`Nothing is left to take off this order. Keep the spin for another order, until ${time(spin.until)}.`} />;
   if (spin) return <Notice tone="ok" title={`${spin.percent}% off this order`} text={`From Santa's magical wheel. Good until ${time(spin.until)}.`} />;
   return (
     <Card style={{ gap: S.md }}>

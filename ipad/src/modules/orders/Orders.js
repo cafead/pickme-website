@@ -26,6 +26,9 @@ export default function Orders({ params, push }) {
   shown.current = tab === 'live' ? nowId : '';
   const pick = (id) => { if (split) { setPicked(id); if (side.current) side.current.scrollTo({ y: 0, animated: false }); } else push('order', { id }); };
   const list = { live: <Live live={live} rides={rides.data} status={riders.data} on={split ? nowId : ''} pick={pick} />, later: <Later live={later} on={split ? nowId : ''} pick={pick} />, past: <Past latest={live} on={split ? nowId : ''} pick={pick} /> }[tab];
+  // A new order for later belongs on that page at once, not half a minute after "Now" shows it.
+  const newest = (live.data || []).filter((o) => o.schedule).map((o) => `${o.id}${o.status}`).join();
+  useEffect(() => { if (later.data) later.reload(); }, [newest, tab === 'later']); // eslint-disable-line react-hooks/exhaustive-deps
   const top = <Seg options={[['live', 'Now', open.length], ['later', 'Later', later.data ? later.data.rows.length : 0], ['past', 'Past orders']]} value={tab} onChange={(t) => { setTab(t); setPicked(''); }} />;
   const page = { title: 'Orders', note: !live.data ? 'Getting the latest orders' : fresh ? `${plural(fresh, 'order')} not received yet, ${open.length} open` : open.length ? `${plural(open.length, 'order')} open, all received` : 'Nothing is waiting', live: [live, rides, riders], testID: 'orders',
     actions: <><Btn icon={I.Bike} title="Riders" onPress={() => push('riders')} testID="to-riders" /><Btn icon={I.Plus} title="New delivery" onPress={() => push('delivery')} testID="new-delivery" /></> };

@@ -7,16 +7,18 @@ import { get, patch, post } from '../../core/api';
 import { shareText, whatsapp } from '../../core/out';
 import { rs } from '../../core/format';
 import { act, Btn, Chips, Empty, Field, Bones, Row, Sheet, toast, Txt, Icons as I } from '../../ui';
-import { doIt, STEP, who } from './data';
+import { doIt, isOpen, seen, STEP, who } from './data';
 
 const url = (o, what) => `/api/desk/orders/${encodeURIComponent(o.id)}${what ? `/${what}` : ''}`;
 const WHY = [['noanswer', 'Customer did not answer'], ['asked', 'Customer asked'], ['nostock', 'Item not available'], ['other', 'Another reason']];
 export function CancelSheet({ o, open, onClose }) {
   const [why, setWhy] = useState(''); const [note, setNote] = useState(''); const [bad, setBad] = useState('');
   useEffect(() => { if (open) { setWhy(''); setNote(''); setBad(''); } }, [open]);
+  // Somebody else cancelled or finished it meanwhile: there is nothing left to cancel.
+  useEffect(() => { if (open && !isOpen(o)) onClose(); }, [open, o.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     if (why === 'other' && !note.trim()) { setBad('Write the reason. The customer reads it.'); return; }
-    if (await doIt(() => post(url(o, 'cancel'), { reason: why, note: note.trim() }), 'Order cancelled') !== null) onClose();
+    if (await doIt(() => post(url(o, 'cancel') + seen(o, 2), { reason: why, note: note.trim() }), 'Order cancelled') !== null) onClose();
   };
   return (
     <Sheet open={open} onClose={onClose} title={`Cancel ${o.id}?`}>
@@ -55,7 +57,7 @@ export function ShareSheet({ id, first: fresh, onClose }) {
 // For a wrong tap: any step can be chosen again.
 export function StatusSheet({ o, open, onClose, onCancel }) {
   const C = useC();
-  const pick = async (k) => { if (k === 'cancelled') { onClose(); onCancel(); return; } if (await doIt(() => patch(url(o), { status: k }), `Now: ${STEP[k][0]}`) !== null) onClose(); };
+  const pick = async (k) => { if (k === 'cancelled') { onClose(); onCancel(); return; } if (await doIt(() => patch(url(o), { status: k, from: o.status }), `Now: ${STEP[k][0]}`) !== null) onClose(); };
   const keys = Object.keys(STEP);
   return (
     <Sheet open={open} onClose={onClose} title="Put it on another step">

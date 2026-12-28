@@ -3,7 +3,7 @@ import React, { useDeferredValue, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { act, Badge, Bones, Btn, Empty, IconBtn, Press, SearchBox, Seg, Txt, Icons as I } from '../../ui';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { useLive, useOffline } from '../../core/live';
 import { call } from '../../core/out';
 import { DESK, TEAM, closeChat, mute } from './rooms';
@@ -14,9 +14,9 @@ import { Face, Ticks } from './Bubble';
 import Popover from './Popover';
 import { NewSheet } from './Sheets';
 
-const custRow = (r) => ({ key: `cust:${r.id}`, name: r.name || 'Customer', phone: r.phone, note: r.kind === 'order' ? r.id : 'Before ordering', at: r.lastAt, text: r.last ? r.last.text : '', out: r.last && r.last.from === 'staff', tick: r.last && r.last.tick, unread: r.unread, muted: r.muted, closed: r.closed });
-const dmRow = (r) => ({ key: `dm:${r.id}`, name: r.name, note: r.role === 'rider' ? 'Rider' : 'Staff', photo: r.photo, online: r.online, at: r.last && r.last.at, text: r.last ? r.last.text : 'No messages yet', you: r.last && r.last.mine, unread: r.unread, muted: r.muted });
-function teamRow(t) {
+export const custRow = (r) => ({ key: `cust:${r.id}`, name: r.name || 'Customer', phone: r.phone, note: r.kind === 'order' ? r.id : 'Before ordering', at: r.lastAt, text: r.last ? r.last.text : '', out: r.last && r.last.from === 'staff', tick: r.last && r.last.tick, unread: r.unread, muted: r.muted, closed: r.closed });
+export const dmRow = (r) => ({ key: `dm:${r.id}`, name: r.name, note: r.role === 'rider' ? 'Rider' : 'Staff', photo: r.photo, online: r.online, at: r.last && r.last.at, text: r.last ? r.last.text : 'No messages yet', you: r.last && r.last.mine, by: r.last && !r.last.mine && r.last.name && r.last.name !== r.name && String(r.last.name).split(' ')[0] !== String(r.name).split(' ')[0] ? String(r.last.name).split(' ')[0] : '', unread: r.unread, muted: r.muted });
+export function teamRow(t) {
   const m = t.msgs[t.msgs.length - 1];
   const what = m && (m.deleted ? '🚫 This message was deleted' : m.voice ? '🎤 Voice message' : m.photos ? `📷 ${m.text || 'Photo'}` : m.file ? `📄 ${m.file.name}` : m.loc ? `📍 ${m.loc.label || 'Place'}` : m.text);
   return { key: 'team', name: 'The team', group: true, note: 'Everyone', at: m && m.at, text: m ? what : 'No messages yet', you: m && m.mine, by: m && !m.mine ? String(m.name).split(' ')[0] : '', unread: t.unread, muted: t.muted };
@@ -52,7 +52,7 @@ export default function List({ side, setSide, chosen, onOpen }) {
       {!live.data ? <View style={{ padding: S.lg }}>{live.error ? <Empty icon={live.offline ? I.WifiOff : I.TriangleAlert} title={live.offline ? 'No internet connection' : 'The chats could not be loaded'} text={live.error} action="Try again" onAction={live.reload} /> : <Bones rows={6} />}</View> : (
         <FlatList data={rows} keyExtractor={(r) => r.key} contentContainerStyle={{ paddingBottom: S.xxl, paddingHorizontal: S.sm }} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" testID="chat-list"
           renderItem={({ item }) => <Chat r={item} on={item.key === chosen} draft={drafts[item.key]} onPress={() => onOpen(item.key, item.unread)} onHold={hold} />}
-          ListEmptyComponent={q ? <Empty icon={I.Search} title="Nothing found" text={`No chat has "${find.trim()}" in it.`} action="Clear the search" onAction={() => setFind('')} /> : past ? <Empty icon={I.Archive} title="No closed chats" text="Chats you close stay here for two weeks." /> : <Empty icon={I.MessageCircle} title="No customer has written" text="Messages from the website and the customers' app come here. Chats of the last three days are shown." action="Write to a customer" onAction={() => setFresh(true)} />} />
+          ListEmptyComponent={q ? <Empty icon={I.Search} title="Nothing found" text={`No chat has "${find.trim()}" in it.`} action="Clear the search" onAction={() => setFind('')} /> : past ? <Empty icon={I.Archive} title="No closed chats" text="Chats you close stay here for two weeks." /> : <Empty icon={I.MessageCircle} title="No customer has written" text="Messages from the website and the customers' app come here. Chats of the last three days are shown." />} />
       )}
       {menu ? <Popover at={menu.at} onClose={() => setMenu(null)} items={[
         { icon: menu.r.muted ? I.Bell : BellOff, text: menu.r.muted ? 'Ring again' : 'Mute', run: () => act(() => mute(menu.r.key, !menu.r.muted)) },
@@ -69,8 +69,8 @@ function Chat({ r, on, draft, onPress, onHold }) {
   return (
     <View ref={me} collapsable={false}>
       <Press still onPress={onPress} onLongPress={() => onHold(r, me.current)} delayLongPress={320} state={{ selected: on }} testID={`chat-${r.key}`}
-        label={`${r.name}, ${r.note}${r.unread ? `, ${r.unread} new` : ''}${r.muted ? ', muted' : ''}. ${draft ? 'Not sent yet: ' : ''}${text}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 76, paddingVertical: S.sm, paddingHorizontal: S.sm, borderRadius: 14, backgroundColor: on ? C.goldSoft : 'transparent' }}>
-        {r.group ? <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : C.goldSoft }}><I.Users size={21} color={C.goldText} strokeWidth={1.9} /></View> : <Face name={r.name} uri={r.photo} size={46} online={r.online} />}
+        label={`${r.name}, ${r.note}${r.unread ? `, ${r.unread} new` : ''}${r.muted ? ', muted' : ''}. ${draft ? 'Not sent yet: ' : ''}${text}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 76, paddingVertical: S.sm, paddingHorizontal: S.sm, borderRadius: R.md, backgroundColor: on ? C.goldSoft : 'transparent' }}>
+        {r.group ? <View style={{ width: 46, height: 46, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : C.goldSoft }}><I.Users size={21} color={C.goldText} strokeWidth={1.9} /></View> : <Face name={r.name} uri={r.photo} size={46} online={r.online} />}
         <View style={{ flex: 1, gap: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
             <Txt t="strong" numberOfLines={1} style={{ flex: 1 }}>{r.name}</Txt>

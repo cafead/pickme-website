@@ -27,7 +27,7 @@ export default function Team({ params, push }) {
   const list = (
     <>
       <Section title="Staff and riders" gap={S.xs} testID="people">
-        <Load of={people.staff} rows={3} empty={(d) => (d.length ? null : <Empty icon={I.UserPlus} title="No staff logins yet" text="Each person gets a login of their own, so bills and orders carry their name." action="Add a person" onAction={() => setAdding(true)} />)}>{() => <View>{people.team.map(row)}</View>}</Load>
+        <Load of={people.staff} rows={3} empty={(d) => (d.length ? null : <Empty icon={I.UserPlus} title="No staff logins yet" text="Each person gets a login of their own, so bills and orders carry their name." />)}>{() => <View>{people.team.map(row)}</View>}</Load>
       </Section>
       <Section title="Owners" note="Owner logins can see and change everything" gap={S.xs}>
         <Load of={people.owners} rows={2}>{() => <View>{people.heads.map(row)}</View>}</Load>
