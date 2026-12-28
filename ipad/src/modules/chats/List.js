@@ -41,9 +41,9 @@ export default function List({ side, setSide, chosen, onOpen }) {
       <View style={{ paddingHorizontal: S.lg, paddingTop: S.lg, gap: S.md, paddingBottom: S.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: S.sm }}>
           {past ? <IconBtn icon={I.ChevronLeft} size={26} label="Back to the open chats" onPress={() => setPast(false)} style={{ marginLeft: -12 }} testID="past-back" /> : null}
-          <Txt t="title" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>{past ? 'Closed chats' : 'Chats'}</Txt>
+          <Txt t="title" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>{past ? 'Closed' : 'Chats'}</Txt>
           {side === 'cust' && !past ? <Btn title="Closed" label="Closed chats of the last two weeks" icon={I.Archive} onPress={() => setPast(true)} testID="past" /> : null}
-          <Btn kind="main" icon={I.Plus} title="New" label="New message" onPress={() => setFresh(true)} testID="new" />
+          {past ? null : <Btn kind="main" icon={I.Plus} title="New" label="New message" onPress={() => setFresh(true)} testID="new" />}
         </View>
         {offline && live.at ? <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn">No internet. Shown as it was at {when(new Date(live.at).toISOString())}.</Txt></View> : null}
         {past ? null : <Seg value={side} onChange={setSide} options={[['cust', 'Customers', count(desk.data && desk.data.unread)], ['team', 'Team', count(team.data && (team.data.muted ? 0 : team.data.unread) + team.data.dms.unread)]]} />}

@@ -5,7 +5,7 @@ import { S } from '../../core/theme';
 import { useNav } from '../../nav/context';
 import { rs } from '../../core/format';
 import { ask, Btn, Chips, Empty, Field, IconBtn, Section, Seg, Sheet, Toggle, Txt, Icons as I } from '../../ui';
-import { edit, useDraft } from './draft';
+import { edit, useDraft, useDraftState } from './draft';
 import { Page, Split, SPLIT } from './Page';
 import Phone from './Preview';
 import Sizes from './Sizes';
@@ -35,7 +35,7 @@ function Steps({ r, c, go }) {
     </>);
 }
 function Form({ c, x, cat, fresh, push, back, go }) {
-  const was = useRef('');
+  const was = useRef(''); const { nameless } = useDraftState(); // Save was pressed without a name: the box says so too
   const put = (to, key) => edit(changeItem(x.id, to), key && `${key}:${x.id}`);
   const twin = everyItem(c).some((r) => r.x.id !== x.id && r.cat.id === cat.id && r.x.name.trim().toLowerCase() === x.name.trim().toLowerCase());
   const copy = () => { const id = uid('item'); edit((d) => copyItem(d, x.id, id)); go(id); };
@@ -44,7 +44,7 @@ function Form({ c, x, cat, fresh, push, back, go }) {
     <Split left={(
       <>
         <Section title="Name and words">
-          <Field label="Name" value={x.name} onChangeText={(name) => put({ name }, 'name')} onFocus={() => { was.current = x.name; }} onBlur={() => edit((d) => renameInRules(d, was.current, x.name), `name:${x.id}`)} autoFocus={Boolean(fresh)} maxLength={80} error={!x.name.trim() && !fresh ? 'Give the item a name.' : twin && x.name.trim() ? 'Another item in this section has the same name.' : ''} testID="item-name" />
+          <Field label="Name" value={x.name} onChangeText={(name) => put({ name }, 'name')} onFocus={() => { was.current = x.name; }} onBlur={() => edit((d) => renameInRules(d, was.current, x.name), `name:${x.id}`)} autoFocus={Boolean(fresh)} maxLength={80} error={!x.name.trim() && (!fresh || nameless) ? 'Give the item a name.' : twin && x.name.trim() ? 'Another item in this section has the same name.' : ''} testID="item-name" />
           <Field label="Short description (optional)" value={x.desc || ''} onChangeText={(desc) => put({ desc }, 'desc')} multiline maxLength={300} testID="item-desc" />
           <Field label="Small badge (optional)" value={x.badge || ''} onChangeText={(badge) => put({ badge }, 'badge')} maxLength={24} hint="For example Bestseller. Items with a badge are suggested first in the basket." testID="item-badge" />
           <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Marks</Txt><Chips many options={MARKS} value={x.tags || []} onChange={(tags) => put({ tags })} /></View>

@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { S, T, useC } from '../../core/theme';
 import { useLive } from '../../core/live';
 import { dayOf, plural, time, today } from '../../core/format';
-import { Btn, Card, Columns, Count, Empty, IconBtn, Load, Pill, Rise, Row, Screen, Section, Seg, Sheet, Txt } from '../../ui';
+import { Btn, Card, Columns, Count, Empty, Load, MoreBtn, Pill, Rise, Row, Screen, Section, Seg, Txt } from '../../ui';
 import { useNav } from '../../nav/context';
 import I from './icons';
 import { CASH, DUTIES, NUM, PAYS, apart, bankPath, changedAfter, closedWhen, dayPath, exact, movesOf, openedLine, over, payAsk, startName, unbilledPath, useDay } from './data';
@@ -79,7 +79,7 @@ function NoDrawer({ isToday, online, cash, carry, onDo }) {
 }
 export default function Money({ params = {}, push }) {
   const now = today();
-  const [day, setDay] = useDay(params.day); const [more, setMore] = useState(false); const { go, width } = useNav(); const slim = width < 560;
+  const [day, setDay] = useDay(params.day); const { go, width } = useNav(); const slim = width < 560;
   const [doing, setDoing] = useState(params.do || ''); const [move, setMove] = useState(null); const [which, setWhich] = useState(0);
   useEffect(() => { if (params.day) setDay(params.day); if (params.do) setDoing(params.do); }, [params.day, params.do, params.at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setWhich(0), [day]);
@@ -97,7 +97,7 @@ export default function Money({ params = {}, push }) {
   const look = pays ? pays.rows.filter(payAsk).length : 0;
   const drawerCard = () => (shown ? <Drawer s={shown} earlier={which > 0} online={bank.data && bank.data.rows} isToday={isToday} early={early} due={due} left={which ? null : sum.data.left} changed={changedAfter(shown, sum.data)} onDo={setDoing} /> : <NoDrawer isToday={isToday} online={bank.data && bank.data.rows} cash={sum.data.sum.cash} carry={cash.data && cash.data.carry} onDo={setDoing} />);
   return (
-    <Screen title="Money" note={isToday ? 'Every rupee in and out of the cafe, and where it should be' : 'An earlier day'} live={[sum, cash, bank, du]} actions={<><DayPick day={day} onChange={setDay} />{isToday ? <>{slim ? <IconBtn icon={I.Ellipsis} label="More" onPress={() => setMore(true)} testID="do-more" /> : <Btn title="More" icon={I.Ellipsis} onPress={() => setMore(true)} testID="do-more" />}<Btn kind={shown && !due ? 'main' : 'plain'} icon={I.ShoppingBasket} title={slim ? 'Expense' : 'Add an expense'} label="Add an expense" onPress={() => setDoing('exp')} testID="do-exp" /></> : null}</>} testID="money">
+    <Screen title="Money" note={isToday ? 'Every rupee in and out of the cafe, and where it should be' : 'An earlier day'} live={[sum, cash, bank, du]} actions={<><DayPick day={day} onChange={setDay} />{isToday ? <><MoreBtn label="Deposit or take cash home" testID="do-more" items={[{ title: 'Add a deposit to the bank', icon: I.Landmark, onPress: () => setDoing('dep'), testID: 'do-dep' }, { title: 'Take cash home', icon: I.HandCoins, onPress: () => setDoing('hand'), testID: 'do-hand' }]} /><Btn kind={shown && !due ? 'main' : 'plain'} icon={I.ShoppingBasket} title={slim ? 'Expense' : 'Add an expense'} label="Add an expense" onPress={() => setDoing('exp')} testID="do-exp" /></> : null}</>} testID="money">
       {isToday ? <Waiting onCount={setDoing} onOther={(row) => setMove({ ...movesOf({ handovers: [row] })[0], mode: 'other' })} onPay={(ref) => push('fonepay', { ref })} /> : null}
       {sessions.length > 1 ? <Seg value={which} onChange={setWhich} options={sessions.map((x, i) => [sessions.length - 1 - i, `${time(x.openedAt)} to ${x.closedAt ? time(x.closedAt) : 'now'}`])} /> : null}
       <Rise><Load of={sum} rows={5}>{() => (isToday && !cash.data ? <Load of={cash} rows={5}>{drawerCard}</Load> : drawerCard())}</Load></Rise>
@@ -122,12 +122,6 @@ export default function Money({ params = {}, push }) {
               <Row icon={I.ListChecks} title="Who did what" sub="Cancelled bills, discounts, counts" onPress={() => push('log', { day })} last testID="to-log" />
             </Card>
           </>)} />
-      <Sheet open={more} onClose={() => setMore(false)} title="Cash that leaves the drawer">
-        <View>
-          <Row icon={I.Landmark} title="Add a deposit" sub="Cash given to the community bank's collector" onPress={() => { setMore(false); setDoing('dep'); }} testID="do-dep" />
-          <Row icon={I.HandCoins} title="Take cash home" sub="It comes off the drawer" onPress={() => { setMore(false); setDoing('hand'); }} last testID="do-hand" />
-        </View>
-      </Sheet>
       <CountSheet kind={doing === 'open' || doing === 'close' ? doing : ''} onClose={() => setDoing('')} onNext={setDoing} />
       <ExpenseSheet open={doing === 'exp'} onClose={() => setDoing('')} />
       <DepositSheet open={doing === 'dep'} onClose={() => setDoing('')} />

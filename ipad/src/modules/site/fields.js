@@ -3,8 +3,8 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { View } from 'react-native';
 import { addDays, numOf } from '../../core/format';
 import { S, R, useC } from '../../core/theme';
-import { Chips, Field, Section, Toggle, Txt } from '../../ui';
-import { edit, editAll } from './draft';
+import { act, Chips, Field, Section, Toggle, Txt } from '../../ui';
+import { edit, editAll, saveNow } from './draft';
 import { DateBox, RangeBox, TimeBox } from './Dates';
 import Colour, { good } from './Colour';
 import List from './List';
@@ -40,7 +40,7 @@ const KIND = {
   link: ({ f, value, put }) => { const v = String(value || ''); return <Field label={f.l} hint={f.hint} error={v && !/^(https?:\/\/|\/|#|mailto:|tel:)/i.test(v) ? 'A link starts with https://' : ''} value={v} onChangeText={(x) => put(x.trim())} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://" multiline={f.long} />; },
   num: Num,
   slide: ({ f, value, put }) => { const v = Number(value ?? f.normal ?? f.min); const say = f.say || ((x) => `${x}${f.unit ? ` ${f.unit}` : ''}`); return <Named name={f.l} value={say(v)}><Slide label={f.l} value={v} min={f.min} max={f.max} step={f.step || 1} say={say} onChange={put} />{f.hint ? <Txt t="small" c="faint">{f.hint}</Txt> : null}</Named>; },
-  yes: ({ f, value, put, last }) => <Toggle title={f.l} note={f.hint} value={value === undefined ? f.def !== false : Boolean(value)} onChange={put} last={last} />,
+  yes: ({ f, value, put, c, last }) => f.now ? <Quick f={f} value={value} c={c} last={last} /> : <Toggle title={f.l} note={f.hint} value={value === undefined ? f.def !== false : Boolean(value)} onChange={put} last={last} />,
   part: ({ f, c, last }) => { const s = getAt(c, `sections.@${f.id}`); return s ? <Toggle title={f.l} note={f.hint} value={s.show !== false} onChange={(v) => edit(`sections.@${f.id}.show`, v)} last={last} /> : null; },
   pick: ({ f, value, put, c, item }) => <Choice f={f}><Chips options={typeof f.options === 'function' ? f.options(c, item) : f.options} value={value ?? f.normal} onChange={put} /></Choice>,
   ticks: ({ f, value, put, c }) => <Choice f={f}><Chips many options={typeof f.options === 'function' ? f.options(c) : f.options} value={Array.isArray(value) ? value : []} onChange={put} /></Choice>,
@@ -53,6 +53,14 @@ const KIND = {
   list: ({ f, path, c, open }) => <View style={{ gap: S.sm }}>{f.l ? <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{f.l}</Txt> : null}{f.hint ? <Txt t="small" c="faint">{f.hint}</Txt> : null}<List f={f} path={path} c={c} open={open} /></View>,
   own: ({ f, ...rest }) => <f.Piece f={f} {...rest} />,
 };
+// `now` = { change(content, on), said(on) }: saved the moment it is pressed, as the same switch under Quick switches (Start.js).
+// Shows her choice while it is being sent, and goes back when it did not arrive.
+export function Quick({ title, note, value, change, said, last, f }) {
+  const [now, setNow] = useState(null);
+  if (f) { title = f.l; note = [f.hint, 'Saved at once'].filter(Boolean).join('. '); value = value === undefined ? f.def !== false : Boolean(value); ({ change, said } = f.now); }
+  const flip = async (on) => { setNow(on); const [name, words] = said(on); await act(() => saveNow((c) => change(c, on), `iPad: ${name}`), words); setNow(null); };
+  return <Toggle title={title} note={note} value={now === null ? value : now} disabled={now !== null} onChange={flip} last={last} />;
+}
 const Choice = ({ f, children }) => <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>{f.l}</Txt>{children}{f.hint ? <Txt t="small" c="faint">{f.hint}</Txt> : null}</View>;
 
 function Spot({ f, at, c, item, open, focus, last }) {

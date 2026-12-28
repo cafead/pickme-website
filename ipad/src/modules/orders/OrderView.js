@@ -36,7 +36,7 @@ export function OrderView({ o, onGone, named, toTop }) {
     if (o.billNo && !o.paid) { const b = await doIt(() => get(`/api/desk/bills/${encodeURIComponent(o.billNo)}`)); if (!b) return; if (b.unpaid && !b.cancelled) { setBill(b); return; } }
     doIt(() => patch(`/api/desk/orders/${encodeURIComponent(o.id)}`, { paid: !o.paid }), o.paid ? 'Marked as not paid' : 'Marked as paid');
   };
-  const remove = async () => { if (await ask('Delete this order?', 'It leaves every list and the sales. It can be brought back from the deleted things in History and backup.', 'Delete the order') && await doIt(() => del(`/api/admin/orders/${encodeURIComponent(o.id)}`), 'Order deleted') !== null && onGone) onGone(); };
+  const remove = async () => { if (await ask('Delete this order?', `${o.billNo ? `It leaves the lists of orders. Its bill ${o.billNo} stays and still counts: cancel it in Bills if the money was given back.` : 'It leaves every list and the sales.'} It can be brought back from the bin, in Backups and history.`, 'Delete the order') && await doIt(() => del(`/api/admin/orders/${encodeURIComponent(o.id)}`), 'Order deleted') !== null && onGone) onGone(); };
   const head = <Head o={o} named={named} onShare={() => setSheet('share')} />;
   const paper = o.status === 'cancelled' && !o.billNo ? null : (
     <Section title="Bill" testID="paper">
@@ -105,7 +105,7 @@ function Past({ o }) {
   if (!log.length) return null;
   return (
     <Section title="What happened" action={log.length > 4 ? (all ? 'Show less' : `Show all ${log.length}`) : undefined} onAction={() => setAll(!all)} gap={S.sm} testID="past">
-      {shown.map((l, i) => <View key={`${l.at}${i}`} style={{ flexDirection: 'row', gap: S.md }}><Txt t="small" c="soft" style={{ width: 68, fontVariant: ['tabular-nums'] }}>{time(l.at)}</Txt><View style={{ flex: 1 }}><Txt t="small">{plain(l.what)}</Txt><Txt t="tiny" c="faint">{by(l.by)}</Txt></View></View>)}
+      {shown.map((l, i) => <View key={`${l.at}${i}`} style={{ flexDirection: 'row', gap: S.md }}><Txt t="small" c="soft" style={{ width: 68, fontVariant: ['tabular-nums'] }}>{time(l.at)}</Txt><View style={{ flex: 1 }}><Txt t="small">{plain(l.what || l.text)}</Txt><Txt t="tiny" c="faint">{by(l.by)}</Txt></View></View>)}
     </Section>
   );
 }

@@ -123,7 +123,7 @@ module.exports = function letters(x) {
     const m = /^(\d{4})\s*\/\s*\d{1,4}$/.exec(String(l.ref || '').trim());
     if (m && store.get().letters.some((o) => String(o.ref || '').trim() === l.ref.trim())) { l.ref = nextRef(m[1]); if (l.doc.ref !== undefined) l.doc.ref = l.ref; }
     await put(l);
-    audit(who(req), 'letter-written', `${l.ref || ''} ${l.subject || ''}`.trim());
+    audit(who(req), 'letter-written', `${l.ref || ''} ${l.subject === 'Write the subject here' ? '' : l.subject || ''}`.trim()); // the words a new letter starts with are no subject
     res.json(pub(l));
   });
   app.put('/api/admin/letters/:id', admin, json, async (req, res) => {

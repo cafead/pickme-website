@@ -6,13 +6,14 @@ import { S, useC } from '../../../core/theme';
 import { Dim, Seg } from '../../../ui';
 import { RATIO } from './Preview';
 
+const LIST = 340; // what she changes never gets less than this beside the paper
 export function Bench({ children, paper, under, editName = 'Change', scrollRef, wide }) {
   const C = useC();
   const [box, setBox] = useState(null);
   const [tab, setTab] = useState('edit');
   const side = box && box.w >= 700;
   const room = box ? box.h - (side ? 0 : 56) - 52 - S.lg : 0; // 52: the line under the paper
-  const w = !box ? 0 : side ? Math.floor(Math.min(box.w * (wide || 0.52), room / RATIO)) : box.w;
+  const w = !box ? 0 : side ? Math.floor(Math.min(box.w * (wide || 0.52), box.w - S.xl - LIST, room / RATIO)) : box.w;
   const seePaper = side || tab === 'paper';
   const seeEdit = side || tab === 'edit';
   return (

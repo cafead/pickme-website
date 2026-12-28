@@ -78,7 +78,8 @@ function Road({ orders, rides, status, open }) {
 // Money taken at the door belongs in the drawer: one order at a time, or everything one rider hands over together.
 function Cash() {
   const cash = useLive('/api/desk/driver-cash', CALM);
-  const take = (body, text) => doIt(() => post('/api/desk/driver-cash/received', body), text, '/api/desk/cash');
+  // Only the orders she sees here: cash that came in a moment ago stays in the list. The sum she reads is what the cafe really took.
+  const take = (rows, text) => doIt(() => post('/api/desk/driver-cash/received', { ids: rows.map((r) => r.id) }), (r) => text(rs(r.total)), '/api/desk/cash');
   return (
     <Section title="Cash with the riders" testID="rider-cash">
       <Load of={cash} rows={2}>{(d) => {
@@ -87,8 +88,8 @@ function Cash() {
         return <View style={{ gap: S.lg }}>{people.map((id) => { const rows = d.rows.filter((r) => r.driverId === id); const sum = rows.reduce((n, r) => n + Number(r.total || 0), 0); const name = first(rows[0].driver); return (
           <View key={id} style={{ gap: S.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: S.md }}><View style={{ flex: 1 }}><Txt t="small" c="soft">{rows[0].driver}</Txt><Txt t="figure">{rs(sum)}</Txt></View>
-              {rows.length > 1 ? <Btn small icon={I.Banknote} title={`All ${rows.length} from ${name}`} onPress={() => take({ driverId: id }, `${rs(sum)} from ${name} is in the drawer`)} testID={`cash-all-${id}`} /> : null}</View>
-            {rows.map((r, i) => <Row key={r.id} title={r.name || r.id} sub={`${r.id}, ${ago(r.at)}`} value={rs(r.total)} last={i === rows.length - 1} right={<Btn small title="Received" label={`${rs(r.total)} for ${r.name || r.id} received`} onPress={() => take({ ids: [r.id] }, `${rs(r.total)} is in the drawer`)} testID={`cash-${r.id}`} />} />)}
+              {rows.length > 1 ? <Btn small icon={I.Banknote} title={`All ${rows.length} from ${name}`} onPress={() => take(rows, (all) => `${all} from ${name} is in the drawer`)} testID={`cash-all-${id}`} /> : null}</View>
+            {rows.map((r, i) => <Row key={r.id} title={r.name || r.id} sub={`${r.id}, ${ago(r.at)}`} value={rs(r.total)} last={i === rows.length - 1} right={<Btn small title="Received" label={`${rs(r.total)} for ${r.name || r.id} received`} onPress={() => take([r], (all) => `${all} is in the drawer`)} testID={`cash-${r.id}`} />} />)}
           </View>); })}</View>;
       }}</Load>
     </Section>

@@ -5,7 +5,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { S, useC } from '../../core/theme';
 import { done, wrong } from '../../core/haptic';
 import { refresh } from '../../core/live';
-import { Btn, Card, Chips, Row, Section, Sheet, Txt, toast, Icons as I } from '../../ui';
+import { Btn, Card, Chips, Row, Section, Sheet, Txt, act, toast, Icons as I } from '../../ui';
 import { LIB, hand } from './files';
 import { call, put, tap, useLink } from './link';
 
@@ -31,6 +31,7 @@ export function ShareOut({ open, onClose, state, sizes }) {
   const [warn, setWarn] = useState([]);
   const [others, setOthers] = useState([]);
   useEffect(() => { if (open) { setMade(null); setOthers([]); call('check').then(setWarn).catch(() => setWarn([])); } }, [open]);
+  const fit = () => act(async () => setWarn(await call('fitWords')), 'The words are smaller now. Undo brings them back.');
   const run = async (kind, title) => {
     setBusy(title); put('making', null);
     if (Platform.OS !== 'web') activateKeepAwakeAsync('studio').catch(() => {});
@@ -48,7 +49,8 @@ export function ShareOut({ open, onClose, state, sizes }) {
       {busy ? <Making now={now} title={busy} /> : (
         <>
           {made ? <Card style={{ gap: S.sm }}><Txt t="strong">{made.title} is ready</Txt><Txt t="small" c="soft">{made.name}, {made.size < 1e6 ? `${Math.max(1, Math.round(made.size / 1e3))} KB` : `${(made.size / 1e6).toFixed(1)} MB`}{made.webm ? '. This device made a WebM video; Instagram needs an MP4.' : ''}</Txt><Btn icon={I.Share} title="Open the share window again" onPress={() => hand(made.name).catch((e) => toast(e.message, 'bad'))} /></Card> : null}
-          {warn.length ? <Section title="Before you share">{warn.map((t) => <View key={t} style={{ flexDirection: 'row', gap: S.sm }}><I.Info size={18} color={C.goldText} /><Txt t="small" c="soft" style={{ flex: 1 }}>{t}</Txt></View>)}</Section> : null}
+          {warn.length ? <Section title="Before you share">{warn.map(({ text, fix }) => (
+            <View key={text} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>{fix ? <I.TriangleAlert size={18} color={C.warn} /> : <I.Info size={18} color={C.goldText} />}<Txt t="small" c={fix ? 'warn' : 'soft'} style={{ flex: 1 }}>{text}</Txt>{fix ? <Btn small title="Make the words fit" onPress={fit} testID="fit-words" /> : null}</View>))}</Section> : null}
           <Card pad={S.md}>{list.map(([kind, title, sub, Icon], i) => <Row key={kind} icon={Icon} title={title} sub={sub} onPress={() => run(kind, title)} last={i === list.length - 1} testID={`make-${kind}`} />)}</Card>
           <Txt t="small" c="faint">In the window that opens, choose Save {state.reel ? 'Video' : 'Image'} to put it in the iPad&apos;s Photos, or send it with Instagram, WhatsApp, Mail or AirDrop.</Txt>
           {!state.reel && sizes ? <Section title="Other sizes" note="Copies of this design in other shapes, saved in My designs."><Chips many options={sizes.filter((z) => z.w !== state.w || z.h !== state.h).map((z) => [z.id, z.name])} value={others} onChange={setOthers} /><Btn title={others.length > 1 ? `Make ${others.length} sizes` : 'Make this size'} disabled={!others.length} onPress={more} /></Section> : null}

@@ -71,6 +71,12 @@ export function Raised({ children }) {
   const value = useMemo(() => (was.C.dark ? { ...was, C: UP } : was), [was]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
+// What customers see is ivory and gold only: their pages keep the white version, whatever this iPad's own look is.
+export function Daylight({ children }) {
+  const was = useContext(Ctx);
+  const value = useMemo(() => ({ ...was, C: LIGHT }), [was]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
 // Light words on a dark ground look bolder than they are, so the dark version takes the next thinner weight.
 const THINNER = { 700: '600', 600: '500', bold: '600' };
 export function thin(C, style) {

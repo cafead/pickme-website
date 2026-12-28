@@ -1,6 +1,6 @@
 // One booking: who, when, what they asked for, the next step, reaching the guest, her own note, and what happened to it.
 // Beside the list in landscape (BookingCard), a page of its own otherwise (BookingPage).
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { bsLabel, dayName, dayOf, plural, time as clock, t12, today } from '../../core/format';
@@ -28,6 +28,9 @@ function Note({ b }) {
   const [on, setOn] = useState(false);
   useEffect(() => { if (!on) setText(saved); }, [saved, b.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const keep = () => { setOn(false); if (text.trim() !== saved) writeNote(b, text.trim()); };
+  // Another booking opened with the cursor still in the box: the words are kept too.
+  const late = useRef(null); late.current = on ? keep : null;
+  useEffect(() => () => { if (late.current) late.current(); }, []);
   return <Field label="Your note" value={text} onChangeText={setText} onFocus={() => setOn(true)} onBlur={keep} multiline placeholder="Only for you" hint="Kept by itself, also in Notes and tasks. Staff and the guest do not see it." testID="bk-note" />;
 }
 // The guest's other bookings, by phone number.

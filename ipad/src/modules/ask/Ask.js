@@ -11,9 +11,10 @@ import Box from './Box';
 import Chat from './Chat';
 import List, { Use } from './List';
 import Start from './Start';
+import { useSwitchOn } from '../../core/session';
 
 export default function Ask({ params }) {
-  const live = useChats();
+  const live = useChats(); const how = useSwitchOn();
   const offline = useOffline();
   const { width } = useNav();
   const two = width >= 900;
@@ -25,7 +26,7 @@ export default function Ask({ params }) {
 
   const claude = live.data && live.data.claude;
   const off = offline ? 'No internet connection. Earlier answers can still be read.'
-    : claude && !claude.on ? 'Claude is not switched on yet. Dipendra has to switch it on.'
+    : claude && !claude.on ? `Claude is not switched on yet. ${how}`
       : claude && claude.usd >= claude.limit ? `This month's Claude limit of $${claude.limit} is used up. It starts again on the 1st.` : '';
   const open = useChat(id);
   const row = id ? open.data : null;
@@ -47,7 +48,7 @@ export default function Ask({ params }) {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={20}>
       {id ? <Chat key={id} id={id} live={open} offline={offline} /> : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: S.lg, gap: S.xl, width: '100%', maxWidth: 760, alignSelf: 'center' }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          {claude && !claude.on ? <Notice title="Claude is not switched on yet" text="Dipendra has to switch it on. Everything else in the app works without it." /> : null}
+          {claude && !claude.on ? <Notice title="Claude is not switched on yet" text={`${how} Everything else in the app works without it.`} /> : null}
           <Start onAsk={quick} onFill={(text) => setFill({ text })} off={Boolean(off) || asking} never={Boolean(claude && !claude.on)} />
           {two ? null : <Section title="Earlier conversations"><List live={live} onOpen={setId} /><Use claude={claude} /></Section>}
         </ScrollView>

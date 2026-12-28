@@ -50,11 +50,11 @@ export default function History({ params = {}, push, back }) {
   const share = () => act(() => shareFile(`\uFEFF${csv(list)}`, `pick-me-money-${from}-to-${to}.csv`, 'text/csv'));
   const full = [exp, dep, hand].some((x) => x.data && x.data.rows.length >= 400);
   return (
-    <Screen title="All money movements" note={`${dayName(from)} until today`} back={back} live={[exp, dep, hand, cash, sales]} actions={<><Seg value={days} onChange={setDays} options={[[7, '7 days'], [30, '30 days'], [90, '90 days']]} /><Btn icon={I.Share} title="Share as a table" onPress={share} disabled={!list.length} testID="history-csv" /></>} testID="history">
+    <Screen title="All money movements" note={`${dayName(from)} until today`} back={back} live={[exp, dep, hand, cash, sales]} actions={<><Btn icon={I.Share} title="Share as a table" onPress={share} disabled={!list.length} testID="history-csv" /></>} testID="history">
       <Columns share={1.7}
         left={(
           <>
-            <View style={{ gap: S.md }}><Chips options={KINDS} value={kind} onChange={setKind} /><SearchBox value={q} onChange={setQ} placeholder="Milk, a name, an amount" /></View>
+            <View style={{ gap: S.md }}><Seg value={days} onChange={setDays} options={[[7, '7 days'], [30, '30 days'], [90, '90 days']]} /><Chips options={KINDS} value={kind} onChange={setKind} /><SearchBox value={q} onChange={setQ} placeholder="Milk, a name, an amount" /></View>
             <Load of={all4} rows={6}>{() => (groups.length ? groups.map((g) => (
               <Section key={g.day} title={dayName(g.day)} note={byDay[g.day] ? `${exact(byDay[g.day].cash)} came in cash, ${exact(byDay[g.day].online)} online` : undefined} action="Open" onAction={() => push('day', { day: g.day })} gap={S.xs}>
                 <View>{g.rows.map((m, i, a) => <MoveRow key={m.key} m={m} onOpen={setMove} last={i === a.length - 1} />)}</View>

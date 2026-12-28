@@ -67,7 +67,7 @@ export function useNeeds() {
     if (d.closeCash) out.push({ key: 'close', icon: 'Banknote', tone: 'warn', title: 'Count the evening cash', sub: 'The drawer, before leaving', to: ['money', 'main', { do: 'close' }] });
   }
   const book = (bookings.data || []).filter((b) => b.status === 'pending').sort((a, b) => (`${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1));
-  if (book.length) out.push({ key: 'book', icon: 'CalendarDays', tone: 'gold', title: `${plural(book.length, 'booking')} to confirm`, sub: book.slice(0, 2).map((b) => b.name).join(' and '), to: ['bookings', 'main', { tab: 'tables', day: book[0].date }] });
+  if (book.length) out.push({ key: 'book', icon: 'CalendarDays', tone: 'gold', title: `${plural(book.length, 'booking')} to confirm`, sub: book.length > 2 ? `${book.slice(0, 2).map((b) => b.name).join(', ')} and ${book.length - 2} more` : book.map((b) => b.name).join(' and '), to: ['bookings', 'main', { tab: 'tables', day: book[0].date }] });
   const said = ((chats.data || {}).rows || []).filter((r) => r.unread);
   if (chats.data && chats.data.unread) out.push({ key: 'chat', icon: 'MessageCircle', tone: 'blue', title: `${plural(chats.data.unread, 'unread message')}`, sub: said.length ? `From ${said.slice(0, 2).map((r) => r.name || 'a guest').join(' and ')}` : 'From customers', to: ['chats', 'main', said.length ? { id: said[0].id } : {}] });
   const post = (messages.data || []).filter((m) => !m.read); const rated = (reviews.data || []).filter(isNew);

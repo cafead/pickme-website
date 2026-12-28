@@ -2,14 +2,15 @@ import React from 'react';
 import { View } from 'react-native';
 import { S, useC } from '../../core/theme';
 import { Icons, Notice, Txt } from '../../ui';
+import { useSwitchOn } from '../../core/session';
 
 // Before the photo maker is switched on: what it will do, and who switches it on.
 export default function NotOn() {
-  const C = useC();
+  const C = useC(); const how = useSwitchOn();
   const point = (Icon, text) => <View key={text} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexGrow: 1, flexBasis: 200 }}><Icon size={18} color={C.goldText} strokeWidth={1.8} /><Txt t="small" c="soft" style={{ flex: 1 }}>{text}</Txt></View>;
   return (
     <View testID="photo-off">
-      <Notice title="The photo maker is not switched on yet" text="Dipendra has to switch it on. You can already try the choices below; what you write is kept.">
+      <Notice title="The photo maker is not switched on yet" text={`${how} You can already try the choices below; what you write is kept.`}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md, marginTop: S.sm }}>
           {point(Icons.WandSparkles, 'About 90 pictures a day, free')}
           {point(Icons.Image, 'From words, or from your own photo')}

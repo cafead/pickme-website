@@ -22,7 +22,7 @@ export function Needs({ needs }) {
     if (r.status !== (yes ? 'approved' : 'refused')) throw new Error(`It was already ${r.status} on another phone. Nothing was changed.`);
     done();
   }, yes ? 'Approved' : 'Refused');
-  const got = async (h) => { if (await act(() => post(`/api/admin/handovers/${h.id}/received`, {}), 'Received')) { done(); change(MONEY[0], (d) => ({ ...d, handover: { ...d.handover, waiting: d.handover.waiting.filter((x) => x.id !== h.id) } })); refresh(...MONEY); } };
+  const got = async (h) => { if (await act(() => post(`/api/admin/handovers/${h.id}/received`, {}), 'Received')) { done(); change(MONEY[0], (d) => ({ ...d, handover: { ...d.handover, waiting: d.handover.waiting.filter((x) => x.id !== h.id) } })); } refresh(...MONEY); };
   const seen = (c) => act(async () => { await post(`/api/desk/calls/${c.id}/done`); refresh('/api/desk/calls'); }, 'Done');
   const buttons = (x) => (x.ask ? <><Btn small kind="main" title="Approve" onPress={() => answer(x.ask, true)} testID="approve" /><Btn small title="Refuse" onPress={() => answer(x.ask, false)} testID="refuse" /></>
     : x.hand ? <><Btn small kind="main" title="Received" onPress={() => got(x.hand)} testID="received" /><Btn small title="Other amount" onPress={() => setOther(x.hand)} testID="received-other" /></>
@@ -68,7 +68,8 @@ function OtherAmount({ hand, onClose }) {
   const save = async () => {
     setTried(true); if (wrong) return;
     setBusy(true); const ok = await act(() => post(`/api/admin/handovers/${hand.id}/received`, { amount: n })); setBusy(false);
-    if (ok) { toast(n === hand.amount ? 'Received' : 'Saved. The difference is in the log'); done(); refresh(...MONEY); onClose(); }
+    if (ok) { toast(n === hand.amount ? 'Received' : 'Saved. The difference is in the log'); done(); onClose(); }
+    refresh(...MONEY);
   };
   return (
     <Sheet open={Boolean(hand)} onClose={onClose} title="How much did you get?" action="Save" onAction={save} busy={busy}>

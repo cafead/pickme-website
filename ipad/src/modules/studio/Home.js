@@ -6,7 +6,7 @@ import { ago, plural } from '../../core/format';
 import { change, refresh, useLive } from '../../core/live';
 import { BASE, authHeader, del, get, post, upload } from '../../core/api';
 import { shareFromServer } from '../../core/out';
-import { Bone, Chips, Dim, Empty, Field, IconBtn, Load, Pill, Press, Row, Screen, SearchBox, Section, Seg, Sheet, Txt, act, ask, toast, Icons as I } from '../../ui';
+import { Bone, Chips, Dim, Empty, Field, IconBtn, Load, MoreBtn, Pill, Press, Row, Screen, SearchBox, Section, Seg, Sheet, Txt, act, ask, toast, Icons as I } from '../../ui';
 import { LIB, fromFiles, sendFile, textOf } from './files';
 import { FromPicture } from './FromPicture';
 import { Thumb } from './Thumb';
@@ -58,7 +58,6 @@ export function Home({ start }) {
   const [find, setFind] = useState('');
   const [more, setMore] = useState(null); // a design or template whose menu is open
   const [naming, setNaming] = useState(null); // { store, id, name } while a design gets another name
-  const [tools, setTools] = useState(false);
   const [picture, setPicture] = useState(false);
   const d = live.data;
   const at = tab || (d && !d.designs.length ? 'ready' : 'designs');
@@ -84,7 +83,7 @@ export function Home({ start }) {
     change(LIB, (v) => ({ ...v, [x.store]: v[x.store].map((y) => (y.id === x.id ? { ...y, name } : y)) })); refresh(LIB); tap('reload');
   };
   const file = async () => {
-    try { const [f] = await fromFiles(['application/json', 'text/plain'], false); if (!f) return; setTools(false); const text = await textOf(f); start('design', text, f.name.replace(/\.json$/i, '')); } catch (e) { toast(e.message, 'bad'); }
+    try { const [f] = await fromFiles(['application/json', 'text/plain'], false); if (!f) return; const text = await textOf(f); start('design', text, f.name.replace(/\.json$/i, '')); } catch (e) { toast(e.message, 'bad'); }
   };
   const bring = async () => {
     try {
@@ -92,7 +91,6 @@ export function Home({ start }) {
       if (!f) return;
       if (!await ask('Bring back this studio backup?', 'Only what is missing is added. Nothing you have now is changed.', 'Bring it back', { bad: false, no: 'Not now' })) return;
       const r = await sendFile(`${LIB}/restore`, { ...f, type: 'application/zip' });
-      setTools(false);
       toast(r.added ? `${plural(r.added, 'thing')} brought back.` : 'Nothing was missing, so nothing was added.');
       refresh(LIB); call('reload').catch(() => {});
     } catch (e) { toast(e.message, 'bad'); }
@@ -103,7 +101,11 @@ export function Home({ start }) {
   const shown = all && all.filter((t) => cat === 'All' || (cat === 'Reels' ? t.kind === 'reel' : t.kind === 'photo' && t.cat === cat));
   return (
     <Screen title="Design studio" note="Posts, stories, flyers and reels. The same designs as in the website's studio." live={live} testID="studio-home"
-      actions={<IconBtn icon={I.Ellipsis} label="Files, backup and more" onPress={() => setTools(true)} testID="studio-more" />}>
+      actions={<MoreBtn label="Files, backup and more" testID="studio-more" items={[
+        { title: 'Make a template from a picture', icon: I.WandSparkles, onPress: () => setTimeout(() => setPicture(true), 350) },
+        { title: 'Open a design file', icon: I.Folder, onPress: file },
+        { title: 'Save a studio backup', icon: I.Download, onPress: () => act(() => shareFromServer(`${LIB}/backup.zip`, 'Pick Me studio backup.zip')) },
+        { title: 'Bring back a backup', icon: I.Archive, onPress: bring }]} />}>
       <Section title="Start a new one" bleed><Shapes sizes={lists && lists.sizes} onPick={(id) => start('blank', id)} /></Section>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.md }}>
         <Seg options={[['designs', 'My designs'], ['ready', 'Templates'], ['mine', 'My templates']]} value={at} onChange={(v) => { setTab(v); setFind(''); }} />
@@ -120,7 +122,7 @@ export function Home({ start }) {
         <Load of={live} rows={4}>{(v) => {
           const list = at === 'designs' ? v.designs : v.templates;
           if (!list.length) return at === 'designs' ? <Empty icon={I.Palette} title="No designs yet" text="Choose a shape above, or start from a ready-made template." action="See the templates" onAction={() => setTab('ready')} />
-            : <Empty icon={I.Star} title="No templates of your own yet" text="Open a design, tap Save, then Save as my template. It shows here to start from again." action="Make one from a picture" onAction={() => setPicture(true)} />;
+            : <Empty icon={I.Star} title="No templates of your own yet" text="Open a design, tap the three dots at the top, then Save as my template. It shows here to start from again." action="Make one from a picture" onAction={() => setPicture(true)} />;
           const tiles = mine(at === 'designs' ? 'designs' : 'templates', list);
           return tiles.length ? <Tiles>{tiles}</Tiles> : <Empty icon={I.Search} title={`Nothing named "${find}"`} action="Show all designs" onAction={() => setFind('')} />;
         }}</Load>
@@ -130,15 +132,6 @@ export function Home({ start }) {
       </Sheet>
       <Sheet open={Boolean(naming)} onClose={() => setNaming(null)} title="Give it another name" action="Save the name" onAction={rename} actionOff={!naming || !naming.now.trim() || naming.now.trim() === naming.name}>
         <Field label="Name" value={naming ? naming.now : ''} onChangeText={(v) => setNaming({ ...naming, now: v })} maxLength={120} autoFocus testID="rename-box" />
-      </Sheet>
-      <Sheet open={tools} onClose={() => setTools(false)} title="Files, backup and more">
-        <View>
-          <Row icon={I.WandSparkles} title="Make a template from a picture" sub="Copies the layout of a design you like" onPress={() => { setTools(false); setTimeout(() => setPicture(true), 350); }} />
-          <Row icon={I.Folder} title="Open a design file" sub="A .json file saved from the studio" onPress={file} />
-          <Row icon={I.Download} title="Save a studio backup" sub="Every design, photo, video and song in one ZIP file" onPress={() => shareFromServer(`${LIB}/backup.zip`, 'Pick Me studio backup.zip').catch((e) => toast(e.message, 'bad'))} />
-          <Row icon={I.Archive} title="Bring back a backup" sub="Adds only what is missing" onPress={bring} last />
-        </View>
-        <Txt t="small" c="faint">The studio backup is separate from the website&apos;s backup, because videos and music are large.</Txt>
       </Sheet>
       <FromPicture open={picture} onClose={() => setPicture(false)} can={Boolean(d && d.picture && d.picture.on)} onMade={() => { setPicture(false); start('here'); }} />
     </Screen>

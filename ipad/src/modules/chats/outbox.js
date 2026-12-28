@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken, upload } from '../../core/api';
 import { blobOf } from '../../core/photo';
 import { newId } from '../../core/format';
+import { whenForgotten } from '../../core/live';
 import { mediaPath, sendBody } from './rooms';
 
 // Both names begin with 'live:' because signing out clears everything kept under that word (core/live.js).
@@ -34,10 +35,11 @@ async function up(key, p) {
   return { ...p, ...(await upload(`${mediaPath(key)}?name=${encodeURIComponent(p.name || 'file')}`, blob, p.type)) };
 }
 async function sendOne(item) {
-  const i = { ...item };
+  const i = { ...item }; const me = getToken();
   if (i.pics) for (let n = 0; n < i.pics.length; n += 1) { i.pics = [...i.pics]; i.pics[n] = await up(i.key, i.pics[n]); alter(i.cid, { pics: i.pics }); } // what is up stays up when the internet goes
   if (i.file) { i.file = await up(i.key, i.file); alter(i.cid, { file: i.file }); }
   if (i.voice) { i.voice = await up(i.key, i.voice); alter(i.cid, { voice: i.voice }); }
+  if (getToken() !== me) throw Object.assign(new Error('Signed out'), { offline: true }); // photos took long: never under the next sign-in
   await sendBody(i.key, {
     cid: i.cid, text: i.text || '', loc: i.loc, ...(i.reply ? { replyTo: i.reply.id } : {}),
     ...(i.pics ? { photos: i.pics.map((p) => ({ url: p.url, w: p.w, h: p.h })) } : {}),
@@ -66,6 +68,9 @@ export async function send(key, body) { await ready(); setBox([...state.box, { .
 export function again(cid) { alter(cid, { state: 'waiting', error: '' }); flush(); }
 export const drop = (cid) => setBox(state.box.filter((i) => i.cid !== cid));
 
+// How many wait. Read before signing out (Settings).
+export const useUnsent = () => use(() => state.box).length;
+
 /* ---------- what is typed but not sent ---------- */
 export const useDrafts = () => use(() => state.drafts);
 export const draftOf = (key) => state.drafts[key] || '';
@@ -76,3 +81,5 @@ export function keepDraft(key, text) {
   put({ drafts: text.trim() ? { ...rest, [key]: text } : rest });
   clearTimeout(saving); saving = setTimeout(() => AsyncStorage.setItem(DRAFTS, JSON.stringify(state.drafts)).catch(() => {}), 400);
 }
+// Signed out: nothing written here goes out under the next sign-in.
+whenForgotten(() => { clearTimeout(timer); clearTimeout(saving); timer = null; from = null; put({ box: [], drafts: {} }); });

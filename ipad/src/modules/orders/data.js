@@ -39,6 +39,7 @@ export const byName = (by, name, second) => (by === 'owner' ? (second ? 'Arpana'
 // What this card shows, sent along with every step: when the order has moved on meanwhile the server says who did what, and
 // nothing goes backwards. How much of it matters for this step: 1 its status, 2 and the ride, 3 and whose ride it is.
 export const seen = (o, much = 3) => `?from=${[o.status, (o.delivery || {}).status || '', (o.driver || {}).id || ''].slice(0, much).map(encodeURIComponent).join('.')}`;
+export const owes = (o) => o.status === 'done' && !o.paid && !o.back; // the customer has it and has not paid (back: he paid and got it back)
 export const settled = (o) => Boolean(o.refund && !o.refund.need); // the money is back with the customer, or kept as points
 // Does it, says it, and asks for everything about orders again.
 export async function doIt(run, text, ...more) {
@@ -109,12 +110,13 @@ export function waits(o, st) {
   }
   if (p.toCheck) out.push(['Check the QR payment', 'warn']);
   if (p.cashHeld) out.push(['Cash with the rider', 'warn']);
+  if (owes(o)) out.push(['Not paid', 'warn']);
   if (o.refund && o.refund.need) out.push(['Refund to give', 'bad']);
   return out;
 }
 // Everything on an open or just finished order that needs her: the number beside "Orders and riders".
 export const needsHer = (o, st) => (isOpen(o) && (o.status === 'pending' || toCheck(o) || asksPoints(o) || Boolean((o.delivery || {}).unreach) || Boolean(st && st.noAnswer))) || Boolean(o.refund && o.refund.need);
-export const leftOver = (o) => !isOpen(o) && Boolean((o.payment && (o.payment.toCheck || o.payment.cashHeld)) || (o.refund && o.refund.need));
+export const leftOver = (o) => !isOpen(o) && (owes(o) || Boolean((o.payment && (o.payment.toCheck || o.payment.cashHeld)) || (o.refund && o.refund.need)));
 export function hits(o, q) {
   const t = q.trim().toLowerCase(); if (!t) return true;
   const digits = t.replace(/\D/g, '');

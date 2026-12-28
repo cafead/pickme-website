@@ -5,6 +5,8 @@ import { S } from '../../core/theme';
 import { patch, post } from '../../core/api';
 import { tick } from '../../core/haptic';
 import { useSession } from '../../core/session';
+import { rs } from '../../core/format';
+import { useNav } from '../../nav/context';
 import { Btn, Card, Sheet, Txt, Icons as I } from '../../ui';
 import { byName, canStart, doIt, first, dueText, holdHint, isLater, isOpen, oneStep, planLine, QUICK, riding, seen, STEP } from './data';
 import { Minutes } from './bits';
@@ -16,11 +18,12 @@ export const setStatus = (o, status, text) => oneStep(() => { tick(); return doI
 export function NextStep({ o, ride, onDelivered }) {
   const { second } = useSession();
   const [min, setMin] = useState(15);
-  const [later, setLater] = useState(false);
+  const [later, setLater] = useState(false); const [money, setMoney] = useState(false); const { go } = useNav();
   if (!isOpen(o)) return null;
   const plan = planLine(o, ride); const stage = o.delivery && o.delivery.stage && o.delivery.stage.text;
   const [word, tone, n] = STEP[o.status]; const hold = o.status === 'pending' ? holdHint(o, min) : '';
   const cook = { acknowledged: ['Start preparing', I.ChefHat, 'preparing', 'Being prepared'], preparing: ['Mark as ready', I.Check, 'ready', 'Marked ready'] }[o.status];
+  const finish = () => setStatus(o, 'done', 'Order finished');
   return (
     <Card style={{ gap: S.md }} testID="next-step">
       <Steps n={n} tone={tone} h={7} />
@@ -43,12 +46,19 @@ export function NextStep({ o, ride, onDelivered }) {
           {riding(o) ? <Btn kind="main" icon={I.Check} title="It is delivered" onPress={onDelivered} testID="delivered" />
             : cook ? <Btn kind="main" icon={cook[1]} title={cook[0]} onPress={() => setStatus(o, cook[2], cook[3])} testID="next" />
               : canStart(o) ? <StartRide o={o} main />
-                : o.type === 'delivery' && !o.driver ? null : <Btn kind="main" icon={I.Check} title={o.type === 'delivery' ? 'Mark as done' : 'Given to the customer'} onPress={() => setStatus(o, 'done', 'Order finished')} testID="next" />}
+                : o.type === 'delivery' && !o.driver ? null : <Btn kind="main" icon={I.Check} title={o.type === 'delivery' ? 'Mark as done' : 'Given to the customer'} onPress={() => (o.paid ? finish() : setMoney(true))} testID="next" />}
           {cook && canStart(o) ? <StartRide o={o} /> : null}
           {riding(o) ? null : <Btn icon={I.Timer} title="New ready time" onPress={() => setLater(true)} testID="new-time" />}
         </View>
       )}
       <NewTime o={o} open={later} onClose={() => setLater(false)} />
+      <Sheet open={money} onClose={() => setMoney(false)} title={`${rs(o.total)} is not paid yet`}>
+        <Txt c="soft">Take the payment first, and then press {o.type === 'delivery' ? 'Mark as done' : 'Given to the customer'}. If it is paid later, the order stays in Orders under "Finished, but money is left to settle".</Txt>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
+          <Btn kind="main" icon={I.Banknote} title="Take the payment" onPress={() => { setMoney(false); go('billing', 'order', { id: o.id, at: Date.now() }); }} testID="money-take" />
+          <Btn title="It is paid later" onPress={() => { setMoney(false); finish(); }} testID="money-later" />
+        </View>
+      </Sheet>
     </Card>
   );
 }

@@ -7,7 +7,7 @@ import { refresh, useLive } from '../../core/live';
 import { useSession } from '../../core/session';
 import { choosePhoto, sendPhoto } from '../../core/photo';
 import { ago, plural } from '../../core/format';
-import { act, ask, Btn, Columns, Field, Icons as I, Load, Pic, Pill, Row, Screen, Section, Sheet, toast, Txt } from '../../ui';
+import { act, ask, Btn, Columns, Field, Icons as I, Load, PhotoButtons, Pic, Pill, Row, Screen, Section, Sheet, toast, Txt } from '../../ui';
 import { IPADS, OWNERS } from './data';
 import { PasswordField } from './sheets';
 import { changePassword, signOutEverywhere } from './safe';
@@ -43,11 +43,7 @@ function Photo({ name }) {
     <Section title="Your photo" note="Staff see it beside your name in the staff app">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }}>
         <Pic uri={uri} size={72} round icon={I.User} />
-        <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-          <Btn icon={I.Image} title={uri ? 'Choose another' : 'Choose a photo'} label={`Choose a photo for ${name}`} onPress={() => take(false)} testID="my-photo" />
-          <Btn icon={I.Camera} title="Take one" onPress={() => take(true)} />
-          {uri ? <Btn kind="quiet" title="Remove" onPress={drop} testID="drop-photo" /> : null}
-        </View>
+        <View style={{ flex: 1 }}><PhotoButtons has={Boolean(uri)} name={`the photo of ${name}`} onChoose={() => take(false)} onCamera={() => take(true)} onRemove={drop} /></View>
       </View>
     </Section>
   );

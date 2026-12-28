@@ -1489,6 +1489,7 @@
     const mini = (t) => {
       const l = Object.assign(clone(t.l), { x: 20, y: 20, w: 520 });
       l.size = Math.min(l.size, 90);
+      fitSample(l);
       const hh = R.layoutText(measureCtx, l, S.kit).height;
       return preview({ w: 560, h: Math.max(80, hh + 40), theme: d.theme, bg: '@surface', layers: [Object.assign(l, { h: hh })] }, 200);
     };
@@ -2330,10 +2331,17 @@
     if (!window.confirm(`Delete “${m.name || 'this file'}” from the studio? Designs that use it will show an empty frame.`)) return;
     try { await api('DELETE', `/api/admin/studio/media/${m.id}`); S.data.media = S.data.media.filter((x) => x.id !== m.id); renderPanel(); } catch (x) { flash(x.message, true); }
   }
+  // A sample's longest word is made to fit its card (it was cut at the right edge).
+  function fitSample(l) {
+    const L = R.layoutText(measureCtx, l, S.kit), long = Math.max(1, ...L.lines.map((t) => measureCtx.measureText(t).width + (measureCtx.letterSpacing === undefined ? L.ls * t.length : 0)));
+    const room = l.w - L.pad * 2;
+    if (long > room) l.size *= room / long;
+  }
   function panelText() {
     const mini = (t) => {
       const l = Object.assign(clone(t.l), { x: 20, y: 20, w: 520 });
       l.size = Math.min(l.size, 90);
+      fitSample(l);
       const hh = R.layoutText(measureCtx, l, S.kit).height;
       return preview({ w: 560, h: Math.max(80, hh + 40), theme: S.doc ? S.doc.theme : 'ivory', bg: '@surface', layers: [Object.assign(l, { h: hh })] }, 230);
     };
@@ -3540,7 +3548,7 @@
     if (saving) { await saving.catch(() => {}); if (quiet && !S.dirty) return; }
     const meta = S.meta, doc = S.doc;
     const name = (meta.name || '').trim() || 'Untitled';
-    const sent = JSON.stringify(doc) + '\n' + name;
+    const sent = JSON.stringify(doc) + '\n';
     const mine = () => S.meta === meta;
     $('#st-state').textContent = 'Saving…';
     const job = (async () => {
@@ -3563,7 +3571,7 @@
       if (!asCopy || mine()) { meta.id = v.id; meta.store = 'designs'; meta.name = v.name; meta.at = v.updatedAt; }
       if (mine()) {
         if ($('#st-name').value !== v.name && !quiet) $('#st-name').value = v.name;
-        S.dirty = JSON.stringify(S.doc) + '\n' + ((S.meta.name || '').trim() || 'Untitled') !== sent;
+        S.dirty = JSON.stringify(S.doc) + '\n' + ((S.meta.name || '').trim() || 'Untitled') !== sent + (body.name === name ? name : v.name); // a copy has a new name: that is no change
         $('#st-state').textContent = S.dirty ? 'Not saved' : (quiet ? 'Saved automatically' : 'Saved');
         if (S.meta.store === 'designs') history.replaceState(null, '', `#${v.id}`);
       }

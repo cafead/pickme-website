@@ -8,10 +8,11 @@ import { Btn, Chips, Field, Notice, Section, Sheet, Toggle, Txt, toast, Icons as
 import { fromPhotos } from './files';
 import { Thumb } from './Thumb';
 import { call, useLink } from './link';
+import { useSwitchOn } from '../../core/session';
 
 const SIZES = [['post45', 'Post 4:5'], ['square', 'Square'], ['story', 'Story']];
 export function FromPicture({ open, onClose, can, onMade }) {
-  const now = useLink('making');
+  const now = useLink('making'); const how = useSwitchOn();
   const [pic, setPic] = useState(null);
   const [size, setSize] = useState('post45');
   const [o, setO] = useState({ colors: true, text: 'new', logo: 'mine', photos: 'slots', note: '' });
@@ -34,7 +35,7 @@ export function FromPicture({ open, onClose, can, onMade }) {
   };
   return (
     <Sheet open={open} onClose={onClose} title="Template from a picture" action={can ? 'Make it' : undefined} onAction={make} actionOff={!pic} busy={busy}>
-      {!can ? <Notice title="Not switched on yet" text="It is free. Dipendra has to switch it on." /> : (
+      {!can ? <Notice title="Not switched on yet" text={`It is free. ${how}`} /> : (
         <>
           <Txt t="small" c="soft">Choose a picture of a design you like. The studio copies its layout, and you put in your own photos and words. The picture is sent to Google to be read.</Txt>
           {pic ? <Thumb uri={pic.uri} fit="contain" style={{ height: 240, width: '100%' }} label="The picture you chose" /> : null}

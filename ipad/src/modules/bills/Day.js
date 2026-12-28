@@ -5,6 +5,7 @@ import { S, T, useC } from '../../core/theme';
 import { dayName, dayOf, lines, num, plural, time } from '../../core/format';
 import { act, Btn, Grid, Row, Section, Txt, Icons as I } from '../../ui';
 import { Count, Split } from '../../charts';
+import { useNav } from '../../nav/context';
 import { again, byPart, countsOn, numbersOf, payAt, payColours, taken, TYPE, typeOf, usePaper, WAITS, rs } from './data';
 import { reportRows } from './rows';
 import { pdfRows, printRows } from './print';
@@ -52,15 +53,16 @@ export function Waiting({ d, onOpen }) {
 }
 // Orders from the website or the app that day which have no bill yet.
 export function NoBill({ d, onOpen, onOrder }) {
+  const { width } = useNav(); const slim = width < 560; // the button under the words, so the dishes can be read
   const [make, setMake] = useState(null); // asked for again on opening: it can be paid online meanwhile
   const list = d.orders.filter((o) => o.status !== 'cancelled'); const off = d.orders.length - list.length;
   if (!d.orders.length) return null;
   return (
     <Section title="Online orders without a bill" note={off ? `${plural(off, 'cancelled order')} left out` : undefined} testID="no-bill">
       {list.length ? <View>{list.map((o, i) => (
-        <View key={o.id} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-          <Row icon={o.type === 'delivery' ? I.Bike : o.type === 'pickup' ? I.ShoppingBasket : I.Utensils} title={o.name || (o.tableNo ? `Table ${o.tableNo}` : TYPE[o.type])} sub={`${time(o.createdAt)}, ${rs(o.total)}, ${isPaid(o) ? 'paid' : 'not paid'}. ${lines(o.lines)}`} onPress={() => onOrder(o.id)} last={i === list.length - 1} style={{ flex: 1 }} testID={`order-${o.id}`} />
-          <Btn small title="Make the bill" label={`Make the bill of ${o.name || o.id}`} onPress={() => { setMake(o); again(); }} testID={`make-${o.id}`} />
+        <View key={o.id} style={slim ? { paddingBottom: S.md } : { flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+          <Row plain={slim} lines={slim ? 6 : 2} icon={o.type === 'delivery' ? I.Bike : o.type === 'pickup' ? I.ShoppingBasket : I.Utensils} title={o.name || (o.tableNo ? `Table ${o.tableNo}` : TYPE[o.type])} sub={`${time(o.createdAt)}, ${rs(o.total)}, ${isPaid(o) ? 'paid' : 'not paid'}. ${lines(o.lines)}`} onPress={() => onOrder(o.id)} last={slim || i === list.length - 1} style={slim ? null : { flex: 1 }} testID={`order-${o.id}`} />
+          <Btn small title="Make the bill" label={`Make the bill of ${o.name || o.id}`} onPress={() => { setMake(o); again(); }} style={slim ? { alignSelf: 'flex-start', marginLeft: S.xl + S.md } : null} testID={`make-${o.id}`} />
         </View>))}</View> : <Txt t="small" c="soft">Only cancelled orders.</Txt>}
       <MakeBill order={make && (d.orders.find((o) => o.id === make.id) || make)} onClose={() => setMake(null)} onMade={(id) => { again(); onOpen(id); }} />
     </Section>

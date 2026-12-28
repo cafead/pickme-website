@@ -14,7 +14,7 @@ import { sure } from './sure';
 
 const PARTS = ['menu', 'cake', 'gallery', 'extras', 'upsell', 'crops'];
 const KEEP = 'menu:draft';
-const NONE = { base: null, now: null, past: [], next: [], at: 0, saving: false, clash: [] };
+const NONE = { base: null, now: null, past: [], next: [], at: 0, saving: false, clash: [], nameless: false };
 let st = NONE; let latest = null; let lastKey = ''; let lastAt = 0; let timer = 0;
 const subs = new Set();
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -62,7 +62,7 @@ export async function save() {
   const { base, now } = st;
   const list = changesOf(base, now);
   const unnamed = cats(now).find((g) => !String(g.name || '').trim() || (g.items || []).some((x) => !String(x.name || '').trim()));
-  if (unnamed) { toast(unnamed.name ? `An item in ${unnamed.name} has no name yet. Name it or delete it, then save.` : 'A section has no name yet. Name it or delete it, then save.', 'bad'); return false; }
+  if (unnamed) { set({ nameless: true }); toast(unnamed.name ? `An item in ${unnamed.name} has no name yet. Name it or delete it, then save.` : 'A section has no name yet. Name it or delete it, then save.', 'bad'); return false; }
   set({ saving: true });
   try {
     let fresh = null; let log = [];

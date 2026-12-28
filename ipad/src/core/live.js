@@ -12,7 +12,11 @@ const EMPTY = { data: null, at: 0, error: '', offline: false, loading: true };
 const all = new Map();
 let awake = true;
 const net = { offline: false, subs: new Set() };
-function setOffline(v) { if (net.offline !== v) { net.offline = v; net.subs.forEach((f) => f()); } }
+function setOffline(v) {
+  if (net.offline === v) return;
+  net.offline = v; net.subs.forEach((f) => f());
+  if (!v) setTimeout(() => all.forEach((e) => { if (e.every.size && e.state.offline) load(e); }), 0); // back: every page that got nothing asks at once, not at its own turn
+}
 export const useOffline = () => useSyncExternalStore((f) => { net.subs.add(f); return () => net.subs.delete(f); }, () => net.offline, () => false);
 export const isOffline = () => net.offline;
 

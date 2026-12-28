@@ -84,6 +84,28 @@
   const last = {};
   function tell(type, data) { const t = JSON.stringify(data); if (last[type] === t) return; last[type] = t; PM.emit(type, data); }
 
+  // Where the letters of a text really stand (its box can be larger, or smaller when she wrote more than it was made for).
+  function ink(l) {
+    if (l.type !== 'text') return [l.x, l.y, l.x + l.w, l.y + l.h];
+    const L = R.layoutText(measureCtx, l, S.kit), h = Math.max(l.h, L.height), wide = Math.min(l.w, Math.max(0, ...L.lines.map((t) => measureCtx.measureText(t).width)));
+    const x = l.x + (l.align === 'center' ? (l.w - wide) / 2 : l.align === 'right' ? l.w - L.pad - wide : L.pad);
+    const y = l.y + (l.valign === 'middle' ? (h - L.height) / 2 : l.valign === 'bottom' ? h - L.height : 0) + L.pad, slack = (L.lh - L.size * 0.7) / 2;
+    return [x, y + slack, x + wide, y + L.lines.length * L.lh - slack];
+  }
+  // Only words that need more room than their place has can be in the way: what a template lays over each other on purpose is left alone.
+  function clashes(l) {
+    if (l.type !== 'text' || l.hidden || l.rot || R.layoutText(measureCtx, l, S.kit).height <= l.h * 1.05) return false;
+    const [x0, y0, x1, y1] = ink(l), d = S.doc, w = isReel() ? absWin(l) : null;
+    if (y1 > d.h || y0 < 0) return true;
+    return d.layers.some((o) => {
+      if (o === l || o.hidden || o.rot || !['text', 'qr', 'logo'].includes(o.type)) return false;
+      const v = w && absWin(o); if (isReel() && (!w || !v || v.a >= w.b || w.a >= v.b)) return false;
+      const [a0, b0, a1, b1] = ink(o);
+      return Math.min(x1, a1) - Math.max(x0, a0) > 4 && Math.min(y1, b1) - Math.max(y0, b0) > 4;
+    });
+  }
+  const wordsOver = () => S.doc.layers.some(clashes);
+
   // A video from the website's studio may have no still yet: it is made once, the first time its shot shows.
   const asked = new Set();
   function stillOf(c) {
@@ -391,16 +413,28 @@
     async sizes(ids) { const n = S.data.designs.length, m = $('#st-modal'); PM.emit('making', { p: 0.3, text: 'Making the other sizes' }); await saveSizes(ids); m.hidden = true; m.replaceChildren(); return S.data.designs.length - n; },
     // Things worth a second look before the file is made.
     check() {
-      const d = S.doc, out = [];
-      if (d.layers.some((l) => l.type === 'image' && !l.hidden && !resolve(l.src))) out.push('A photo place is still empty.');
+      const d = S.doc, out = [], say = (text, fix) => out.push({ text, fix });
+      if (wordsOver()) say('Some words lie over each other or run off the page. Make them smaller, or write less.', true);
+      if (d.layers.some((l) => l.type === 'image' && !l.hidden && !resolve(l.src))) say('A photo place is still empty.');
       const light = (c) => { const m = /^#(..)(..)(..)/.exec(hexOf(c)); return m ? (0.3 * parseInt(m[1], 16) + 0.59 * parseInt(m[2], 16) + 0.11 * parseInt(m[3], 16)) / 255 : 0; };
-      if (d.layers.some((l) => l.type === 'qr' && !l.hidden && light(l.light || '#ffffff') - light(l.dark || '@ink') < 0.4)) out.push('A QR code has light dots, so phones may not read it. Choose it and give its dots a dark colour.');
+      if (d.layers.some((l) => l.type === 'qr' && !l.hidden && light(l.light || '#ffffff') - light(l.dark || '@ink') < 0.4)) say('A QR code has light dots, so phones may not read it. Choose it and give its dots a dark colour.');
       if (!isReel()) return out;
       const len = reelLen();
-      if (len > 60) out.push(`The reel is ${round(len, 1)} seconds. Most reels work best under 30.`);
-      if (!d.audio || !d.audio.src) out.push('There is no music.');
-      if (d.audio && d.audio.src && d.audio.credit) out.push(`This music needs a credit in your post: ${d.audio.credit}`);
+      if (len > 60) say(`The reel is ${round(len, 1)} seconds. Most reels work best under 30.`);
+      if (!d.audio || !d.audio.src) say('There is no music.');
+      if (d.audio && d.audio.src && d.audio.credit) say(`This music needs a credit in your post: ${d.audio.credit}`);
       return out;
+    },
+    // Words that outgrew the place the template gave them become smaller until they stand in it again.
+    fitWords() {
+      snap();
+      for (const l of S.doc.layers) {
+        if (l.type !== 'text' || l.hidden || !clashes(l)) continue;
+        const least = l.size * 0.35;
+        while (l.size > least && R.layoutText(measureCtx, l, S.kit).height > l.h) l.size = Math.round(l.size * 9.6) / 10;
+      }
+      changed({ layers: true, props: true }); later();
+      return RUN.check();
     },
   };
   PM.run = (name, args) => { if (!RUN[name]) throw new Error(`The studio does not know "${name}".`); return RUN[name](...args); };

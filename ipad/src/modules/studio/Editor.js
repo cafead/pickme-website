@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { R, S, T, useC } from '../../core/theme';
-import { Btn, Empty, IconBtn, Line, Press, Row, Seg, Sheet, Txt, act, Icons as I } from '../../ui';
+import { Btn, Empty, IconBtn, Line, MoreBtn, Press, Seg, Txt, act, Icons as I } from '../../ui';
 import { Nodes } from './Controls';
 import { Join } from './Join';
 import { Layers } from './Layers';
@@ -79,6 +79,7 @@ export function Editor({ state, sizes, width, height, tool, setTool, onBack, onB
   const [join, setJoin] = useState(0);
   const [saving, setSaving] = useState(false);
   const [out, setOut] = useState(false);
+  const save = async () => { setSaving(true); await act(() => call('save', false), 'Saved'); setSaving(false); };
   const wide = width >= WIDE;
   const at = room({ width, height, inset, tool, reel: state.reel, bars });
   const go = (id) => { const next = tool === id && !state.mode ? '' : id; setTool(next); tap('tab', ['set', 'layers', 'join', ''].includes(next) ? 'none' : next); };
@@ -108,7 +109,8 @@ export function Editor({ state, sizes, width, height, tool, setTool, onBack, onB
             <IconBtn icon={I.Undo2} label="Undo" disabled={!state.undo} onPress={() => tap('undo')} testID="undo" />
             <IconBtn icon={I.Redo2} label="Put it back" disabled={!state.redo} onPress={() => tap('redo')} />
             {width > 700 ? <><IconBtn icon={I.Minus} size={17} label="Smaller on the screen" onPress={() => tap('zoom', 1 / 1.25)} /><Press onPress={() => tap('zoom', 0)} label={`${state.zoom} percent. Fit the design to the screen`} hitSlop={8} style={{ minWidth: 44, minHeight: 36, justifyContent: 'center' }}><Txt t="tiny" c="soft" center>{state.zoom}%</Txt></Press><IconBtn icon={I.Plus} size={17} label="Larger on the screen" onPress={() => tap('zoom', 1.25)} /></> : <IconBtn icon={I.ScanLine} size={18} label="Fit the design to the screen" onPress={() => tap('zoom', 0)} />}
-            {wide ? <Btn small icon={I.Save} title="Save" onPress={() => { setSaving(true); }} testID="studio-save" /> : <IconBtn icon={I.Save} label="Save" onPress={() => setSaving(true)} testID="studio-save" />}
+            {wide ? <Btn small icon={I.Save} title="Save" busy={saving} onPress={save} testID="studio-save" /> : <IconBtn icon={I.Save} label="Save" disabled={saving} onPress={save} testID="studio-save" />}
+            <MoreBtn testID="studio-keep" label="Save a copy or a template" items={[{ title: 'Save a copy', icon: I.Copy, onPress: () => act(() => call('save', true), 'Copy saved. You are in the copy now.'), testID: 'save-copy' }, { title: 'Save as my template', icon: I.Star, onPress: () => setTimeout(() => tap('template_save'), 400), testID: 'save-template' }]} />
             <Btn small kind="main" icon={I.Share} title="Share" onPress={() => { setOut(true); }} testID="studio-share" style={{ marginLeft: S.xs }} />
           </View>
           <Line />
@@ -137,13 +139,6 @@ export function Editor({ state, sizes, width, height, tool, setTool, onBack, onB
       )}
       <View pointerEvents="box-none" style={{ position: 'absolute', left: at.left, top: at.top, width: at.width, height: at.height }}><Quick state={state} /></View>
       {state.reel ? <View onLayout={(e) => onBars(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: at.left, width: at.width, bottom: wide ? 0 : 66 + inset.bottom + (tool ? panelHeight(height) : 0), paddingBottom: wide ? inset.bottom : 0, backgroundColor: C.card }}><Timeline state={state} onJoin={openJoin} onMusic={() => { if (tool !== 'music') go('music'); }} short={!wide} /></View> : null}
-      <Sheet open={saving} onClose={() => setSaving(false)} title="Save">
-        <View>
-          <Row icon={I.Save} title="Save now" sub="It also saves by itself a few seconds after each change" onPress={async () => { if (await act(() => call('save', false))) setSaving(false); }} testID="save-now" />
-          <Row icon={I.Copy} title="Save a copy" sub="A second design with the same things on it" onPress={async () => { if (await act(() => call('save', true))) setSaving(false); }} />
-          <Row icon={I.Star} title="Save as my template" sub="To start other designs from it" onPress={() => { setSaving(false); setTimeout(() => tap('template_save'), 400); }} last testID="save-template" />
-        </View>
-      </Sheet>
       <ShareOut open={out} onClose={() => setOut(false)} state={state} sizes={sizes} />
     </View>
   );

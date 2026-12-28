@@ -2,13 +2,15 @@
 //   text('hero.title', 'Big title', { hint: '…', half: true })
 // k = the spot in the website's content, l = its label. Extras: hint, half (two beside each other), words (more words the search
 // finds it by), when(item, content), see (a page of the website that shows it; false = none does).
+import { setAt } from './path';
+
 const make = (type) => (k, l, x) => ({ k, l, type, ...x });
 export const text = make('text');
 export const area = make('area');
 export const link = make('link');
 export const num = make('num'); // min, max, unit, step (0.5 = decimals)
 export const slide = make('slide'); // min, max, step, say(value), normal
-export const yes = make('yes'); // def: what it is while never set (true)
+export const yes = make('yes'); // def: what it is while never set (true); now: saved the moment it is pressed (fields.js Quick)
 export const pick = make('pick'); // options: [[value, 'Name'], …] or (content) => …
 export const ticks = make('ticks');
 export const color = make('color');
@@ -23,6 +25,9 @@ export const list = make('list');
 export const part = (id, l, x) => ({ k: '', id, l, type: 'part', ...x }); // shows or hides a section of the page
 export const own = (Piece, x) => ({ k: '', l: '', type: 'own', Piece, ...x }); // a piece made for one place
 export const block = (title, fields, note) => ({ title, fields, note });
+
+// A switch that also stands under Quick switches (Start.js): saved at once in both places, with the same words.
+export const way = (k, name) => ({ change: (c, on) => setAt(c, k, on), said: (on) => [`${name} ${on ? 'on' : 'off'}`, `${name} is ${on ? 'on' : 'off'}`] });
 
 export const uid = (p) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 export const blocksOf = (d) => d.blocks || (d.fields ? [{ fields: d.fields }] : []);

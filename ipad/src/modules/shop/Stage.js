@@ -1,10 +1,10 @@
 // The frame of every page here: "Looking" or "Order for real", as on a phone or the full iPad, and the basket.
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import Smartphone from 'lucide-react-native/icons/smartphone';
 import Tablet from 'lucide-react-native/icons/tablet';
-import { Bones, Btn, Empty, IconBtn, Icons as I, Pill, Screen, Seg, Txt, ask } from '../../ui';
-import { R, S, useC } from '../../core/theme';
+import { Bones, Btn, Dim, Empty, IconBtn, Icons as I, Pill, Screen, Seg, Txt, ask } from '../../ui';
+import { Daylight, R, S, useC } from '../../core/theme';
 import { useNav } from '../../nav/context';
 import { useSession } from '../../core/session';
 import { loadContent, set, setReal, useFresh, useShop } from './store';
@@ -21,9 +21,15 @@ async function choose(v) {
   if (yes) setReal(true);
 }
 
+// The guest's page itself, in the customers' own colours; the owner's dark look only makes it dimmer, as every preview.
+function Glass({ phone, width, children }) {
+  const C = useC();
+  return <View style={[{ flex: 1, backgroundColor: C.bg }, phone && { width, borderRadius: 46, borderWidth: 8, borderColor: C.ink, overflow: 'hidden', paddingTop: S.lg }]}>{children}</View>;
+}
+const Foot = ({ room, children }) => { const C = useC(); return <View style={{ paddingHorizontal: room, paddingVertical: S.md, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}><View style={{ width: '100%', maxWidth: 1132, alignSelf: 'center' }}>{children}</View></View>; };
+
 // children = the page, or a function of the website's content: (c) => …
 export function Page({ title, back, push, children, foot, tabs, scroll = true, wide }) {
-  const C = useC();
   const s = useShop();
   const nav = useNav();
   const [w, setW] = useState(0);
@@ -44,7 +50,7 @@ export function Page({ title, back, push, children, foot, tabs, scroll = true, w
           {tabs && !phone ? <View style={{ paddingHorizontal: room }}>{tabs}</View> : null}
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             {body}
-            {foot ? <View style={{ paddingHorizontal: room, paddingVertical: S.md, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card }}><View style={{ width: '100%', maxWidth: 1132, alignSelf: 'center' }}>{foot}</View></View> : null}
+            {foot ? <Foot room={room}>{foot}</Foot> : null}
           </KeyboardAvoidingView>
           {tabs && phone ? tabs : null}
           <XmasSnow />
@@ -65,9 +71,9 @@ export function Page({ title, back, push, children, foot, tabs, scroll = true, w
       </>}>
       {phone ? (
         <View style={{ flex: 1, alignItems: 'center', paddingBottom: S.lg }}>
-          <View style={{ flex: 1, width: Math.min(PHONE + 16, nav.width - S.lg), maxHeight: 860, borderRadius: 46, borderWidth: 8, borderColor: C.dark ? C.line : C.ink, backgroundColor: C.bg, overflow: 'hidden', paddingTop: S.lg }}>{stage}</View>
+          <Dim style={{ flex: 1, maxHeight: 860, borderRadius: 46, borderWidth: 0 }}><Daylight><Glass phone width={Math.min(PHONE + 16, nav.width - S.lg)}>{stage}</Glass></Daylight></Dim>
         </View>
-      ) : <View style={{ flex: 1, marginHorizontal: S.xl, marginBottom: S.lg, borderRadius: R.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, backgroundColor: C.bg, overflow: 'hidden' }}>{stage}</View>}
+      ) : <Dim style={{ flex: 1, marginHorizontal: S.xl, marginBottom: S.lg, borderRadius: R.lg }}><Daylight><Glass>{stage}</Glass></Daylight></Dim>}
     </Screen>
   );
 }

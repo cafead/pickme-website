@@ -7,19 +7,14 @@ import { S } from '../../core/theme';
 import { act, ask, Btn, Chips, Columns, Field, Pill, Rise, Row, Section, Sheet, Toggle, Txt, Icons as I } from '../../ui';
 import { makeEvent } from './Calendar';
 import { closedNow, closedText } from './closed';
-import { looksNow, turn } from './christmas';
+import { looksNow, switchXmas } from './christmas';
 import { DateBox, longDay } from './Dates';
 import { saveNow } from './draft';
+import { Quick } from './fields';
+import { way } from './f';
 import { eventState, inDays, reminders, spanText, stateOf } from './events';
 import { setAt } from './path';
 
-// Saved the moment it is pressed. Shows her choice while it is being sent, and goes back when it did not arrive.
-function Quick({ title, note, value, change, said, last }) {
-  const [now, setNow] = useState(null);
-  const flip = async (on) => { setNow(on); const [name, words] = said(on); await act(() => saveNow((c) => change(c, on), `iPad: ${name}`), words); setNow(null); };
-  return <Toggle title={title} note={note} value={now === null ? value : now} disabled={now !== null} onChange={flip} last={last} />;
-}
-const way = (k, name) => ({ value: (c) => c.ordering[k] !== false, change: (c, on) => setAt(c, `ordering.${k}`, on), said: (on) => [`${name} ${on ? 'on' : 'off'}`, `${name} is ${on ? 'on' : 'off'}`] });
 const WAYS = [['delivery', 'Delivery'], ['pickup', 'Pickup'], ['dinein', 'Orders at the cafe']];
 
 function CloseSheet({ c, open, onClose }) {
@@ -88,16 +83,16 @@ export default function Start({ base: c, draft, open }) {
           </Section></Rise>
           <Rise n={1}><Section title="Ways to order" note="Saved at once">
             <View>
-              <Quick title="Delivery" note={draft.flags.deliveryOff && c.delivery.on !== false && c.ordering.delivery !== false ? 'Off for now: the rider is on leave' : 'Customers can ask for delivery'} value={c.delivery.on !== false && c.ordering.delivery !== false} said={way('delivery', 'Delivery').said}
+              <Quick title="Delivery" note={draft.flags.deliveryOff && c.delivery.on !== false && c.ordering.delivery !== false ? 'Off for now: the rider is on leave' : 'Customers can ask for delivery'} value={c.delivery.on !== false && c.ordering.delivery !== false} said={way('delivery.on', 'Delivery').said}
                 change={(x, on) => (on ? setAt(setAt(x, 'delivery.on', true), 'ordering.delivery', true) : setAt(x, 'delivery.on', false))} />
-              {WAYS.slice(1).map(([k, name], i) => { const w = way(k, name); return <Quick key={k} title={name} value={w.value(c)} change={w.change} said={w.said} last={i === 1} />; })}
+              {WAYS.slice(1).map(([k, name], i) => { const w = way(`ordering.${k}`, name); return <Quick key={k} title={name} value={c.ordering[k] !== false} change={w.change} said={w.said} last={i === 1} />; })}
             </View>
           </Section></Rise>
         </>
       )} right={(
         <>
           <Rise n={1}><Section title="Christmas look" note="Website and customers' app" action="Its settings" onAction={() => open('christmas', [])}>
-            <Quick title="Show it" note={looksNow(c.christmas)} value={c.christmas.on} change={(x, on) => ({ ...x, christmas: turn(x.christmas, on) })} said={(on) => [`Christmas look ${on ? 'on' : 'off'}`, on ? 'The Christmas look is on for everyone' : 'The Christmas look is off']} last />
+            <Quick title="Show it" note={looksNow(c.christmas)} value={c.christmas.on} {...switchXmas} last />
           </Section></Rise>
           <Rise n={2}><Coming c={draft.c} open={open} /></Rise>
         </>

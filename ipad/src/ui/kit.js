@@ -1,6 +1,6 @@
 // The app's own building blocks. Every screen is made of these, so the whole app looks and behaves as one (DESIGN.md).
 import React, { useCallback, useRef, useState } from 'react';
-import { ActionSheetIOS, ActivityIndicator, Alert, Image as RNImage, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View, findNodeHandle } from 'react-native';
+import { ActionSheetIOS, ActivityIndicator, Alert, Image as RNImage, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View, findNodeHandle, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Image as Photo } from 'expo-image';
@@ -160,7 +160,8 @@ export function Badge({ n, tone = 'gold' }) {
 }
 // The icon has no box behind it; `tone` colours it only when it says something (bad, warn, ok, blue, gold), so long lists stay calm.
 // A row in a list: picture or icon, title, second line, something at the right. onPress adds the chevron.
-export function Row({ icon: Icon, image, tone, title, sub, right, value, onPress, style, last, testID, lines = 2 }) {
+// `plain`: a press does something at once (a menu, a row with its own button), so no arrow to another page.
+export function Row({ icon: Icon, image, tone, title, sub, right, value, onPress, style, last, testID, lines = 2, plain }) {
   const C = useC();
   const inside = (
     <>
@@ -171,7 +172,7 @@ export function Row({ icon: Icon, image, tone, title, sub, right, value, onPress
       </View>
       {value !== undefined ? <Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{value}</Txt> : null}
       {right ? <View style={mid}>{right}</View> : null}
-      {onPress ? <I.ChevronRight size={18} color={C.faint} /> : null}
+      {onPress && !plain ? <I.ChevronRight size={18} color={C.faint} /> : null}
     </>
   );
   const st = [{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 56, paddingVertical: S.sm }, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }, style];
@@ -271,7 +272,7 @@ export function MoreBtn({ items, label = 'More', icon = I.Ellipsis, style, testI
   const here = useRef(null); const [at, setAt] = useState(null);
   const list = items.filter(Boolean); if (!list.length) return null;
   const open = () => {
-    if (Platform.OS !== 'ios') { here.current.measureInWindow((x, y, w, h) => setAt({ x: x + w, y: y + h })); return; }
+    if (Platform.OS !== 'ios') { here.current.measureInWindow((x, y, w, h) => setAt({ x, right: x + w, y: y + h })); return; }
     ActionSheetIOS.showActionSheetWithOptions({
       options: [...list.map((i) => i.title), 'Cancel'], cancelButtonIndex: list.length, anchor: findNodeHandle(here.current), userInterfaceStyle: C.dark ? 'dark' : 'light',
       destructiveButtonIndex: list.map((i, n) => (i.bad ? n : -1)).filter((n) => n >= 0), disabledButtonIndices: list.map((i, n) => (i.disabled ? n : -1)).filter((n) => n >= 0),
@@ -283,20 +284,24 @@ export function MoreBtn({ items, label = 'More', icon = I.Ellipsis, style, testI
       {at ? (
         <Modal transparent visible onRequestClose={() => setAt(null)}><Raised>
           <Pressable accessibilityLabel="Close the menu" onPress={() => setAt(null)} style={StyleSheet.absoluteFill} />
-          <MenuBox at={at}>{list.map((i, n) => <Row key={i.title} icon={i.icon} tone={i.bad ? 'bad' : undefined} title={i.title} last={n === list.length - 1} testID={i.testID} onPress={i.disabled ? undefined : () => { setAt(null); i.onPress(); }} />)}</MenuBox>
+          <MenuBox at={at} rows={list.length}>{list.map((i, n) => <Row plain key={i.title} icon={i.icon} tone={i.bad ? 'bad' : undefined} title={i.title} last={n === list.length - 1} testID={i.testID} onPress={i.disabled ? undefined : () => { setAt(null); i.onPress(); }} />)}</MenuBox>
         </Raised></Modal>) : null}
     </View>
   );
 }
-const MenuBox = ({ at, children }) => { const C = useC(); return <View style={{ position: 'absolute', top: at.y + S.xs, left: Math.max(S.sm, at.x - 280), width: 280, paddingHorizontal: S.lg, borderRadius: R.md, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, boxShadow: '0 6px 18px rgba(33,26,19,0.12)' }}>{children}</View>; };
+// Under its button: from the button's left edge where there is room, else up to its right edge; never past the bottom of the window.
+const MENU = 280;
+const MenuBox = ({ at, rows, children }) => { const C = useC(); const win = useWindowDimensions(); return <View style={{ position: 'absolute', top: Math.max(S.sm, Math.min(at.y + S.xs, win.height - rows * 57 - S.lg)), left: at.x + MENU + S.sm <= win.width ? at.x : Math.max(S.sm, at.right - MENU), width: MENU, paddingHorizontal: S.lg, borderRadius: R.md, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, boxShadow: '0 6px 18px rgba(33,26,19,0.12)' }}>{children}</View>; };
 // Under every photo that can be changed: the same buttons with the same words. `has`: there is a photo. Leave out what is not possible.
 export function PhotoButtons({ has, name = 'the photo', busy, onChoose, onCamera, onMove, moving, onLink, onRemove }) {
   const off = async () => { if (await ask('Take the photo off?', 'The place stays without a photo until you choose another one.', 'Take it off')) onRemove(); };
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: S.xs }}>
+      <View style={{ flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}>
       <Btn small icon={I.Image} title={has ? 'Change the photo' : 'Choose a photo'} label={`${has ? 'Change' : 'Choose'}: ${name}`} busy={busy} onPress={onChoose} testID="photo-choose" />
       {onCamera ? <Btn small icon={I.Camera} title="Take a photo" disabled={busy} onPress={onCamera} /> : null}
       {has && onMove ? <Btn small icon={I.Move} title={moving ? 'Done moving' : 'Move and zoom'} onPress={onMove} testID="photo-adjust" /> : null}
+      </View>
       <MoreBtn label={`More for ${name}`} testID="photo-more" items={[onLink && { title: 'Use a web link', icon: I.Link, onPress: onLink, testID: 'photo-link' }, has && onRemove && { title: 'Take the photo off', icon: I.Trash2, bad: true, onPress: off, testID: 'photo-remove' }]} />
     </View>
   );
@@ -380,8 +385,8 @@ export function ToastHost({ under = 0 }) {
     </SafeAreaView>
   );
 }
-// await act(() => post(...), 'Saved') : runs it, says it worked, or says why not. Gives the answer, or null when it failed.
-export async function act(run, ok) { try { const r = await run(); if (ok) toast(ok); return r === undefined || r === null ? true : r; } catch (e) { toast(e.message, 'bad'); return null; } }
+// await act(() => post(...), 'Saved') : runs it, says it worked ('Saved', or a function of the answer), or says why not. Gives the answer, or null when it failed.
+export async function act(run, ok) { try { const r = await run(); if (ok) toast(typeof ok === 'function' ? ok(r) : ok); return r === undefined || r === null ? true : r; } catch (e) { toast(e.message, 'bad'); return null; } }
 
 /* ---------- nothing yet, waiting, not working ---------- */
 // `quiet`: the page's header already has this button, so it is not shown a second time here.
@@ -446,6 +451,7 @@ function fold(actions, room) {
   const rest = words.filter((c) => !keep.includes(c));
   return <>{all.filter((c) => !rest.includes(c)).map((c, i) => React.cloneElement(c, { key: c.key || i }))}<MoreBtn items={rest.map(({ props: p }) => ({ title: p.title, icon: p.icon, bad: p.kind === 'bad', disabled: p.disabled || p.busy, onPress: p.onPress, testID: p.testID }))} /></>;
 }
+const LETTER = T.title.fontSize * 0.45; // about how wide a letter of the title is: buttons go under a title that would break beside them
 // Title at the top left (serif), a line under it, actions at the right. `back` shows the way back. Its content scrolls.
 // `narrow`: a page that is one form or one list of facts, so that a label and its value stand near each other.
 export function Screen({ title, note, back, actions, children, scroll = true, live, wide, narrow, head, padded = true, testID, scrollRef, onScroll, wash }) {
@@ -463,7 +469,7 @@ export function Screen({ title, note, back, actions, children, scroll = true, li
           <I.ChevronLeft size={20} color={C.goldText} strokeWidth={2} /><Txt t="small" c="goldText" style={{ fontWeight: '600' }} numberOfLines={1}>{from || 'Back'}</Txt>
         </Press>) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: S.lg, rowGap: S.md, flexWrap: 'wrap' }}>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: S.xxs }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: Math.max(220, Math.min(480, String(title || '').length * LETTER)), gap: S.xxs }}>
           <Txt t="title" accessibilityRole="header" numberOfLines={2}>{title}</Txt>
           {gone ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn" style={{ flexShrink: 1 }}>No internet. This is how it was {ago(new Date(at).toISOString())}.</Txt></View> : note ? <Txt t="small" c="soft">{note}</Txt> : null}
         </View>

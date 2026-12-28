@@ -11,6 +11,7 @@ import { PATH, useIdeas, useOpened, usePhotoOf } from './data';
 import IdeaCard, { Cover } from './IdeaCard';
 import Look from './Look';
 import OwnSheet from './OwnSheet';
+import { useSwitchOn } from '../../core/session';
 
 const usd = (n) => `$${Number(n || 0).toFixed(2)}`;
 const PICK = { heart: (r) => r.heart, tried: (r) => r.tried, own: (r) => r.kind === 'own' };
@@ -36,7 +37,7 @@ export default function Ideas({ push }) {
   const live = useIdeas();
   const { width } = useNav();
   const photoOf = usePhotoOf();
-  const [pick, setPick] = useState('all');
+  const [pick, setPick] = useState('all'); const how = useSwitchOn();
   const [own, setOwn] = useState(false);
   const seen = useRef(null); // what was new when she opened the page stays marked while she reads
   if (seen.current === null && live.data) seen.current = live.data.seenAt || '';
@@ -62,7 +63,7 @@ export default function Ideas({ push }) {
         return (
           <>
             <Chips options={[...FILTERS, ['heart', count('heart') ? `Loved ${count('heart')}` : 'Loved'], ['tried', count('tried') ? `Tried ${count('tried')}` : 'Tried'], ['own', count('own') ? `Mine ${count('own')}` : 'Mine'], ...(away.length ? [['hidden', `Hidden ${away.length}`]] : [])]} value={pick} onChange={setPick} />
-            {d.on ? null : <Notice title="Claude is not switched on yet" text="Dipendra has to switch it on. Then Claude finds new ideas here. You can already keep your own." />}
+            {d.on ? null : <Notice title="Claude is not switched on yet" text={`${how} Then Claude finds new ideas here. You can already keep your own.`} />}
             {d.making ? <Looking /> : null}
             {d.error && !d.making ? <Row icon={Icons.TriangleAlert} tone="warn" title="The last search did not work" sub={d.error} last /> : null}
             {!list.length && d.making ? <Grid min={260}>{[1, 2, 3].map((k) => <Bone key={k} h={220} r={R.lg} />)}</Grid> : null}

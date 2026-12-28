@@ -13,4 +13,5 @@ export const lookName = (id) => (LOOKS.find(([v]) => v === (id || 'velvetroyal')
 export const showing = (x) => Boolean(x && x.on) && (!x.from || today() >= x.from) && (!x.to || today() <= x.to);
 export const looksNow = (x) => (showing(x) ? `${lookName(x.look)}, until ${adLabel(x.to || today())}` : x && x.on && x.from > today() ? `Starts ${adLabel(x.from)}` : x && x.on ? 'Its days are over' : 'Off');
 // On: from today when it would only start later, and for three weeks when its last day has passed.
+export const switchXmas = { change: (c, on) => ({ ...c, christmas: turn(c.christmas, on) }), said: (on) => [`Christmas look ${on ? 'on' : 'off'}`, on ? 'The Christmas look is on for everyone' : 'The Christmas look is off'] };
 export const turn = (x, on) => ({ ...x, on, ...(on ? { from: !x.from || today() < x.from ? today() : x.from, to: !x.to || today() > x.to ? addDays(today(), 21) : x.to } : {}) });

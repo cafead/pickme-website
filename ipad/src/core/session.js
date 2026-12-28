@@ -79,3 +79,5 @@ export function SessionProvider({ children }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useSession = () => useContext(Ctx);
+// Who switches on what costs money: Dipendra, and he is not told so about himself.
+export const useSwitchOn = () => (useSession().second ? 'Its key has to be set on Railway first.' : 'Dipendra has to switch it on.');
