@@ -5,6 +5,7 @@ import * as Device from 'expo-device';
 import * as api from './api';
 import * as secret from './secret';
 import { forgetAll } from './live';
+import { forgetNotes } from './notes';
 import { VERSION } from './version';
 
 const KEY = 'pm_ipad_token';
@@ -15,7 +16,7 @@ export function SessionProvider({ children }) {
   const [state, setState] = useState({ ready: false, in: false, name: '', second: false, why: '' });
   const out = useCallback(async (why) => {
     api.setToken('');
-    await Promise.all([secret.drop(KEY), secret.drop(WHO), forgetAll()]).catch(() => {});
+    await Promise.all([secret.drop(KEY), secret.drop(WHO), forgetAll(), forgetNotes()]).catch(() => {});
     setState({ ready: true, in: false, name: '', second: false, why: why || '' });
   }, []);
   const keep = useCallback(async (r) => {

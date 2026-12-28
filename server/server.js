@@ -535,6 +535,7 @@ let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summari
 let FP = null; // 9 Dec 2026: Fonepay dynamic QR (server/fonepay.js)
 let STUDIO = null; // 15 Dec 2026: design studio for posts, stories, flyers and reels (server/studio.js)
 let WELCOME = null; // version 25: the ad's page /welcome and its daily counts (server/welcome.js)
+let OWNERAPP = null; // the parts only the owner's app has: profit, supplier bills, Ask Claude (server/owner/)
 let IPAD = null; // 28 Dec 2026: Arpana's iPad app, signing in once, notes, wishes and bug reports (server/ipad.js)
 let LETTERS = null; // 12 Dec 2026: letters on the letterhead, scanned letters (server/letters.js)
 
@@ -2496,6 +2497,12 @@ IPAD = require('./ipad')({
   notifyOwner: (title, body) => (ALERTS ? ALERTS.owner(title, body, { page: 'ipad' }) : null),
   quote: () => (ALERTS ? ALERTS.quoteToday() : null),
 });
+// The parts only that app has (server/owner/): profit, supplier bills, Ask Claude, photo maker, new ideas, the watch.
+OWNERAPP = require('./owner')({
+  app, Store, json, str, bad, admin, audit, who, limit, DATA_DIR, UPLOADS, express, content, orders, bookings, messages, reviews,
+  BILLS, CAFE, CUST, TEAM, DELIV, ALERTS, FP,
+  notifyOwner: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, Object.assign({ page: 'ipad' }, data)) : null),
+});
 // Design studio (15 Dec 2026): owner only, page /admin/studio.
 STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR, UPLOADS, content, express });
 // Garden design (24 Dec 2026): owner only, page /admin/garden/. The private page lives in DATA_DIR/garden/, never in this repository.
@@ -2529,6 +2536,7 @@ function makeBackup(full, opts) {
     FP.addToBackup(zip);
     LETTERS.addToBackup(zip, { light });
     IPAD.addToBackup(zip);
+    OWNERAPP.addToBackup(zip);
     STUDIO.addToBackup(zip, { light });
   }
   return zip.toBuffer();
@@ -2573,6 +2581,7 @@ async function restoreBackup(buf, by) {
   Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await FP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await IPAD.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
+  Object.assign(out, await OWNERAPP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await LETTERS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   Object.assign(out, await STUDIO.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   const saved = read('content.json');
