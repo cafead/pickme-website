@@ -171,7 +171,7 @@ module.exports = function photoMaker(x) {
     const id = /^[A-Za-z0-9_-]{8,40}$/.test(req.body.id || '') ? req.body.id : hex();
     if (jobs.has(id)) return res.json({ ok: true, job: jobs.get(id) }); // a second tap, or sent again on a weak connection
     if (!SERVICE.on()) return res.status(409).json({ error: 'The photo maker is not switched on yet.', code: 'off' });
-    if (!b.words && !b.choices.what) return bad(res, 'Write a few words or choose what it should show.');
+    if (!b.words && !b.choices.what && !req.body.start && !req.body.change) return bad(res, 'Write a few words or choose what it should show.');
     const no = refused(b.words);
     if (no) return res.status(400).json({ error: no, code: 'words' });
     if ([...jobs.values()].filter((j) => !j.ended).length >= 2) return res.status(409).json({ error: 'Pictures are still being made. Wait until they are here.', code: 'busy' });
