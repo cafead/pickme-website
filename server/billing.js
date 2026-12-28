@@ -239,7 +239,8 @@ module.exports = function billing(x) {
       id: req.params.id, title, kind, ...(table ? { table } : {}), lines, name: str(b.name, 80), pan: str(b.pan, 20), phone: str(b.phone, 20), note: str(b.note, 200),
       ...(schedule ? { schedule } : {}), ...(old && old.rang ? { rang: old.rang } : {}),
       // 14 Dec 2026: its bill printed before payment; a change to the items makes it out of date (a new bill then).
-      ...(old && old.bill ? { bill: Object.assign({}, old.bill, JSON.stringify(old.lines.map(lineId)) !== JSON.stringify(lines.map(lineId)) || JSON.stringify(old.lines.map((l) => [l.qty, l.note || ''])) !== JSON.stringify(lines.map((l) => [l.qty, l.note || ''])) ? { stale: true } : {}) } : {}),
+      // The customer's name, phone, PAN and note stand on that paper too (28 Dec 2026).
+      ...(old && old.bill ? { bill: Object.assign({}, old.bill, (old.name || '') !== str(b.name, 80) || (old.pan || '') !== str(b.pan, 20) || (old.phone || '') !== str(b.phone, 20) || (old.note || '') !== str(b.note, 200) || JSON.stringify(old.lines.map(lineId)) !== JSON.stringify(lines.map(lineId)) || JSON.stringify(old.lines.map((l) => [l.qty, l.note || ''])) !== JSON.stringify(lines.map((l) => [l.qty, l.note || ''])) ? { stale: true } : {}) } : {}),
       ...(kind === 'delivery' ? { fee, address: str(b.address, 200), ...deliverySpot(b) } : {}),
       // A takeaway for later that was paid when it was ordered stays on the list (as paid) until it is collected.
       ...(/^PM-\d{5,}$/.test(b.paid || '') ? { paid: b.paid } : old && old.paid ? { paid: old.paid } : {}),
@@ -277,6 +278,8 @@ module.exports = function billing(x) {
     }
     t.kind = 'table'; t.table = to; t.title = `Table ${to}`; t.at = new Date().toISOString();
     await tabs.set(list);
+    // Its printed bill goes along: the list, the search and the paid paper say the new table.
+    if (t.bill) { const all = book.get(); const pb = all.bills.find((v) => v.id === t.bill.id && v.unpaid && !v.cancelled); if (pb) { pb.table = String(to); await book.set(all); } }
     audit(who(req), 'tab-moved', `${from} to Table ${to}`);
     res.json(t);
   }));
@@ -618,6 +621,8 @@ module.exports = function billing(x) {
     if (orderId) {
       const list = orders.get();
       const o = list.find((v) => v.id === orderId);
+      // A discount given on its bill: the order asks for the same money, so the rider, the counter and the customer see one sum.
+      if (o && !o.paid && o.total !== bill.total) { o.billed = { no: bill.no, was: o.total }; o.total = bill.total; }
       if (o && later) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed, to be paid ${later === 'delivery' ? 'at the door' : 'at pickup'}` }); await orders.set(list); }
       else if (o && o.paid && !o.billNo) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} printed (already paid)` }); await orders.set(list); }
       else if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(list); }
@@ -640,6 +645,18 @@ module.exports = function billing(x) {
       if (b.points && b.points.earned) await loyalty.add(b.points.phone, -b.points.earned, 'reverse', { by: 'owner', note: `Bill ${b.no} cancelled` });
       // A cafe order waiting with this bill becomes a plain open order again.
       if (b.tabId) { const tl = tabs.get(); const t = tl.find((v) => v.id === b.tabId && v.bill && v.bill.id === b.id); if (t) { delete t.bill; await tabs.set(tl); } }
+      // That order is billed again, so what was counted for this bill goes back first.
+      if (b.unpaid && !b.orderId) await returnStock(b.lines);
+      // An online order that is not paid can get another bill, at its own price again.
+      if (b.orderId) {
+        const list = orders.get(); const o = list.find((v) => v.id === b.orderId && v.billNo === b.no && !v.paid);
+        if (o) {
+          delete o.billNo;
+          if (o.billed && o.billed.no === b.no) { o.total = o.billed.was; delete o.billed; }
+          (o.log = o.log || []).push({ at: b.cancelled.at, by: who(req), what: `Bill ${b.no} cancelled` });
+          await orders.set(list);
+        }
+      }
     }
     res.json(b);
   });
