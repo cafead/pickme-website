@@ -32,7 +32,7 @@ const old = (ad) => Boolean(ad) && Date.parse(today()) - Date.parse(ad) > 7 * 86
 export default function Check({ b, setup, correcting, onSaved, onCancel, onOpen, onAddPhoto, dirtyRef }) {
   const { d, edit, checks, state, dirty, finish } = useDraft(b, correcting);
   const [at, setAt] = useState(''); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false); const sent = useRef({ text: '', key: '' });
-  const [paid, setPaid] = useState(b.read && b.read.credit ? 'none' : ''); const [mine, setMine] = useState({}); // her own choices of the ticks; without one, the likely answer
+  const paid = d.way; const jump = useRef(null); const spots = useRef({}); const spot = (k) => ({ ref: (n) => { spots.current[k] = n; }, collapsable: false }); const [mine, setMine] = useState({}); // her own choices of the ticks; without one, the likely answer
   if (dirtyRef) dirtyRef.current = dirty;
   const c = checks.lines || {}; const sum = sumOf(d.lines); const diff = checks.diff || 0;
   const goods = d.lines.filter((l) => l.supplyId && (c[l.id] || {}).adds); const priced = setup.costs ? d.lines.filter((l) => (c[l.id] || {}).dish && !c[l.id].dishOff) : [];
@@ -45,7 +45,7 @@ export default function Check({ b, setup, correcting, onSaved, onCancel, onOpen,
 
   const save = async () => {
     const e = {}; if (!d.supplier.trim()) e.supplier = 'Write who the bill is from.'; if (!d.date) e.date = 'Choose the day on the bill.'; else if (d.date > today()) e.date = 'This day has not come yet.'; if (!(d.total > 0)) e.total = 'Write the total of the bill.'; if (!correcting && !paid) e.paid = 'Choose how it was paid.';
-    setErr(e); if (Object.keys(e).length) { wrong(); toast(Object.values(e)[0], 'bad'); return; }
+    setErr(e); if (Object.keys(e).length) { wrong(); toast(Object.values(e)[0], 'bad'); jump.current(spots.current[Object.keys(e)[0]]); return; }
     if (unsure && !(await ask(`${plural(unsure, 'thing')} not checked yet`, 'Claude was not sure about what is marked. Save the bill as it is?', 'Save the bill', { bad: false, no: 'Look again' }))) return;
     if (!correcting && (checks.twins || []).length && !(await ask('Is this bill in the list already?', `${checks.twins[0].no} from ${checks.twins[0].supplier} looks the same: ${rp(checks.twins[0].total)}. Save this one too?`, 'Save it too', { no: 'Do not save' }))) return;
     if (diff && d.lines.length && !(await ask('The lines do not add up', `They come to ${rp(checks.adds)}, and the total says ${rp(d.total)}: ${rp(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'}. Save it like this?`, 'Save it like this', { bad: false, no: 'Look again' }))) return;
@@ -60,7 +60,7 @@ export default function Check({ b, setup, correcting, onSaved, onCancel, onOpen,
 
   const typed = d.supplier.trim().toLowerCase(); const shops = d.supplierId ? [] : setup.suppliers.filter((s) => !typed || s.name.toLowerCase().includes(typed)).slice(0, 5);
   return (
-    <Beside files={b.files} footer={(
+    <Beside files={b.files} jump={jump} footer={(
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
         <View style={{ flex: 1 }}><Txt t="figure">{d.total ? rp(d.total) : 'No total yet'}</Txt><Txt t="small" c={state || unsure || diff ? 'warn' : 'faint'} numberOfLines={2}>{state || (unsure ? `${plural(unsure, 'thing')} to check` : diff ? `${rp(Math.abs(diff))} do not add up` : plural(d.lines.length, 'line'))}</Txt></View>
         {correcting ? <Btn kind="quiet" title="Cancel" onPress={onCancel} /> : null}
@@ -68,13 +68,13 @@ export default function Check({ b, setup, correcting, onSaved, onCancel, onOpen,
       </View>)}>
       <Hints b={b} d={d} checks={checks} onOpen={onOpen} />
       <Section title="The bill">
-        <View style={{ gap: S.sm }}>
+        <View {...spot('supplier')} style={{ gap: S.sm }}>
           <Field label="From" value={d.supplier} placeholder="The shop's name" onChangeText={(v) => { edit({ supplier: v, supplierId: '', unsure: clear('supplier') }); if (err.supplier) setErr({ ...err, supplier: '' }); }} error={err.supplier} testID="bill-supplier" />
           {d.unsure.supplier ? <Unsure text={d.unsure.supplier} onRight={right('supplier')} /> : null}
           {shops.length ? <Chips options={shops.map((s) => [s.id, s.name])} value={d.supplierId} onChange={(id) => edit({ supplierId: id, supplier: setup.suppliers.find((s) => s.id === id).name, unsure: clear('supplier') })} /> : null}
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
-          <View style={{ flexGrow: 1, flexBasis: 220, gap: S.sm }}><DayField label="Day on the bill" value={d.date} onChange={set('date')} max={today()} quick={[['Today', today()], ['Yesterday', addDays(today(), -1)]]} error={err.date} />{d.unsure.date ? <Unsure text={d.unsure.date} onRight={right('date')} /> : checks.dateOdd === 'old' ? <Unsure text="This is more than half a year ago. Is the day right?" /> : null}</View>
+          <View {...spot('date')} style={{ flexGrow: 1, flexBasis: 220, gap: S.sm }}><DayField label="Day on the bill" value={d.date} onChange={set('date')} max={today()} quick={[['Today', today()], ['Yesterday', addDays(today(), -1)]]} error={err.date} />{d.unsure.date ? <Unsure text={d.unsure.date} onRight={right('date')} /> : checks.dateOdd === 'old' ? <Unsure text="This is more than half a year ago. Is the day right?" /> : null}</View>
           <View style={{ flexGrow: 1, flexBasis: 140, gap: S.sm }}><Field label="Bill number" value={d.billNo} onChangeText={set('billNo')} testID="bill-no" />{d.unsure.billNo ? <Unsure text={d.unsure.billNo} onRight={right('billNo')} /> : null}</View>
         </View>
       </Section>
@@ -84,7 +84,7 @@ export default function Check({ b, setup, correcting, onSaved, onCancel, onOpen,
       </Section>
       <Section title="The money">
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Txt c="soft">The lines together</Txt><Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{rp(sum)}</Txt></View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
+        <View {...spot('total')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
           <Num label="Discount" style={{ flexGrow: 1, flexBasis: 110 }} value={d.discount} onChange={set('discount')} testID="bill-discount" />
           <Num label="VAT added" style={{ flexGrow: 1, flexBasis: 110 }} value={d.vat} onChange={set('vat')} testID="bill-vat" />
           <Num label="Total to pay" style={{ flexGrow: 1, flexBasis: 130 }} value={d.total} onChange={set('total')} testID="bill-total" />
@@ -96,9 +96,9 @@ export default function Check({ b, setup, correcting, onSaved, onCancel, onOpen,
       </Section>
       <Section title={correcting ? 'With the correction' : 'When you save'} note={correcting ? 'Only the difference is changed in the stock and the expenses' : undefined}>
         {correcting ? null : (
-          <View style={{ gap: S.sm }}>
+          <View {...spot('paid')} style={{ gap: S.sm }}>
             <Txt t="small" c="soft" style={{ fontWeight: '600' }}>How was it paid?</Txt>
-            <Seg options={[['cash', 'Cash of the cafe'], ['online', 'Online'], ['none', 'Not yet']]} value={paid} onChange={(v) => { setPaid(v); setErr({ ...err, paid: '' }); }} />
+            <Seg options={[['cash', 'Cash of the cafe'], ['online', 'Online'], ['none', 'Not yet']]} value={paid} onChange={(v) => { edit({ way: v }); setErr({ ...err, paid: '' }); }} />
             {err.paid ? <Txt t="small" c="bad">{err.paid}</Txt> : null}
             {paid === 'none' ? <DayField label="To be paid by" empty="No day set" value={d.due} onChange={(v) => edit({ due: v })} min={today()} clear="No day" quick={[['In a week', 7], ['In 15 days', 15], ['In a month', 30]].map(([t, n]) => [t, addDays(today(), n)])} /> : null}
             {paid && paid !== 'none' ? <Toggle title="Write it in the expenses" note={spent ? `${rp(spent.amount)} "${spent.what}" by ${spent.name} is there already, so this is off.` : `Under today, ${paid === 'cash' ? 'and it comes off the cash drawer' : 'as paid online'}.${old(d.date) && mine.expense === undefined ? ' Off, because the bill is older than a week.' : ''}`} value={expense} onChange={(v) => setMine({ ...mine, expense: v })} /> : null}

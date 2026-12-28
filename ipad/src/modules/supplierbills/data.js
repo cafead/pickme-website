@@ -30,4 +30,4 @@ export const lineTotal = (l) => (known(l.total) ? l.total : known(l.qty) && know
 export const sumOf = (lines) => r2((lines || []).reduce((n, l) => n + lineTotal(l), 0));
 export const lineName = (l) => l.meaning || l.name || 'Without a name';
 // The part of a bill that she may change, as the server takes it.
-export const editable = (b) => ({ supplierId: b.supplierId, supplier: b.supplier, phone: b.phone, pan: b.pan, date: b.date, due: b.due, billNo: b.billNo, note: b.note, discount: b.discount, vat: b.vat, total: b.total, unsure: b.unsure || {}, lines: b.lines || [] });
+export const editable = (b) => ({ supplierId: b.supplierId, supplier: b.supplier, phone: b.phone, pan: b.pan, date: b.date, due: b.due, billNo: b.billNo, note: b.note, discount: b.discount, vat: b.vat, total: b.total, unsure: b.unsure || {}, lines: b.lines || [], way: b.way || (b.read && b.read.credit ? 'none' : '') });

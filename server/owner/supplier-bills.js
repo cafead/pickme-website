@@ -111,6 +111,7 @@ module.exports = function supplierBills(x) {
     if (f.pan !== undefined) b.pan = str(f.pan, 20).replace(/\D/g, '').slice(0, 9);
     if (f.date !== undefined) b.date = DAY.test(f.date) && Number.isFinite(Date.parse(f.date)) ? f.date : '';
     if (f.due !== undefined) b.due = DAY.test(f.due) ? f.due : '';
+    if (f.way !== undefined) b.way = ['cash', 'online', 'none'].includes(f.way) ? f.way : ''; // how she says it was paid, until the bill is saved
     if (f.billNo !== undefined) b.billNo = str(f.billNo, 40);
     if (f.note !== undefined) b.note = str(f.note, 400);
     for (const k of ['discount', 'vat', 'total']) if (f[k] !== undefined) b[k] = num(f[k]);
@@ -187,7 +188,7 @@ module.exports = function supplierBills(x) {
   async function view(req, b, list) {
     const it = list || await supplies(req);
     return {
-      ...row(b), phone: b.phone || '', pan: b.pan || '', discount: b.discount, vat: b.vat, note: b.note || '', unsure: b.unsure || {}, lines: b.lines, total: b.total,
+      ...row(b), phone: b.phone || '', pan: b.pan || '', discount: b.discount, vat: b.vat, note: b.note || '', way: b.way || '', unsure: b.unsure || {}, lines: b.lines, total: b.total,
       files: b.files.map((f) => ({ url: `${P}/file/${f.file}`, file: f.file, mime: f.mime, name: f.name || '', size: f.size })),
       read: b.read ? { at: b.read.at, careful: b.read.careful, note: b.read.note, dateWritten: b.read.dateWritten, credit: b.read.credit } : null, readAt: b.reading ? b.reading.at : '', readCareful: Boolean(b.reading && b.reading.careful), errorCode: (b.readError || {}).code || '',
       pays: (b.pays || []).map(({ id: i, amount, method, day, expense, expenseId, byName: n }) => ({ id: i, amount, method, day, expense, inExpenses: Boolean(expenseId), name: n || '' })), paid: paid(b), left: left(b), toStock: b.toStock !== false, toPrices: b.toPrices !== false,

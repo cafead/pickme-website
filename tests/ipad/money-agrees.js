@@ -105,6 +105,9 @@ const { start, ok, done } = require('./own-cafe');
   await cancel(late, 'cash'); move(-600, -600, 0); m = await check('a bill of the closed drawer is given back');
   ok('it comes off what is left in the cafe', near(m.cash.carry.expected, want.drawer) && near(m.s.left, want.drawer) && m.s.cash[0].billsChanged);
   await call('POST', '/api/desk/cash/open', { float: want.drawer }); ok('the next morning matches', near((await get('/api/desk/cash')).open.carry.diff, 0));
+  // The lists of money movements have the same money that the drawers say was given back.
+  const rows = (await get(`/api/desk/money-back?from=${today}&to=${today}`)).rows; const gave = rows.reduce((t, x) => t + x.amount, 0); const said0 = m.s.cash.reduce((t, x) => t + (x.given || 0), 0) + 600; // 600 after the count
+  ok('the rows of money given back add up to the drawer', rows.length > 3 && near(gave, said0) && m.s.back.length === rows.length); if (!near(gave, said0)) console.log('     ', gave, said0);
   const old = (await get(`/api/desk/bills?date=${today}`)).bills.find((x) => x.no === b2.no); ok('a bill cancelled once stays cancelled', old.cancelled && old.cancelled.back.how === 'cash');
   const text = String((await call('GET', '/api/desk/summary.txt')).d); ok('the text says what was given back', /Given back to customers/.test(text)); ok('no broken words in the text', !/NaN|undefined/.test(text));
 
@@ -113,9 +116,9 @@ const { start, ok, done } = require('./own-cafe');
   const edit = (f, fn) => { const d = JSON.parse(fs.readFileSync(`${cafe.dir}/${f}`)); fn(d); fs.writeFileSync(`${cafe.dir}/${f}`, JSON.stringify(d)); };
   edit('bills.json', (d) => { d.bills.find((x) => x.id === b1.id).cancelled = { at: b1.at, by: 'owner', reason: 'old' }; });
   edit('orders.json', (d) => { delete d.find((x) => x.id === o1.id).payment.collected; d.find((x) => x.id === o2.id).status = 'cancelled'; });
-  let again = await start({ port: Number(process.argv[2] || 3291), dir: cafe.dir }); await check('old records: the sale is back');
+  let again = await start({ port: Number(process.argv[2] || 3291), dir: cafe.dir }); move(0, -T, 0); await check('old records: the sale is back, and the open drawer does not jump up by itself');
   v = await orderNow(o1.id); ok('the order is free, paid in cash', v.paid && !v.billNo && v.payment.collected.method === 'cash'); ok('the waiting bill is gone', Boolean((await get(`/api/desk/bills/${w2.id}`)).cancelled) && (await call('POST', `/api/desk/bills/${w2.id}/settle`, { payment: 'Cash' })).s === 409);
-  ok('it can get a new bill', Boolean((await billOf(o1, { payment: undefined })).no)); await check('and counts once');
+  ok('it can get a new bill', Boolean((await billOf(o1, { payment: undefined })).no)); move(0, T, 0); await check('and counts once');
   const said = () => (fs.readFileSync(`${cafe.dir}/log.txt`, 'utf8').match(/Old bills put right: .*/g) || []); await again.stop(); again = await start({ port: Number(process.argv[2] || 3291), dir: cafe.dir });
   ok('done once, and written in the log', said().length === 1 && /1 order\(s\).* 1 waiting/.test(said()[0])); await check('the next start changes nothing'); await again.stop();
 

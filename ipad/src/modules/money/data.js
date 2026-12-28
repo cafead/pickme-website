@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { refresh, useLive } from '../../core/live';
 import { useContent } from '../../core/content';
+import { person } from '../bills/data';
 import { adLabel, dayOf, rs, time, today, weekday } from '../../core/format';
 
 export const NUM = { fontVariant: ['tabular-nums'] };
@@ -10,7 +11,7 @@ export const CASH = '/api/desk/cash', DUTIES = '/api/desk/duties', RIDER = '/api
 export const dayPath = (d) => `/api/desk/summary?day=${d}`;
 export const unbilledPath = (from, to = from) => `/api/admin/money/unbilled?from=${from}&to=${to}`; // server/owner/sales.js
 export const bankPath = (d) => `/api/desk/bank?day=${d}`;
-export const reload = () => refresh(CASH, DUTIES, RIDER, ORDERS, '/api/desk/summary', '/api/desk/bank', '/api/desk/expenses', '/api/desk/deposits', '/api/desk/handovers', '/api/desk/bills-summary', '/api/admin/money/unbilled');
+export const reload = () => refresh(CASH, DUTIES, RIDER, ORDERS, '/api/desk/summary', '/api/desk/bank', '/api/desk/expenses', '/api/desk/deposits', '/api/desk/handovers', '/api/desk/money-back', '/api/desk/bills-summary', '/api/admin/money/unbilled');
 
 // '1,250.50' gives 1250.5; anything that is not a number gives null.
 export function amountOf(text) { const t = String(text === null || text === undefined ? '' : text).replace(/[,\s]/g, ''); const n = Number(t); return t && Number.isFinite(n) && n >= 0 ? n : null; }
@@ -44,9 +45,11 @@ function entry(kind, r) {
 }
 // A drawer opened a second time in the afternoon did not start with morning cash.
 export const startName = (s) => (/ AM$/.test(time(s.openedAt)) ? 'Morning cash' : 'Cash at the start');
-// { expenses, deposits, handovers, cash: [sessions] } as one list, newest first.
-export function movesOf({ expenses = [], deposits = [], handovers = [], cash = [] }) {
-  const out = [...expenses.map((r) => entry('exp', r)), ...deposits.map((r) => entry('dep', r)), ...handovers.map((r) => entry('hand', r))];
+// Cash given back to a customer, on the day it was given: the rows the drawer's own figure is made of.
+const backEntry = (r) => ({ key: r.id, at: r.at, day: r.day, kind: 'back', icon: 'Undo2', title: `Given back${r.name ? ` to ${r.name}` : ' to a customer'}`, sub: [person(r.by), r.bill ? `bill ${r.bill}` : `order ${r.orderId}`, r.was === 'online' && 'was paid online'].filter(Boolean).join(', '), amount: -r.amount });
+// { expenses, deposits, handovers, back, cash: [sessions] } as one list, newest first.
+export function movesOf({ expenses = [], deposits = [], handovers = [], back = [], cash = [] }) {
+  const out = [...expenses.map((r) => entry('exp', r)), ...deposits.map((r) => entry('dep', r)), ...handovers.map((r) => entry('hand', r)), ...back.map(backEntry)];
   cash.forEach((s) => {
     out.push({ key: `${s.id}a`, at: s.openedAt, kind: 'count', icon: 'Banknote', title: `${startName(s)} counted`, sub: s.carry && apart(s.carry.diff) ? `${s.openedBy}, the last count left ${exact(s.carry.expected)}` : s.openedBy, amount: s.float, still: true, tag: s.carry && apart(s.carry.diff) ? [over(s.carry.diff), 'warn'] : null });
     if (s.closedAt) out.push({ key: `${s.id}b`, at: s.closedAt, day: dayOf(s.openedAt), kind: 'count', icon: 'Lock', title: 'Evening cash counted', sub: `${s.closedBy}, should be ${exact(s.expected)}`, amount: s.counted, still: true, tag: [over(s.diff), apart(s.diff) ? 'bad' : 'ok'] });

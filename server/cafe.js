@@ -136,23 +136,46 @@ module.exports = function cafe(x) {
   // simply not there; one that was paid earlier (or online, or to the rider) and given back in cash is money out.
   function guestCash(from, end) {
     const inside = (at) => Boolean(at) && ms(at) >= from && ms(at) <= end;
-    let sales = 0; let given = 0;
+    let sales = 0;
     for (const b of BILLS.book.get().bills) {
-      if (b.unpaid) continue;
-      const came = isCash(b.payment) && inside(b.paidAt || b.at) && !byRider(b);
+      if (b.unpaid || !isCash(b.payment) || !inside(b.paidAt || b.at) || byRider(b)) continue;
       const c = b.cancelled; const how = c && c.back ? c.back.how : '';
-      if (!c || how === 'online') { if (came) sales += b.total; } else if (how === 'cash') { if (inside(c.at)) { if (!came) given += b.total; } else if (came && ms(c.at) > end) sales += b.total; }
+      if (!c || how === 'online' || (how === 'cash' && ms(c.at) > end)) sales += b.total;
     }
     for (const o of orders.get()) {
       // Paid in cash at the counter, and its bill was cancelled because only the bill was wrong.
       const c = o.payment && o.payment.collected;
-      if (o.paid && !o.billNo && c && c.method === 'cash' && c.atCounter && !(o.refund && o.refund.bill) && inside(c.at)) sales += c.amount || o.total;
-      // A cancelled order without a bill, given back in cash. Nobody wrote down how it was paid = its cash was never counted in.
-      const r = o.refund;
-      if (r && !r.need && r.how === 'refunded' && r.way === 'cash' && !r.bill && PAID.way(o) && inside(r.doneAt)) given += r.amount;
+      if (o.paid && !o.billNo && c && c.method === 'cash' && c.atCounter && !c.old && !(o.refund && o.refund.bill) && inside(c.at)) sales += c.amount || o.total;
     }
-    return { sales, given };
+    return { sales, given: backRows().filter((r) => inside(r.at) && !(r.inDrawer && ms(r.paidAt) >= from)).reduce((n, r) => n + r.amount, 0) };
   }
+  // Everything that was ever given back in cash. `inDrawer`: its cash is in the drawer's figure only as long as it is not given back.
+  function backRows() {
+    const out = [];
+    for (const b of BILLS.book.get().bills) {
+      const c = b.cancelled;
+      if (!b.unpaid && c && c.back && c.back.how === 'cash') out.push({ id: `back_${b.id}`, at: c.at, amount: b.total, paidAt: b.paidAt || b.at, was: isCash(b.payment) ? 'cash' : 'online', inDrawer: isCash(b.payment) && !byRider(b), bill: b.no, orderId: b.orderId || '', name: (b.customer && b.customer.name) || '', by: c.by });
+    }
+    for (const o of orders.get()) {
+      // A cancelled order without a bill. Nobody wrote down how it was paid = its cash was never counted in.
+      const r = o.refund; const m = PAID.way(o); const c = (o.payment || {}).collected;
+      if (r && !r.need && r.how === 'refunded' && r.way === 'cash' && !r.bill && m && r.doneAt) out.push({ id: `back_${o.id}_${ms(r.doneAt)}`, at: r.doneAt, amount: r.amount, paidAt: PAID.paidAt(o), was: m === 'cash' ? 'cash' : 'online', inDrawer: Boolean(c && c.old && m === 'cash'), bill: '', orderId: o.id, name: o.name || '', by: r.by });
+    }
+    return out;
+  }
+  // The same as rows for the lists of money movements: exactly what "Given back to customers" of the drawers is made of.
+  function backOf(from, to) {
+    const all = cash.get().sessions;
+    return backRows().filter((r) => day(r.at) >= from && day(r.at) <= to).filter((r) => {
+      if (!r.inDrawer) return true;
+      const s = all.filter((v) => ms(v.openedAt) <= ms(r.at)).pop(); // that drawer, or the time after its count
+      return ms(r.paidAt) < (!s ? 0 : s.closedAt && ms(s.closedAt) < ms(r.at) ? ms(s.closedAt) + 1 : ms(s.openedAt));
+    }).map(({ inDrawer, ...r }) => ({ ...r, day: day(r.at), paidDay: day(r.paidAt) })).sort((a, b) => (a.at < b.at ? 1 : -1));
+  }
+  app.get('/api/desk/money-back', desk, (req, res) => {
+    const ok = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); const to = ok(req.query.to) ? req.query.to : day(now()); const from = ok(req.query.from) ? req.query.from : to;
+    res.json({ from, to, rows: backOf(from, to) });
+  });
   // Cash bills of a day that were paid while no drawer was open: they are in no drawer's figure.
   function outsideDrawer(d) {
     const open = cash.get().sessions.map((s) => [ms(s.openedAt), s.closedAt ? ms(s.closedAt) : Date.now()]);
@@ -587,6 +610,7 @@ module.exports = function cafe(x) {
       deposits: depOfDay(d).map(depView),
       expenses: expOfDay(d).map(expView),
       handovers: handOfDay(d).map(handView),
+      back: backOf(d, d),
       // Handed over the evening before, after that day's 8 PM summary had gone out.
       handLate: handOfDay(day(new Date(Date.parse(`${d}T12:00:00+05:45`) - 86400e3).toISOString())).filter((r) => ms(r.at) >= summaryAt(day(r.at))).map(handView),
       left: d === day(now()) ? leftNow() : null,

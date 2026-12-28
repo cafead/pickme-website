@@ -143,7 +143,7 @@ module.exports = function sales({ app, admin, orders, bookings, content, BILLS, 
   app.get('/api/admin/money/unbilled', admin, (req, res) => {
     const today = day(new Date().toISOString()); const to = isDay(req.query.to) ? req.query.to : today; const from = isDay(req.query.from) && req.query.from <= to ? req.query.from : to;
     const rows = PAID.alone(orders.get(), BILLS.book.get().bills, BILLS.counts).filter((o) => o.paid).map((o) => {
-      const p = o.payment || {}; const way = PAID.way(o); const at = PAID.paidAt(o); const till = p.collected && p.collected.atCounter;
+      const p = o.payment || {}; const way = PAID.way(o); const at = PAID.paidAt(o); const till = p.collected && p.collected.atCounter && !p.collected.old;
       return { id: o.id, name: o.name || '', type: o.type, total: Number(o.total) || 0, at, day: day(at), how: way ? PAID.label(way, BILLS.SETUP().payments) : 'At the cafe', known: Boolean(way), counted: way && way !== 'cash' ? 'bank' : p.cashReceived || (way && till) ? 'drawer' : '' };
     }).filter((o) => o.day >= from && o.day <= to).sort((a, b) => (a.at < b.at ? 1 : -1));
     res.json({ from, to, rows, total: sum(rows), missing: sum(rows.filter((r) => !r.counted)) });

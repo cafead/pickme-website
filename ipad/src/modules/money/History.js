@@ -11,7 +11,7 @@ import { CASH, NUM, exact, movesOf, noteOf, unbilledPath } from './data';
 import EntrySheet from './Entry';
 import { MoveRow } from './Moves';
 
-const KINDS = [['all', 'All'], ['exp', 'Expenses'], ['dep', 'Deposits'], ['hand', 'To you'], ['count', 'Cash counts']];
+const KINDS = [['all', 'All'], ['exp', 'Expenses'], ['dep', 'Deposits'], ['hand', 'To you'], ['back', 'Given back'], ['count', 'Cash counts']];
 const real = (list) => list.filter((m) => !m.off && !m.still);
 const cell = (v) => `"${String(v === undefined || v === null ? '' : v).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
 // For a spreadsheet: one line for each movement, amounts as plain numbers (money out below zero).
@@ -21,7 +21,7 @@ function Totals({ list, sum }) {
   const of = (kind, f = () => true) => real(list).filter((m) => m.kind === kind && f(m)).reduce((n, m) => n - m.amount, 0);
   // What left the drawer is what was written down; what she says she got stands beside it when it differs.
   const got = real(list).filter((m) => m.kind === 'hand').reduce((n, m) => n + (m.row && m.row.got ? m.row.got.amount : -m.amount), 0);
-  const lines = [['Expenses in cash', of('exp', (m) => !m.row || m.row.method === 'cash')], ['Expenses paid online', of('exp', (m) => m.row && m.row.method !== 'cash')], ['To the community bank', of('dep')], ['To you', of('hand')]];
+  const lines = [['Expenses in cash', of('exp', (m) => !m.row || m.row.method === 'cash')], ['Expenses paid online', of('exp', (m) => m.row && m.row.method !== 'cash')], ['To the community bank', of('dep')], ['To you', of('hand')], ['Given back to customers', of('back')]];
   return (
     <Section title="Altogether">
       {sum ? <><Line2 name="Came in as cash" value={exact(sum.cash)} /><Line2 name="Came in online" value={exact(sum.online)} /></> : null}
@@ -35,8 +35,8 @@ const Line2 = ({ name, value }) => <View style={{ flexDirection: 'row', gap: S.m
 export default function History({ params = {}, push, back }) {
   const [days, setDays] = useState(30); const [kind, setKind] = useState(params.kind || 'all'); const [q, setQ] = useState(''); const [gone, setGone] = useState(true); const [move, setMove] = useState(null);
   const to = today(); const from = addDays(to, 1 - days); const range = `?from=${from}&to=${to}`;
-  const exp = useLive(`/api/desk/expenses${range}`, 120); const dep = useLive(`/api/desk/deposits${range}`, 120); const hand = useLive(`/api/desk/handovers${range}`, 120); const cash = useLive(CASH, 120); const sales = useLive(`/api/desk/bills-summary${range}`, 300); const loose = useLive(unbilledPath(from, to), 300).data;
-  const all = useMemo(() => movesOf({ expenses: exp.data ? exp.data.rows : [], deposits: dep.data ? dep.data.rows : [], handovers: hand.data ? hand.data.rows : [], cash: cash.data ? [cash.data.open, ...cash.data.last].filter((s) => s && dayOf(s.openedAt) >= from) : [] }), [exp.data, dep.data, hand.data, cash.data, from]);
+  const exp = useLive(`/api/desk/expenses${range}`, 120); const dep = useLive(`/api/desk/deposits${range}`, 120); const hand = useLive(`/api/desk/handovers${range}`, 120); const given = useLive(`/api/desk/money-back${range}`, 120); const cash = useLive(CASH, 120); const sales = useLive(`/api/desk/bills-summary${range}`, 300); const loose = useLive(unbilledPath(from, to), 300).data;
+  const all = useMemo(() => movesOf({ expenses: exp.data ? exp.data.rows : [], deposits: dep.data ? dep.data.rows : [], handovers: hand.data ? hand.data.rows : [], back: given.data ? given.data.rows : [], cash: cash.data ? [cash.data.open, ...cash.data.last].filter((s) => s && dayOf(s.openedAt) >= from) : [] }), [exp.data, dep.data, hand.data, given.data, cash.data, from]);
   const words = q.trim().toLowerCase();
   const list = all.filter((m) => (kind === 'all' || m.kind === kind) && (gone || !m.off) && (!words || `${m.title} ${m.sub} ${Math.abs(m.amount)} ${exact(Math.abs(m.amount))} ${m.tag ? m.tag[0] : ''}`.replace(/\u00a0/g, ' ').toLowerCase().includes(words)));
   const at = {}; list.forEach((m) => { const d = m.day || dayOf(m.at); (at[d] = at[d] || []).push(m); });
@@ -44,13 +44,15 @@ export default function History({ params = {}, push, back }) {
   const byDay = {}; ((sales.data && sales.data.days) || []).forEach((d) => { byDay[d.day] = { ...d }; });
   // Paid orders that never got a bill came in as well.
   const extra = { cash: 0, online: 0 }; ((loose && loose.rows) || []).forEach((o) => { const k = o.counted === 'bank' ? 'online' : 'cash'; extra[k] += o.total; const d = byDay[o.day] || (byDay[o.day] = { cash: 0, online: 0 }); d[k] += o.total; });
+  // So did the money that was given back later: it stands here when it came, and as given back when it went.
+  ((given.data && given.data.rows) || []).forEach((r) => { if (r.paidDay < from) return; extra[r.was] += r.amount; const d = byDay[r.paidDay] || (byDay[r.paidDay] = { cash: 0, online: 0 }); d[r.was] += r.amount; });
   const outOf = {}; real(all).forEach((m) => { const d = dayOf(m.at); outOf[d] = (outOf[d] || 0) - m.amount; });
   const bars = Array.from({ length: days }, (_, i) => addDays(from, i)).map((d) => ({ key: d, value: outOf[d] || 0, label: ' ', name: dayName(d), what: 'Went out' }));
-  const all4 = { data: exp.data && dep.data && hand.data && cash.data ? {} : null, error: exp.error || dep.error || hand.error || cash.error, offline: exp.offline || dep.offline, reload: () => Promise.all([exp.reload(), dep.reload(), hand.reload(), cash.reload()]) };
+  const all4 = { data: exp.data && dep.data && hand.data && given.data && cash.data ? {} : null, error: exp.error || dep.error || hand.error || given.error || cash.error, offline: exp.offline || dep.offline, reload: () => Promise.all([exp.reload(), dep.reload(), hand.reload(), given.reload(), cash.reload()]) };
   const share = () => act(() => shareFile(`\uFEFF${csv(list)}`, `pick-me-money-${from}-to-${to}.csv`, 'text/csv'));
   const full = [exp, dep, hand].some((x) => x.data && x.data.rows.length >= 400);
   return (
-    <Screen title="All money movements" note={`${dayName(from)} until today`} back={back} live={[exp, dep, hand, cash, sales]} actions={<><Btn icon={I.Share} title="Share as a table" onPress={share} disabled={!list.length} testID="history-csv" /></>} testID="history">
+    <Screen title="All money movements" note={`${dayName(from)} until today`} back={back} live={[exp, dep, hand, given, cash, sales]} actions={<><Btn icon={I.Share} title="Share as a table" onPress={share} disabled={!list.length} testID="history-csv" /></>} testID="history">
       <Columns share={1.7}
         left={(
           <>

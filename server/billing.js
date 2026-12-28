@@ -396,7 +396,8 @@ module.exports = function billing(x) {
   }
   // The bill says how the money came; the order keeps it when the bill goes. What the rider took, or what was paid on the website, is there already.
   function noteWay(o, b) {
-    if ((o.payment && o.payment.collected) || b.paidVia === 'online') return;
+    if (o.payment && o.payment.collected) { delete o.payment.collected.old; return; }
+    if (b.paidVia === 'online') return;
     o.payment = Object.assign({}, o.payment, { collected: { method: wayOf(b.payment), amount: b.total, at: b.paidAt || b.at, by: b.paidBy || b.by, atCounter: true } });
   }
   const wayOf = (payment) => (['cash', 'esewa'].find((v) => String(payment || '').toLowerCase().includes(v)) || (/fone/i.test(payment || '') ? 'fonepay' : String(payment || '').toLowerCase()));
@@ -444,7 +445,8 @@ module.exports = function billing(x) {
       if (!b || b.orderId !== o.id) continue;
       if (b.cancelled) {
         delete o.billNo; freed += 1;
-        if (o.paid && !b.unpaid && o.status !== 'cancelled') noteWay(o, b);
+        // `old`: the open drawer never counted this cash, so the update does not put it in by itself (server/cafe.js).
+        if (o.paid && !b.unpaid && o.status !== 'cancelled' && !(o.payment && o.payment.collected)) { noteWay(o, b); if (o.payment.collected) o.payment.collected.old = true; }
         (o.log = o.log || []).push({ at: new Date().toISOString(), by: 'system', what: `Bill ${b.no} was cancelled, a new bill can be made` });
       } else if (b.unpaid && o.status === 'cancelled') { await orderCancelled(o, 'system'); dropped += 1; }
     }

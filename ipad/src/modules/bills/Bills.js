@@ -92,7 +92,7 @@ function List({ d, alone, q, setQ, f, setF, on, onPick, onClear }) {
       </ScrollView>
       {groups.length ? groups.map((g) => (
         <View key={g.name} style={{ gap: S.xs }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: S.xs }}><Txt t="small" c="soft" style={{ fontWeight: '600' }} accessibilityRole="header">{g.name}</Txt><Txt t="small" c="faint" style={{ fontVariant: ['tabular-nums'] }}>{countOf(g.rows)}, {rs(taken(g.rows, d.date))}</Txt></View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: S.xs }}><Txt t="small" c="soft" style={{ fontWeight: '600' }} accessibilityRole="header">{g.name}</Txt><Txt t="small" c="faint" style={{ fontVariant: ['tabular-nums'] }}>{countOf(g.rows, d.date)}, {rs(taken(g.rows, d.date))}</Txt></View>
           <View style={{ backgroundColor: C.card, borderRadius: R.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: 'hidden' }}>{g.rows.map((b, i) => <BillRow key={b.id} b={b} day={d.date} on={b.id === on} last={i === g.rows.length - 1} onPress={() => onPick(b.id)} />)}</View>
         </View>
       )) : <Empty icon={I.Search} title="Nothing found that day" text="Try fewer letters, or another day." action="Show all bills" onAction={onClear} />}

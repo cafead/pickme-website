@@ -7,7 +7,7 @@ import { Pill, Row, Txt } from '../../ui';
 import I from './icons';
 import { NUM, signed } from './data';
 
-const TONE = { exp: 'gold', dep: 'blue', hand: 'ok', count: 'gold' };
+const TONE = { exp: 'gold', dep: 'blue', hand: 'ok', back: 'warn', count: 'gold' };
 // A count made after midnight stands with the day of its drawer, so it says its own day.
 const whenOf = (m) => (m.day && m.day !== dayOf(m.at) ? `${time(m.at)}, ${adLabel(dayOf(m.at))}` : time(m.at));
 const CHEVRON = 30; // rows that do not open keep their amount in line with the others
