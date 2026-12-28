@@ -6,7 +6,7 @@ import { Btn, Empty, IconBtn, Press, Txt, Icons as I } from '../../ui';
 import { tap } from './link';
 
 const ICON = { image: I.Image, text: I.Type, qr: I.QrCode, glass: I.Sparkles, logo: I.Star, icon: I.Heart, line: I.Minus };
-function One({ l, on, inside }) {
+function One({ l, on, alone, inside }) {
   const C = useC();
   const Icon = ICON[l.type] || I.Box;
   return (
@@ -18,7 +18,7 @@ function One({ l, on, inside }) {
         <IconBtn size={17} icon={l.locked ? I.Lock : I.Pin} label={l.locked ? `Unlock ${l.name}` : `Lock ${l.name} in its place`} on={l.locked} onPress={() => tap('lock', l.id)} style={{ width: 40 }} />
         <IconBtn size={17} icon={l.hidden ? I.EyeOff : I.Eye} label={l.hidden ? `Show ${l.name}` : `Hide ${l.name}`} onPress={() => tap('hide', [l.id])} style={{ width: 40 }} />
       </View>
-      {on ? (
+      {on && alone ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingBottom: S.xs }}>
           <IconBtn size={18} icon={I.ArrowUp} label="One step up" onPress={() => tap('order', l.id, 'up')} /><IconBtn size={18} icon={I.ArrowDown} label="One step down" onPress={() => tap('order', l.id, 'down')} />
           <IconBtn size={18} icon={I.Copy} label="Make a copy" onPress={() => tap('copyItem', l.id)} /><IconBtn size={18} icon={I.Trash2} color={C.bad} label={`Delete ${l.name}`} onPress={() => tap('remove', l.id)} />
@@ -28,21 +28,23 @@ function One({ l, on, inside }) {
   );
 }
 export function Layers({ state }) {
+  const C = useC();
   const out = [], done = new Set();
+  const alone = state.sels.length < 2; // several chosen: what can be done with all of them is in Settings
   const chosen = (l) => state.sel === l.id || state.sels.includes(l.id);
   state.layers.forEach((l) => {
     const block = l.group === 'frame' ? 'frame' : l.gid;
-    if (!block) { out.push(<One key={l.id} l={l} on={chosen(l)} />); return; }
+    if (!block) { out.push(<One key={l.id} l={l} on={chosen(l)} alone={alone} />); return; }
     if (done.has(block)) return;
     done.add(block);
     const all = state.layers.filter((x) => (block === 'frame' ? x.group === 'frame' : x.gid === block)), gone = all.every((x) => x.hidden);
     out.push(
       <View key={block} style={{ gap: S.xxs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Press still onPress={() => tap('block', block)} label={`${block === 'frame' ? 'Frame' : 'Block'}, ${all.length} items`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 48, paddingLeft: S.sm }}><I.Layers size={18} /><Txt t="small" style={{ fontWeight: '600' }}>{block === 'frame' ? 'Frame around the reel' : 'Block'}</Txt><Txt t="tiny" c="faint">{all.length} items</Txt></Press>
+          <Press still onPress={() => tap('block', block)} label={`${block === 'frame' ? 'Frame' : 'Block'}, ${all.length} items`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 48, paddingLeft: S.sm }}><I.Layers size={18} color={C.faint} /><Txt t="small" style={{ fontWeight: '600' }}>{block === 'frame' ? 'Frame around the reel' : 'Block'}</Txt><Txt t="tiny" c="faint">{all.length} items</Txt></Press>
           {block === 'frame' ? <Btn small kind="bad" title="Remove" onPress={() => { tap('unframe'); }} /> : <IconBtn size={17} icon={gone ? I.EyeOff : I.Eye} label={gone ? 'Show the block' : 'Hide the block'} onPress={() => tap('hide', all.map((x) => x.id))} style={{ width: 40 }} />}
         </View>
-        {block === 'frame' ? null : all.map((x) => <One key={x.id} l={x} on={chosen(x)} inside />)}
+        {block === 'frame' ? null : all.map((x) => <One key={x.id} l={x} on={chosen(x)} alone={alone} inside />)}
       </View>,
     );
   });

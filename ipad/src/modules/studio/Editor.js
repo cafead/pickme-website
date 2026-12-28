@@ -89,8 +89,8 @@ export function Editor({ state, sizes, width, height, tool, setTool, onBack, onB
   useEffect(() => { if (!key) return; setSide((s) => (s === 'join' ? 'set' : s)); if (!wide) setTool((t) => (t === '' || t === 'join' ? 'set' : t)); }, [key, wide, setTool]);
   const openJoin = (i) => { setJoin(i); if (wide) setSide('join'); else setTool('join'); };
   const tools = TOOLS.filter((t) => !t[3] || state.reel);
-  const flat = wide ? 0 : Math.max(62, Math.min(76, (width - S.lg) / (tools.length + 2))); // all of them in sight on a narrow screen
-  const rail = tools.map(([id, name, icon]) => <Tool key={id} id={id} name={name} icon={icon} on={tool === id} onPress={() => go(id)} flat={flat} />);
+  const flat = wide ? 0 : Math.max(56, Math.min(76, (width - S.lg) / (tools.length + 2))); // all of them in sight on a narrow screen
+  const rail = tools.map(([id, name, icon]) => <Tool key={id} id={id} name={flat && flat < 62 && id === 'claude' ? 'Claude' : name} icon={icon} on={tool === id} onPress={() => go(id)} flat={flat} />);
   const body = (id) => (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView key={id === 'set' ? `set${key}` : id} style={{ flex: 1 }} contentContainerStyle={{ padding: S.lg, paddingTop: S.sm, gap: S.md, paddingBottom: S.xxl + inset.bottom }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" testID={`panel-${id}`}><Panel id={id} state={state} join={join} onJoinEnd={() => (wide ? setSide('set') : setTool(''))} /></ScrollView>
