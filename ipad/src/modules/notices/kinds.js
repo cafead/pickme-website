@@ -44,4 +44,4 @@ export function open(go, to) {
   go(part, there ? page : 'main', there && params ? { ...params, at: Date.now() } : undefined);
 }
 // The server writes for the staff phones; here the app's own words are used.
-export const plain = (t) => String(t || '').replace(/acknowledged/gi, (w) => (w[0] === 'A' ? 'Received' : 'received')).replace(/\bdriver\b/g, 'rider').replace(/\bDriver\b/g, 'Rider').replace(/Rs\. ?/g, 'Rs ').replace(/ · /g, ', ').replace(/\bNOT\b/g, 'not').replace(/\bSHORT\b/g, 'short').replace(/\bCANCELLED\b/g, 'cancelled').replace(/ — |—/g, ', ');
+export const plain = (t) => String(t || '').replace(/acknowledged/gi, (w) => (w[0] === 'A' ? 'Received' : 'received')).replace(/\bdriver\b/g, 'rider').replace(/\bDriver\b/g, 'Rider').replace(/Rs\.? ?(?=\d)/g, 'Rs\u00a0').replace(/ · /g, ', ').replace(/\bNOT\b/g, 'not').replace(/\bSHORT\b/g, 'short').replace(/\bCANCELLED\b/g, 'cancelled').replace(/ — |—/g, ', ');

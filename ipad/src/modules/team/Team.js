@@ -58,6 +58,7 @@ function PersonRow({ p, on, last, onPress }) {
 
 /* ---------- discounts above what staff may give ---------- */
 function Asks() {
+  const narrow = useNav().width < 640; // the two answers go under the words
   const { live, list } = useAsks();
   if (!list.length) return null;
   const answer = (a, ok) => act(async () => {
@@ -66,9 +67,15 @@ function Asks() {
   }, ok ? 'Approved. The bill can be saved at the counter.' : 'Refused');
   return (
     <Section title="Asking for your yes" note="A discount above what staff may give. A request lasts 30 minutes." right={<Badge n={list.length} tone="bad" />} gap={S.xs} testID="asks">
-      {live.data ? list.map((a, i) => (
-        <Row key={a.id} icon={I.Percent} tone="bad" lines={3} last={i === list.length - 1} title={`${a.by} asks for ${a.percent}% off: ${rs(a.amount)} of ${rs(a.total)}`} sub={[a.what, ago(new Date(a.at).toISOString())].filter(Boolean).join(', ')}
-          right={<View style={{ flexDirection: 'row', gap: S.sm }}><Btn title="Refuse" onPress={() => answer(a, false)} testID="refuse" /><Btn title="Approve" icon={I.Check} onPress={() => answer(a, true)} testID="approve" /></View>} />)) : null}
+      {live.data ? list.map((a, i) => {
+        const answers = <View style={{ flexDirection: 'row', gap: S.sm }}><Btn title="Refuse" onPress={() => answer(a, false)} testID="refuse" /><Btn title="Approve" icon={I.Check} onPress={() => answer(a, true)} testID="approve" /></View>;
+        return (
+          <View key={a.id}>
+            <Row icon={I.Percent} tone="bad" lines={3} last={narrow || i === list.length - 1} title={`${a.by} asks for ${a.percent}% off: ${rs(a.amount)} of ${rs(a.total)}`} sub={[a.what, ago(new Date(a.at).toISOString())].filter(Boolean).join(', ')} right={narrow ? null : answers} />
+            {narrow ? answers : null}
+          </View>
+        );
+      }) : null}
     </Section>
   );
 }

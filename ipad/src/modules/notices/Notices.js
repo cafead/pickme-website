@@ -36,7 +36,7 @@ export default function Notices() {
 function Notice({ n, isNew, last, onPress }) {
   const C = useC();
   const body = plain(n.body);
-  return <Row icon={n.about.icon} tone={n.about.tone} title={plain(n.title)} sub={`${body ? `${body}${/[.!?]$/.test(body) ? '' : '.'} ` : ''}${isNew ? ago(n.at) : time(n.at)}`} lines={3} last={last} onPress={onPress} testID={`notice-${n.kind}`}
+  return <Row icon={n.about.icon} tone={n.about.tone} title={plain(n.title)} sub={[isNew ? ago(n.at) : time(n.at), body].filter(Boolean).join('. ')} lines={3} last={last} onPress={onPress} testID={`notice-${n.kind}`}
     right={isNew ? <View accessibilityLabel="New" style={{ width: S.sm, height: S.sm, borderRadius: R.pill, backgroundColor: C.bad }} /> : null} />;
 }
 // The ids that were new in this visit. Seen by the server as soon as they are on her screen.

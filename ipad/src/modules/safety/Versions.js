@@ -5,12 +5,13 @@ import { S } from '../../core/theme';
 import { get } from '../../core/api';
 import { refresh, useLive } from '../../core/live';
 import { saveContent } from '../../core/content';
-import { ago, plural, t12 } from '../../core/format';
+import { adLabel, ago, dayOf, plural, t12, time } from '../../core/format';
 import { useNav } from '../../nav/context';
 import { act, ask, Btn, Columns, Empty, Icons as I, Line, Load, Pill, Row, Screen, SearchBox, Section, toast, Txt } from '../../ui';
 import { HISTORY, short, stamp, useWho } from './data';
+import { DAY } from './words';
 
-const nice = (s) => String(s || '').replace(/ › /g, ', ').replace(/^./, (c) => c.toUpperCase());
+const nice = (s) => String(s || '').replace(/ › /g, ', ').replace(DAY, (_, d) => adLabel(d)).replace(/^./, (c) => c.toUpperCase());
 // The server writes raw values: true, "07:00". She reads On and 7:00 AM.
 const value = (s) => s.split(' → ').map((x) => (x === 'true' ? 'On' : x === 'false' ? 'Off' : /^"\d\d:\d\d"$/.test(x) ? t12(x.slice(1, -1)) : x === '""' ? 'Empty' : x.replace(/^"(.*)"$/s, '$1'))).join(' → ');
 // A version's own note, else its first change in words.
@@ -67,7 +68,7 @@ function Detail({ v, all, who, done }) {
     if (!await ask('Put this version on the website?', `The menu, prices, texts and photos become as they were ${stamp(v.at)}. ${plural(later.length, 'later save')} no longer ${later.length === 1 ? 'counts' : 'count'}. Orders, bills and customers are not touched. Today's website stays in the list, so you can come back to it.`, 'Put it on the website', { bad: false, no: 'Leave it' })) return;
     const old = await act(() => get(`${HISTORY}/${v.id}`));
     if (!old) return;
-    const r = await act(() => saveContent((c) => ({ ...old, _rev: c._rev }), `restored the version from ${stamp(v.at)}`));
+    const r = await act(() => saveContent((c) => ({ ...old, _rev: c._rev }), `Went back to ${adLabel(dayOf(v.at))}, ${time(v.at)}`));
     if (r) { await refresh(HISTORY); toast(`The website is back to ${stamp(v.at)}`); done(); }
   };
   return (

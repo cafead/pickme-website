@@ -89,7 +89,7 @@ function EverybodyOut({ open, me, onClose }) {
     if (!password) { setFault('Type your password first.'); return; }
     if (!await ask('Sign everybody out now?', BEFORE, 'Sign everybody out', { no: 'Not now' })) return;
     setBusy(true);
-    try { await signOutEverywhere({ username, password, signIn: me.signIn }); close(); toast('Everybody is signed out, except this iPad'); } catch (e) { setFault(e.message); } finally { setBusy(false); }
+    try { await signOutEverywhere({ username, password, signIn: me.signIn }); close(); toast('Everybody is signed out, except this iPad'); } catch (e) { setFault(e.status === 401 && !me.second ? 'That is not the right password. Try it again.' : e.message); } finally { setBusy(false); }
   };
   return (
     <Sheet open={open} onClose={close} title="Sign everybody out" action="Sign out" onAction={go} busy={busy}>

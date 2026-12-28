@@ -1,4 +1,4 @@
-import { rs } from '../../core/format';
+import { adLabel, rs } from '../../core/format';
 
 // The server's short names for what happened, in plain words. [text, filter, bad?]; {} takes the thing it was about.
 export const FILTERS = [['', 'Everything'], ['money', 'Money'], ['orders', 'Orders'], ['web', 'Website'], ['team', 'Team'], ['sign', 'Sign-ins'], ['other', 'The rest']];
@@ -15,10 +15,12 @@ const W = {
   'table-booked': ['A table was booked {}', 'orders'], 'bookings-deleted': ['Deleted a booking {}', 'orders', 1], 'bookings-restored': ['Brought back a booking {}', 'orders'], 'tab-moved': ['Moved an open order {}', 'orders'], 'tab-merged': ['Joined two open orders {}', 'orders'], 'tab-dropped': ['Deleted an open order {}', 'orders', 1], 'sold-out': ['Marked sold out: {}', 'orders'], 'back-in': ['Back on the menu: {}', 'orders'], stock: ['Counted {}', 'orders'], 'counter-item-added': ['Added a counter item {}', 'orders'], 'counter-item-photo': ['Gave a counter item a photo {}', 'orders'],
   'website-saved': ['Saved the website', 'web'], 'review-sent': ['A guest wrote a review', 'web'], 'reviews-deleted': ['Deleted a review {}', 'web', 1], 'reviews-restored': ['Brought back a review {}', 'web'], 'messages-deleted': ['Deleted a message {}', 'web', 1], 'messages-restored': ['Brought back a message {}', 'web'], offer: ['Sent an offer to customers {}', 'web'], 'sms-test': ['Sent a test SMS', 'web'],
   'paper-menu-picture-saved': ['Saved a picture of the paper menu', 'web'], 'paper-menu-picture-deleted': ['Deleted a picture of the paper menu', 'web', 1],
-  'backup-downloaded': ['Made a backup file', 'web'], 'website-backup-downloaded': ['Made a backup file of the website', 'web'], 'full-backup-downloaded': ['Made a full backup file', 'web'], 'auto-backup-saved': ['The nightly backup was kept {}', 'web'], 'auto-backup-emailed': ['The backup was kept and emailed {}', 'web'], 'backup-restored': ['Put a backup back {}', 'web'],
+  'backup-downloaded': ['Made a backup file', 'web'], 'website-backup-downloaded': ['Made a backup file of the website', 'web'], 'full-backup-downloaded': ['Made a full backup file', 'web'], 'auto-backup-saved': ['Kept the nightly backup {}', 'web'], 'auto-backup-emailed': ['Kept and emailed the backup {}', 'web'], 'backup-restored': ['Put back the backup of {}', 'web'],
   'account-created': ['A customer made an account', 'other'], 'account-deleted': ['A customer deleted the account', 'other'], 'customer-changed': ['Changed a customer', 'other'], 'customer-deleted': ['Deleted a customer account', 'other', 1], 'customer-phone-confirmed': ['Confirmed a customer\'s phone', 'other'],
+  'points-earn': ['Points for {}', 'other'], 'points-spend': ['Points used by {}', 'other'], 'points-adjust': ['Changed the points of {}', 'other'], 'points-birthday': ['Birthday points for {}', 'other'], 'points-referral': ['Points for a friend brought by {}', 'other'], 'points-refund': ['Points given back to {}', 'other'], 'points-reverse': ['Points taken back from {}', 'other'], 'points-cashback': ['Points from the wheel for {}', 'other'], 'points-closed': ['Points ended with the account {}', 'other'], 'referral-taken': ['Took back referral points: {}', 'other', 1],
   spin: ['A customer turned the wheel {}', 'other'], spin2: ['A customer turned the wheel {}', 'other'], 'spin2-cafe': ['A guest turned the wheel at the cafe {}', 'other'], 'spin-settings': ['Changed the wheel', 'other'], 'ipad-feature-asked': ['Asked for: {}', 'other'], 'ipad-bug-reported': ['Reported in the iPad app: {}', 'other'],
 };
+export const DAY = /(\d{4}-\d\d-\d\d)(T[\d:.]+Z)?/g; // a raw date from the server
 // Notes in brackets belong to the action itself: "website-saved (Menu prices)".
 export function words({ action = '', ref = '' }) {
   const m = /^([\w-]+)(?: (.*))?$/s.exec(action) || [null, action, ''];
@@ -28,5 +30,5 @@ export function words({ action = '', ref = '' }) {
   if (!known) { const text = name.replace(/-/g, ' '); return { text: `${text.charAt(0).toUpperCase()}${text.slice(1)}${about ? `: ${about}` : ''}`, kind: /^(studio|walk|garden|letter)/.test(name) ? 'web' : 'other', bad: /deleted|removed/.test(name) }; }
   const [say, kind, bad] = known;
   const text = say.includes('{}') ? say.replace(/:? ?\{\}/, (x) => (about ? x.replace('{}', about) : '')) : name === 'website-saved' && about ? `${say}: ${about}` : say;
-  return { text: text.replace(/  +/g, ' ').replace(/Rs (\d{4,})/g, (_, n) => rs(n)).trim(), kind, bad: Boolean(bad) };
+  return { text: text.replace(/  +/g, ' ').replace(/Rs (\d{4,})/g, (_, n) => rs(n)).replace(/\bauto-(\d{4}-\d\d-\d\d)\.zip/, 'of $1').replace(DAY, (_, d) => adLabel(d)).trim(), kind, bad: Boolean(bad) };
 }

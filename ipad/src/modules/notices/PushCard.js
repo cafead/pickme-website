@@ -27,8 +27,8 @@ export default function PushCard({ folded }) {
   useEffect(() => { look().catch(() => {}); }, []);
   if (!st.loaded) return null;
   if (st.on && st.allowed === 'yes') {
-    if (folded) return <><Section gap={S.xs}><Row icon={I.Bell} tone={st.problem ? 'warn' : 'ok'} title="This iPad rings" sub={st.problem || said(st.mute)} last onPress={() => setOpen(true)} /></Section><Sheet open={open} onClose={() => setOpen(false)} title="This iPad rings"><Choices st={st} /></Sheet></>;
-    return <Section title="This iPad rings" note="Also when the app is closed" testID="push-on"><Choices st={st} /></Section>;
+    if (folded) return <><Section gap={S.xs}><Row icon={I.Bell} tone={st.problem ? 'warn' : 'ok'} title={st.problem ? 'This iPad does not ring yet' : 'This iPad rings'} sub={st.problem || said(st.mute)} last onPress={() => setOpen(true)} /></Section><Sheet open={open} onClose={() => setOpen(false)} title="This iPad rings"><Choices st={st} /></Sheet></>;
+    return <Section title={st.problem ? 'This iPad does not ring yet' : 'This iPad rings'} note={st.problem ? '' : 'Also when the app is closed'} testID="push-on"><Choices st={st} /></Section>;
   }
   return (
     <Section title="Ring on this iPad" testID="push-off">
