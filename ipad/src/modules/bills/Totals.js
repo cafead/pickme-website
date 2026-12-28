@@ -5,13 +5,13 @@ import { R, S, T, useC } from '../../core/theme';
 import { get } from '../../core/api';
 import { useLive } from '../../core/live';
 import { shareFile } from '../../core/out';
-import { addDays, adLabel, bsLabel, num, plural, rs, today, weekday } from '../../core/format';
+import { addDays, adLabel, bsLabel, num, plural, today, weekday } from '../../core/format';
 import { BS } from '../../core/bs';
 import { useNav } from '../../nav/context';
 import { act, Btn, Columns, Empty, Grid, Load, Press, Row, Screen, Section, Seg, Txt, Icons as I } from '../../ui';
 import { Bars, Count, DayBars, Split } from '../../charts';
 import Calendar from './Calendar';
-import { payColours } from './data';
+import { payColours, rs } from './data';
 
 const monthStart = (day) => { const b = BS.toBS(day); return b ? BS.toAD(b.y, b.m, 1) : `${day.slice(0, 8)}01`; };
 const SPANS = { week: (t) => [addDays(t, -6), t], month: (t) => [monthStart(t), t], before: (t) => { const last = addDays(monthStart(t), -1); return [monthStart(last), last]; } };
@@ -52,15 +52,15 @@ function Shown({ d, from, to, onDay }) {
   if (!s.count) return <Section><Empty icon={I.ChartColumn} title="No bills in these days" text="Choose other dates above." /></Section>;
   const days = {}; for (let x = from; x <= to; x = addDays(x, 1)) days[x] = { total: 0 };
   d.days.forEach((v) => { days[v.day] = { total: v.total }; });
-  const long = Object.keys(days).length > 45;
+  const count = Object.keys(days).length; const long = count > 45;
   const best = d.days.reduce((a, b) => (b.total > a.total ? b : a), d.days[0]);
-  const figures = [['In cash', rs(s.cash)], ['Online and card', rs(s.online)], ['Average a bill', rs(s.total / s.count)], ['Average a day', rs(s.total / d.days.length)], ['Discounts given', rs(s.discount)], ['Cancelled bills', num(s.cancelled)]];
+  const figures = [['In cash', rs(s.cash)], ['Online and card', rs(s.online)], ['Average a bill', rs(Math.round(s.total / s.count))], ['Average a day', rs(Math.round(s.total / d.days.length))], ['Discounts given', rs(s.discount)], ['Cancelled bills', num(s.cancelled)]];
   return (
     <Columns
       left={<>
         <Section title="Taken" note={`${plural(s.count, 'paid bill')} on ${plural(d.days.length, 'day')}`}>
-          <Count value={s.total} style={[T.hero, { color: C.ink }]} maxFontSizeMultiplier={1.3} />
-          {long ? <Months days={d.days} /> : <DayBars days={days} height={170} on={best.day} />}
+          <Count value={s.total} format={(v) => rs(Math.round(s.total) === v ? s.total : v)} style={[T.hero, { color: C.ink }]} maxFontSizeMultiplier={1.3} />
+          {long ? <Months days={d.days} /> : count > 14 ? <Bars height={170} on={best.day} name="Sales day by day" rows={Object.keys(days).map((x) => ({ key: x, value: days[x].total, label: String(Number(x.slice(8))), name: `${weekday(x)}, ${adLabel(x)}` }))} /> : <DayBars days={days} height={170} on={best.day} />}
           <Txt t="small" c="soft">Best day: {weekday(best.day)}, {adLabel(best.day)}, with {rs(best.total)}.</Txt>
         </Section>
         <Section title="Day by day"><Days list={d.days} onDay={onDay} /></Section>

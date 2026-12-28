@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { useNav } from '../../nav/context';
 import { IconBtn, Icons as I, Load, Press, Txt, act as run, toast } from '../../ui';
 import { cash, titleOf, totals } from './rules';
@@ -106,8 +106,8 @@ function Dock({ t, b, onPress }) {
   const { bottom } = useSafeAreaInsets();
   const last = b.lines.slice(-3).reverse().map((l) => `${l.qty}× ${l.name}`).join(', ');
   return (
-    <Press still onPress={onPress} label={`See the bill, ${t.count} items, ${cash(t.total)}`} testID="dock" style={{ position: 'absolute', left: S.lg, right: S.lg, bottom: Math.max(S.lg, bottom), minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: S.md, paddingHorizontal: S.lg, borderRadius: 18, backgroundColor: C.card, borderWidth: 1.5, borderColor: t.count ? C.gold : C.line, boxShadow: '0 6px 24px rgba(33,26,19,0.18)' }}>
-      <View style={{ minWidth: 34, height: 34, borderRadius: 17, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' }}><Txt t="strong" c="goldText">{t.count}</Txt></View>
+    <Press still onPress={onPress} label={`See the bill, ${t.count} items, ${cash(t.total)}`} testID="dock" style={{ position: 'absolute', left: S.lg, right: S.lg, bottom: Math.max(S.lg, bottom), minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: S.md, paddingHorizontal: S.lg, borderRadius: R.lg, backgroundColor: C.card, borderWidth: 1.5, borderColor: t.count ? C.gold : C.line, boxShadow: '0 6px 24px rgba(33,26,19,0.18)' }}>
+      <View style={{ minWidth: 34, height: 34, borderRadius: R.pill, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' }}><Txt t="strong" c="goldText">{t.count}</Txt></View>
       <Txt t="small" c="soft" style={{ flex: 1 }} numberOfLines={2}>{last || 'Tap a price to add it'}</Txt>
       <Txt t="figure">{cash(t.total)}</Txt>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="small" c="goldText" style={{ fontWeight: '600' }}>See the bill</Txt><I.ChevronUp size={18} color={C.goldText} /></View>

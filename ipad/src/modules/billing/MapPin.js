@@ -76,7 +76,7 @@ function Inside({ shop, start, onPick }) {
             {[[I.Plus, 'Closer', 1], [I.Minus, 'Further away', -1]].map(([Icon, label, n]) => <IconBtn key={label} icon={Icon} label={label} color={C.ink} disabled={n > 0 ? zoom >= HIGH : zoom <= LOW} onPress={() => setZoom((z) => z + n)} style={{ backgroundColor: C.card }} />)}
             <IconBtn icon={I.Coffee} label="Back to the cafe" color={C.ink} onPress={() => { setMid(cafe); setZoom(14); }} style={{ backgroundColor: C.card }} />
           </View>
-          <View style={{ position: 'absolute', left: 6, bottom: 4, backgroundColor: C.card, borderRadius: 4, paddingHorizontal: 5 }}><Txt t="tiny" c="soft">© OpenStreetMap contributors</Txt></View>
+          <View style={{ position: 'absolute', left: 6, bottom: 4, backgroundColor: C.card, borderRadius: R.xs, paddingHorizontal: S.xs }}><Txt t="tiny" c="soft">© OpenStreetMap contributors</Txt></View>
         </View>
       </GestureDetector>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, padding: S.lg, backgroundColor: C.card }}>

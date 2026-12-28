@@ -46,7 +46,7 @@ export function CustomerSheet({ open, shop, onClose }) {
   const used = Number(b.usePoints) || 0;
   const wrong = pointsFault(b);
   return (
-    <Sheet open={open} onClose={onClose} title="Customer">
+    <Sheet open={open} onClose={onClose} title="Customer" keeps>
       <Field label="Phone" value={b.phone} onChangeText={(v) => change({ phone: v })} keyboardType="phone-pad" maxLength={20} placeholder="98XXXXXXXX" hint={on ? 'With a phone number the bill earns Pick Me points.' : undefined} testID="phone" />
       {on && points ? (
         <View style={{ gap: S.sm }}>
@@ -74,7 +74,7 @@ export function DiscountSheet({ open, shop, onClose }) {
   const wheel = shop.wheel && shop.wheel.on && shop.wheel.rules === 'discount' && !b.orderId;
   const set = (next) => change({ dWheel: false, ...(b.dWheel ? { dReason: '' } : {}), ...next });
   return (
-    <Sheet open={open} onClose={onClose} title="Discount">
+    <Sheet open={open} onClose={onClose} title="Discount" keeps>
       <Seg value={b.dKind} onChange={(v) => set({ dKind: v, dValue: '' })} options={[['amount', 'Rupees off'], ['percent', '% off']]} />
       <Field label={b.dKind === 'percent' ? 'How many %' : 'How many rupees'} value={String(b.dValue)} onChangeText={(v) => set({ dValue: v.replace(/[^\d.]/g, '') })} keyboardType="decimal-pad" placeholder="0" error={b.dKind === 'percent' && Number(b.dValue) > 100 ? 'A discount cannot be more than 100%.' : ''} testID="discount-value" />
       <Chips value={b.dKind === 'percent' && !b.dWheel ? String(b.dValue) : ''} onChange={(v) => set({ dKind: 'percent', dValue: v })} options={['5', '10', '15', '20'].map((v) => [v, `${v}%`])} />

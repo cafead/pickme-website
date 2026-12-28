@@ -6,7 +6,7 @@ import { S } from '../../core/theme';
 import { post } from '../../core/api';
 import { whatsapp } from '../../core/out';
 import { choosePhoto } from '../../core/photo';
-import { dayName, dayOf, rs, time, today } from '../../core/format';
+import { dayName, dayOf, time, today } from '../../core/format';
 import { useNav } from '../../nav/context';
 import { act, Btn, Chips, Columns, Field, Load, Pic, Pill, Row, Section, Sheet, toast, Txt, Icons as I } from '../../ui';
 import Paper from './Paper';
@@ -14,7 +14,7 @@ import { Settle } from './Settle';
 import { billRows, cafeOf, rowsText } from './rows';
 import { asData } from './logo';
 import { pdfRows, printRows } from './print';
-import { again, payAt, person, placeOf, usePaper } from './data';
+import { again, payAt, person, placeOf, usePaper, rs } from './data';
 
 export const StatePill = ({ b, style = { alignSelf: 'center' } }) => <Pill style={style} {...(b.cancelled ? { tone: 'bad', text: 'Cancelled' } : b.unpaid ? { tone: 'warn', text: 'Not paid' } : { tone: 'ok', text: b.payment })} />;
 

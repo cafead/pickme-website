@@ -15,7 +15,7 @@ const useS = styles((C) => ({
   on: { backgroundColor: C.goldSoft, borderWidth: 1.5, borderColor: C.gold },
   part: { flex: 1, alignItems: 'center', justifyContent: 'center' }, less: { width: 44, alignItems: 'center', justifyContent: 'center' },
   num: { fontVariant: ['tabular-nums'] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 62, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  row: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 62, paddingVertical: S.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
 }));
 
 function PriceButton({ name, p, n, have }) {
@@ -57,7 +57,7 @@ function Sections({ list, at, onPick }) {
   return (
     <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: S.sm, paddingHorizontal: S.xl, paddingBottom: S.sm }} keyboardShouldPersistTaps="handled">
       {list.map((x) => { const on = x.id === at; return (
-        <Pressable key={x.id} onLayout={(e) => { spots.current[x.id] = e.nativeEvent.layout.x; }} onPress={() => pick(x.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ minHeight: 44, paddingHorizontal: S.lg, borderRadius: R.pill, justifyContent: 'center', backgroundColor: on ? C.goldSoft : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Pressable key={x.id} onLayout={(e) => { spots.current[x.id] = e.nativeEvent.layout.x; }} onPress={() => pick(x.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ minHeight: 44, paddingHorizontal: S.lg, borderRadius: R.pill, justifyContent: 'center', backgroundColor: on ? C.goldSoft : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line, flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           {x.id === OFTEN ? <I.Star size={15} color={on ? C.goldText : C.soft} /> : null}
           <Txt t="small" c={on ? 'goldText' : 'soft'} style={{ fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{x.name}</Txt>
         </Pressable>); })}

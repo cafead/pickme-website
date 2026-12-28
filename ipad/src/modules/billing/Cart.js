@@ -75,14 +75,14 @@ export default function Cart({ shop, order, act, onHide }) {
         {isDelivery ? <DeliveryBox b={b} shop={shop} act={act} /> : null}
         <View>
           <Row icon={I.User} title={b.name || (points && points.name) || 'Customer'} sub={customer || (pointsOn ? 'Phone for Pick Me points, name, PAN' : 'Phone, name, PAN')} onPress={act.customer} testID="customer" last={isDelivery} />
-          {isDelivery ? null : <Row icon={I.Percent} title="Discount" sub={b.dReason || (b.dKind === 'percent' && t.discount ? `${b.dValue}% off` : 'None')} value={t.discount ? `− ${cash(t.discount)}` : undefined} onPress={act.discount} last testID="discount" />}
+          {isDelivery ? null : <Row icon={I.Percent} title="Discount" sub={b.dReason || (b.dKind === 'percent' && t.discount ? `${b.dValue}% off` : t.discount ? 'No reason written' : 'None')} value={t.discount ? `− ${cash(t.discount)}` : undefined} onPress={act.discount} last testID="discount" />}
           {b.note ? <Txt t="small" c="soft">Note on the bill: {b.note}</Txt> : null}
         </View>
         {any && !b.paid ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
             {again && b.saved ? <Btn small icon={I.Move} title="Move to a table" onPress={act.move} testID="move" /> : null}
             {b.tabId && b.saved ? <Btn small kind="bad" icon={I.Trash2} title="Delete this order" onPress={act.remove} testID="delete" /> : null}
-            {(!b.tabId && !b.orderId) || (b.tabId && !b.saved) ? <Btn small kind="bad" icon={I.X} title="Clear" onPress={clear} testID="clear" /> : null}
+            {!b.sent && ((!b.tabId && !b.orderId) || (b.tabId && !b.saved)) ? <Btn small kind="bad" icon={I.X} title="Clear" onPress={clear} testID="clear" /> : null}
             {order ? <Btn small icon={I.ArrowUpRight} title="Open the order" onPress={act.openOrder} /> : null}
             {order && order.type === 'delivery' && order.status !== 'done' ? <Btn small icon={I.Link} title="Tracking link" onPress={act.link} /> : null}
             {order && order.status !== 'done' ? <Btn small kind="bad" icon={I.X} title="Cancel the order" onPress={act.cancelOrder} testID="cancel-order" /> : null}

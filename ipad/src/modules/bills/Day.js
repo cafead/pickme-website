@@ -2,10 +2,10 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { S, T, useC } from '../../core/theme';
-import { dayName, dayOf, lines, num, plural, rs, time } from '../../core/format';
+import { dayName, dayOf, lines, num, plural, time } from '../../core/format';
 import { act, Btn, Grid, Row, Section, Txt, Icons as I } from '../../ui';
 import { Count, Split } from '../../charts';
-import { again, byPart, numbersOf, payAt, payColours, taken, TYPE, typeOf, usePaper, WAITS } from './data';
+import { again, byPart, countsOn, numbersOf, payAt, payColours, taken, TYPE, typeOf, usePaper, WAITS, rs } from './data';
 import { reportRows } from './rows';
 import { pdfRows, printRows } from './print';
 import { usePaidIn } from './paidIn';
@@ -15,16 +15,17 @@ export function DayCard({ d }) {
   const C = useC();
   const paper = usePaper();
   const s = d.summary;
-  const kinds = ['dinein', 'pickup', 'delivery'].map((t) => [t, d.bills.filter((b) => !b.cancelled && typeOf(b) === t).length]).filter(([, n]) => n);
-  const parts = byPart(d.bills.filter((b) => !b.cancelled && !b.unpaid));
+  const good = [...d.bills.filter((b) => countsOn(b, d.date)), ...(d.older || [])]; // the bills this day's money is made of
+  const kinds = ['dinein', 'pickup', 'delivery'].map((t) => [t, good.filter((b) => typeOf(b) === t).length]).filter(([, n]) => n);
+  const parts = byPart(good.map((b) => ({ ...b, at: b.paidAt || b.at })));
   const small = [['Discounts', rs(s.discount), 'given'], ['Delivery fees', rs(s.deliveryFees), 'in the total'], ['Points used', num(s.pointsUsed), 'instead of money'], ['Cancelled', num(s.cancelled), s.cancelled ? rs(s.cancelledTotal) : 'none']];
   const rows = () => reportRows(d, paper.setup.data, paper.web.data);
   return (
-    <Section title={`Taken ${dayName(d.date) === 'Today' ? 'today' : dayName(d.date) === 'Yesterday' ? 'yesterday' : 'that day'}`} note={s.count ? `${plural(s.count, 'bill')} paid, numbers ${numbersOf(d).join(' to ')}` : 'No bill was paid'} testID="day-card">
-      <Count value={s.total} style={[T.hero, { color: C.ink }]} maxFontSizeMultiplier={1.3} />
+    <Section title={`Taken ${dayName(d.date) === 'Today' ? 'today' : dayName(d.date) === 'Yesterday' ? 'yesterday' : 'that day'}`} note={s.count ? `${plural(s.count, 'bill')} paid${numbersOf(d).length ? `, ${numbersOf(d).join(' to ')}` : ''}${(d.older || []).length ? `, ${d.older.length} of them made earlier` : ''}` : 'No bill was paid'} testID="day-card">
+      <Count value={s.total} format={(v) => rs(Math.round(s.total) === v ? s.total : v)} style={[T.hero, { color: C.ink }]} maxFontSizeMultiplier={1.3} />
       <Split parts={Object.entries(s.byPayment).map(([name, value]) => ({ name, value }))} order={payColours(Object.keys(s.byPayment))} />
-      {kinds.length ? <Txt t="small" c="soft">{kinds.map(([t, n]) => `${TYPE[t]} ${n}`).join(', ')}{parts.length > 1 ? `. ${parts.slice().reverse().map((p) => `${p.name} ${rs(taken(p.rows))}`).join(', ')}.` : '.'}</Txt> : null}
-      <Grid min={184} gap={S.md}>{[small.slice(0, 2), small.slice(2)].map((pair) => <View key={pair[0][0]} style={{ flexDirection: 'row', gap: S.md }}>{pair.map(([name, value, note]) => <View key={name} accessible style={{ flex: 1, gap: 1 }}><Txt t="small" c="soft" numberOfLines={1}>{name}</Txt><Txt t="head" c={name === 'Cancelled' && s.cancelled ? 'bad' : 'ink'} style={{ fontVariant: ['tabular-nums'] }}>{value}</Txt><Txt t="tiny" c="faint">{note}</Txt></View>)}</View>)}</Grid>
+      {kinds.length ? <Txt t="small" c="soft">{kinds.map(([t, n]) => `${TYPE[t]} ${n}`).join(', ')}{parts.length > 1 ? `. ${parts.slice().reverse().map((p) => `${p.name} ${rs(taken(p.rows, d.date))}`).join(', ')}.` : '.'}</Txt> : null}
+      <Grid min={184} gap={S.md}>{[small.slice(0, 2), small.slice(2)].map((pair) => <View key={pair[0][0]} style={{ flexDirection: 'row', gap: S.md }}>{pair.map(([name, value, note]) => <View key={name} accessible style={{ flex: 1, gap: S.xxs }}><Txt t="small" c="soft" numberOfLines={1}>{name}</Txt><Txt t="head" c={name === 'Cancelled' && s.cancelled ? 'bad' : 'ink'} style={{ fontVariant: ['tabular-nums'] }}>{value}</Txt><Txt t="tiny" c="faint">{note}</Txt></View>)}</View>)}</Grid>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
         <Btn icon={I.Printer} title="Print the day's report" disabled={!paper.ready} onPress={() => act(async () => { await printRows(rows(), paper.setup.data, { title: `Report ${d.date}` }); return true; })} testID="day-print" />
         <Btn kind="quiet" icon={I.Share} title="Share as a PDF" disabled={!paper.ready} onPress={() => act(async () => { await pdfRows(rows(), paper.setup.data, `Pick Me Cafe ${d.date}`); return true; })} testID="day-pdf" />

@@ -55,7 +55,7 @@ export default function Billing({ params, push, navigation }) {
   return (
     <Screen title="Billing" note={shop.tabs ? (tabs.length ? `${plural(tabs.length, 'open order')}, ${due ? `${cash(due)} to be paid` : 'all paid'}` : 'No open orders') : undefined} live={shop.lives}
       actions={<Btn kind="main" icon={I.Plus} title="New takeaway" onPress={() => start(startNew())} testID="new-takeaway" />}>
-      {going ? <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}><I.ShoppingBasket size={22} color={C.goldText} /><View style={{ flex: 1, minWidth: 180 }}><Txt t="strong">{titleOf(b)}, not finished</Txt><Txt t="small" c="soft" numberOfLines={1}>{lines(b.lines)}</Txt></View><Txt t="strong">{cash(t.total)}</Txt><Btn title="Clear" kind="quiet" onPress={clear} /><Btn title="Go on" onPress={till} testID="go-on" /></Card> : null}
+      {going ? <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}><I.ShoppingBasket size={22} color={C.goldText} /><View style={{ flex: 1, minWidth: 180 }}><Txt t="strong">{titleOf(b)}, not finished</Txt><Txt t="small" c="soft" numberOfLines={1}>{lines(b.lines)}</Txt></View><Txt t="strong">{cash(t.total)}</Txt>{b.sent ? null : <Btn title="Clear" kind="quiet" onPress={clear} />}<Btn title="Go on" onPress={till} testID="go-on" /></Card> : null}
       <Load of={shop.live} rows={4}>{() => (
         <>
           <Tables shop={shop} onTable={(n) => start(startTable(n, shop.tabs))} onLater={() => setSheet('later')} onDelivery={() => setSheet('delivery')} />
@@ -74,7 +74,7 @@ export default function Billing({ params, push, navigation }) {
 function Tables({ shop, onTable, onLater, onDelivery }) {
   const s = useS();
   const { width } = useNav();
-  const wide = width < 640 ? 150 : 100; // five tables beside each other, or rows of two or three: never one alone in a row
+  const wide = width < 640 ? 140 : 100; // five tables beside each other, or rows of two or three: never one alone in a row
   const n = Number(shop.setup.tables) || 5;
   return (
     <Section title="Tables">
@@ -101,7 +101,7 @@ function OpenRow({ t, last, onOpen, onPrint }) {
   const when = t.kind === 'later' && t.schedule && t.schedule.date !== today() ? dayName(t.schedule.date) : '';
   return (
     <View style={[s.row, last && { borderBottomWidth: 0 }]}>
-      <Press still onPress={onOpen} label={`Open ${tabName(t)}`} testID={`tab-${t.id}`} style={{ flex: 1, minHeight: 48, justifyContent: 'center', gap: 2 }}>
+      <Press still onPress={onOpen} label={`Open ${tabName(t)}`} testID={`tab-${t.id}`} style={{ flex: 1, minHeight: 48, justifyContent: 'center', gap: S.xxs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}><Txt t="strong">{tabName(t)}</Txt>{t.paid ? <Pill text="Paid" tone="ok" /> : known.paidRef ? <Pill text="Paid with Fonepay, save the bill" tone="ok" /> : known.sent ? <Pill text="Is the bill saved? Open it" tone="warn" /> : t.bill ? <Pill text={t.bill.stale ? 'Changed after its bill' : 'Bill printed'} tone={t.bill.stale ? 'warn' : 'gold'} /> : null}{old ? <Pill text="Open over 3 hours" tone="bad" /> : null}</View>
         <Txt t="small" c="soft" numberOfLines={2}>{lines(t.lines)}</Txt>
         <Txt t="tiny" c="faint">{[when, t.kind !== 'later' && t.kind !== 'delivery' ? t.name : t.phone, t.byName, ago(t.openedAt || t.at)].filter(Boolean).join(', ')}</Txt>
@@ -117,7 +117,7 @@ function OnlineRow({ o, last, push }) {
   const paid = o.paid ? 'paid' : o.billNo ? `bill ${o.billNo} waits for the payment` : 'not paid';
   return (
     <View style={[s.row, last && { borderBottomWidth: 0 }]}>
-      <Press still onPress={() => open()} label={`Bill of order ${o.id}`} testID={`order-${o.id}`} style={{ flex: 1, minHeight: 48, justifyContent: 'center', gap: 2 }}>
+      <Press still onPress={() => open()} label={`Bill of order ${o.id}`} testID={`order-${o.id}`} style={{ flex: 1, minHeight: 48, justifyContent: 'center', gap: S.xxs }}>
         <Txt t="strong">{o.type === 'dinein' && o.tableNo ? `Table ${o.tableNo}` : TYPE[o.type] || o.type}, {o.name || 'Guest'}</Txt>
         <Txt t="small" c="soft" numberOfLines={2}>{lines(o.lines)}</Txt>
         <Txt t="tiny" c="faint">{[o.id, STEP[o.status] || o.status, paid].join(', ')}</Txt>

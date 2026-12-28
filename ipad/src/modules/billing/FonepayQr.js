@@ -6,7 +6,7 @@ import { R, S, useC } from '../../core/theme';
 import { get, post } from '../../core/api';
 import { done as buzz } from '../../core/haptic';
 import { useNav } from '../../nav/context';
-import { Bone, Btn, Icons as I, Txt } from '../../ui';
+import { Bone, Btn, Icons as I, toast, Txt } from '../../ui';
 import { askPaid } from '../bills/paidIn';
 import { cash } from './rules';
 
@@ -53,19 +53,22 @@ export default function FonepayQr({ amount, purpose, billNo, size, onPaid, onFai
     return () => { on = false; clearInterval(beat); if (ref && !over) post(url(ref)).catch(() => {}); };
   }, [amount, purpose, billNo, turn]);
 
-  if (state === 'paid') return <View style={{ alignItems: 'center', gap: S.md, paddingVertical: S.xxxl }} testID="fp-paid"><I.CircleCheck size={96} color={C.ok} strokeWidth={1.6} /><Txt t="hero" c="ok">{cash(amount)}</Txt><Txt t="head">Paid. Fonepay confirmed it.</Txt><Txt c="soft">Saving the bill…</Txt></View>;
   const bad = { expired: 'This QR has run out.', failed: 'The payment did not go through.', mismatch: 'Fonepay shows a different amount. Do not hand over the order yet: check it in Money, Fonepay.' }[state];
+  // The owner may have looked at it in Money and said that it is right.
+  const again = async () => { const p = await askPaid(before.current); if (p) onPaid(p.ref); else toast('Fonepay still shows a different amount.', 'bad'); };
+  const px = bad ? size / 2 : size;
+  if (state === 'paid') return <View style={{ alignItems: 'center', gap: S.md, paddingVertical: S.xxxl }} testID="fp-paid"><I.CircleCheck size={96} color={C.ok} strokeWidth={1.6} /><Txt t="hero" c="ok">{cash(amount)}</Txt><Txt t="head">Paid. Fonepay confirmed it.</Txt><Txt c="soft">Saving the bill…</Txt></View>;
   return (
     <View style={{ alignItems: 'center', gap: S.md }}>
       <Txt c="soft">Fonepay, the amount is already in the QR</Txt>
       <Txt t="hero">{cash(amount)}</Txt>
-      {q ? <View style={{ backgroundColor: '#FFFFFF', padding: S.lg, borderRadius: R.lg, opacity: bad ? 0.25 : 1 }}><Image source={{ uri: q.qrPng }} style={{ width: size, height: size }} accessibilityLabel={`Fonepay QR for ${cash(amount)}`} testID="fp-qr" /></View> : <Bone w={size + 2 * S.lg} h={size + 2 * S.lg} r={R.lg} />}
+      {q ? <View style={{ backgroundColor: '#FFFFFF', padding: S.lg, borderRadius: R.lg, opacity: bad ? 0.25 : 1 }}><Image source={{ uri: q.qrPng }} style={{ width: px, height: px }} accessibilityLabel={`Fonepay QR for ${cash(amount)}`} testID="fp-qr" /></View> : <Bone w={size + 2 * S.lg} h={size + 2 * S.lg} r={R.lg} />}
       {bad ? <Txt t="strong" c="bad" center accessibilityRole="alert">{bad}</Txt> : <Txt c="soft">{q ? `Waiting for the payment, ${clock(left)}` : 'Making the QR…'}</Txt>}
       {bad ? null : <Txt t="small" c="faint" center>The bill is saved by itself when Fonepay confirms the money.</Txt>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: S.sm }}>
         {bad && state !== 'mismatch' ? <Btn kind="main" title="Make a new QR" onPress={() => setTurn((t) => t + 1)} testID="fp-new" /> : null}
         {state === 'mismatch' ? <Btn kind="main" title="Open Fonepay payments" onPress={() => go('money', 'fonepay')} testID="fp-check" /> : null}
-        {state === 'mismatch' ? <Btn title="Ask Fonepay again" onPress={() => setTurn((t) => t + 1)} /> : null}
+        {state === 'mismatch' ? <Btn title="Ask Fonepay again" onPress={again} testID="fp-again" /> : null}
         {onPrinted && state !== 'mismatch' ? <Btn title="Use the printed QR" onPress={onPrinted} testID="fp-printed" /> : null}
       </View>
     </View>

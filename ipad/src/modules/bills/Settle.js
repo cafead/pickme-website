@@ -1,21 +1,31 @@
 // The payment of a bill that waits, and the bill of an online order: one panel for each.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { get, post } from '../../core/api';
-import { newId, rs, time } from '../../core/format';
+import { newId, time } from '../../core/format';
 import { useNav } from '../../nav/context';
 import { ask, Btn, Load, Sheet, toast, Txt, Icons as I } from '../../ui';
 import Pay from './Pay';
 import Paper from './Paper';
-import { again, billPath, payAt, SETUP, usePaper } from './data';
+import { again, billPath, payAt, SETUP, usePaper, rs } from './data';
 import { billRows, cents } from './rows';
 import { refresh } from '../../core/live';
 import { usePaidIn } from './paidIn';
+import { asBill, comesTo } from '../billing/store';
+import { sameAsPrinted, setTerms } from '../billing/rules';
+
+const LOST = 'No answer from the cafe. Press again, it will not be saved twice.';
 
 export function Settle({ bill, onClose, onDone }) {
   const paper = usePaper();
   const { go } = useNav();
+  // A discount or points given in Billing after this bill was printed: that order makes a new bill, so it is paid there.
+  const inBilling = async (text, tab) => { onClose(); if (await ask('This order was changed after its bill was printed', `${text} Open it in Billing to take the payment.`, 'Open in Billing', { bad: false, no: 'Not now' })) go('billing', 'main', { tab }); again(bill.id); };
+  useEffect(() => {
+    if (!bill || !bill.tabId) return;
+    get('/api/desk/tabs').then((list) => { if (paper.web.data) setTerms(paper.web.data.loyalty); const t = list.find((v) => v.id === bill.tabId); if (t && !t.bill?.stale && t.bill && !sameAsPrinted(asBill(t), t.bill)) inBilling(`It comes to ${rs(comesTo(t))} now, the bill says ${rs(bill.total)}.`, t.id); }).catch(() => {});
+  }, [bill && bill.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const pay = async (how) => {
     const ready = (b) => { toast(`Bill ${b.no} is paid.`); again(b.id); onClose(); if (onDone) onDone(b); return null; };
     try {
@@ -26,8 +36,8 @@ export function Settle({ bill, onClose, onDone }) {
       if (now && !now.unpaid && !now.cancelled && (how.fonepayRef ? now.fonepay && now.fonepay.ref === how.fonepayRef : !e.status)) return ready(now);
       if (how.fonepayRef) { again(bill.id); return e; }
       // Items were added at the counter after the paper was printed: that order makes a new bill, so it is paid in Billing.
-      if (e.code === 'changed' && e.data && e.data.tab) { onClose(); if (await ask('This order was changed after its bill was printed', `${e.message} Open it in Billing to take the payment.`, 'Open in Billing', { bad: false, no: 'Not now' })) go('billing', 'main', { tab: e.data.tab.id }); again(bill.id); return e; }
-      toast(e.message, 'bad'); again(bill.id); return e;
+      if (e.code === 'changed' && e.data && e.data.tab) { await inBilling(e.message, e.data.tab.id); return e; }
+      toast(e.status ? e.message : LOST, 'bad'); again(bill.id); return e;
     }
   };
   return (
@@ -70,7 +80,7 @@ function Make({ o, setup, content, onClose, onMade }) {
     try {
       const b = await post('/api/desk/bills', { ref, ...rest, discount: { kind: 'amount', value: discount.value, reason: discount.reason }, ...more });
       toast(b.unpaid ? `Bill ${b.no} is made. It waits for the payment.` : `Bill ${b.no} is made.`); again(b.id); refresh(SETUP); onClose(); if (onMade) onMade(b.id); return null;
-    } catch (e) { if (!more.fonepayRef) toast(e.message, 'bad'); if (e.data && e.data.billNo) { again(); if (!more.fonepayRef) { onClose(); if (onMade) onMade(e.data.billNo); } } return e; }
+    } catch (e) { if (!more.fonepayRef) toast(e.status ? e.message : LOST, 'bad'); if (e.data && e.data.billNo) { again(); if (!more.fonepayRef) { onClose(); if (onMade) onMade(e.data.billNo); } } return e; }
   };
   if (paidIn || (paying && !isPaid(o))) return <><View style={{ alignItems: 'center' }}><Txt t="small" c="soft">{o.name || `Order ${o.id}`}</Txt><Txt t="hero">{rs(total)}</Txt></View><Pay total={total} setup={setup} content={content} purpose="bill" billRef={ref} keep={`order:${o.id}`} doneText="Mark as paid and save" onPaid={(how) => save(how)} />{paidIn ? null : <Btn kind="quiet" icon={I.ChevronLeft} title="Back to the bill" onPress={() => setPaying(false)} style={{ alignSelf: 'center' }} />}</>;
   return (

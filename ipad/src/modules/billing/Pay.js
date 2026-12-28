@@ -51,8 +51,11 @@ export default function Pay({ params, navigation }) {
     (async () => {
       if (!one && billNow().sent) { const v = await lookSent(); if (v && v.id) { show(v); return; } }
       if (!one && !(await stillSame())) { navigation.goBack(); return; }
-      if (place) lookQrsOf(place); else lookQrs();
     })();
+    // Asked again now and then: a customer may finish paying a QR that is not on the screen any more.
+    const look = () => { if (!saving.current) { if (place) lookQrsOf(place); else lookQrs(); } };
+    look(); const t = setInterval(look, 5000);
+    return () => clearInterval(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const waits = !one && Boolean(b.sent);
   useEffect(() => {
@@ -140,8 +143,8 @@ export default function Pay({ params, navigation }) {
   const left = (
     <Card style={{ gap: S.lg }}>
       <View><Txt c="soft">{one ? `Bill ${one.no}${one.customer && one.customer.name ? `, ${one.customer.name}` : ''}` : titleOf(b)}</Txt><Txt t="hero" testID="pay-total">{cash(total)}</Txt></View>
-      {narrow && m && !owed ? <Btn title={`${m}: pay another way`} onPress={() => { setM(''); setGot(''); }} testID="other-way" /> : null}
-      <View accessibilityRole="radiogroup" style={{ gap: S.sm }}>{(owed || (narrow && m) ? [] : types).map((x) => <Way key={x} name={x} on={m === x} onPress={() => { setM(x); setPrinted(''); }} />)}</View>
+      {narrow && m && !owed ? <Btn title="Choose another way to pay" onPress={() => { setM(''); setGot(''); }} testID="other-way" /> : null}
+      {owed || (narrow && m) ? null : <View accessibilityRole="radiogroup" style={{ gap: S.sm }}>{types.map((x) => <Way key={x} name={x} on={m === x} onPress={() => { setM(x); setPrinted(''); }} />)}</View>}
       {!one && b.kind === 'later' ? <Toggle last title="Collected later" note="It stays in the list as paid until the customer comes." value={keep} onChange={setKeep} /> : null}
     </Card>
   );

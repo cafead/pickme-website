@@ -5,8 +5,9 @@ import { View } from 'react-native';
 import { S, R, T, useC } from '../../core/theme';
 import { BS } from '../../core/bs';
 import { useLive } from '../../core/live';
-import { addDays, adLabel, bsLabel, rs, rsShort, today, weekday } from '../../core/format';
+import { addDays, adLabel, bsLabel, rsShort, today, weekday } from '../../core/format';
 import { Btn, IconBtn, Press, Seg, Sheet, Txt, Icons as I } from '../../ui';
+import { rs } from './data';
 
 let kind = 'bs'; // the calendar she used last
 const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -54,7 +55,7 @@ function Month({ day, onPick }) {
               return (
                 <Press key={d} disabled={late} onPress={() => onPick(d)} state={{ selected: on }} testID={`day-${d}`} label={`${weekday(d)}, ${bsLabel(d)}, ${adLabel(d)}${sum ? `, ${rs(sum.total)}` : ''}`}
                   style={{ flex: 1, minHeight: 58, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.goldSoft : C.card, borderWidth: d === now || on ? 1.5 : 1, borderColor: d === now || on ? C.gold : C.line }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}><Txt style={[T.strong, { fontVariant: ['tabular-nums'] }]} c={on ? 'goldText' : 'ink'}>{k === 'bs' && b ? b.d : ad}</Txt><Txt t="tiny" c="faint">{k === 'bs' ? ad : b ? b.d : ''}</Txt></View>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.xs }}><Txt style={[T.strong, { fontVariant: ['tabular-nums'] }]} c={on ? 'goldText' : 'ink'}>{k === 'bs' && b ? b.d : ad}</Txt><Txt t="tiny" c="faint">{k === 'bs' ? ad : b ? b.d : ''}</Txt></View>
                   <Txt t="tiny" c="soft" style={{ fontVariant: ['tabular-nums'] }}>{sum && sum.total ? rsShort(sum.total) : ' '}</Txt>
                 </Press>
               );

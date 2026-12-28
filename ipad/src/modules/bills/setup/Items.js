@@ -2,13 +2,12 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../../core/theme';
-import { del, post, upload } from '../../../core/api';
-import { refresh } from '../../../core/live';
+import { del, patch, post, upload } from '../../../core/api';
+import { change, refresh } from '../../../core/live';
 import { blobOf, choosePhoto } from '../../../core/photo';
-import { plural, rs } from '../../../core/format';
+import { plural } from '../../../core/format';
 import { act, ask, Btn, Chips, Empty, Field, Pic, Row, SearchBox, Section, Sheet, toast, Txt, Icons as I } from '../../../ui';
-import { SETUP } from '../data';
-import { saveItems } from './draft';
+import { rs, SETUP } from '../data';
 
 const NEW = { id: '', name: '', price: '', group: '' };
 export default function ItemsSetup({ setup }) {
@@ -47,7 +46,7 @@ function Form({ it, groups, onClose }) {
     const done = await act(async () => {
       let { id } = it;
       if (!id) { const r = await post('/api/desk/items', { name, price, group }); if (r.existed) throw new Error(`${r.item.name} is already in the list, for ${rs(r.item.price)}.`); id = r.item.id; }
-      else await saveItems((list) => { if (!list.some((x) => x.id === id)) throw new Error('Someone removed this item meanwhile.'); return list.map((x) => (x.id === id ? { ...x, name, price, group } : x)); });
+      else { const r = await patch(`/api/admin/items/${encodeURIComponent(id)}`, { name, price, group }); change(SETUP, () => r); }
       if (photo) await upload(`/api/desk/items/${id}/photo`, await blobOf(photo), photo.type || 'image/jpeg');
       if (photo === null && it.image) await del(`/api/desk/items/${id}/photo`);
       return true;
@@ -56,7 +55,7 @@ function Form({ it, groups, onClose }) {
   };
   const remove = async () => {
     if (!await ask(`Remove ${it.name}?`, 'It can no longer be put on a bill. Bills that have it stay as they are.', 'Remove it')) return;
-    if (await act(() => saveItems((list) => list.filter((x) => x.id !== it.id)))) { toast(`${it.name} is removed.`); onClose(); }
+    if (await act(async () => { const r = await del(`/api/admin/items/${encodeURIComponent(it.id)}`); change(SETUP, () => r); return true; })) { refresh(SETUP); toast(`${it.name} is removed.`); onClose(); }
   };
   return (
     <>

@@ -4,13 +4,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { S, R, useC } from '../../core/theme';
 import { useLive } from '../../core/live';
-import { addDays, adLabel, bsLabel, dayName, lines, rs, time, today, weekday } from '../../core/format';
+import { addDays, adLabel, bsLabel, dayName, dayOf, lines, time, today, weekday } from '../../core/format';
 import { useNav } from '../../nav/context';
 import { Btn, Empty, IconBtn, Load, Press, Screen, SearchBox, Txt, Icons as I } from '../../ui';
 import BillView, { StatePill } from './BillView';
 import Calendar from './Calendar';
 import { DayCard, NoBill, Waiting } from './Day';
-import { billPath, byPart, countOf, hits, placeOf, taken, typeOf, useDayBills } from './data';
+import { billPath, byPart, countOf, hits, placeOf, taken, typeOf, useDayBills, rs } from './data';
 
 export default function Bills({ params, push }) {
   const { width, go } = useNav();
@@ -72,41 +72,43 @@ function DaySwitch({ day, onTurn, onCalendar }) {
 function List({ d, q, setQ, f, setF, on, onPick, onClear }) {
   const C = useC();
   const filters = useMemo(() => {
-    const out = [['all', 'All']]; const has = (t) => d.bills.some((b) => typeOf(b) === t);
+    const out = [['all', 'All']]; const all = [...d.bills, ...(d.older || [])]; const has = (t) => all.some((b) => typeOf(b) === t);
     [['dinein', 'At the cafe'], ['pickup', 'Pickup'], ['delivery', 'Delivery']].forEach((x) => { if (has(x[0])) out.push(x); });
-    [...new Set(d.bills.filter((b) => !b.unpaid && !b.cancelled).map((b) => b.payment))].forEach((p) => out.push([`p:${p}`, p]));
+    [...new Set(all.filter((b) => !b.unpaid && !b.cancelled).map((b) => b.payment))].forEach((p) => out.push([`p:${p}`, p]));
     if (d.bills.some((b) => b.unpaid && !b.cancelled)) out.push(['waiting', 'Not paid']);
     if (d.bills.some((b) => b.cancelled)) out.push(['cancelled', 'Cancelled']);
     return out;
   }, [d]);
   const at = filters.some(([v]) => v === f) ? f : 'all';
   const found = d.bills.filter((b) => hits(b, q, at));
-  if (!d.bills.length) return <Empty icon={I.Receipt} title="No bills that day" text="A bill made in Billing shows here at once." />;
+  const older = (d.older || []).filter((b) => hits(b, q, at));
+  if (!d.bills.length && !(d.older || []).length) return <Empty icon={I.Receipt} title="No bills that day" text="A bill made in Billing shows here at once." />;
+  const groups = [...(older.length ? [{ name: `Made earlier, paid ${d.date === today() ? 'today' : 'this day'}`, rows: older }] : []), ...byPart(found)];
   return (
     <>
       <SearchBox value={q} onChange={setQ} placeholder="Name, number, phone or item" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: S.sm }} keyboardShouldPersistTaps="handled">
-        {filters.map(([v, t]) => { const yes = v === at; return <Press key={v} onPress={() => setF(v)} label={t} state={{ selected: yes }} hitSlop={4} testID={`filter-${v}`} style={{ minHeight: 38, justifyContent: 'center', paddingHorizontal: S.md + 2, borderRadius: R.pill, borderWidth: 1, borderColor: yes ? C.gold : C.line, backgroundColor: yes ? C.goldSoft : C.card }}><Txt t="small" c={yes ? 'goldText' : 'soft'} style={{ fontWeight: '600' }}>{t}</Txt></Press>; })}
+        {filters.map(([v, t]) => { const yes = v === at; return <Press key={v} onPress={() => setF(v)} label={t} state={{ selected: yes }} hitSlop={4} testID={`filter-${v}`} style={{ minHeight: 38, justifyContent: 'center', paddingHorizontal: S.lg, borderRadius: R.pill, borderWidth: 1, borderColor: yes ? C.gold : C.line, backgroundColor: yes ? C.goldSoft : C.card }}><Txt t="small" c={yes ? 'goldText' : 'soft'} style={{ fontWeight: '600' }}>{t}</Txt></Press>; })}
       </ScrollView>
-      {found.length ? byPart(found).map((g) => (
+      {groups.length ? groups.map((g) => (
         <View key={g.name} style={{ gap: S.xs }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: S.xs }}><Txt t="small" c="soft" style={{ fontWeight: '600' }} accessibilityRole="header">{g.name}</Txt><Txt t="small" c="faint" style={{ fontVariant: ['tabular-nums'] }}>{countOf(g.rows)}, {rs(taken(g.rows))}</Txt></View>
-          <View style={{ backgroundColor: C.card, borderRadius: R.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: 'hidden' }}>{g.rows.map((b, i) => <BillRow key={b.id} b={b} on={b.id === on} last={i === g.rows.length - 1} onPress={() => onPick(b.id)} />)}</View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: S.xs }}><Txt t="small" c="soft" style={{ fontWeight: '600' }} accessibilityRole="header">{g.name}</Txt><Txt t="small" c="faint" style={{ fontVariant: ['tabular-nums'] }}>{countOf(g.rows)}, {rs(taken(g.rows, d.date))}</Txt></View>
+          <View style={{ backgroundColor: C.card, borderRadius: R.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: 'hidden' }}>{g.rows.map((b, i) => <BillRow key={b.id} b={b} day={d.date} on={b.id === on} last={i === g.rows.length - 1} onPress={() => onPick(b.id)} />)}</View>
         </View>
       )) : <Empty icon={I.Search} title="Nothing found that day" text="Try fewer letters, or another day." action="Show all bills" onAction={onClear} />}
     </>
   );
 }
-function BillRow({ b, on, last, onPress }) {
+function BillRow({ b, day, on, last, onPress }) {
   const C = useC();
   const who = b.customer.name; const what = lines(b.lines);
   return (
     <Press still onPress={onPress} label={`${b.no}, ${placeOf(b)}${who ? `, ${who}` : ''}, ${rs(b.total)}, ${b.cancelled ? 'cancelled' : b.unpaid ? 'not paid' : b.payment}`} state={{ selected: on }} testID={`bill-${b.no}`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 64, paddingVertical: S.sm, paddingHorizontal: S.md, backgroundColor: on ? C.goldSoft : 'transparent', borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: C.line }}>
-      <View style={{ flex: 1, gap: 1 }}>
+      <View style={{ flex: 1, gap: S.xxs }}>
         <Txt t="strong" numberOfLines={1}>{placeOf(b)}{who ? `, ${who}` : ''}</Txt>
         <Txt t="small" c="soft" numberOfLines={1}>{what}</Txt>
-        <Txt t="tiny" c="faint" style={{ fontVariant: ['tabular-nums'] }}>{b.no}, {time(b.at)}</Txt>
+        <Txt t="tiny" c="faint" style={{ fontVariant: ['tabular-nums'] }}>{b.no}, {dayOf(b.at) === day ? '' : `made ${dayName(dayOf(b.at))} `}{time(b.at)}{b.paidAt && !b.cancelled && dayOf(b.paidAt) !== day ? `, paid ${dayName(dayOf(b.paidAt))}` : ''}</Txt>
       </View>
       <View style={{ alignItems: 'flex-end', gap: S.xs }}>
         <Txt t="strong" c={b.cancelled ? 'faint' : 'ink'} style={{ fontVariant: ['tabular-nums'], textDecorationLine: b.cancelled ? 'line-through' : 'none' }}>{rs(b.total)}</Txt>

@@ -27,7 +27,7 @@ export function Logo({ setup, perMm = 2.6, ink }) {
 function Dashes() { const C = useC(); return <View style={{ borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.line, marginVertical: S.sm }} />; }
 function Pair({ l, r, big, c = 'soft' }) {
   return (
-    <View accessible style={{ flexDirection: 'row', justifyContent: 'space-between', gap: S.md, paddingVertical: big ? S.sm : 2 }}>
+    <View accessible style={{ flexDirection: 'row', justifyContent: 'space-between', gap: S.md, paddingVertical: big ? S.sm : S.xxs }}>
       <Txt t={big ? 'figure' : 'small'} c={big ? 'ink' : 'soft'} style={{ flexShrink: 1 }}>{l}</Txt>
       <Txt t={big ? 'figure' : 'small'} c={big ? 'ink' : c} style={[NUM, { textAlign: 'right', flexShrink: 1 }]}>{r}</Txt>
     </View>
@@ -35,7 +35,7 @@ function Pair({ l, r, big, c = 'soft' }) {
 }
 function Item({ r }) {
   return (
-    <View accessible style={{ flexDirection: 'row', gap: S.md, paddingVertical: S.xs + 1 }}>
+    <View accessible style={{ flexDirection: 'row', gap: S.md, paddingVertical: S.xs }}>
       <Txt t="strong" c="goldText" style={[NUM, { minWidth: 26 }]}>{r[2]}×</Txt>
       <View style={{ flex: 1 }}><Txt>{r[1]}</Txt>{r[5] ? <Txt t="small" c="soft">{r[5]}</Txt> : null}{r[2] > 1 ? <Txt t="tiny" c="faint" style={NUM}>{r[3]} each</Txt> : null}</View>
       <Txt t="strong" style={NUM}>{r[4]}</Txt>
@@ -67,7 +67,7 @@ export default function Paper({ rows, setup, photo, style }) {
   };
   return (
     <View style={[{ width: '100%', maxWidth: 430, alignSelf: 'center' }, style]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
-      <View style={{ backgroundColor: C.card, borderWidth: StyleSheet.hairlineWidth, borderBottomWidth: 0, borderColor: C.line, borderTopLeftRadius: S.sm, borderTopRightRadius: S.sm, paddingHorizontal: S.xl, paddingTop: S.xl, paddingBottom: S.md, gap: 1 }}>{rows.map(draw)}</View>
+      <View style={{ backgroundColor: C.card, borderWidth: StyleSheet.hairlineWidth, borderBottomWidth: 0, borderColor: C.line, borderTopLeftRadius: S.sm, borderTopRightRadius: S.sm, paddingHorizontal: S.xl, paddingTop: S.xl, paddingBottom: S.md, gap: S.xxs }}>{rows.map(draw)}</View>
       <Torn w={w} />
     </View>
   );

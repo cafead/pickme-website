@@ -68,7 +68,7 @@ module.exports = async (p, shot) => {
     const b = await lastBill(); ok('a new bill replaces the printed one', b.total === old.total - 40 && b.replaces === old.no && !b.unpaid && !(await table(1)), b); await tap('receipt-done');
   });
   await part('points under the least', async () => {
-    await home(); await tap('new-takeaway'); await add('Espresso, Double'); const was = await total(); await tap('customer'); await fill('phone', '9800000123'); await wait(900); await fill('use-points', '10'); await wait(300);
+    await api('/api/admin/points', 'POST', { phone: '9800000123', amount: 200, points: 200, note: 'Test', reason: 'Test' }); await home(); await tap('new-takeaway'); await add('Espresso, Double'); const was = await total(); await tap('customer'); await fill('phone', '9800000123'); await wait(900); await fill('use-points', '10'); await wait(300);
     ok('Done waits', await id('customer-done').isDisabled()); await tap('sheet-close'); ok('no points are taken off', (await total()) === was, await total()); await tap('pay');
     ok('no payment with them', await p.getByTestId('pay-total').count() === 0); await fill('use-points', ''); await tap('customer-done'); await tap('clear'); await home();
   });

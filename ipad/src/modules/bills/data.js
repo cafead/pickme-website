@@ -2,6 +2,10 @@
 import { refresh, useLive } from '../../core/live';
 import { useContent } from '../../core/content';
 import { dayOf, plural } from '../../core/format';
+import { cash } from '../billing/rules';
+
+// Money to the paisa when there is any, the same as in Billing.
+export const rs = cash;
 
 export const SETUP = '/api/desk/bill-setup';
 export const billPath = (id) => `/api/desk/bills/${encodeURIComponent(id)}`;
@@ -29,7 +33,9 @@ export const person = (by) => { const [kind, name] = String(by || '').split(':')
 const hourOf = (iso) => Number(new Date(Date.parse(iso) + 345 * 60e3).toISOString().slice(11, 13));
 const PARTS = [['Evening', (h) => h >= 17], ['Afternoon', (h) => h >= 12 && h < 17], ['Morning', (h) => h < 12]];
 export const byPart = (list) => PARTS.map(([name, hit]) => ({ name, rows: list.filter((b) => hit(hourOf(b.at))).sort((a, b) => (a.at < b.at ? 1 : -1)) })).filter((g) => g.rows.length);
-export const taken = (list) => list.filter((b) => !b.cancelled && !b.unpaid).reduce((t, b) => t + b.total, 0);
+// Paid on this day, whichever day it was made. The day's money is made of these.
+export const countsOn = (b, day) => !b.cancelled && !b.unpaid && dayOf(b.paidAt || b.at) === day;
+export const taken = (list, day) => list.filter((b) => countsOn(b, day || dayOf(b.at))).reduce((t, b) => t + b.total, 0);
 export function hits(b, q, f) {
   if (f === 'cancelled' ? !b.cancelled : f === 'waiting' ? !(b.unpaid && !b.cancelled) : ['dinein', 'pickup', 'delivery'].includes(f) ? typeOf(b) !== f : f.startsWith('p:') ? b.payment !== f.slice(2) || b.cancelled : false) return false;
   const words = q.trim().toLowerCase();
@@ -38,5 +44,5 @@ export function hits(b, q, f) {
 // The same colour for a way to pay everywhere, however the set-up's list is sorted. Other ways are grey.
 export const payColours = (names) => [/cash/i, /fone/i, /esewa/i, /card/i].map((way) => names.find((n) => way.test(n)) || way.source);
 // Lowest and highest number among the paid bills: the server's list is in the order of paying.
-export function numbersOf(d) { const no = d.bills.filter((b) => !b.cancelled && !b.unpaid).map((b) => b.no).sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, ''))); return no.length ? [no[0], no[no.length - 1]] : ['', '']; }
+export function numbersOf(d) { const no = d.bills.filter((b) => !b.cancelled && !b.unpaid).map((b) => b.no).sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, ''))); return no.length ? [...new Set([no[0], no[no.length - 1]])] : []; }
 export const countOf = (list) => plural(list.length, 'bill');

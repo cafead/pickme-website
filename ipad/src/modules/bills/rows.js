@@ -76,7 +76,7 @@ export function reportRows(d, setup, content) {
   const s = d.summary; const rows = []; const bs = bsDay(d.date);
   head(rows, setup, content);
   rows.push(['b', "DAY'S REPORT"], ['rule'], ['two', 'Day', (setup.show || {}).miti !== false && bs ? bs : d.date], ['two', 'Printed', hm(new Date().toISOString())]);
-  if (s.count) rows.push(['two', 'Bills', numbersOf(d).join(' to ')]);
+  if (numbersOf(d).length) rows.push(['two', 'Bills', numbersOf(d).join(' to ')]);
   rows.push(['two', 'Number of bills', String(s.count)], ['rule']);
   Object.entries(s.byPayment).forEach(([k, v]) => rows.push(['two', k, two(v)]));
   rows.push(['big', 'TOTAL Rs', two(s.total)], ['rule'], ['two', 'Discounts given', two(s.discount)]);
