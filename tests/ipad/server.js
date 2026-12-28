@@ -43,6 +43,9 @@ const call = async (m, p, body, token) => { const r = await fetch(base + p, { me
   const nb = (await call('POST', '/api/bookings', table, a.token)).d; const find = async () => (await call('GET', '/api/desk/bookings', null, a.token)).d.find((r) => r.id === nb.id);
   let bk = await find(); ok('written in by the owner: agreed, from the iPad', bk.status === 'confirmed' && bk.source === 'ipad');
   const web = (await call('POST', '/api/bookings', { ...table, name: 'Not signed in' })).d; ok('a guest cannot say it is agreed', (await call('GET', '/api/desk/bookings', null, a.token)).d.find((r) => r.id === web.id).status === 'pending');
+  { const msg = { name: 'Bell Test', text: `Bell ${t}` }; await call('POST', '/api/messages', msg); await call('POST', '/api/reviews', { ...msg, rating: 5 });
+    const rows = (await call('GET', '/api/desk/notices', null, a.token)).d.rows; const of = (kind, w) => rows.find((r) => r.kind === kind && r.to === 'owner' && w(r));
+    ok("a guest's booking, message and review are under the owners' bell only", of('booking', (r) => r.ref === web.id) && of('message', (r) => r.body === msg.text) && of('review', (r) => r.body === msg.text) && !rows.some((r) => r.ref === nb.id)); }
   ok('changing needs the owner', (await call('PATCH', `/api/admin/bookings/${nb.id}`, { people: 6 })).s === 401);
   const ch = await call('PATCH', `/api/admin/bookings/${nb.id}`, { ...table, people: 6, date: farther, time: '15:00' }, a.token); bk = await find();
   ok('another day and time, the same booking', ch.s === 200 && bk.people === 6 && bk.date === farther && bk.time === '15:00' && bk.createdAt);

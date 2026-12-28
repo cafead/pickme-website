@@ -3589,7 +3589,7 @@
     saving = job;
     try { await job; } catch (x) {
       if (mine()) $('#st-state').textContent = 'Not saved';
-      if (!quiet || x.status === 401) flash(x.offline ? `No connection. Your design is still here; press ${asCopy ? 'Save a copy' : 'Save'} again.` : x.message, true);
+      if (!quiet || x.status === 401) flash(x.offline ? 'No connection. Your design is still here. Save it again when the internet is back.' : x.message, true);
       else if (!mine()) flash(`"${name}" could not be saved before you left it. Open it from My designs to check your last changes.`, true);
       else autoFails += 1;
     } finally { if (saving === job) saving = null; }

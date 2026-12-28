@@ -162,6 +162,6 @@ const menuItem = async (w) => (await call('GET', '/api/content')).d.menu.categor
   await boot({ ...on, OWNER_CLAUDE_MONTHLY_USD: '0' }); r = await call('POST', `${A}/chats`, { text: 'Hello' }); ok('limit used up: said plainly', r.s === 429 && r.d.code === 'limit', r);
   const log = fs.readFileSync(path.join(DATA, 'server.log'), 'utf8'); ok('no key and no question in the log', !/stand-in"|cappuccino 180/.test(log));
 
-  srv.kill(); await ai.close(); fs.rmSync(DATA, { recursive: true, force: true });
+  srv.kill(); await ai.close(); fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
   console.log(bad ? `${bad} FAILED` : 'All passed'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); if (srv) srv.kill(); process.exit(1); });
