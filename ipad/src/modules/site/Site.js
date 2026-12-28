@@ -40,7 +40,7 @@ function Bar({ draft, see = '/', title = 'See the website' }) {
 }
 function Unsaved({ draft }) {
   const C = useC();
-  if (draft.clash.length) return <View style={{ gap: S.sm }}><Clash list={draft.clash} onClose={clashRead} find={nameAt} />{draft.dirty ? <Unsaved draft={{ ...draft, clash: [] }} /> : null}</View>;
+  if (draft.clash.length) return <View style={{ gap: S.sm, paddingBottom: S.md }}><Clash list={draft.clash} onClose={clashRead} find={nameAt} />{draft.dirty ? <Unsaved draft={{ ...draft, clash: [] }} /> : null}</View>;
   if (!draft.dirty) return null;
   const names = changedPanels().map((p) => p.name);
   const drop = async () => { if (await ask('Take back all your changes?', 'The website stays as customers see it now. Undo brings your changes back.', 'Take back')) dropAll(); };

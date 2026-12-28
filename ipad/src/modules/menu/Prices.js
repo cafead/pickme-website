@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { S, useC } from '../../core/theme';
 import { plural, rs } from '../../core/format';
-import { Btn, Card, Chips, Empty, Press, SearchBox, Section, Seg, toast, Txt, Icons as I } from '../../ui';
+import { Btn, Card, Chips, Empty, FilterGroup, Filters, Press, Section, Seg, toast, Txt, Icons as I } from '../../ui';
 import { edit } from './draft';
 import { Page } from './Page';
 import { Cell, NumField } from './parts';
@@ -14,7 +14,7 @@ const ROUNDS = [[0, 'Exact rupee'], [5, 'To Rs 5'], [10, 'To Rs 10']];
 const nice = (n, r) => (r && Math.round(n / r) * r) || Math.round(n); // a small price never becomes 0 by rounding: then to the exact rupee
 
 export default function Prices({ back }) {
-  return <Page title="Change prices" note="On the website, in the app and in Billing" back={back}>{(c) => (cats(c).length ? <Body c={c} /> : <Empty icon={I.Banknote} title="The menu is still empty" action="Back to the menu" onAction={back} />)}</Page>;
+  return <Page title="Change prices" note="On the website, in the app and in Billing" back={back} narrow>{(c) => (cats(c).length ? <Body c={c} /> : <Empty icon={I.Banknote} title="The menu is still empty" action="Back to the menu" onAction={back} />)}</Page>;
 }
 function Body({ c }) {
   const [how, setHow] = useState('type'); const [up, setUp] = useState('up'); const [by, setBy] = useState(0); const [round, setRound] = useState(5);
@@ -49,15 +49,14 @@ function Body({ c }) {
           </View>
         ) : <Txt t="small" c="soft">Type a new price in any box. Nothing is on the website until you save.</Txt>}
       </Card>
-      <View style={{ gap: S.md }}>
-        <SearchBox value={q} onChange={setQ} placeholder="Search an item" />
-        <Chips many options={cats(c).map((g) => [g.id, g.name])} value={where} onChange={setWhere} />
-        <Seg small options={KINDS} value={kind} onChange={setKind} />
-      </View>
+      <Filters value={q} onChange={setQ} placeholder="Search an item" title="Which prices to show" set={where.length > 0 || kind !== 'all'} onClear={() => { setWhere([]); setKind('all'); }}>
+        <FilterGroup label="Sections"><Chips many options={cats(c).map((g) => [g.id, g.name])} value={where} onChange={setWhere} /></FilterGroup>
+        <FilterGroup label="Sizes"><Chips options={KINDS} value={kind} onChange={setKind} /></FilterGroup>
+      </Filters>
       {groups.length ? groups.map(({ g, items }) => {
         const ids = items.map(({ x }) => x.id); const all = ids.every((id) => !off[id]);
         return (
-          <Section key={g.id} title={g.name} gap={0} style={{ width: '100%', maxWidth: 760 }} right={many ? <Btn small kind="quiet" title={all ? 'Untick all' : 'Tick all'} label={`${all ? 'Untick' : 'Tick'} all of ${g.name}`} onPress={() => flip(ids, !all)} /> : null}>
+          <Section key={g.id} title={g.name} gap={0} right={many ? <Btn small kind="quiet" title={all ? 'Untick all' : 'Tick all'} label={`${all ? 'Untick' : 'Tick'} all of ${g.name}`} onPress={() => flip(ids, !all)} /> : null}>
             {items.map(({ x, sizes }, n) => <Line key={x.id} x={x} sizes={sizes} many={many} on={!off[x.id]} flip={() => flip([x.id], Boolean(off[x.id]))} next={next} last={n === items.length - 1} />)}
           </Section>);
       }) : <Card><Empty icon={I.Search} title="No item found" action="Show every item" onAction={() => { setQ(''); setWhere([]); setKind('all'); }} /></Card>}

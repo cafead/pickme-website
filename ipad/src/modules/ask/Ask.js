@@ -48,7 +48,7 @@ export default function Ask({ params }) {
       {id ? <Chat key={id} id={id} live={open} offline={offline} /> : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: S.lg, gap: S.xl, width: '100%', maxWidth: 760, alignSelf: 'center' }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           {claude && !claude.on ? <Notice title="Claude is not switched on yet" text="Dipendra has to switch it on. Everything else in the app works without it." /> : null}
-          <Start onAsk={quick} onFill={(text) => setFill({ text })} off={Boolean(off) || asking} />
+          <Start onAsk={quick} onFill={(text) => setFill({ text })} off={Boolean(off) || asking} never={Boolean(claude && !claude.on)} />
           {two ? null : <Section title="Earlier conversations"><List live={live} onOpen={setId} /><Use claude={claude} /></Section>}
         </ScrollView>
       )}

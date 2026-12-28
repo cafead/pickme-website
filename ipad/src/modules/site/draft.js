@@ -61,6 +61,7 @@ let feeding = Promise.resolve();
 function feed(live) {
   feeding = feeding.then(async () => {
     const now = own({ ...live, sms: await smsOf(live).catch(() => null) });
+    if (st.saving) return; // the save puts its own answer in, and then asks for the newest again
     if (!now.sms) { delete now.sms; if (st.base && st.base.sms) now.sms = st.base.sms; }
     if (st.base) { if (!same(st.base, now)) set(onto(now)); return; }
     const k = await kept;
@@ -124,7 +125,7 @@ export async function save(note) {
     const next = merge(c, st.c, live);
     set({ ...jump(next), clash: [...st.clash, ...log], base: live, c: next, saving: false, past: [], next: [] }); // what was before is in History now
     keep();
-  } catch (e) { set({ saving: false }); throw e; }
+  } catch (e) { set({ saving: false }); throw e; } finally { setTimeout(() => fresh(), 0); }
 }
 // A quick switch: saved at once, and the open draft keeps its own changes.
 export async function saveNow(fn, note) {

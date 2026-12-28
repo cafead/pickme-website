@@ -14,7 +14,7 @@ import { FontName } from './Picks';
 import { getAt } from './path';
 
 // The website's own colours: the page is always light, so in the dark version it is a little dimmer, with an edge.
-const dim = (C) => (C.dark ? { opacity: C.photo, borderWidth: 1, borderColor: C.edge } : null);
+const dim = (C) => (C.dark ? { opacity: C.paper, borderWidth: 1, borderColor: C.edge } : null);
 const Page = ({ c, children, style }) => <View accessibilityLabel="How it looks on the website" style={[{ backgroundColor: c.theme.bg, borderRadius: R.lg, padding: S.lg, gap: S.sm, overflow: 'hidden' }, dim(useC()), style]}>{children}</View>;
 const W = ({ c, kind = 'ink', size = 15, bold, children, center }) => <Text style={{ color: c.theme[kind], fontSize: size, lineHeight: Math.round(size * 1.4), fontWeight: bold ? '600' : '400', textAlign: center ? 'center' : 'left' }} maxFontSizeMultiplier={1.3}>{children}</Text>;
 const Pressy = ({ c, title, line }) => (title ? <View style={{ backgroundColor: line ? 'transparent' : c.theme.button, borderWidth: 1, borderColor: line ? c.theme.gold : c.theme.button, borderRadius: Math.min(22, c.theme.radius + 4), paddingHorizontal: 14, paddingVertical: 8 }}><Text style={{ color: line ? c.theme.ink : '#FFFFFF', fontSize: 13, fontWeight: '600' }} maxFontSizeMultiplier={1.2}>{title}</Text></View> : null);

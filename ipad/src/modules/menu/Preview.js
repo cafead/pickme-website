@@ -83,7 +83,7 @@ export default function Phone({ c, rows, look, title, tall, style }) {
   const [w, setW] = useState(0); const [h, setH] = useState(0);
   const T = c.theme; const k = w / PHONE; // in the dark version a little dimmer, like every photo
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={`How it looks on a phone: ${title}`} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[{ width: '100%', maxWidth: PHONE, alignSelf: 'center', height: Math.min(h * k, tall || 9999) || 200, borderRadius: 30, borderWidth: 5, borderColor: C.line, overflow: 'hidden', backgroundColor: T.bg }, C.dark && { opacity: C.photo }, style]}>
+    <View accessible accessibilityRole="image" accessibilityLabel={`How it looks on a phone: ${title}`} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[{ width: '100%', maxWidth: PHONE, alignSelf: 'center', height: Math.min(h * k, tall || 9999) || 200, borderRadius: 30, borderWidth: 5, borderColor: C.line, overflow: 'hidden', backgroundColor: T.bg }, C.dark && { opacity: C.paper }, style]}>
       {w ? (
         <View pointerEvents="none" onLayout={(e) => setH(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, top: 0, width: PHONE, transform: [{ scale: k }], transformOrigin: 'top left', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 26, gap: 16 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'center' }}><Word numberOfLines={1} style={{ backgroundColor: T.accent, color: '#FFFFFF', fontSize: 16, lineHeight: 24, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 21, overflow: 'hidden' }}>{title}</Word></View>

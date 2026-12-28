@@ -62,8 +62,8 @@ export default function Box({ id = '', busy, off, said, start, onSent }) {
           </Press>
           <View style={{ flex: 1 }} />
           {busy
-            ? <Press onPress={() => stopAnswer(id).catch((e) => toast(e.message, 'bad'))} label="Stop the answer" testID="ask-stop" style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.sunk }}><Square size={16} color={C.ink} fill={C.ink} /></Press>
-            : <Press onPress={send} disabled={!ready} label="Send the question" testID="ask-send" style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.goldFill }}><ArrowUp size={22} color={C.onGold} strokeWidth={2.4} /></Press>}
+            ? <Press onPress={() => stopAnswer(id).catch((e) => toast(e.message, 'bad'))} label="Stop the answer" testID="ask-stop" style={{ width: 44, height: 44, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', backgroundColor: C.sunk }}><Square size={16} color={C.ink} fill={C.ink} /></Press>
+            : <Press onPress={send} disabled={!ready} label="Send the question" testID="ask-send" style={{ width: 44, height: 44, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', backgroundColor: C.goldFill }}><ArrowUp size={22} color={C.onGold} strokeWidth={2.4} /></Press>}
         </View>
       </View>
     </View>

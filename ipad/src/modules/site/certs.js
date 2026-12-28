@@ -8,8 +8,10 @@ export function freeNumbers(base, mine, theirs, out, log) {
   const list = (c) => ((c || {}).school || {}).certificates || [];
   const [b, m, t, o] = [base, mine, theirs, out].map(list);
   if (o === t || o === m) return out;
-  let l = o;
-  o.forEach((x, i) => {
+  // Her certificate that already got its new number in a save whose answer was lost: that one is it, not a second one.
+  const mine1 = o.filter((x) => !(m.some((y) => same(x, y)) && !b.some((y) => y.no === x.no) && !t.some((y) => same(x, y)) && t.some((y) => y.no === x.no) && t.some((y) => x.name && y.no !== x.no && !b.some((z) => z.no === y.no) && same({ ...y, no: '' }, { ...x, no: '' }))));
+  let l = mine1;
+  mine1.forEach((x, i) => {
     if (!x.no || b.some((y) => y.no === x.no) || !m.some((y) => same(x, y)) || t.some((y) => same(x, y)) || !t.some((y) => y.no === x.no)) return;
     const y = { ...x, no: nextNo(l) }; l = l.map((z, n) => (n === i ? y : z));
     if (log) log.push({ kind: 'number', at: [{ x: y }], mine: y.no, theirs: x.no });

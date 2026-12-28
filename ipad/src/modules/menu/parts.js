@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { S, R, T, useC } from '../../core/theme';
 import { t12 } from '../../core/format';
 import { choosePhoto, sendPhoto } from '../../core/photo';
-import { Btn, Field, IconBtn, Press, Sheet, toast, Txt, Icons as I } from '../../ui';
+import { Field, IconBtn, PhotoButtons, Press, Sheet, toast, Txt, Icons as I } from '../../ui';
 import SitePhoto from './SitePhoto';
 
 // Keeps what she types ("" while she clears it) and gives a number out.
@@ -81,13 +81,7 @@ export function PhotoBox({ url, crops, onChange, onAdjust, ratio = 1.6, round, h
       <Pressable onPress={url ? onAdjust : () => pick(false)} disabled={busy} accessibilityRole="button" accessibilityLabel={url ? `Photo of ${name}. Change its position and zoom` : 'Choose a photo'} testID="photo" style={{ alignSelf: round ? 'center' : 'stretch', width: round ? 180 : undefined, borderRadius: round ? 90 : R.lg, overflow: 'hidden' }}>
         {url ? <SitePhoto uri={url} crops={crops} style={{ width: '100%', aspectRatio: round ? 1 : ratio }} w={960} /> : <View style={{ width: '100%', aspectRatio: round ? 1 : 2.4, borderRadius: round ? 90 : R.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.line, backgroundColor: C.sunk, alignItems: 'center', justifyContent: 'center', gap: S.sm }}><I.Camera size={26} color={C.faint} /><Txt t="small" c="soft">{busy ? 'Sending the photo' : 'No photo yet'}</Txt></View>}
       </Pressable>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-        <Btn small icon={I.Image} title={url ? 'Another photo' : 'Choose a photo'} busy={busy} onPress={() => { pick(false); }} testID="photo-choose" />
-        <Btn small icon={I.Camera} title="Take one" disabled={busy} onPress={() => { pick(true); }} />
-        {url ? <Btn small icon={I.Move} title="Position and zoom" onPress={onAdjust} testID="photo-adjust" /> : null}
-        <Btn small icon={I.Link} title="Web link" onPress={() => setLink(/^https/.test(url || '') ? url : '')} testID="photo-link" />
-        {url && !keep ? <Btn small kind="bad" icon={I.Trash2} title="Remove" label="Remove the photo" onPress={() => onChange('')} testID="photo-remove" /> : null}
-      </View>
+      <PhotoButtons has={Boolean(url)} name={name || 'the photo'} busy={busy} onChoose={() => pick(false)} onCamera={() => pick(true)} onMove={onAdjust} onLink={() => setLink(/^https/.test(url || '') ? url : '')} onRemove={keep ? undefined : () => onChange('')} />
       {hint ? <Txt t="small" c="faint">{hint}</Txt> : null}
       <Sheet open={link !== null} onClose={() => setLink(null)} title="Photo from a web link" action="Use this photo" actionOff={!good} onAction={() => { onChange(link.trim()); setLink(null); }}>
         <Field label="Address of the photo" value={link || ''} onChangeText={setLink} autoCapitalize="none" autoCorrect={false} keyboardType="url" autoFocus hint="It starts with https:// and must open only the photo itself." error={link && link.length > 8 && !good ? 'This is not an address that starts with https://' : ''} testID="link" />

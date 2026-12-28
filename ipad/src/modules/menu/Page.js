@@ -66,7 +66,7 @@ export function Page({ children, fixed, head, ...rest }) {
   const body = <Load of={{ ...d.live, data: d.c }} rows={6}>{(c) => children(c, d)}</Load>;
   return (
     <View style={{ flex: 1 }}>
-      <ScrollCtx.Provider value={s.ctx}><Screen live={d.live} head={d.clash.length ? <><Clash list={d.clash} onClose={clashRead} />{head}</> : head} {...(fixed ? { scroll: false } : { scrollRef: s.ref, onScroll: s.onScroll })} {...rest}>{body}</Screen></ScrollCtx.Provider>
+      <ScrollCtx.Provider value={s.ctx}><Screen live={d.live} head={d.clash.length ? <View style={{ paddingBottom: S.md, gap: S.sm }}><Clash list={d.clash} onClose={clashRead} />{head}</View> : head} {...(fixed ? { scroll: false } : { scrollRef: s.ref, onScroll: s.onScroll })} {...rest}>{body}</Screen></ScrollCtx.Provider>
       <SaveBar d={d} />
     </View>
   );

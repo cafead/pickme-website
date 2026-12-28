@@ -12,7 +12,7 @@ import { BASE, authHeader, post } from '../../core/api';
 import { Active, refresh, useLive } from '../../core/live';
 import { ago } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { Btn, Empty, Press, Row, Sheet, Txt, act, Icons as I } from '../../ui';
+import { Btn, Empty, Press, Row, Sheet, Txt, act, ask, Icons as I } from '../../ui';
 
 const here = (u) => { try { const a = new URL(u), b = new URL(BASE); return a.host === b.host; } catch (e) { return /^(about|blob|data):/.test(u || ''); } };
 const STATE = '/api/admin/walk/state';
@@ -45,6 +45,7 @@ export function cafe(path, name) {
     const closed = useCallback(() => { const now = Date.now(); ended.current = [...ended.current.filter((t) => now - t < 300e3), now]; if (ended.current.length > 2) { setState('memory'); return; } setState('loading'); setN((x) => x + 1); }, []);
     const see = (v) => { setSheet(false); setLook(v); again(); };
     const choose = async (what, v, said) => { if (await act(() => post(`/api${path}${what}`, { version: v }), said)) { await refresh(STATE); see(''); } };
+    const drop = async (v) => { if (await ask('Remove the new version?', 'It will not be shown and cannot be brought back. Customers never saw it, and the version showing now stays.', 'Remove it')) await choose('drop', v, 'The new version is removed'); };
     const waiting = place && place.waiting, before = place && place.before;
     const url = look ? `${path}${look}/` : path;
     if (!on) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
@@ -68,6 +69,7 @@ export function cafe(path, name) {
           {waiting ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
             <Btn kind="main" title="Show it" onPress={() => choose('show', waiting.version, 'The new version is showing')} testID="walk-show" />
             {look ? <Btn title="Back to the one showing now" onPress={() => see('')} /> : <Btn title="Look first" onPress={() => see(waiting.version)} testID="walk-look" />}
+            <Btn kind="bad" title="Remove it" onPress={() => drop(waiting.version)} testID="walk-drop" />
           </View> : null}
           <View>
             {place && place.now ? <Row icon={I.Check} title="Showing now" sub={about(place.now)} last={!before} /> : null}

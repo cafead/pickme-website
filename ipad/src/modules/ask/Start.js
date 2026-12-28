@@ -6,7 +6,7 @@ import { S, useC } from '../../core/theme';
 import { useLive } from '../../core/live';
 import { useNav } from '../../nav/context';
 import { addDays, hourNow, plural, today } from '../../core/format';
-import { Card, Grid, Rise, Txt, Icons as I } from '../../ui';
+import { Card, Grid, Rise, Section, Txt, Icons as I } from '../../ui';
 
 // [icon, question, small line, fill = put it in the box for her to finish]
 function starters({ low, tomorrow, chats }) {
@@ -27,7 +27,7 @@ const OTHER = [
   [I.Coffee, 'Give me an idea for a warm winter drink, with the recipe', 'With what we already have'],
 ];
 
-export default function Start({ onAsk, onFill, off }) {
+export default function Start({ onAsk, onFill, off, never }) {
   const sup = useLive('/api/desk/supplies', 120);
   const soon = useLive('/api/team/coming-up', 120);
   const chats = useLive('/api/desk/chats', 60);
@@ -36,6 +36,13 @@ export default function Start({ onAsk, onFill, off }) {
   const unread = chats.data ? chats.data.unread : 0;
   const list = useMemo(() => starters({ low, tomorrow, chats: unread }), [low, tomorrow, unread]);
   const show = (rows, from) => <Grid min={230} gap={S.md}>{rows.map((r, i) => <Rise key={r[1]} n={from + i}><Starter row={r} off={off} onPress={() => (r[3] ? onFill(r[1]) : onAsk(r[1]))} /></Rise>)}</Grid>;
+  // While Claude is off nothing can be pressed, so there are no buttons: only what it will be good for.
+  if (never) {
+    return (
+      <Section title="What you can ask later">
+        <View style={{ gap: S.sm }}>{['How was this week compared with last week?', 'What should I buy?', 'Write a reply to our newest review'].map((t) => <Txt key={t} c="soft">{t}</Txt>)}</View>
+      </Section>);
+  }
   return (
     <View style={{ gap: S.lg }}>
       <Txt t="head" accessibilityRole="header">About the cafe</Txt>

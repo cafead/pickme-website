@@ -3,7 +3,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { R, S, useC } from '../../core/theme';
-import { act, Btn, Field, Toggle, Txt, Icons as I } from '../../ui';
+import { act, Btn, Field, PhotoButtons, Toggle, Txt } from '../../ui';
 import { edit } from './draft';
 import Framed, { NORMAL } from './Framed';
 import Slide from './Slide';
@@ -46,13 +46,7 @@ export default function Photo({ label, hint, value, onChange, crops, ratio = 1.5
     <View style={{ gap: S.sm }}>
       <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{label}</Txt>
       {open === 'crop' && value ? <Crop uri={value} crop={crop} ratio={ratio} arch={arch} /> : value ? <View style={{ maxWidth: keep || arch ? 200 : Math.min(420, 260 * ratio) }}><Framed plain={keep} uri={value} crop={keep ? { fit: 'contain' } : crop} ratio={ratio} arch={arch} /></View> : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-        <Btn small icon={I.Image} title={value ? 'Change the photo' : 'Choose a photo'} onPress={() => pickOne(false)} label={`${value ? 'Change' : 'Choose'}: ${label}`} />
-        {keep ? null : <Btn small icon={I.Camera} title="Take a photo" onPress={() => pickOne(true)} />}
-        {value && !keep ? <Btn small icon={I.Move} title={open === 'crop' ? 'Done moving' : 'Move and zoom'} onPress={() => setOpen(open === 'crop' ? '' : 'crop')} /> : null}
-        <Btn small icon={I.Link} title={open === 'link' ? 'Hide the link' : 'Use a link'} onPress={() => setOpen(open === 'link' ? '' : 'link')} />
-        {value ? <Btn small kind="bad" icon={I.X} title="Take it off" onPress={() => { onChange(''); setOpen(''); }} /> : null}
-      </View>
+      <PhotoButtons has={Boolean(value)} name={label} onChoose={() => pickOne(false)} onCamera={keep ? undefined : () => pickOne(true)} onMove={keep ? undefined : () => setOpen(open === 'crop' ? '' : 'crop')} moving={open === 'crop'} onLink={() => setOpen(open === 'link' ? '' : 'link')} onRemove={() => { onChange(''); setOpen(''); }} />
       {open === 'link' ? <Field label="Link of the photo" value={value} onChangeText={(v) => onChange(v.trim())} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://" hint="From another website, or an address that starts with /uploads/" /> : null}
       {hint ? <Txt t="small" c="faint">{hint}</Txt> : null}
     </View>

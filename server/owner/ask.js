@@ -351,7 +351,9 @@ module.exports = function ask(x) {
     const way = change[k.kind];
     const [is, will] = what === 'yes' ? [k.from, k.to] : [k.to, k.from];
     try {
-      if (!same(await way.read(k.data, api), is)) throw new Error(what === 'yes' ? 'This was changed since Claude looked, so nothing was done. Ask again to get a new card.' : 'This was changed again since, so it was left as it is.');
+      const right = same(await way.read(k.data, api), is);
+      if (!right && what === 'undo') k.noUndo = true; // it can never be taken back now, so the button goes
+      if (!right) throw new Error(what === 'yes' ? 'This was changed since Claude looked, so nothing was done. Ask again to get a new card.' : 'This was changed again since, so it was left as it is.');
       await way.write(k.data, will, api);
       k.state = what === 'yes' ? 'yes' : 'undone'; k.answered = now();
       audit(who(req), what === 'yes' ? 'ask-claude-yes' : 'ask-claude-undo', line(`${k.title}: ${what === 'yes' ? k.after : k.before}`, 160));

@@ -14,7 +14,6 @@ import More from './More';
 import SectionSheet from './SectionSheet';
 import { cats, changeItem, everyItem, hoursOf, hoursText, move, newItem, priceLine } from './items';
 
-const FIRST = [['prices', 'Prices', I.Banknote], ['today', 'Available today', I.CircleCheck]];
 const REST = [['look', 'How it looks', I.Eye, 'The three looks, and the words above the menu'], ['extras', 'Extras', I.Plus, 'Less sugar, an extra shot, and what goes well together'], ['cakes', 'Whole cakes', I.Cake, 'Sizes, choices, add-ons and notice'], ['gallery', 'Gallery', I.Image, 'Photos of the cafe']];
 const FILTERS = [['photo', 'No photo', (x) => !x.image], ['price', 'No price', (x) => !(x.prices || []).some((p) => Number(p.price) > 0)], ['off', 'Not available', (x) => x.available === false], ['hidden', 'Hidden', (x) => x.hidden]];
 
@@ -52,11 +51,16 @@ export default function Main({ params, push }) {
   const [photo, setPhoto] = useState(''); const took = React.useRef(0);
   React.useEffect(() => { if (params.photo && took.current !== params.at) { took.current = params.at; setPhoto(params.photo); } }, [params.photo, params.at]);
   const open = React.useCallback((id) => { if (photo) { edit(changeItem(id, { image: photo })); setPhoto(''); } push('item', { id }); }, [push, photo]);
+  // A new item goes into the section that is open.
+  const add = () => {
+    const x = { ...newItem(), ...(photo ? { image: photo, name: params.name || '' } : {}) }; let put = false;
+    edit((d) => { const g = cats(d).find((y) => y.id === pick) || cats(d)[0]; if (g) { g.items = [...(g.items || []), x]; put = true; } });
+    if (put) { setPhoto(''); push('item', { id: x.id, fresh: true }); } else setSheet({ fresh: true });
+  };
   return (
-    <Page title="Menu and photos" fixed actions={<>{FIRST.map(([id, name, icon]) => <Btn key={id} icon={icon} title={name} onPress={() => push(id)} testID={`to-${id}`} />)}<More items={REST.map(([id, name, icon, note]) => [name, icon, () => push(id), `to-${id}`, note])} testID="menu-more" /></>}>
+    <Page title="Menu and photos" fixed actions={<><Btn icon={I.Banknote} title="Prices" onPress={() => push('prices')} testID="to-prices" /><Btn kind="main" icon={I.Plus} title="Add an item" onPress={() => add()} testID="add-item" /><More items={[['Available today', I.CircleCheck, () => push('today'), 'to-today', 'What is on sale and what is sold out'], ...REST.map(([id, name, icon, note]) => [name, icon, () => push(id), `to-${id}`, note]), ['Add a section', I.Plus, () => setSheet({ fresh: true }), 'more-section', 'A new tab of the menu']]} testID="menu-more" /></>}>
       {(c) => {
         const list = cats(c); const cat = list.find((x) => x.id === pick) || list[0];
-        const add = () => { const x = { ...newItem(), ...(photo ? { image: photo, name: params.name || '' } : {}) }; setPhoto(''); edit((d) => { const g = cats(d).find((y) => y.id === cat.id); g.items = [...(g.items || []), x]; }); push('item', { id: x.id, fresh: true }); };
         const sections = <Sections list={list} at={cat && cat.id} setAt={(id) => { setAt(id); setQ(''); setOnly(''); if (s.ref.current) s.ref.current.scrollTo({ y: 0, animated: false }); }} onAdd={() => setSheet({ fresh: true })} />;
         return (
           <View style={{ flex: 1, flexDirection: 'row', gap: S.lg }}>
@@ -72,7 +76,7 @@ export default function Main({ params, push }) {
                 {q.trim() || only ? <Found c={c} q={q} only={only} open={open} clear={() => { setQ(''); setOnly(''); }} /> : (
                   <>
                     {side ? null : <Narrow list={list} cat={cat} setAt={setAt} order={() => setSheet({ all: true })} add={() => setSheet({ fresh: true })} />}
-                    {cat ? <Items c={c} cat={cat} open={open} add={add} onEdit={() => setSheet({ id: cat.id })} /> : <Card><Empty icon={I.Utensils} title="The menu has no sections yet" text="A section is one tab of the menu, like Hot Coffee." action="Add a section" onAction={() => setSheet({ fresh: true })} /></Card>}
+                    {cat ? <Items c={c} cat={cat} open={open} onEdit={() => setSheet({ id: cat.id })} /> : <Card><Empty icon={I.Utensils} title="The menu has no sections yet" text="A section is one tab of the menu, like Hot Coffee." action="Add a section" onAction={() => setSheet({ fresh: true })} /></Card>}
                   </>)}
             </Scroll>
             <SectionSheet c={c} open={sheet} onClose={() => setSheet(null)} onAdded={(id) => { setAt(id); setQ(''); setOnly(''); }}>{sections}</SectionSheet>
@@ -109,16 +113,16 @@ function Narrow({ list, cat, setAt, order, add }) {
     </View>
   );
 }
-function Items({ c, cat, open, add, onEdit }) {
+function Items({ c, cat, open, onEdit }) {
   const items = cat.items || []; const h = hoursOf(null, cat);
   const note = [cat.hidden ? 'Hidden from customers' : '', cat.note, h ? `Served ${hoursText(h)}` : ''].filter(Boolean).join(' · ');
   return (
     <Card style={{ paddingVertical: S.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingBottom: S.sm }}>
         <View style={{ flex: 1 }}><Txt t="head" accessibilityRole="header">{cat.name || 'Without a name'}</Txt>{note ? <Txt t="small" c="faint">{note}</Txt> : null}</View>
-        <Btn small icon={I.Pencil} title="Section" label={`Change the section ${cat.name}`} onPress={onEdit} testID="edit-section" /><Btn small icon={I.Plus} title="Add an item" onPress={add} testID="add-item" />
+        <Btn small icon={I.Pencil} title="Change" label={`Change the section ${cat.name}`} onPress={onEdit} testID="edit-section" />
       </View>
-      {items.length ? <Sort data={items} labelOf={(x) => x.name} onMove={(a, b) => edit((d) => move(cats(d).find((y) => y.id === cat.id).items, a, b))} render={(x, grip, i) => <ItemRow x={x} cat={cat} crops={c.crops} grip={grip} open={open} sold={(c.soldOut || []).includes(x.id)} last={i === items.length - 1} />} /> : <Empty icon={I.Coffee} title="Nothing in this section yet" action="Add an item" onAction={add} />}
+      {items.length ? <Sort data={items} labelOf={(x) => x.name} onMove={(a, b) => edit((d) => move(cats(d).find((y) => y.id === cat.id).items, a, b))} render={(x, grip, i) => <ItemRow x={x} cat={cat} crops={c.crops} grip={grip} open={open} sold={(c.soldOut || []).includes(x.id)} last={i === items.length - 1} />} /> : <Empty icon={I.Coffee} title="Nothing in this section yet" text="Press Add an item, and it is put here." />}
     </Card>
   );
 }
