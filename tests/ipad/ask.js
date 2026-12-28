@@ -126,6 +126,7 @@ const menuItem = async (w) => (await call('GET', '/api/content')).d.menu.categor
   const s0 = ai.seen.length; c = await asks('Look forever'); ok('stops looking after 8 rounds', ai.seen.length - s0 === 8 && c.last.state === 'done', [ai.seen.length - s0, c.last]);
   c = await asks('Please refuse'); ok('a refusal is said plainly', c.last.state === 'failed' && /another way/.test(c.last.error));
   c = await asks('Answer too long'); ok('a cut answer says so', /stops here/.test(c.last.text));
+  c = await asks('only thinking'); ok('no room left for an answer is said', c.last.state === 'failed' && /too long/.test(c.last.error), c.last);
   c = await asks('half a tool'); ok('a broken answer runs nothing', c.last.state === 'failed' && !c.last.steps.length);
   c = await asks('busy'); ok('busy is said', c.last.state === 'failed' && c.last.code === 'busy', c.last);
   ok('ask again', (await call('POST', `${A}/chats/${c.id}/again`, {})).s === 200); await wait(2500);

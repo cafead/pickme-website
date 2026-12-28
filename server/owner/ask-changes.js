@@ -12,6 +12,7 @@ module.exports = function changes(x, T) {
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   const no = (text) => { throw new Error(text); };
   const text = (v, max) => String(typeof v === 'string' ? v : '').replace(/\r/g, '').trim().slice(0, max);
+  const dayName = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   const rs = (n) => `Rs ${Number(n).toLocaleString('en-IN')}`;
   const said = (v) => v || '(nothing)';
   const item = (id) => (menuItems().find(({ it }) => it.id === id) || no('There is no menu item with that item_id. Look it up with the menu tool.')).it;
@@ -84,7 +85,7 @@ module.exports = function changes(x, T) {
       make(a) {
         const v = { kind: a.kind === 'note' ? 'note' : 'task', title: text(a.title, 200), text: text(a.text, 6000), due: a.kind !== 'note' && DAY.test(a.due || '') ? a.due : '', list: (Array.isArray(a.checklist) ? a.checklist : []).map((t) => text(t, 300)).filter(Boolean).slice(0, 60) };
         if (!v.title && !v.text) no('Give the note a title.');
-        return { title: v.kind === 'task' ? 'New task' : 'New note', before: '', after: [v.title, v.due && `Due ${v.due}`, v.text, ...v.list.map((t) => `- ${t}`)].filter(Boolean).join('\n'), data: { id: `ask${x.newId()}` }, from: null, to: v };
+        return { title: v.kind === 'task' ? 'New task' : 'New note', before: '', after: [v.title, v.due && `Due ${dayName(v.due)}`, v.text, ...v.list.map((t) => `• ${t}`)].filter(Boolean).join('\n'), data: { id: `ask${x.newId()}` }, from: null, to: v };
       },
       async read(d, api) {
         const n = (await api.notes()).find((r) => r.id === d.id);
@@ -128,7 +129,7 @@ module.exports = function changes(x, T) {
       description: 'Propose the "we are closed" notice on the website and app: turn it on with its words and last day, or off. While it is on, nobody can order for those days.', required: ['on'],
       properties: { on: { type: 'boolean' }, title: str('Such as "Closed for Losar"'), text: str('One or two friendly sentences'), until: str('The last closed day, YYYY-MM-DD'), orders_for_later: { type: 'boolean', description: 'Customers may still order for days after it' } },
       say: 'Writing the notice',
-      show: (v) => (v.on ? [v.title, v.text, v.until && `Closed up to and including ${v.until}`, v.allowLater ? 'Orders for later days stay possible' : 'No orders for later days'].filter(Boolean).join('\n') : 'Off: the cafe shows as open'),
+      show: (v) => (v.on ? [v.title, v.text, v.until && `Closed up to and including ${dayName(v.until)}`, v.allowLater ? 'Orders for later days stay possible' : 'No orders for later days'].filter(Boolean).join('\n') : 'Off: the cafe shows as open'),
       make(a) {
         const from = this.read(); const until = DAY.test(a.until || '') && a.until >= today() ? a.until : today();
         const to = a.on ? { on: true, title: text(a.title, 80) || 'We are closed today', text: text(a.text, 400), until, allowLater: a.orders_for_later !== false } : { ...from, on: false };

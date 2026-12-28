@@ -17,7 +17,7 @@ const path = require('path');
 
 const ROUNDS = { quick: 8, deep: 14 }; // answers from Claude for one question
 const CALLS = { quick: 16, deep: 30 }; // looks at the cafe for one question
-const TOKENS = { quick: 5000, deep: 12000 }; // the longest answer, thinking included
+const TOKENS = { quick: 12000, deep: 24000 }; // the longest answer, with the thinking before it, which always counts
 const READ_MAX = 260e3; // tokens read for one question; then it must answer with what it has
 const PART = 16000; // letters of one tool's answer
 const CARDS = 12;
@@ -166,7 +166,7 @@ module.exports = function ask(x) {
         const last = round === ROUNDS[kind] || seen > READ_MAX || calls >= CALLS[kind];
         // The cache mark sits on the newest message only, so each round pays little for what was already read.
         const messages = talk.map((t, i) => (i < talk.length - 1 ? t : { ...t, content: t.content.map((b, j) => (j < t.content.length - 1 ? b : { ...b, cache_control: { type: 'ephemeral' } })) }));
-        const r = await claude.ask({ part: 'ask', model: m.think ? 'opus' : 'sonnet', effort: m.think ? 'high' : 'medium', max_tokens: TOKENS[kind], timeout: m.think ? 280e3 : 120e3, system, tools: TOOLS, messages, ...(last ? { tool_choice: { type: 'none' } } : {}) });
+        const r = await claude.ask({ part: 'ask', model: m.think ? 'opus' : 'sonnet', effort: m.think ? 'high' : 'medium', max_tokens: TOKENS[kind], timeout: m.think ? 420e3 : 200e3, system, tools: TOOLS, messages, ...(last ? { tool_choice: { type: 'none' } } : {}) });
         const u = r.usage || {};
         seen += (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
         if (job.stop) return;
@@ -188,7 +188,10 @@ module.exports = function ask(x) {
         if (r.stop_reason === 'pause_turn') { talk.push({ role: 'assistant', content: r.content }); continue; }
         done = claude.text(r).trim();
         if (r.stop_reason === 'refusal') return end({ state: 'failed', error: 'Claude cannot help with that question. Try asking it in another way.' });
-        if (r.stop_reason === 'max_tokens') done = done ? `${done}\n\n(The answer was too long and stops here. Ask for the rest.)` : '';
+        if (r.stop_reason === 'max_tokens') {
+          if (!done && !m.cards.length && !m.graphs.length) return end({ state: 'failed', error: 'The answer got too long. Ask for a smaller part of it.' });
+          if (done) done += '\n\n(The answer was too long and stops here. Ask for the rest.)';
+        }
         break;
       }
       if (job.stop) return;
@@ -225,10 +228,11 @@ module.exports = function ask(x) {
     const q = str(req.query.q, 80).toLowerCase();
     const rows = mine(req).slice().sort((a, b) => (a.at < b.at ? 1 : -1)).map((c) => {
       const row = { id: c.id, title: c.title, at: c.at, busy: c.msgs.some((m) => m.state === 'working'), waiting: c.msgs.reduce((n, m) => n + (m.cards || []).filter((k) => k.state === 'open' && !k.draft).length, 0) };
-      const words = [...c.msgs].reverse().find((m) => m.text);
-      if (!q) return { ...row, line: line(words && words.text, 110) };
+      const last = c.msgs[c.msgs.length - 1] || {};
+      const end = line(last.text || { failed: 'Not answered', stopped: 'Stopped' }[last.state], 110);
+      if (!q) return { ...row, line: end };
       const hit = c.msgs.find((m) => (m.text || '').toLowerCase().includes(q));
-      if (!hit) return c.title.toLowerCase().includes(q) ? { ...row, line: line(words && words.text, 110) } : null;
+      if (!hit) return c.title.toLowerCase().includes(q) ? { ...row, line: end } : null;
       const at = hit.text.toLowerCase().indexOf(q);
       return { ...row, line: `${at > 30 ? '…' : ''}${line(hit.text.slice(Math.max(0, at - 30), at + 90), 120)}` };
     }).filter(Boolean);

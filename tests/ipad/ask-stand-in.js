@@ -30,6 +30,7 @@ const PLANS = [
   [/everything/i, () => ['cafe_now', 'stock', 'menu', 'customers', 'website', 'notes'].map((n) => use(n)).concat([use('sales', { from: day(-40), to: day() }), use('bills', { date: day() }), use('orders', { only_open: true }), use('bookings', { from: day(-1), to: day(7) }), use('money', { from: day(-7), to: day() }), use('item_sales', { item: 'latte', from: day(-7), to: day() }), use('feedback', { kind: 'chats' }), use('feedback', { kind: 'messages' }), use('profit', { from: day(), to: day() })]), () => 'I looked at everything.'],
   [/forever/i, (r, n) => [use('sales', { from: day(-n), to: day() })]],
   [/refuse/i, () => ({ stop: 'refusal' })],
+  [/only thinking/i, () => ({ stop: 'max_tokens' })],
   [/too long/i, () => ({ stop: 'max_tokens', text: 'A very long answer' })],
   [/half a tool/i, () => ({ stop: 'schema_enforcement_failed', tools: [use('sales', { from: day(), to: day() })] })],
   [/busy/i, () => ({ status: 529 })],
