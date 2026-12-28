@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import { SERIF, S, useC } from '../../core/theme';
 import { imageUrl } from '../../core/api';
 import { npNow } from '../../core/format';
@@ -36,7 +37,7 @@ function Prices({ x, cat, c, look, tone }) {
     <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: small ? 4 : 6, minHeight: pop ? 40 : small ? 34 : 36, paddingLeft: pop ? 13 : small ? 8 : 11, paddingRight: later && !p.whole ? 11 : 4, borderRadius: 99, borderWidth: pop ? 0 : 1, borderColor: clear(T.gold, 0.5), backgroundColor: pop ? '#FFFBF3' : T.surface, opacity: later && !p.whole ? 0.55 : 1, maxWidth: '100%' }}>
       {p.label ? <Word numberOfLines={1} style={{ flexShrink: 1, fontSize: pop ? 13 : small ? 11 : 12.5, color: pop ? '#6F5B48' : T.muted }}>{p.label}{p.note ? ` · ${p.note}` : ''}</Word> : null}
       <Word style={{ fontSize: pop ? 13 : small ? 11.5 : 12.5, fontWeight: '500', color: pop ? '#3B2A1A' : T.ink }}>{siteRs(p.price)}</Word>
-      {later && !p.whole ? null : <View style={{ minWidth: pop ? 30 : 26, height: pop ? 30 : small ? 24 : 28, borderRadius: 15, paddingHorizontal: p.whole ? 10 : 0, alignItems: 'center', justifyContent: 'center', backgroundColor: pop ? tone[0] : T.button || T.accent }}><Word style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '500' }}>{p.whole ? 'Pre-order' : '+'}</Word></View>}
+      {later && !p.whole ? null : <View style={{ minWidth: pop ? 30 : 26, height: pop ? 30 : small ? 24 : 28, borderRadius: 15, flexDirection: 'row', gap: 5, paddingHorizontal: p.whole && !small ? 10 : 0, alignItems: 'center', justifyContent: 'center', backgroundColor: pop ? tone[0] : T.button || T.accent }}>{p.whole ? <ShoppingCart size={13} color="#FFFFFF" /> : null}{p.whole && small ? null : <Word style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '500' }}>{p.whole ? 'Pre-order' : '+'}</Word>}</View>}
     </View>));
 }
 export function SiteItem({ x, cat, c, look, pop, n = 0 }) {
@@ -49,7 +50,7 @@ export function SiteItem({ x, cat, c, look, pop, n = 0 }) {
     const tone = toneOf(pop, x, n); const cut = cutOf(pop, x);
     return (
       <View style={{ marginTop: photo ? 36 : 0, borderRadius: 28, minHeight: photo ? 176 : 120, opacity: off ? 0.75 : 1 }}>
-        <LinearGradient colors={[tone[1], tone[0]]} start={{ x: 0.9, y: 0 }} end={{ x: 0.35, y: 0.75 }} style={[StyleSheet.absoluteFill, { borderRadius: 28, overflow: 'hidden', justifyContent: 'center' }]}><Word numberOfLines={1} style={{ fontFamily: SERIF, fontSize: 101, lineHeight: 110, marginLeft: 12, marginBottom: 20, width: 900, color: '#000000', opacity: 0.2 }}>{wordOf(pop, name)}</Word></LinearGradient>
+        <LinearGradient colors={[tone[1], tone[0]]} start={{ x: 0.9, y: 0 }} end={{ x: 0.35, y: 0.75 }} style={[StyleSheet.absoluteFill, { borderRadius: 28, overflow: 'hidden', justifyContent: 'center' }]}><View style={{ width: 900, marginLeft: 12, marginBottom: 20 }}><Word style={{ fontFamily: SERIF, fontSize: 101, lineHeight: 110, color: '#000000', opacity: 0.2 }}>{wordOf(pop, name)}</Word></View></LinearGradient>
         {photo ? <View style={{ position: 'absolute', zIndex: 2, right: 24, top: -40, width: '42%', height: 166, justifyContent: 'flex-end', alignItems: 'center', opacity: off ? 0.7 : 1 }}>{cut ? <Image source={imageUrl(cut.src)} contentFit="contain" contentPosition="bottom" style={{ width: '100%', height: '100%' }} /> : <LinearGradient colors={['#FFF8E8', T.gold, '#FFF8E8']} style={{ width: 142, height: 142, borderRadius: 71, padding: 4 }}><SitePhoto uri={x.image} crops={c.crops} style={{ flex: 1, borderRadius: 67 }} w={320} /></LinearGradient>}</View> : null}
         <View style={{ flex: 1, padding: 16, paddingTop: 18, gap: 12, justifyContent: 'space-between' }}>
           <View style={{ width: photo ? '50%' : '100%', minHeight: photo ? 104 : 60, gap: 5, alignItems: 'flex-start' }}>{badge({ backgroundColor: '#FFF6E6', borderColor: 'transparent', color: '#3B2A1A' })}<View style={row}><Word style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 24, color: '#FFF6E6' }}>{name}</Word><Marks x={x} c={c} pop /></View>{x.desc ? <Word numberOfLines={2} style={{ fontSize: 13.8, lineHeight: 18.5, color: 'rgba(255,246,230,0.84)' }}>{x.desc}</Word> : null}{served('#FFE2A0')}</View>
@@ -67,7 +68,7 @@ export function SiteItem({ x, cat, c, look, pop, n = 0 }) {
     );
   }
   return (
-    <View style={{ borderRadius: 46, padding: 3, backgroundColor: clear(T.gold, 0.1) }}>
+    <View style={{ borderRadius: 46, padding: 3, margin: -3, backgroundColor: clear(T.gold, 0.1) }}>
       <LinearGradient colors={[T.surface, mix(T.gold, T.surface, 0.07)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.4 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 86, borderRadius: 43, borderWidth: 1, borderColor: clear(T.gold, 0.72), paddingRight: 12, paddingLeft: photo ? 0 : 22 }}>
         {photo ? <LinearGradient colors={['#F4E6C4', T.gold, '#9C7A3C', '#F4E6C4']} style={{ width: 86, height: 86, borderRadius: 43, padding: 3, margin: -1 }}><SitePhoto uri={x.image} crops={c.crops} style={{ flex: 1, borderRadius: 40, borderWidth: 2, borderColor: T.surface, opacity: off ? 0.7 : 1 }} w={320} /></LinearGradient> : null}
         <View style={{ flex: 1, gap: 7, paddingVertical: 10 }}><View style={row}><Word numberOfLines={2} style={{ flexShrink: 1, fontFamily: SERIF, fontSize: 18, lineHeight: 20, color: off ? T.muted : T.ink }}>{name}</Word><Marks x={x} c={c} />{badge()}</View>{served(T.accent)}<View style={[row, { gap: 5 }]}><Prices x={x} cat={cat} c={c} look={look} /></View></View>

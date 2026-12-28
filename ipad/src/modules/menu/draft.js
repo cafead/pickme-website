@@ -7,6 +7,7 @@ import { useContent, saveContent } from '../../core/content';
 import { toast } from '../../ui';
 import { done } from '../../core/haptic';
 import { changesOf } from './changes';
+import { cats } from './items';
 import { merge, mergeMenu, same, share } from './merge';
 
 const PARTS = ['menu', 'cake', 'gallery', 'extras', 'upsell', 'crops'];
@@ -43,6 +44,8 @@ export const throwAway = () => { lastKey = ''; set(NONE); };
 export async function save() {
   const { base, now } = st; if (!base || st.saving) return false;
   const list = changesOf(base, now);
+  const unnamed = cats(now).find((g) => !String(g.name || '').trim() || (g.items || []).some((x) => !String(x.name || '').trim()));
+  if (unnamed) { toast(unnamed.name ? `An item in ${unnamed.name} has no name yet. Name it or delete it, then save.` : 'A section has no name yet. Name it or delete it, then save.', 'bad'); return false; }
   set({ saving: true });
   try {
     let fresh = null;

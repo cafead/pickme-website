@@ -71,11 +71,11 @@ function Line({ x, sizes, many, on, flip, next, last }) {
         {many ? on ? <I.CircleCheck size={20} color={C.goldText} /> : <I.Circle size={20} color={C.faint} /> : null}
         <Txt c={many && !on ? 'faint' : 'ink'} style={{ flex: 1 }}>{x.name}</Txt>
       </Name>
-      {sizes.map(({ p, i }) => (
+      <View style={{ flexGrow: 0, flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: S.lg, rowGap: S.sm, marginLeft: 'auto' }}>{sizes.map(({ p, i }) => (
         <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           {p.label ? <Txt t="small" c="soft">{p.label}</Txt> : null}
           {many ? <Change was={Number(p.price) || 0} is={on ? next(p) : Number(p.price) || 0} /> : <Cell number label={`${x.name} ${p.label || ''}, price in rupees`} value={p.price} onChange={(price) => edit((d) => { const r = find(d, x.id); if (r && r.x.prices[i]) r.x.prices[i].price = price; }, `price:${x.id}:${i}`)} style={{ width: 92 }} testID={`price-${x.id}-${i}`} />}
-        </View>))}
+        </View>))}</View>
     </View>
   );
 }
