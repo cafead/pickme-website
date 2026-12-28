@@ -1,0 +1,180 @@
+'use strict';
+/*
+ * Arpana's iPad app (owner, 28 Dec 2026), folder ipad/. The app talks to the website's own routes like the staff app;
+ * this file holds only what no other part had:
+ *
+ * - Signing in once: POST /api/ipad/login gives a token that lasts 10 years and is renewed each time the app opens
+ *   (POST /api/admin/ipad/open). The token carries the iPad's own id (payload.dev). readSession() refuses it as soon as that iPad
+ *   is signed out in Admin > Staff and security > "iPads signed in" (a lost iPad), whatever the date in the token.
+ * - Notes and tasks (ipad-notes.json): made on the iPad, also without internet. The app gives each one its id and sends it
+ *   later; the newer change wins (`at`), a deleted one stays as { deleted: true } for 60 days so it cannot come back.
+ * - "Ask for a feature" and the automatic bug reports (ipad-reports.json). A crash is sent by the app itself, the same fault
+ *   is one row with a count. Texts are cleaned of phone numbers, emails, tokens before they are kept.
+ * - GET /api/admin/ipad/today: the kind line for the top of the homepage (the staff app's list, one a day).
+ */
+const crypto = require('crypto');
+
+const YEARS10 = 3650 * 864e5;
+const ID = /^[A-Za-z0-9_-]{8,40}$/;
+
+// Phone numbers, emails, long secrets and ids after "token"/"key" never belong in a bug report.
+const clean = (s) => String(s || '')
+  .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]')
+  .replace(/\+?\d[\d \-]{7,}\d/g, '[number]')
+  .replace(/((?:key|token|password|secret)["'=: ]+)[^\s"',&]+/gi, '$1[hidden]')
+  .replace(/[A-Za-z0-9_-]{40,}(\.[A-Za-z0-9_-]{20,})?/g, '[hidden]');
+
+module.exports = function ipad(x) {
+  const { app, Store, json, str, bad, admin, audit, who, limit, checkOwner, issueFor, loginBlocked, loginFailed, notifyOwner, quote } = x;
+  const devices = new Store('ipad-devices.json', { rows: [] });
+  const notes = new Store('ipad-notes.json', { rows: [] });
+  const reports = new Store('ipad-reports.json', { rows: [] });
+  const line = (v, max) => str(v, 400).replace(/\s+/g, ' ').slice(0, max); // one line, for the activity log
+  const now = () => new Date().toISOString();
+
+  /* ---------- signing in, once ---------- */
+  const alive = (id) => { const d = devices.get().rows.find((r) => r.id === id); return Boolean(d && !d.outAt); };
+  const person = (o) => (o ? o.id : 'owner');
+  app.post('/api/ipad/login', limit('ipad-login', 20, 15 * 60e3), json, async (req, res) => {
+    if (loginBlocked(req)) return res.status(429).json({ error: 'Too many wrong passwords. Please wait 15 minutes.' });
+    const found = checkOwner(str(req.body.username, 40).toLowerCase(), typeof req.body.password === 'string' ? req.body.password : '');
+    if (!found) { loginFailed(req); audit('owner', 'login-failed', 'iPad app'); return res.status(401).json({ error: 'That login ID or password is not right. Try again.' }); }
+    const d = devices.get();
+    const row = { id: crypto.randomBytes(12).toString('base64url'), who: person(found.owner), name: found.owner ? found.owner.name : 'Arpana', device: line(req.body.device, 60) || 'iPad', at: now(), seen: now(), version: str(req.body.version, 20), outAt: '' };
+    d.rows = [row, ...d.rows].slice(0, 60);
+    await devices.set(d);
+    audit(found.owner ? `owner:${found.owner.username}` : 'owner', 'login', `iPad app, ${row.device}`);
+    res.json({ ok: true, token: issueFor(found.owner, row.id, YEARS10), name: row.name, second: Boolean(found.owner) });
+  });
+  // The app opens: the token is renewed, so it never runs out while the iPad is used.
+  app.post('/api/admin/ipad/open', admin, json, async (req, res) => {
+    const s = req.session;
+    const d = devices.get();
+    const row = s.dev && d.rows.find((r) => r.id === s.dev);
+    if (!row) return res.json({ ok: true, name: s.owner ? s.owner.name : 'Arpana', second: Boolean(s.owner) });
+    row.seen = now(); row.version = str(req.body.version, 20) || row.version; row.device = line(req.body.device, 60) || row.device;
+    await devices.set(d);
+    res.json({ ok: true, token: issueFor(s.owner || null, row.id, YEARS10), name: row.name, second: Boolean(s.owner) });
+  });
+  app.get('/api/admin/ipad/devices', admin, (req, res) => res.json({ here: req.session.dev || '', rows: devices.get().rows.filter((r) => !r.outAt) }));
+  app.post('/api/admin/ipad/devices/:id/out', admin, json, async (req, res) => {
+    const d = devices.get();
+    const row = d.rows.find((r) => r.id === req.params.id && !r.outAt);
+    if (!row) return res.status(404).json({ error: 'That iPad is already signed out.' });
+    row.outAt = now();
+    await devices.set(d);
+    audit(who(req), 'ipad-signed-out', row.device);
+    res.json({ ok: true });
+  });
+
+  /* ---------- the homepage's kind line ---------- */
+  app.get('/api/admin/ipad/today', admin, (req, res) => res.json({ quote: quote() }));
+
+  /* ---------- notes and tasks ---------- */
+  const COLORS = ['gold', 'green', 'rose', 'blue', 'plain'];
+  const mine = (req) => person(req.session.owner || null);
+  function tidy(n, owner) {
+    if (!n || !ID.test(n.id || '') || !Number.isFinite(Date.parse(n.at))) return null;
+    const at = new Date(Math.min(Date.parse(n.at), Date.now() + 60e3)).toISOString(); // an iPad clock that runs ahead cannot win forever
+    if (n.deleted) return { id: n.id, owner, at, deleted: true };
+    return {
+      id: n.id, owner, at, made: Number.isFinite(Date.parse(n.made)) ? new Date(Date.parse(n.made)).toISOString() : at,
+      kind: n.kind === 'task' ? 'task' : 'note', title: str(n.title, 200), text: String(typeof n.text === 'string' ? n.text : '').slice(0, 8000),
+      items: (Array.isArray(n.items) ? n.items : []).slice(0, 100).map((i) => ({ id: str(i && i.id, 40), text: str(i && i.text, 300), done: Boolean(i && i.done) })).filter((i) => i.text),
+      done: Boolean(n.done), pinned: Boolean(n.pinned), color: COLORS.includes(n.color) ? n.color : 'gold',
+      due: /^\d{4}-\d{2}-\d{2}$/.test(n.due || '') ? n.due : '',
+    };
+  }
+  // Both ways in one call: the app sends what changed on it, and gets every note as it stands now.
+  app.post('/api/admin/ipad/notes', admin, json, async (req, res) => {
+    const owner = mine(req);
+    const d = notes.get();
+    let changed = false;
+    for (const raw of (Array.isArray(req.body.changes) ? req.body.changes : []).slice(0, 200)) {
+      const n = tidy(raw, owner);
+      if (!n) continue;
+      const i = d.rows.findIndex((r) => r.id === n.id);
+      if (i >= 0 && d.rows[i].owner !== owner) continue;
+      if (i >= 0 && Date.parse(d.rows[i].at) >= Date.parse(n.at)) continue;
+      if (i >= 0) d.rows[i] = n; else d.rows.unshift(n);
+      changed = true;
+    }
+    if (changed) {
+      const old = Date.now() - 60 * 864e5;
+      d.rows = d.rows.filter((r) => !r.deleted || Date.parse(r.at) > old).slice(0, 3000);
+      await notes.set(d);
+    }
+    res.json({ rows: d.rows.filter((r) => r.owner === owner) });
+  });
+
+  /* ---------- feature requests and bug reports ---------- */
+  const pub = (r) => r;
+  app.get('/api/admin/ipad/reports', admin, (req, res) => res.json({ rows: reports.get().rows.map(pub) }));
+  app.post('/api/admin/ipad/reports', admin, limit('ipad-report', 60, 60 * 60e3), json, async (req, res) => {
+    const b = req.body;
+    const kind = ['feature', 'bug', 'crash'].includes(b.kind) ? b.kind : '';
+    if (!kind) return bad(res, 'Please choose what it is.');
+    const text = kind === 'crash' ? clean(str(b.text, 600)) : str(b.text, 3000);
+    if (!text) return bad(res, 'Please write a few words first.');
+    const d = reports.get();
+    const once = ID.test(b.id || '') ? b.id : '';
+    const before = once && d.rows.find((r) => r.once === once || (r.onces || []).includes(once));
+    if (before) return res.json({ ok: true, row: pub(before), again: true });
+    const where = str(b.where, 80); const version = str(b.version, 20);
+    if (kind === 'crash') {
+      const stack = clean(String(typeof b.stack === 'string' ? b.stack : '').slice(0, 4000));
+      const mark = crypto.createHash('sha256').update(`${text.replace(/\d+/g, '#')}|${stack.split('\n').slice(0, 3).join('|').replace(/:\d+/g, '')}`).digest('hex').slice(0, 16);
+      const same = d.rows.find((r) => r.kind === 'crash' && r.mark === mark);
+      if (same) {
+        same.count = (same.count || 1) + 1; same.last = now(); same.version = version;
+        same.onces = [once, ...(same.onces || [])].filter(Boolean).slice(0, 20);
+        // A fault marked as fixed that comes back is new again.
+        const back = same.status === 'done';
+        if (back) same.status = 'new';
+        await reports.set(d);
+        if (back) notifyOwner('iPad app: a fixed fault is back', text.slice(0, 120));
+        return res.json({ ok: true, row: pub(same) });
+      }
+      const row = { id: crypto.randomBytes(8).toString('hex'), once, kind, text, stack, mark, where, version, count: 1, status: 'new', at: now(), last: now(), by: who(req) };
+      d.rows = [row, ...d.rows].slice(0, 500);
+      await reports.set(d);
+      notifyOwner('iPad app: a fault was reported', text.slice(0, 120));
+      return res.json({ ok: true, row: pub(row) });
+    }
+    const row = { id: crypto.randomBytes(8).toString('hex'), once, kind, text, where, version, status: 'new', answer: '', at: now(), by: who(req) };
+    d.rows = [row, ...d.rows].slice(0, 500);
+    await reports.set(d);
+    audit(who(req), kind === 'feature' ? 'ipad-feature-asked' : 'ipad-bug-reported', line(text, 80));
+    notifyOwner(kind === 'feature' ? 'iPad app: a new wish' : 'iPad app: a problem was reported', text.slice(0, 120));
+    res.json({ ok: true, row: pub(row) });
+  });
+  app.patch('/api/admin/ipad/reports/:id', admin, json, async (req, res) => {
+    const d = reports.get();
+    const row = d.rows.find((r) => r.id === req.params.id);
+    if (!row) return res.status(404).json({ error: 'That one is no longer in the list.' });
+    if (['new', 'planned', 'done', 'no'].includes(req.body.status)) row.status = req.body.status;
+    if (typeof req.body.answer === 'string') row.answer = str(req.body.answer, 600);
+    row.changed = now();
+    await reports.set(d);
+    res.json({ ok: true, row: pub(row) });
+  });
+
+  /* ---------- backups: notes and reports, not the sign-ins ---------- */
+  function addToBackup(zip) {
+    zip.addFile('ipad-notes.json', Buffer.from(JSON.stringify(notes.get(), null, 1)));
+    zip.addFile('ipad-reports.json', Buffer.from(JSON.stringify(reports.get(), null, 1)));
+  }
+  async function restoreFromBackup(read) {
+    for (const [file, store] of [['ipad-notes.json', notes], ['ipad-reports.json', reports]]) {
+      const old = read(file);
+      if (!old || !Array.isArray(old.rows)) continue;
+      const d = store.get();
+      const have = new Set(d.rows.map((r) => r.id));
+      const add = old.rows.filter((r) => r && r.id && !have.has(r.id));
+      if (add.length) await store.set({ ...d, rows: d.rows.concat(add) });
+    }
+    return {};
+  }
+  return { alive, addToBackup, restoreFromBackup };
+};
+module.exports.clean = clean;

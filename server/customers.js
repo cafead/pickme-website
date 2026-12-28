@@ -943,7 +943,8 @@ module.exports = function customers(x) {
       items.set(k, it);
     }
     const hours = Array.from({ length: 24 }, () => 0);
-    for (const v of sales) hours[Number(new Date(Date.parse(v.at) + NP_OFFSET).toISOString().slice(11, 13))] += 1;
+    const hourTotals = hours.slice(); // money by hour, for the sales curve in the iPad app
+    for (const v of sales) { const h = Number(new Date(Date.parse(v.at) + NP_OFFSET).toISOString().slice(11, 13)); hours[h] += 1; hourTotals[h] += v.total; }
     const days = {};
     for (const v of sales) { days[v.day] = days[v.day] || { orders: 0, total: 0 }; days[v.day].orders += 1; days[v.day].total += v.total; }
     const byPayment = {};
@@ -963,7 +964,7 @@ module.exports = function customers(x) {
       bySource: ['counter', 'web', 'app', 'phone'].map((s) => Object.assign({ source: s }, group((v) => v.source === s))),
       byPayment: Object.entries(byPayment).map(([payment, t]) => ({ payment, total: t })).sort((x1, x2) => x2.total - x1.total),
       best: [...items.values()].sort((a, b) => b.qty - a.qty || b.total - a.total).slice(0, 12),
-      hours, days,
+      hours, hourTotals, days,
       points: { earned: sum(pts.filter((l) => l.kind === 'earn' || l.kind === 'birthday'), (l) => l.amount), spent: -sum(pts.filter((l) => l.kind === 'spend'), (l) => l.amount), owed, value: owed * (Number(L().rupeesPerPoint) || 1) },
       customers: people.get().length,
       bookings: bookings.get().filter((b) => inside(day(b.createdAt))).length,

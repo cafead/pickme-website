@@ -535,6 +535,7 @@ let CAFE = null; // staff app 1.3: frequent items, cash drawer, reasons, summari
 let FP = null; // 9 Dec 2026: Fonepay dynamic QR (server/fonepay.js)
 let STUDIO = null; // 15 Dec 2026: design studio for posts, stories, flyers and reels (server/studio.js)
 let WELCOME = null; // version 25: the ad's page /welcome and its daily counts (server/welcome.js)
+let IPAD = null; // 28 Dec 2026: Arpana's iPad app, signing in once, notes, wishes and bug reports (server/ipad.js)
 let LETTERS = null; // 12 Dec 2026: letters on the letterhead, scanned letters (server/letters.js)
 
 /* ---------- activity log ---------- */
@@ -655,12 +656,14 @@ const newSecret = () => crypto.randomBytes(48).toString('hex');
 })();
 
 const sign = (body) => crypto.createHmac('sha256', auth.get().secret).update(body).digest('base64url');
-function issue(role, remember, staff, owner) {
+function issue(role, remember, staff, owner, ipad) {
   // Staff and drivers both sign in with a staff login; the role decides which screen they get.
   // The phone app keeps a staff login for 5 years (until Log out, a new password, or the login is switched off).
   const payload = { r: role, exp: Date.now() + (remember === 'app' ? 5 * 365 * 864e5 : remember ? 30 * 864e5 : 12 * 3600e3) };
   if (staff) { payload.sid = staff.id; payload.v = staff.v || 0; }
   if (owner) { payload.oid = owner.id; payload.v = owner.v || 0; }
+  // Arpana's iPad app (28 Dec 2026): signed in once. The token names the iPad, so it can be signed out from admin.
+  if (ipad) { payload.dev = ipad.dev; payload.exp = Date.now() + ipad.ms; }
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${body}.${sign(body)}`;
 }
@@ -678,13 +681,15 @@ function readSession(req) {
   try {
     const p = JSON.parse(Buffer.from(body, 'base64url').toString());
     if (!p || !(p.exp > Date.now())) return null;
+    if (p.dev && !(IPAD && IPAD.alive(p.dev))) return null; // an iPad that was signed out in admin
+    const dev = p.dev || '';
     if (p.r === 'admin' && p.oid) {
       // A second owner (2.0.2): the same powers as the owner, under his own name.
       const o = (auth.get().owners || []).find((x) => x.id === p.oid);
       if (!(o && o.active !== false && (o.v || 0) === (p.v || 0))) return null;
-      return { role: 'admin', name: o.name, owner: o };
+      return { role: 'admin', name: o.name, owner: o, dev };
     }
-    if (p.r === 'admin') return { role: 'admin', name: 'Owner' };
+    if (p.r === 'admin') return { role: 'admin', name: 'Owner', dev };
     const st = auth.get().staff.find((x) => x.id === p.sid);
     if (!(st && st.active && (st.v || 0) === (p.v || 0))) return null;
     return { role: st.role === 'driver' ? 'driver' : 'staff', name: st.name, staff: st };
@@ -2477,6 +2482,20 @@ FP = require('./fonepay')({
 });
 // Letters on the letterhead (12 Dec 2026): owner only, page /admin/letters.
 LETTERS = require('./letters')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR });
+// Arpana's iPad app (28 Dec 2026), folder ipad/.
+IPAD = require('./ipad')({
+  app, Store, json, str, bad, admin, audit, who, limit, loginBlocked, loginFailed,
+  // A second owner by login ID and password, the main owner by the password alone. { owner } (null = Arpana) or null.
+  checkOwner: (username, password) => {
+    const a = auth.get();
+    if (!username) return checkHash(a, password) ? { owner: null } : null;
+    const ow = (a.owners || []).find((o) => o.username === username && o.active !== false);
+    return ow && checkHash(ow, password) ? { owner: ow } : null;
+  },
+  issueFor: (owner, dev, ms) => issue('admin', true, null, owner, { dev, ms }),
+  notifyOwner: (title, body) => (ALERTS ? ALERTS.owner(title, body, { page: 'ipad' }) : null),
+  quote: () => (ALERTS ? ALERTS.quoteToday() : null),
+});
 // Design studio (15 Dec 2026): owner only, page /admin/studio.
 STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR, UPLOADS, content, express });
 // Garden design (24 Dec 2026): owner only, page /admin/garden/. The private page lives in DATA_DIR/garden/, never in this repository.
@@ -2509,6 +2528,7 @@ function makeBackup(full, opts) {
     CAFE.addToBackup(zip);
     FP.addToBackup(zip);
     LETTERS.addToBackup(zip, { light });
+    IPAD.addToBackup(zip);
     STUDIO.addToBackup(zip, { light });
   }
   return zip.toBuffer();
@@ -2552,6 +2572,7 @@ async function restoreBackup(buf, by) {
   Object.assign(out, await BILLS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await CAFE.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await FP.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
+  Object.assign(out, await IPAD.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }));
   Object.assign(out, await LETTERS.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   Object.assign(out, await STUDIO.restoreFromBackup((n) => { try { return read(n); } catch { return null; } }, (n) => { const e = zip.getEntry(base + n); return e ? e.getData() : null; }));
   const saved = read('content.json');

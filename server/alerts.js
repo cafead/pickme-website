@@ -261,5 +261,5 @@ module.exports = function alerts(x) {
     res.json({ ...setting(), logins: [{ id: 'owner', name: 'Owner login' }, ...(auth.get().staff || []).filter((s) => s.active && s.role !== 'driver').map((s) => ({ id: s.id, name: `${s.name} (${s.username})` }))], ringing: Boolean(first()), phones: phones() });
   });
 
-  return { touch, note, onStaffPush, owner, staff, unreadOf, stamp, ringTokens, hush, waiting, tick, first, idOf, seenAt: (id) => lastSeen.get(id) || 0 };
+  return { quoteToday: () => quoteFor(npDay()), touch, note, onStaffPush, owner, staff, unreadOf, stamp, ringTokens, hush, waiting, tick, first, idOf, seenAt: (id) => lastSeen.get(id) || 0 };
 };

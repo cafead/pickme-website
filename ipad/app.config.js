@@ -1,0 +1,42 @@
+// "Pick Me Owner": Arpana's own iPad app (owner, 28 Dec 2026). iPad only, an unlisted App Store app on her account.
+// Test builds (EXPO_PUBLIC_PM_SERVER, a plain http test server on the build machine) may use http; real builds never.
+const test = /^http:\/\//.test(process.env.EXPO_PUBLIC_PM_SERVER || '');
+module.exports = {
+  expo: {
+    name: 'Pick Me Owner',
+    slug: 'pickmecafe-owner',
+    owner: 'pick-me-cafe',
+    scheme: 'pickmeowner',
+    version: '1.0.0',
+    orientation: 'default',
+    platforms: ['ios', 'web'],
+    icon: './assets/icon.png',
+    userInterfaceStyle: 'automatic',
+    backgroundColor: '#F8F6F1',
+    primaryColor: '#A87A1E',
+    runtimeVersion: { policy: 'fingerprint' },
+    ios: {
+      bundleIdentifier: 'np.com.pickmecafe.owner',
+      supportsTablet: true,
+      isTabletOnly: true,
+      config: { usesNonExemptEncryption: false },
+      infoPlist: {
+        CADisableMinimumFrameDurationOnPhone: true,
+        UIBackgroundModes: ['remote-notification'],
+        UISupportedInterfaceOrientations: ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationPortraitUpsideDown', 'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'],
+        ...(test ? { NSAppTransportSecurity: { NSAllowsArbitraryLoads: true, NSAllowsLocalNetworking: true } } : {}),
+      },
+    },
+    web: { bundler: 'metro', output: 'single' },
+    plugins: [
+      ['expo-splash-screen', { image: './assets/icon.png', imageWidth: 180, resizeMode: 'contain', backgroundColor: '#FFFFFF' }],
+      ['expo-local-authentication', { faceIDPermission: 'Opens the app with your face, so nobody else can look at the cafe\'s figures.' }],
+      ['expo-secure-store', { faceIDPermission: false }],
+      ['expo-image-picker', { photosPermission: 'Choose photos for the menu, the website and your posts.', cameraPermission: 'Take photos for the menu, the website and your posts.', microphonePermission: false }],
+      ['expo-audio', { microphonePermission: 'Talk together in the 3D cafe and record voice messages.' }],
+      ['expo-notifications', { color: '#A87A1E' }],
+      'expo-document-picker',
+      'expo-font',
+    ],
+  },
+};
