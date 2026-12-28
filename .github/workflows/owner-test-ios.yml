@@ -1,0 +1,111 @@
+# Tries the owner's iPad app (folder ipad/) on GitHub's Mac with Apple's iPad simulators BEFORE a version goes to Apple.
+# It builds the app for the simulator against a test cafe on the test machine (never the live site), signs in, opens the
+# lock with a pretended finger, opens every part of the list lying and standing, light and dark, writes a note, and opens
+# the 3D screens with a made-up 3D page. Pictures and logs go to the branch "owner-test-ios-shots-<runner>".
+# It never publishes anything.
+name: Owner iPad app test (iPad simulators)
+
+on:
+  push:
+    branches: [owner-test-ios]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only these flows, for example 02,07 (empty = all; 01 always runs).'
+        type: string
+        default: ''
+      one:
+        description: 'Only the 11-inch iPad (quicker).'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: owner-test-ios
+  cancel-in-progress: true
+
+jobs:
+  ipad:
+    # GitHub sometimes has no free Apple-chip Mac, so an Intel Mac is asked for at the same time (as in staff-test-ios.yml).
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Which Xcode and iPads
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -i ipad | head -40
+      # Only built again when the app itself changed (a change to the test steps uses the same app).
+      - id: app
+        uses: actions/cache@v4
+        with:
+          path: sim-owner
+          key: owner-test-ios-app-${{ matrix.runner }}-${{ hashFiles('ipad/*.js*', 'ipad/src/**', 'ipad/assets/**', 'ipad/plugins/**') }}
+      - name: Build the app for the iPad simulator
+        if: steps.app.outputs.cache-hit != 'true'
+        working-directory: ipad
+        env:
+          EXPO_PUBLIC_PM_SERVER: http://localhost:3111
+          EXPO_NO_TELEMETRY: 1
+          CI: 1
+        run: |
+          npm ci
+          npx expo prebuild --platform ios --no-install --clean
+          # Without these words Apple closes the app the moment the 3D cafe asks for the microphone.
+          grep -q NSMicrophoneUsageDescription ios/*/Info.plist || echo "::warning::The app has no microphone text (ipad/app.config.js: take microphonePermission: false out of expo-image-picker)."
+          cd ios && pod install
+          WS=$(ls -d *.xcworkspace | head -1); SCHEME="${WS%.xcworkspace}"
+          echo "workspace $WS scheme $SCHEME"
+          set -o pipefail
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee ../../xcodebuild-owner.log | grep -E "error:|warning: unable|BUILD|^\*\*" | tail -60
+          APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+          mkdir -p ../../sim-owner && cp -R "$APP" ../../sim-owner/Owner.app
+      - name: The build log, if the build failed
+        if: failure()
+        run: tail -150 xcodebuild-owner.log || true
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Run the app on the iPads
+        env:
+          OUT: ${{ github.workspace }}/out
+          ONE: ${{ inputs.one }}
+          # started by hand there is no commit message: the "only" box says which flows ("[only:02,07]" in a commit message)
+          MSG: ${{ github.event.head_commit.message }} ${{ inputs.only && format('[only:{0}]', inputs.only) || '' }}
+        run: |
+          npm ci --omit=dev
+          LIST=$(xcrun simctl list devices available | grep -E '^ +iPad' | sed -E 's/ \([0-9A-F-]{36}\).*//; s/^ +//')
+          pick() { printf '%s\n' "$LIST" | grep -E "$1" | sort -V | tail -1; }
+          # Arpana has an iPad Air: the Air first, then the Pro of the same size, then any iPad but the mini
+          SMALL=$(pick '^iPad Air 11'); [ -z "$SMALL" ] && SMALL=$(pick '^iPad Pro 11'); [ -z "$SMALL" ] && SMALL=$(printf '%s\n' "$LIST" | grep -v mini | head -1)
+          BIG=$(pick '^iPad Air 13'); [ -z "$BIG" ] && BIG=$(pick '^iPad Pro (13|\(12)')
+          [ "$ONE" = "true" ] && BIG=""
+          [ "$BIG" = "$SMALL" ] && BIG=""
+          echo "iPads: [$SMALL] [$BIG]"
+          export ONLY=$(printf '%s' "$MSG" | grep -oE '\[only:[0-9, ]+\]' | head -1 | sed -E 's/\[only:|\]| //g'); echo "only: ${ONLY:-all}"
+          bash tests/ipad/run-ios.sh "$PWD/sim-owner/Owner.app" "$SMALL" ${BIG:+"$BIG"}
+      - name: Make the pictures smaller and put them on the branch owner-test-ios-shots
+        if: always()
+        run: |
+          mkdir -p out && cd out && echo "${{ matrix.runner }}" > runner.txt
+          tail -400 ../xcodebuild-owner.log > xcodebuild-tail.txt 2>/dev/null || true
+          for f in */*.png; do [ -f "$f" ] && sips -Z 1100 "$f" > /dev/null 2>&1 || true; done
+          echo "Run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
+          git init -q -b owner-test-ios-shots
+          git config user.name "owner-test"; git config user.email "owner-test@users.noreply.github.com"
+          git add -A && git commit -q -m "Owner iPad app test pictures, run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:owner-test-ios-shots-${{ matrix.runner }}

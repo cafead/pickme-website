@@ -1,0 +1,14 @@
+appId: np.com.pickmecafe.owner
+name: Open the app turned and lit as asked (WAY = LANDSCAPE_LEFT or PORTRAIT, LOOK = light or dark)
+---
+- evalScript: ${http.get('http://localhost:3112/' + LOOK).body}
+- evalScript: ${http.get('http://localhost:3112/enrol').body}
+- launchApp:
+    stopApp: true
+    permissions:
+      all: allow
+      microphone: unset
+- runFlow:
+    file: turn.yaml
+- runFlow:
+    file: unlock.yaml

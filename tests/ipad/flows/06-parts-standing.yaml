@@ -1,0 +1,140 @@
+appId: np.com.pickmecafe.owner
+name: Every part of the list, standing, dark
+---
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: PORTRAIT
+      LOOK: dark
+# the notifications are not in the list: they open from the bell on Home
+- tapOn:
+    id: "bell"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: "06-standing-dark-notices"
+- assertNotVisible: "Something went wrong on this page"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: orders
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: billing
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: bills
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: bookings
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: chats
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: money
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: sales
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: profit
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: stock
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: supplierbills
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: watch
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: menu
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: site
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: customers
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: offers
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: shop
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: ask
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: photos
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: studio
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: ideas
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: paper
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: team
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: safety
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: requests
+      TAG: "06-standing-dark"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: settings
+      TAG: "06-standing-dark"
