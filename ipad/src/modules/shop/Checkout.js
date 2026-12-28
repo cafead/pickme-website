@@ -12,7 +12,7 @@ import { firstSlot, openState, slotText } from './logic';
 import { addOrder, addressesOf, clearCart, loadAccount, saveAddresses, set, useShop } from './store';
 import { samePhone, sums } from './sums';
 import { Notice, Page, SendBtn } from './Stage';
-import { Block, Options, When } from './parts';
+import { Block, Options, SumLines, When } from './parts';
 import { Wish } from './Cake';
 import { phoneFault } from './Book';
 import { Address, WAYS } from './Where';
@@ -100,6 +100,7 @@ function Form({ c, push, navigation }) {
     set({ profile: { ...s.profile, name: f.name.trim(), phone: f.phone.trim(), address: type === 'delivery' ? f.address.trim() : s.profile.address } });
     const order = {
       kind: 'order', id: r.id, key: r.key, status: 'pending', total: r.total, type, tableNo: type === 'dinein' ? f.table : '', createdAt: new Date().toISOString(), hasWhole: whole,
+      sum: { food: m.food, fee: m.fee, welcome: m.welcome, points: m.pointsOff, wheel: m.wheelOff, percent: spin ? spin.percent : 0, total: r.total },
       lines: cart.map((l) => ({ itemId: l.itemId, name: l.name, label: l.label, qty: l.qty, extras: l.extraNames || [], extraIds: l.extras || [], whole: Boolean(l.whole) })),
       schedule: later ? { date: f.date, time: f.time, bs: BS.label(f.date) } : null, pointsAsked: f.usePoints && !points.sure ? m.pointsUse : 0,
     };
@@ -129,7 +130,7 @@ function Form({ c, push, navigation }) {
           {type === 'dinein' ? <Block label="Table (optional)"><Chips options={Array.from({ length: Number(c.tables) || 5 }, (_, n) => [String(n + 1), `Table ${n + 1}`])} value={f.table} onChange={(v) => change({ table: v === f.table ? '' : v })} /></Block> : null}
           {type === 'delivery' ? <Address c={c} f={f} change={change} pin={pin} setPin={setPin} est={est} push={push} /> : null}
           {whole || shut ? null : <Block label="When"><Seg options={[['now', 'Now'], ['later', 'Later']]} value={f.when} onChange={(when) => change({ when })} /></Block>}
-          {later ? <When c={c} lead={whole ? lead : 0.5} date={f.date} time={f.time} onChange={(date, time) => change({ date, time })} /> : null}
+          {later ? <When c={c} lead={whole ? lead : 0.5} date={f.date} time={f.time} error={tried} onChange={(date, time) => change({ date, time })} /> : null}
           {whole ? <Txt t="small" c="soft">Whole cakes need {lead} hours at least.</Txt> : null}
         </Card>
         {whole ? <Card style={{ gap: S.lg }}><Wish /></Card> : null}
@@ -147,7 +148,7 @@ function Form({ c, push, navigation }) {
         </Card>
         <Card style={{ gap: S.sm }}>
           <Txt t="small" c="soft">{itemsText(cart)}</Txt>
-          {[['Food and drinks', m.food], ['Delivery', m.fee], ['A friend\'s welcome', -m.welcome], ['Points', -m.pointsOff], [spin ? `Santa's wheel ${spin.percent}%` : '', -m.wheelOff]].filter(([t, v], n) => t && (v || !n)).map(([t, v]) => <Sum key={t} t={t} v={v} />)}
+          <SumLines of={{ food: m.food, fee: m.fee, welcome: m.welcome, points: m.pointsOff, wheel: m.wheelOff, percent: spin ? spin.percent : 0 }} />
           <View style={{ flexDirection: 'row', alignItems: 'baseline' }}><Txt t="strong" style={{ flex: 1 }}>To pay</Txt><Txt t="figure" testID="total">{rs(m.total)}</Txt></View>
           {m.earn > 0 && cfg && cfg.points ? <Txt t="small" c="soft">Gives {m.earn} points when it is done.</Txt> : null}
           <SendBtn form={[f, pin]} icon={I.Check} testID="place" title={slot ? `Place the order for ${slot}` : 'Place the order'} looking="Would place the order" check={missing} onSend={send}
@@ -156,4 +157,3 @@ function Form({ c, push, navigation }) {
       </>} />
   );
 }
-const Sum = ({ t, v }) => <View style={{ flexDirection: 'row' }}><Txt t="small" c="soft" style={{ flex: 1 }}>{t}</Txt><Txt t="small" style={{ fontVariant: ['tabular-nums'] }}>{v < 0 ? `- ${rs(-v)}` : rs(v)}</Txt></View>;

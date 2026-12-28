@@ -57,7 +57,7 @@ export default function Tables({ back }) {
                 <Section title="Website address" gap={S.sm}>
                   <Field accessibilityLabel="Website address" value={base} onChangeText={setBase} autoCapitalize="none" autoCorrect={false} keyboardType="url" error={good ? '' : 'Write the whole address, starting with https://'} hint="Change it only if the website moves." testID="qr-base" />
                 </Section>
-                {google ? null : <Card style={{ gap: S.sm }}><Txt t="strong">A card for Google reviews</Txt><Txt t="small" c="soft">Add your Google review link to the website's Reviews section, and a "Scan to review us on Google" card is printed too.</Txt><Btn small title="Open the website part" onPress={() => go('site')} style={{ alignSelf: 'flex-start' }} /></Card>}
+                {google ? null : <Card style={{ gap: S.sm }}><Txt t="strong">A card for Google reviews</Txt><Txt t="small" c="soft">Add your Google review link to the website's Reviews section, and a "Scan to review us on Google" card is printed too.</Txt><Btn small title="Open the website part" onPress={() => go('site', 'main', { panel: 'reviews', stamp: Date.now() })} style={{ alignSelf: 'flex-start' }} /></Card>}
               </>)} />)}
       </Load>
     </Screen>

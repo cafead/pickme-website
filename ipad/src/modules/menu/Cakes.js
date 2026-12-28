@@ -3,12 +3,12 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { rs, plural } from '../../core/format';
-import { ask, Btn, Card, Columns, Empty, Field, Section, Sheet, Toggle, Icons as I } from '../../ui';
+import { ask, Btn, Card, Columns, Empty, Field, Section, Sheet, Toggle, Txt, Icons as I } from '../../ui';
 import { edit } from './draft';
 import { Page } from './Page';
 import Sort from './Sort';
 import { MoveRow, NumField, PhotoBox, Pick } from './parts';
-import { cats, catOf, move, newItem, serves, uid, wholeCakes } from './items';
+import { cats, catOf, move, newItem, serves, uid, wholeCakes, wrongServe } from './items';
 
 const put = (x, key) => edit((d) => Object.assign(d.cake, x), key);
 export default function Cakes({ push, back }) { return <Page title="Whole cakes" note="What guests see on the cake page and in the app" back={back}>{(c) => <Body c={c} push={push} />}</Page>; }
@@ -36,6 +36,7 @@ function Body({ c, push }) {
           <Section title="Notice and servings" note="Servings are for one pound of cake">
             <NumField label="Hours of notice for a whole cake" value={k.noticeHours} onChange={(noticeHours) => put({ noticeHours }, 'notice')} hint="Guests cannot choose an earlier time." testID="notice" />
             <View style={{ flexDirection: 'row', gap: S.md }}><NumField label="Serves at least" value={k.serveMin} onChange={(serveMin) => put({ serveMin }, 'smin')} style={{ flex: 1 }} testID="serve-min" /><NumField label="Serves at most" value={k.serveMax} onChange={(serveMax) => put({ serveMax }, 'smax')} style={{ flex: 1 }} testID="serve-max" /></View>
+            {wrongServe(k) ? <Txt t="small" c="bad" accessibilityLiveRegion="polite">"Serves at least" is more than "Serves at most". Change one of them to save.</Txt> : null}
           </Section>
           <Section title="Words of the cake page">
             <Field label="Title" value={k.title || ''} onChangeText={(title) => put({ title }, 'ctitle')} maxLength={80} testID="cake-title" />

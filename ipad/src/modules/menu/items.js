@@ -46,6 +46,25 @@ export function renameInRules(d, was, is) {
   if (everyItem(d).some(({ x }) => low(x.name) === low(was))) return; // another item still has the old name
   ((d.extras || {}).groups || []).forEach((g) => (g.options || []).forEach((o) => ['only', 'skip'].forEach((k) => { if (o[k] && ruleHit(o[k], was, readRule(o[k]).map((e) => (low(e.name) === low(was) ? e.size : '')).find(Boolean) || '')) o[k] = writeRule(readRule(o[k]).map((e) => (low(e.name) === low(was) ? { ...e, name: is.trim() } : e))); })));
 }
+// The same for a size with a new name ("Large" is now "Big"). An empty name would mean every size, so that is left alone.
+export function renameSizeInRules(d, name, was, is) {
+  if (!low(name) || !low(was) || !low(is) || low(was) === low(is)) return;
+  if (everyItem(d).some(({ x }) => low(x.name) === low(name) && (x.prices || []).some((p) => low(p.label) === low(was)))) return; // a size still has the old name
+  ((d.extras || {}).groups || []).forEach((g) => (g.options || []).forEach((o) => ['only', 'skip'].forEach((k) => { const l = readRule(o[k]); if (l.some((e) => low(e.name) === low(name) && low(e.size) === low(was))) o[k] = writeRule(l.map((e) => (low(e.name) === low(name) && low(e.size) === low(was) ? { ...e, size: is.trim() } : e))); })));
+}
+// Before saving: lines she added and left empty are taken away, and what cannot go on the website like this is said in words.
+export function tidy(was) {
+  const d = JSON.parse(JSON.stringify(was)); let bad = '';
+  const empty = (o) => !String(o.name || '').trim() && !(Number(o.price) > 0);
+  const nameless = (list, what) => { if ((list || []).some((o) => !String(o.name || '').trim() && Number(o.price) > 0)) bad = bad || `${what} has a price but no name. Name it or delete it, then save.`; };
+  ((d.extras || {}).groups || []).forEach((g) => { if (g.options) g.options = g.options.filter((o) => !empty(o)); nameless(g.options, `An extra in ${g.name || 'a set'}`); });
+  const k = d.cake || {};
+  [['options', 'A choice for a cake'], ['addons', 'An add-on for a cake']].forEach(([key, what]) => { if (k[key]) k[key] = k[key].filter((o) => !empty(o)); nameless(k[key], what); });
+  if ((d.upsell || {}).pairs) d.upsell.pairs = d.upsell.pairs.filter((p) => p.from && p.to);
+  if (wrongServe(k)) bad = bad || 'Whole cakes: "Serves at least" is more than "Serves at most". Change one of them, then save.';
+  return { d, bad };
+}
+export const wrongServe = (k) => Number(k.serveMin) > 0 && Number(k.serveMax) > 0 && Number(k.serveMin) > Number(k.serveMax);
 export const pounds = (label) => {
   const t = String(label || '').toLowerCase().replace(/(\d)\s*(?:½|1\/2|and a half|and half|& half)/, '$1.5').replace(/½/, '0.5').replace(/(^|\D)1\/2/, (m, a) => `${a}0.5`);
   if (/half/.test(t)) return 0.5;

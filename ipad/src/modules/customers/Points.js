@@ -36,7 +36,7 @@ export default function Points({ people, ledger, open }) {
     <>
       <Section title="Look up a phone" note="As at the counter: a number is enough, no account needed."><Btn kind="main" icon={I.Phone} title="Type a phone number" onPress={() => setLook(true)} testID="lookup-open" /></Section>
       {came.some((x) => x.value) ? <Section title="Where points came from" note={`Since ${date(`${start}T06:00:00Z`)}`}><Split parts={came} format={num} /></Section> : null}
-      <Rules title="The rules now" onDoor={() => go('site')} lines={rules.on ? [
+      <Rules title="The rules now" onDoor={() => go('site', 'main', { panel: 'loyalty', stamp: Date.now() })} lines={rules.on ? [
         `An order gives ${rules.percent || 0}% of what was paid.`, `1 point is worth ${worth(1, rules)}, to use from ${points(rules.minSpend || 0)}.`,
         `Points last ${rules.expiryMonths || 0} months.`, rules.birthdayPoints ? `A birthday gives ${rules.birthdayPoints} points for ${rules.birthdayDays} days.` : '',] : ['Points are switched off on the website.']} />
       <LookUp open={look} onClose={() => setLook(false)} onFound={(phone) => { setLook(false); open(everyone.get(phone) || { guest: true, phone }); }} />

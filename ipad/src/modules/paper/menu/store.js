@@ -4,6 +4,9 @@ import { useEffect, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveContent, useContent } from '../../../core/content';
 import { clone, merge, sync } from './model';
+import { keeper } from '../../menu/forgotten';
+import { sure } from '../../menu/sure';
+import { rs } from '../../../core/format';
 
 const KEY = 'paper:menu';
 let st = { base: null, draft: null, undo: [], redo: [], dirty: false };
@@ -16,9 +19,11 @@ function set(next) {
   if (st.base && st.draft) st.dirty = st.draft !== st.base && !same(st.draft, st.base);
   subs.forEach((f) => f());
   clearTimeout(writing);
-  writing = setTimeout(() => (st.dirty ? AsyncStorage.setItem(KEY, JSON.stringify({ base: st.base, draft: st.draft })) : AsyncStorage.removeItem(KEY)).catch(() => {}), 700);
+  writing = setTimeout(() => ipad.write(st.dirty ? { base: st.base, draft: st.draft } : null), 700);
 }
-const kept = AsyncStorage.getItem(KEY).then((t) => { if (t && !st.draft) { const o = JSON.parse(t); if (o.base && o.draft) set(o); } }).catch(() => {});
+const ipad = keeper(KEY, () => { step.key = ''; set({ base: null, draft: null, undo: [], redo: [], dirty: false }); if (newest) start(newest); });
+let newest = null;
+const kept = AsyncStorage.getItem(KEY).then((t) => { if (t && !st.draft) { const o = JSON.parse(t); if (o.base && o.draft) { ipad.found(); set(o); } } }).catch(() => {});
 const from = (c) => ({ ...sync(clone({ menu: c.menu, printMenu: c.printMenu })), raw: JSON.stringify(c.printMenu) });
 
 // The newest content from the server becomes the starting point, but never over changes that are not saved.
@@ -39,7 +44,8 @@ export function discard() { step.key = ''; set({ draft: st.base, undo: [], redo:
 export async function save(force = false) {
   const sent = st.draft;
   if (!st.dirty) return;
-  const c = await saveContent((x) => { merge(x, st.base, sent, force); }, 'Paper menu');
+  const { base } = st;
+  const c = await sure((e) => saveContent(e, 'Paper menu'), (x) => { merge(x, base, sent, force); });
   const b = from(c);
   if (st.draft === sent) set({ base: b, draft: b }); else set({ base: b }); // she went on typing meanwhile
   step.key = '';
@@ -47,6 +53,22 @@ export async function save(force = false) {
 export function useDraft() {
   const live = useContent();
   const s = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => st, () => st);
-  useEffect(() => { if (live.data) kept.then(() => start(live.data)); }, [live.data]);
+  useEffect(() => { ipad.check(); }, []);
+  useEffect(() => { newest = live.data; if (live.data) kept.then(() => start(live.data)); }, [live.data]);
   return { live, d: s.draft, dirty: s.dirty, canUndo: s.undo.length > 0, canRedo: s.redo.length > 0 };
+}
+// Website prices this save would take away or change a lot. A touch on the paper is enough to empty one, and an item without a price
+// cannot be ordered, so she is asked first. ["Espresso Single: Rs 140 to no price", …]
+export function bigPriceChanges() {
+  const items = (d) => (d.menu.categories || []).flatMap((c) => c.items || []);
+  if (!st.base || !st.draft) return [];
+  const now = new Map(items(st.draft).map((x) => [x.id, x]));
+  return items(st.base).flatMap((x) => {
+    const y = now.get(x.id); if (!y) return []; // deleting an item asks by itself
+    return (x.prices || []).flatMap((p, i) => {
+      const is = (y.prices || []).find((q) => (q.label || '') === (p.label || '')) || ((y.prices || []).length === x.prices.length ? y.prices[i] : null);
+      const a = Number(p.price) || 0; const b = Number(is && is.price) || 0;
+      return !a || a === b || (b && b >= a * 0.6 && b <= a * 1.6) ? [] : [`${[y.name, p.label].filter(Boolean).join(' ')}: ${rs(a)} to ${b ? rs(b) : 'no price'}`];
+    });
+  });
 }

@@ -11,7 +11,7 @@ import Phone from './Preview';
 import Sizes from './Sizes';
 import { Hours, PhotoBox, Pick } from './parts';
 import { cutOf, usePop } from './pop';
-import { cats, changeItem, copyItem, deleteItem, everyItem, find, MARKS, moveToSection, offered, renameInRules, setOffered, setsOf, uid } from './items';
+import { cats, changeItem, copyItem, deleteItem, everyItem, find, MARKS, moveToSection, offered, renameInRules, renameSizeInRules, setOffered, setsOf, uid } from './items';
 
 export default function Item({ params, push, back, navigation }) {
   const go = (id) => navigation.setParams({ id, fresh: false });
@@ -49,7 +49,7 @@ function Form({ c, x, cat, fresh, push, back, go }) {
           <Field label="Small badge (optional)" value={x.badge || ''} onChangeText={(badge) => put({ badge }, 'badge')} maxLength={24} hint="For example Bestseller. Items with a badge are suggested first in the basket." testID="item-badge" />
           <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Marks</Txt><Chips many options={MARKS} value={x.tags || []} onChange={(tags) => put({ tags })} /></View>
         </Section>
-        <Sizes prices={x.prices || []} onChange={(prices, key) => put({ prices }, key)} />
+        <Sizes prices={x.prices || []} onChange={(prices, key) => put({ prices }, key)} onRename={(from, to, key) => edit((d) => renameSizeInRules(d, x.name, from, to), `${key}:${x.id}`)} />
         <Section title="Photo"><PhotoBox url={x.image} crops={c.crops} name={x.name} onChange={(image) => put({ image })} onAdjust={() => push('photo', { url: x.image, name: x.name, shape: c.menu.layout === 'cards' ? 'wide' : 'round' })} /></Section>
         <Section title="On the menu" gap={S.sm}>
           <Toggle title="Available today" note="Off: customers see it with the words Not available today" value={x.available !== false} onChange={(v) => put({ available: v })} />

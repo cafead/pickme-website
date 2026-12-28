@@ -18,6 +18,7 @@ import { useLetterPage } from './letterHtml';
 import { useLetter } from './useLetter';
 import { AddScan, copyLetter, deleteLetter, endCut } from './Actions';
 import { Marks } from './Marks';
+import { titleOf } from './Letters';
 import Scan from './Scan';
 
 const web = Platform.OS === 'web'; // a browser's text box does not grow by itself, the iPad's does
@@ -82,9 +83,9 @@ function Editor({ l, live, assets, back, push, state, round, setPart, setOpt, sa
   };
   const out = (run) => act(async () => { save(); if (await endCut(fit)) return; await run(page.html(), page.name); });
   const none = assets && ((o.sig && !assets.signature) || (o.stamp && !assets.stamp && !assets.stampScan));
-  const actions = <><IconBtn icon={I.Share} label="Share as a PDF" disabled={!page.ready} onPress={() => out(sharePaper)} testID="letter-share" /><Btn kind="main" small icon={I.Printer} title="Print" disabled={!page.ready} onPress={() => out(printPaper)} testID="letter-print" /></>;
+  const actions = <><IconBtn icon={I.Share} label="Share as a PDF" disabled={!page.ready} onPress={() => out(sharePaper)} testID="letter-share" /><Btn kind="main" icon={I.Printer} title="Print" disabled={!page.ready} onPress={() => out(printPaper)} testID="letter-print" /></>;
   return (
-    <Screen title={l.subject || 'Letter'} note={SAYS[state]} back={() => { save(); back(); }} live={live} scroll={false} wide actions={actions} testID={`letter-${state}`}>
+    <Screen title={titleOf(l)} note={SAYS[state]} back={() => { save(); back(); }} live={live} scroll={false} wide actions={actions} testID={`letter-${state}`}>
       <Bench editName="Write" wide={0.54}
         paper={page.error ? <Empty icon={I.FileText} title="The page cannot be shown now" text={page.error} action="Try again" onAction={page.again} /> : <Preview parts={page.parts} body={page.body} pick={pick} onTap={go} onMoved={moved} onFit={setFit} style={{ flex: 1 }} />}
         under={<View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.sm }}>{!fit ? null : fit.over ? <Pill tone="bad" text="Too long for one page. Shorten it." /> : fit.size < 12 ? <Pill tone="warn" text={`Text made smaller (${fit.size} instead of 12) to stay on one page`} /> : <Pill tone="ok" text="One A4 page" />}{state === 'offline' || state === 'fault' ? <Txt t="small" c="warn" style={{ flex: 1, minWidth: 180 }}>{SAYS[state]}</Txt> : null}</View>}>
@@ -115,7 +116,7 @@ function Editor({ l, live, assets, back, push, state, round, setPart, setOpt, sa
         {fold('end', 'Ending', 'Closing words, name and job', ENDING.map(([k, t]) => box(k, t)))}
         {fold('head', 'Letterhead', 'New letters carry on with it', HEAD.map(([k, t]) => box(k, t)))}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-          <Btn icon={I.Copy} title="Make a copy" onPress={() => act(async () => { await save(); const c = await copyLetter(l); push('letter', { id: c.id }); })} testID="copy" />
+          <Btn icon={I.Copy} title="Make a copy" onPress={() => act(async () => { await save(); const c = await copyLetter(l); if (c) push('letter', { id: c.id }); })} testID="copy" />
           <Btn icon={I.ScanLine} title="Add the signed copy" onPress={() => setSheet('scan')} />
           <Btn kind="bad" icon={I.Trash2} title="Delete" label="Delete this letter" onPress={() => act(async () => { if (await deleteLetter(l)) { drop(); back(); } })} testID="delete" />
         </View>

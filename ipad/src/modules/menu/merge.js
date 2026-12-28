@@ -14,8 +14,22 @@ export function share(old, next) {
   return all ? old : next;
 }
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const byId = (l) => new Map((l || []).map((x) => [x.id, x]));
-const idsOk = (...lists) => lists.every((l) => Array.isArray(l) && l.every((x) => x && x.id) && new Set(l.map((x) => x.id)).size === l.length);
+const idOf = (x) => (plain(x) ? x.id || x.key || '' : '');
+const byId = (l) => new Map((l || []).map((x) => [idOf(x), x]));
+const idsOk = (...lists) => lists.every((l) => Array.isArray(l) && l.every(idOf) && new Set(l.map(idOf)).size === l.length);
+// Lists without ids (sizes, photos, cards, links): an entry is known by its size name, title, name or picture; one that got a new
+// name in the same place is still the same one. Gives the three lists of names, or null when they cannot be told apart.
+const NAMES = ['label', 'title', 'name', 'image', 'url'];
+function namesOf(base, mine, theirs) {
+  if (![base, mine, theirs].every(Array.isArray)) return null;
+  const all = [...base, ...mine, ...theirs];
+  const by = all.every((x) => typeof x === 'string') ? (x) => x : all.every(plain) ? (() => { const k = NAMES.find((n) => all.every((x) => typeof x[n] === 'string') && [base, mine, theirs].every((l) => new Set(l.map((x) => x[n])).size === l.length)); return k && ((x) => x[k]); })() : null;
+  if (!by) return null;
+  const b = base.map(by); const known = new Set(b);
+  const ids = (l) => { const n = l.map(by); return n.map((x, i) => (known.has(x) ? `=${x}` : l.length === b.length && !n.includes(b[i]) ? `=${b[i]}` : `+${x}`)); };
+  const out = [b.map((x) => `=${x}`), ids(mine), ids(theirs)];
+  return out.every((l) => new Set(l).size === l.length) ? out : null;
+}
 
 // The order of a list: hers when she moved something, else the newest; whatever only the other one has goes after its neighbour.
 function weave(base, mine, theirs, has) {
@@ -50,8 +64,15 @@ export function merge(base, mine, theirs) {
   if (idsOk(mine, theirs)) {
     const b = Array.isArray(base) && idsOk(base) ? base : [];
     const all = mergeMap(byId(b), byId(mine), byId(theirs));
-    return weave(b.map((x) => x.id), mine.map((x) => x.id), theirs.map((x) => x.id), (id) => all.has(id)).map((id) => all.get(id));
+    return weave(b.map(idOf), mine.map(idOf), theirs.map(idOf), (id) => all.has(id)).map((id) => all.get(id));
   }
+  const n = namesOf(base, mine, theirs);
+  if (n) {
+    const [b, m, t] = [base, mine, theirs].map((l, i) => new Map(l.map((x, k) => [n[i][k], x])));
+    const all = mergeMap(b, m, t);
+    return weave(n[0], n[1], n[2], (id) => all.has(id)).map((id) => all.get(id));
+  }
+  if ([base, mine, theirs].every((l) => Array.isArray(l) && l.length === mine.length)) return mine.map((x, i) => merge(base[i], x, theirs[i])); // place by place
   return mine;
 }
 // The menu: items are matched over all sections, so one that she corrected while it was moved elsewhere is not doubled or lost.

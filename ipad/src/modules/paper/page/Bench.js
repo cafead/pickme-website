@@ -1,9 +1,9 @@
 // The work table of the editors: what she changes at the left, the paper at the right, always in view.
 // Where there is no room for both (half a screen), one or the other.
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { S, R, useC } from '../../../core/theme';
-import { Seg } from '../../../ui';
+import { ScrollView, View } from 'react-native';
+import { S, useC } from '../../../core/theme';
+import { Dim, Seg } from '../../../ui';
 import { RATIO } from './Preview';
 
 export function Bench({ children, paper, under, editName = 'Change', scrollRef, wide }) {
@@ -23,9 +23,9 @@ export function Bench({ children, paper, under, editName = 'Change', scrollRef, 
           <View style={[{ flex: 1, minWidth: 0 }, !seeEdit && { display: 'none' }]}>
             <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ gap: S.lg, paddingBottom: S.xxxl }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>{children}</ScrollView>
           </View>
-          {seePaper ? (
-            <View style={{ width: w, gap: S.sm }}>
-              <View style={{ width: w, height: Math.min(Math.floor(w * RATIO), Math.max(200, room)), borderRadius: R.sm, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, backgroundColor: C.sunk }}>{paper}</View>
+          {w ? ( // out of sight it is still laid out: whether everything fits on the page must be known before printing
+            <View pointerEvents={seePaper ? 'auto' : 'none'} accessibilityElementsHidden={!seePaper} importantForAccessibility={seePaper ? 'auto' : 'no-hide-descendants'} style={[{ width: w, gap: S.sm }, !seePaper && { position: 'absolute', left: 0, top: 0, opacity: 0, zIndex: -1 }]}>
+              <Dim style={{ width: w, height: Math.min(Math.floor(w * RATIO), Math.max(200, room)), backgroundColor: C.sunk }}>{paper}</Dim>
               {under}
             </View>
           ) : null}

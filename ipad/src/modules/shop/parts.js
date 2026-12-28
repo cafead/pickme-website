@@ -4,6 +4,7 @@ import { Image, ScrollView, View } from 'react-native';
 import { Btn, IconBtn, Icons as I, Press, Txt } from '../../ui';
 import { R, S, useC } from '../../core/theme';
 import { imageUrl } from '../../core/api';
+import { rs } from '../../core/format';
 import { dayChoices, slotText, timeChoices } from './logic';
 
 // A photo that fills its place. `px` = about how wide it is shown, so a small copy is asked for.
@@ -52,7 +53,7 @@ export function Options({ list, value, onChange, many, min = 96 }) {
 export const Strip = ({ children, gap = S.md, style }) => <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap }, style]}>{children}</ScrollView>;
 
 // Day and time, thirty days ahead; times that are too soon are left out, the same as in the customers' app.
-export function When({ c, lead = 0, date, time, onChange, days = 30 }) {
+export function When({ c, lead = 0, date, time, onChange, days = 30, error }) {
   const list = dayChoices(days);
   const times = date ? timeChoices(c, date, lead).filter((x) => x.ok) : [];
   return (
@@ -61,6 +62,7 @@ export function When({ c, lead = 0, date, time, onChange, days = 30 }) {
         <Strip gap={S.sm}><DayRow list={list} value={date} onChange={(ad) => onChange(ad, '')} /></Strip>
       </Block>
       {date ? <Block label="Time">{times.length ? <Options min={86} list={times.map((t) => ({ id: t.t, title: t.label }))} value={time} onChange={(t) => onChange(date, t)} /> : <Txt t="small" c="warn">No time is left on this day. Choose another day.</Txt>}</Block> : null}
+      {error && !(date && time) ? <Txt t="small" c="bad" accessibilityLiveRegion="polite">{date ? 'Choose a time.' : 'Choose a day and a time.'}</Txt> : null}
       {date && time ? <Txt t="small" c="goldText">{slotText(date, time)}</Txt> : null}
     </View>
   );
@@ -102,4 +104,9 @@ export const Stars = ({ n, size = 16, onChange }) => {
 export function Ticks({ list }) {
   const C = useC();
   return <View style={{ gap: S.sm }}>{list.map((t) => <View key={t} style={{ flexDirection: 'row', gap: S.sm }}><View style={{ paddingTop: S.xxs }}><I.Check size={18} color={C.goldText} /></View><Txt style={{ flex: 1 }}>{t}</Txt></View>)}</View>;
+}
+// The sums that make a total: what was ordered, the delivery and everything that came off. The same lines before and after ordering.
+export function SumLines({ of: x }) {
+  const lines = [['Food and drinks', x.food], ['Delivery', x.fee], ["A friend's welcome", -x.welcome], ['Points', -x.points], [x.percent ? `Santa's wheel ${x.percent}%` : 'Santa\'s wheel', -x.wheel]].filter(([, v], n) => v || !n);
+  return lines.map(([t, v]) => <View key={t} style={{ flexDirection: 'row' }}><Txt t="small" c="soft" style={{ flex: 1 }}>{t}</Txt><Txt t="small" style={{ fontVariant: ['tabular-nums'] }}>{v < 0 ? `- ${rs(-v)}` : rs(v)}</Txt></View>);
 }

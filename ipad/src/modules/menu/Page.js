@@ -48,7 +48,7 @@ export function SaveBar({ d }) {
 // A column that scrolls by itself and can be moved by a dragged row.
 export function Scroll({ s, style, children }) {
   const own = useScroller(); const at = s || own;
-  return <ScrollCtx.Provider value={at.ctx}><ScrollView ref={at.ref} onScroll={at.onScroll} scrollEventThrottle={16} style={style} contentContainerStyle={{ gap: S.lg, paddingBottom: S.xxxl }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>{children}</ScrollView></ScrollCtx.Provider>;
+  return <ScrollCtx.Provider value={at.ctx}><ScrollView ref={at.ref} onScroll={at.onScroll} scrollEventThrottle={16} style={style} contentContainerStyle={{ gap: S.lg, paddingBottom: S.xxxl + S.lg }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>{children}</ScrollView></ScrollCtx.Provider>;
 }
 // Inside a `fixed` page: the form at the left and the phone at the right, which stays in sight while she works. On half a screen
 // only the form (the page then shows the phone in a sheet).

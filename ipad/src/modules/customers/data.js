@@ -39,7 +39,7 @@ export function listOf(data, { q, sort, only }, spent) {
   const all = [...data.customers, ...data.guests.map((g) => ({ ...g, guest: true, id: `p${g.phone}`, name: '' }))];
   const t = q.trim().toLowerCase(); const digits = q.replace(/\D/g, '');
   const hit = (c) => !t || [c.name, c.email, c.username, c.refCode].some((v) => String(v || '').toLowerCase().includes(t)) || (digits.length > 2 && !/[a-z]/i.test(t) && String(c.phone || '').includes(phone10(digits) || digits));
-  const keep = { '': (c) => !c.guest || t, points: (c) => c.points > 0, confirm: (c) => !c.guest && c.phone && !c.phoneVerified, offers: (c) => c.prefs && c.prefs.offers, guests: (c) => c.guest }[only] || (() => true);
+  const keep = { points: (c) => c.points > 0, confirm: (c) => !c.guest && c.phone && !c.phoneVerified, offers: (c) => c.prefs && c.prefs.offers, guests: (c) => c.guest }[only] || (() => true);
   const down = (f) => (a, b) => (f(a) < f(b) ? 1 : f(a) > f(b) ? -1 : 0);
   const by = { new: down((c) => c.createdAt || ''), points: down((c) => c.points || 0), spent: down((c) => spent(c)), seen: down((c) => c.lastLoginAt || ''), name: (a, b) => nameOf(a).localeCompare(nameOf(b)) }[sort];
   return all.filter((c) => hit(c) && keep(c)).sort(by);

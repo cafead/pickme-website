@@ -33,7 +33,7 @@ export default function PointsSheet({ open, onClose, phone, name, balance, rules
         <Chips options={[...(take ? [] : [50, 100, 200, 500]), ...(take && balance ? [balance] : [])].map((v) => [String(v), take ? `All ${v}` : String(v)])} value={f.amount} onChange={(amount) => put({ amount })} />
       </View>
       <View style={{ gap: S.sm }}>
-        <Field label="Reason" value={f.note} onChangeText={(note) => put({ note })} maxLength={200} error={tried && wrong.note} hint="The customer can read this beside the points." testID="points-note" />
+        <Field label="Reason" value={f.note} onChangeText={(note) => put({ note })} maxLength={160} error={tried && wrong.note} hint="The customer can read this beside the points." testID="points-note" />
         <Chips options={WHY[f.way] || []} value={f.note} onChange={(note) => put({ note })} />
       </View>
     </Sheet>

@@ -119,6 +119,9 @@ module.exports = function letters(x) {
     if (store.get().letters.length >= 5000) return bad(res, 'There are too many letters.');
     const l = { id: newId(), kind: 'written', doc: {}, opts: { sig: true, stamp: true, ink: 'blue' }, createdAt: now(), updatedAt: now(), by: who(req) };
     fromBody(b, l);
+    // Two letters made in the same moment (a second tap, two devices) both came with the same next number: the later one gets the one after it.
+    const m = /^(\d{4})\s*\/\s*\d{1,4}$/.exec(String(l.ref || '').trim());
+    if (m && store.get().letters.some((o) => String(o.ref || '').trim() === l.ref.trim())) { l.ref = nextRef(m[1]); if (l.doc.ref !== undefined) l.doc.ref = l.ref; }
     await put(l);
     audit(who(req), 'letter-written', `${l.ref || ''} ${l.subject || ''}`.trim());
     res.json(pub(l));

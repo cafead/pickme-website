@@ -9,7 +9,7 @@ import { catOf, cats, changeItem } from './items';
 
 function Box({ on, title, label, onPress, testID }) {
   const C = useC();
-  return <Press still role="checkbox" state={{ checked: on }} label={label} onPress={onPress} testID={testID} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: S.xs }}>{on ? <I.CircleCheck size={20} color={C.goldText} /> : <I.Circle size={20} color={C.faint} />}<Txt t="small" c={on ? 'ink' : 'faint'}>{title}</Txt></Press>;
+  return <Press still role="checkbox" state={{ checked: on }} label={label} onPress={onPress} testID={testID} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingHorizontal: S.xs }}>{on ? <I.CircleCheck size={20} color={C.goldText} /> : <I.Circle size={20} color={C.faint} />}<Txt t="small" c={on ? 'ink' : 'faint'}>{title}</Txt></Press>;
 }
 export default function Today({ back }) {
   const C = useC(); const [q, setQ] = useState('');

@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { S, useC } from '../../core/theme';
-import { rs } from '../../core/format';
+import { plural, rs } from '../../core/format';
 import { ask, Btn, Card, Chips, Columns, Empty, Field, IconBtn, Press, SearchBox, Section, Sheet, Toggle, Txt, Icons as I } from '../../ui';
 import { edit } from './draft';
 import { Page } from './Page';
@@ -11,7 +11,8 @@ import { MoveRow, NumField, Pick, RemoveBtn } from './parts';
 import { catOf, cats, move, readRule, uid, writeRule } from './items';
 
 const setOf = (d, id) => (d.extras.groups || []).find((g) => g.id === id);
-const optionLine = (o) => [Number(o.price) ? rs(o.price) : 'Free', o.only ? `only ${readRule(o.only).length} chosen` : '', o.skip ? `not with ${readRule(o.skip).length}` : '', o.show === false ? 'Hidden' : ''].filter(Boolean).join(' · ');
+const itemsIn = (rule) => new Set(readRule(rule).map((r) => r.name.toLowerCase())).size; // two sizes of one item are one item
+const optionLine = (o) => [Number(o.price) ? rs(o.price) : 'Free', o.only ? `only with ${plural(itemsIn(o.only), 'item')}` : '', o.skip ? `not with ${plural(itemsIn(o.skip), 'item')}` : '', o.show === false ? 'Hidden' : ''].filter(Boolean).join(' · ');
 
 export default function Extras({ back }) { return <Page title="Extras" note="What guests can add to an item, and what the basket suggests" back={back}>{(c) => <Body c={c} />}</Page>; }
 function Body({ c }) {
@@ -25,7 +26,7 @@ function Body({ c }) {
       <Columns share={1.35} at={680} left={(
         <>
           {groups.map((g) => (
-            <Section key={g.id} title={g.name || 'Without a name'} note={g.show === false ? 'Switched off' : names(g).length ? `With ${names(g).join(', ')}` : 'No section chosen yet, so nobody sees it'} right={<Btn small icon={I.Pencil} title="Set" label={`Change the set ${g.name}`} onPress={() => setAt([g.id])} testID={`set-${g.id}`} />} gap={S.xs}>
+            <Section key={g.id} title={g.name || 'Without a name'} note={g.show === false ? 'Switched off' : names(g).length ? `With ${names(g).join(', ')}` : 'No section chosen yet, so nobody sees it'} right={<Btn small icon={I.Pencil} title="Edit" label={`Change the set ${g.name}`} onPress={() => setAt([g.id])} testID={`set-${g.id}`} />} gap={S.xs}>
               <Sort data={g.options || []} labelOf={(o) => o.name} onMove={(a, b) => edit((d) => move(setOf(d, g.id).options, a, b))} render={(o, grip, i) => <MoveRow grip={grip} title={o.name || 'Without a name'} sub={optionLine(o)} off={g.show === false || o.show === false} onPress={() => setAt([g.id, o.id])} last={i === g.options.length - 1} testID={`option-${g.id}-${o.id}`} />} />
               <Btn kind="quiet" icon={I.Plus} title="Add an extra" label={`Add an extra to ${g.name}`} onPress={() => addOption(g.id)} style={{ alignSelf: 'flex-start' }} testID={`add-option-${g.id}`} />
             </Section>))}

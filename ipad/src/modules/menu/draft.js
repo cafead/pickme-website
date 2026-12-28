@@ -1,14 +1,16 @@
 // Her changes to the menu, cakes, gallery and extras before they are saved. She edits freely on every page of this part; one Save
 // puts all of it on the website. Until then it can be undone step by step, and it is kept on the iPad: leaving the page, closing
 // the app or losing the internet does not lose it.
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useContent, saveContent } from '../../core/content';
 import { toast } from '../../ui';
 import { done } from '../../core/haptic';
 import { changesOf } from './changes';
-import { cats } from './items';
+import { cats, tidy } from './items';
 import { merge, mergeMenu, same, share } from './merge';
+import { keeper } from './forgotten';
+import { sure } from './sure';
 
 const PARTS = ['menu', 'cake', 'gallery', 'extras', 'upsell', 'crops'];
 const KEEP = 'menu:draft';
@@ -21,10 +23,11 @@ const mergeAll = (b, m, t) => Object.fromEntries(PARTS.map((k) => [k, k === 'men
 
 function keep() { // a moment after the last touch, not at every letter
   clearTimeout(timer);
-  timer = setTimeout(() => { if (st.base) AsyncStorage.setItem(KEEP, JSON.stringify({ base: st.base, now: st.now, at: st.at })).catch(() => {}); else AsyncStorage.removeItem(KEEP).catch(() => {}); }, 400);
+  timer = setTimeout(() => ipad.write(st.base && { base: st.base, now: st.now, at: st.at }), 400);
 }
+const ipad = keeper(KEEP, () => { lastKey = ''; set(NONE); });
 function set(x) { st = { ...st, ...x }; subs.forEach((f) => f()); keep(); }
-AsyncStorage.getItem(KEEP).then((raw) => { if (raw && !st.base) { const d = JSON.parse(raw); if (d.base && d.now) set({ ...d, saving: false }); } }).catch(() => {});
+AsyncStorage.getItem(KEEP).then((raw) => { if (raw && !st.base) { const d = JSON.parse(raw); if (d.base && d.now) { ipad.found(); set({ ...d, saving: false }); } } }).catch(() => {});
 
 // edit((d) => { d.menu.note = 'New'; }, 'note'): d is the draft, to be changed in place. The same key within two seconds is one step
 // back, so Undo takes a word away and not a letter.
@@ -42,28 +45,33 @@ export const undo = () => { if (!st.past.length) return; lastKey = ''; set({ now
 export const redo = () => { if (!st.next.length) return; lastKey = ''; set({ now: st.next[0], past: [...st.past, st.now], next: st.next.slice(1) }); };
 export const throwAway = () => { lastKey = ''; set(NONE); };
 export async function save() {
-  const { base, now } = st; if (!base || st.saving) return false;
+  if (!st.base || st.saving) return false;
+  const { d: clean, bad } = tidy(st.now);
+  if (bad) { toast(bad, 'bad'); return false; }
+  if (!same(clean, st.now)) set({ now: share(st.now, clean) });
+  const { base, now } = st;
   const list = changesOf(base, now);
   const unnamed = cats(now).find((g) => !String(g.name || '').trim() || (g.items || []).some((x) => !String(x.name || '').trim()));
   if (unnamed) { toast(unnamed.name ? `An item in ${unnamed.name} has no name yet. Name it or delete it, then save.` : 'A section has no name yet. Name it or delete it, then save.', 'bad'); return false; }
   set({ saving: true });
   try {
     let fresh = null;
-    await saveContent((c) => { fresh = mergeAll(base, now, pick(c)); Object.assign(c, fresh); }, `iPad: ${[...new Set(list.map((x) => x.title))].join(', ')}`.slice(0, 80));
+    await sure((e) => saveContent(e, `iPad: ${[...new Set(list.map((x) => x.title))].join(', ')}`.slice(0, 80)), (c) => { fresh = mergeAll(base, now, pick(c)); Object.assign(c, fresh); });
     // Whatever she typed while it was being sent stays as a new unsaved change.
     if (st.now === now) set(NONE); else set({ base: fresh, now: mergeAll(now, st.now, fresh), past: [], next: [], saving: false });
     lastKey = ''; done(); toast('Saved. It is on the website now.');
     return true;
-  } catch (e) { set({ saving: false }); toast(e.offline ? 'No internet connection, so it is not on the website yet. Your changes are safe on this iPad.' : `${e.message} Your changes are still here.`, 'bad'); return false; }
+  } catch (e) { set({ saving: false }); toast(e.offline ? e.message : `${e.message} Your changes are still here.`, 'bad'); return false; }
 }
 // One setting straight to the website (the Colour cards switch). Changes that are not saved yet stay as they are.
 export async function saveNow(fn, note) {
   const next = await saveContent((c) => { fn(c); }, note);
-  if (st.base) { const b = copy(st.base); const n = copy(st.now); fn(b); fn(n); set({ base: b, now: n, past: [], next: [] }); }
+  const also = (d) => { const x = copy(d); fn(x); return x; }; // in every step back too, so Undo never takes this one away
+  if (st.base) set({ base: also(st.base), now: also(st.now), past: st.past.map(also), next: st.next.map(also) });
   return next;
 }
 const read = () => st;
-export const useDraftState = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, read, read);
+export const useDraftState = () => { useEffect(() => { ipad.check(); }, []); return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, read, read); };
 // { c = the website's content with her changes in it (null while loading), live, dirty, changes, canUndo, canRedo, saving, at }
 export function useDraft() {
   const live = useContent();

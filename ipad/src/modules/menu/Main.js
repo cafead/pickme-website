@@ -1,19 +1,21 @@
 // The menu: sections at the left, the chosen one's items at the right, both put in order by dragging. On half a screen the
-// sections are a strip of chips on top.
+// sections are one box on top that opens as a list.
 import React, { memo, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
-import { S, useC } from '../../core/theme';
+import { View } from 'react-native';
+import { R, S, useC } from '../../core/theme';
 import { useNav } from '../../nav/context';
 import { plural } from '../../core/format';
 import { Btn, Card, Chips, Empty, IconBtn, Pic, Pill, Press, SearchBox, Txt, Icons as I } from '../../ui';
 import { edit } from './draft';
 import { Page, Scroll, useScroller } from './Page';
 import Sort from './Sort';
-import { MoveRow } from './parts';
+import { MoveRow, Pick } from './parts';
+import More from './More';
 import SectionSheet from './SectionSheet';
 import { cats, changeItem, everyItem, hoursOf, hoursText, move, newItem, priceLine } from './items';
 
-const PLACES = [['prices', 'Prices', I.Banknote], ['today', 'Available today', I.CircleCheck], ['look', 'How it looks', I.Eye], ['extras', 'Extras', I.Plus], ['cakes', 'Whole cakes', I.Cake], ['gallery', 'Gallery', I.Image]];
+const FIRST = [['prices', 'Prices', I.Banknote], ['today', 'Available today', I.CircleCheck]];
+const REST = [['look', 'How it looks', I.Eye, 'The three looks, and the words above the menu'], ['extras', 'Extras', I.Plus, 'Less sugar, an extra shot, and what goes well together'], ['cakes', 'Whole cakes', I.Cake, 'Sizes, choices, add-ons and notice'], ['gallery', 'Gallery', I.Image, 'Photos of the cafe']];
 const FILTERS = [['photo', 'No photo', (x) => !x.image], ['price', 'No price', (x) => !(x.prices || []).some((p) => Number(p.price) > 0)], ['off', 'Not available', (x) => x.available === false], ['hidden', 'Hidden', (x) => x.hidden]];
 
 const ItemRow = memo(function ItemRow({ x, cat, crops, grip, open, sold, last, where }) {
@@ -29,7 +31,7 @@ function Sections({ list, at, setAt, onAdd }) {
       <Sort data={list} labelOf={(c) => c.name} onMove={(a, b) => edit((d) => move(d.menu.categories, a, b))} gripStyle={{ width: 34 }} render={(c, grip) => {
         const on = c.id === at;
         return (
-          <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 12, backgroundColor: on ? C.goldSoft : C.card }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: R.md, backgroundColor: on ? C.goldSoft : C.card }}>
             {grip}
             <Press still onPress={() => setAt(c.id)} label={`${c.name}, ${plural((c.items || []).length, 'item')}`} state={{ selected: on }} testID={`section-${c.id}`} style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingRight: S.md, paddingVertical: S.xs }}>
               <Txt t={on ? 'strong' : 'body'} c={on ? 'goldText' : c.hidden ? 'faint' : 'ink'} style={{ flex: 1 }} numberOfLines={2}>{c.name || 'Without a name'}</Txt>
@@ -51,10 +53,7 @@ export default function Main({ params, push }) {
   React.useEffect(() => { if (params.photo && took.current !== params.at) { took.current = params.at; setPhoto(params.photo); } }, [params.photo, params.at]);
   const open = React.useCallback((id) => { if (photo) { edit(changeItem(id, { image: photo })); setPhoto(''); } push('item', { id }); }, [push, photo]);
   return (
-    <Page title="Menu and photos" fixed head={(
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -S.xl }} contentContainerStyle={{ gap: S.sm, paddingHorizontal: S.xl, paddingBottom: S.md }}>
-        {PLACES.map(([id, name, icon]) => <Btn key={id} icon={icon} title={name} onPress={() => push(id)} testID={`to-${id}`} />)}
-      </ScrollView>)}>
+    <Page title="Menu and photos" fixed actions={<>{FIRST.map(([id, name, icon]) => <Btn key={id} icon={icon} title={name} onPress={() => push(id)} testID={`to-${id}`} />)}<More items={REST.map(([id, name, icon, note]) => [name, icon, () => push(id), `to-${id}`, note])} testID="menu-more" /></>}>
       {(c) => {
         const list = cats(c); const cat = list.find((x) => x.id === pick) || list[0];
         const add = () => { const x = { ...newItem(), ...(photo ? { image: photo, name: params.name || '' } : {}) }; setPhoto(''); edit((d) => { const g = cats(d).find((y) => y.id === cat.id); g.items = [...(g.items || []), x]; }); push('item', { id: x.id, fresh: true }); };
@@ -104,8 +103,8 @@ function Found({ c, q, only, open, clear }) {
 }
 function Narrow({ list, cat, setAt, order, add }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}><Chips options={list.map((x) => [x.id, x.name || 'Without a name'])} value={cat && cat.id} onChange={setAt} style={{ flexWrap: 'nowrap', paddingVertical: S.xs, paddingRight: S.sm }} /></ScrollView>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs }}>
+      <Pick title="Section of the menu" value={cat && cat.id} options={list.map((x) => [x.id, x.name || 'Without a name', plural((x.items || []).length, 'item') + (x.hidden ? ', hidden' : '')])} onChange={setAt} empty="No sections yet" style={{ flex: 1 }} testID="narrow-section" />
       <IconBtn icon={I.Plus} label="Add a section" onPress={add} /><IconBtn icon={I.GripVertical} label="Order of the sections" onPress={order} testID="order-sections" />
     </View>
   );

@@ -1,11 +1,11 @@
 // The front page: three doors, each with a look at its paper, and the newest letters.
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { S, R, useC } from '../../core/theme';
 import { BASE } from '../../core/api';
 import { useLive } from '../../core/live';
 import { useContent } from '../../core/content';
-import { act, Bone, Btn, Card, Empty, Grid, Load, Row, Screen, Section, Txt, Icons as I } from '../../ui';
+import { act, Bone, Btn, Card, Dim, Empty, Grid, Load, Row, Screen, Section, Txt, Icons as I } from '../../ui';
 import { Preview, RATIO } from './page/Preview';
 import { clone, sync } from './menu/model';
 import { useSheet } from './menu/useSheet';
@@ -21,14 +21,14 @@ export default function Paper({ push }) {
   const web = useContent();
   const [busy, setBusy] = useState(false);
   const letters = (live.data && live.data.letters) || [];
-  const write = () => act(async () => { setBusy(true); try { push('letter', { id: (await newLetter()).id }); } finally { setBusy(false); } });
+  const write = () => act(async () => { setBusy(true); try { const l = await newLetter(); if (l) open(l); } finally { setBusy(false); } });
   const open = (l) => push('letter', { id: l.id });
   return (
-    <Screen title="Print menu and letters" note="Paper for the cafe, printed from here or shared as a PDF" live={[live, web]} actions={<Btn kind="main" small icon={I.Plus} title="Write a letter" busy={busy} onPress={write} testID="write" />}>
-      <Grid min={230}>
+    <Screen title="Print menu and letters" note="Paper for the cafe, printed from here or shared as a PDF" live={[live, web]} actions={<Btn kind="main" icon={I.Plus} title="Write a letter" busy={busy} onPress={write} testID="write" />}>
+      <Grid min={150}>
         <Door title="Print menu" text="The A4 paper menu, with the website's items and prices" onPress={() => push('menu')} testID="door-menu"><MenuLook web={web} /></Door>
         <Door title="Letters" text="Letters on the Pick Me letterhead, and signed scans" onPress={() => push('letters')} testID="door-letters"><LetterLook live={live} /></Door>
-        <Door title="Table QR codes" text="One for each table, so guests can order from their seat" onPress={() => push('tables')} testID="door-tables"><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Qr link={linkOf(BASE, 1)} size={140} /></View></Door>
+        <Door title="Table QR codes" text="One for each table, so guests can order from their seat" onPress={() => push('tables')} testID="door-tables"><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Dim><Qr link={linkOf(BASE, 1)} size={140} /></Dim></View></Door>
       </Grid>
       <Section title="Newest letters" action={letters.length > 5 ? 'All letters' : undefined} onAction={() => push('letters')} gap={0}>
         <Load of={live} rows={3}>
@@ -44,7 +44,7 @@ function Door({ title, text, onPress, children, testID }) {
   return (
     <Card pad={0} onPress={onPress} label={`${title}. ${text}`} testID={testID} style={{ overflow: 'hidden' }}>
       <View style={{ height: 210, backgroundColor: C.sunk, borderTopLeftRadius: R.lg, borderTopRightRadius: R.lg, overflow: 'hidden' }}>{children}</View>
-      <View style={{ padding: S.lg, gap: 2 }}><View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="head" style={{ flex: 1 }}>{title}</Txt><I.ChevronRight size={18} color={C.faint} /></View><Txt t="small" c="soft">{text}</Txt></View>
+      <View style={{ padding: S.lg, gap: S.xxs }}><View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="head" style={{ flex: 1 }}>{title}</Txt><I.ChevronRight size={18} color={C.faint} /></View><Txt t="small" c="soft">{text}</Txt></View>
     </Card>
   );
 }
@@ -53,7 +53,7 @@ function Peek({ page }) {
   const C = useC();
   const [w, setW] = useState(0);
   return (
-    <View style={{ flex: 1, paddingHorizontal: S.xl, paddingTop: S.lg }} pointerEvents="none"><View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: w * RATIO, borderTopLeftRadius: 4, borderTopRightRadius: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: 'hidden' }}>{page.error && !page.parts ? <View style={{ alignItems: 'center', paddingTop: S.xxl }}><I.FileText size={36} color={C.faint} strokeWidth={1.5} /></View> : w ? <Preview still parts={page.parts} body={page.body} style={{ flex: 1 }} /> : <Bone h="100%" r={0} />}</View></View>
+    <View style={{ flex: 1, paddingHorizontal: S.xl, paddingTop: S.lg }} pointerEvents="none"><View onLayout={(e) => setW(e.nativeEvent.layout.width)}><Dim style={{ height: w * RATIO, borderRadius: R.xs }}>{page.error && !page.parts ? <View style={{ alignItems: 'center', paddingTop: S.xxl }}><I.FileText size={36} color={C.faint} strokeWidth={1.5} /></View> : w ? <Preview still parts={page.parts} body={page.body} style={{ flex: 1 }} /> : <Bone h="100%" r={0} />}</Dim></View></View>
   );
 }
 function MenuLook({ web }) {

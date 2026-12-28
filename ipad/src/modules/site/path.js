@@ -22,26 +22,6 @@ export function same(a, b) {
   const k = Object.keys(a);
   return k.length === Object.keys(b).length && k.every((x) => x in b && same(a[x], b[x]));
 }
-// What she changed (was -> mine), put on top of what is on the server now. Two people changing different things both keep
-// their change; the same spot changed by both keeps hers.
-export function merge(was, mine, now) {
-  if (same(was, mine)) return now;
-  if (same(was, now)) return mine;
-  if (isObj(mine) && isObj(now)) {
-    const w = isObj(was) ? was : {};
-    const out = {};
-    for (const k of new Set([...Object.keys(now), ...Object.keys(mine)])) {
-      const v = merge(w[k], mine[k], now[k]);
-      if (v !== undefined) out[k] = v;
-    }
-    return out;
-  }
-  if (Array.isArray(mine) && Array.isArray(now) && Array.isArray(was) && [...mine, ...now, ...was].every(idOf)) {
-    const at = (l, id) => l.find((x) => idOf(x) === id);
-    const order = same(was.map(idOf), mine.map(idOf)) ? now : mine; // her order when she moved, added or removed something
-    const ids = [...new Set([...order.map(idOf), ...mine.map(idOf), ...now.map(idOf)])];
-    return ids.filter((id) => (at(was, id) ? at(mine, id) && at(now, id) : true)).map((id) => merge(at(was, id), at(mine, id), at(now, id))).filter(Boolean);
-  }
-  return mine;
-}
+// What she changed (was -> mine), put on top of what is on the server now: the same way as in Menu and photos.
+export { merge } from '../menu/merge';
 export const join = (...p) => p.filter((x) => x !== '' && x !== undefined).join('.');

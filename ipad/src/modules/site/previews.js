@@ -4,15 +4,18 @@ import { Text, View } from 'react-native';
 import { rs, t12 } from '../../core/format';
 import { maps, openUrl } from '../../core/out';
 import { R, S, T, useC } from '../../core/theme';
-import { act, Btn, Card, Pic, Pill, Txt, Icons as I } from '../../ui';
+import { act, Btn, Card, Notice, Pic, Pill, Row, Txt, Icons as I } from '../../ui';
+import { useNav } from '../../nav/context';
+import { staleDelivery } from './stale';
 import { closedNow, closedText } from './closed';
 import { eventState, spanText } from './events';
 import Framed from './Framed';
 import { FontName } from './Picks';
 import { getAt } from './path';
 
-// The website's own colours: the page is always light, also when the app is dark.
-const Page = ({ c, children, style }) => <View accessibilityLabel="How it looks on the website" style={[{ backgroundColor: c.theme.bg, borderRadius: R.lg, padding: S.lg, gap: S.sm, overflow: 'hidden' }, style]}>{children}</View>;
+// The website's own colours: the page is always light, so in the dark version it is a little dimmer, with an edge.
+const dim = (C) => (C.dark ? { opacity: C.photo, borderWidth: 1, borderColor: C.edge } : null);
+const Page = ({ c, children, style }) => <View accessibilityLabel="How it looks on the website" style={[{ backgroundColor: c.theme.bg, borderRadius: R.lg, padding: S.lg, gap: S.sm, overflow: 'hidden' }, dim(useC()), style]}>{children}</View>;
 const W = ({ c, kind = 'ink', size = 15, bold, children, center }) => <Text style={{ color: c.theme[kind], fontSize: size, lineHeight: Math.round(size * 1.4), fontWeight: bold ? '600' : '400', textAlign: center ? 'center' : 'left' }} maxFontSizeMultiplier={1.3}>{children}</Text>;
 const Pressy = ({ c, title, line }) => (title ? <View style={{ backgroundColor: line ? 'transparent' : c.theme.button, borderWidth: 1, borderColor: line ? c.theme.gold : c.theme.button, borderRadius: Math.min(22, c.theme.radius + 4), paddingHorizontal: 14, paddingVertical: 8 }}><Text style={{ color: line ? c.theme.ink : '#FFFFFF', fontSize: 13, fontWeight: '600' }} maxFontSizeMultiplier={1.2}>{title}</Text></View> : null);
 
@@ -88,7 +91,20 @@ export function GooglePreview({ c }) {
     </Card>
   );
 }
-export function DeliveryPreview({ c }) {
+export function DeliveryPreview({ c, open }) {
+  const { go } = useNav();
+  const old = staleDelivery(c);
+  return (
+    <View style={{ gap: S.md }}>
+      <DeliveryNow c={c} />
+      {old.length ? (
+        <Notice title={old.length === 1 ? 'A text on the website names another charge or distance' : `${old.length} texts on the website name another charge or distance`} text="These are typed by hand and do not follow the numbers below. Correct them too.">
+          {old.map((x, i) => <Row key={i} title={x.where} sub={x.says} lines={3} onPress={x.to ? () => (x.to.part ? go(x.to.part, x.to.page) : open(x.to.id, x.to.at || [])) : undefined} last={i === old.length - 1} testID={`stale-${i}`} />)}
+        </Notice>) : null}
+    </View>
+  );
+}
+function DeliveryNow({ c }) {
   const p = c.payment; const d = c.delivery;
   if (d.on === false || c.ordering.delivery === false) return <Says icon={I.Bike} tone="warn" text="Customers cannot choose delivery now." />;
   return <Says icon={I.Bike} text={Number(p.farKm) < Number(d.radiusKm) && p.farFee !== p.deliveryFee ? `${rs(p.deliveryFee)} up to ${p.farKm} km, ${rs(p.farFee)} up to ${d.radiusKm} km. Further away is refused.` : `${rs(p.deliveryFee)} up to ${d.radiusKm} km. Further away is refused.`} />;

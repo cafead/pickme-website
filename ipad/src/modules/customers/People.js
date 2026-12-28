@@ -25,6 +25,7 @@ export default function People({ live, open }) {
   // A phone that nobody in the list has: it may still have points from the counter.
   const typed = phone10(view.q); const look = typed.length === 10 && !/[a-z]/i.test(view.q) && !list.some((c) => c.phone === typed) ? { guest: true, id: `p${typed}`, phone: typed, points: 0 } : null;
   const on = beside ? list.find((c) => c.id === chosen) || (chosen && look && chosen === look.id ? look : null) || list[0] || look : null;
+  const side = beside && Boolean(on || live.data === null || view.q || changed); // nobody yet: the words take the whole width, not a narrow column
   const pick = (c) => (beside ? setChosen(c.id) : open(c));
   const row = ({ item: c }) => {
     const sel = on && on.id === c.id;
@@ -33,17 +34,17 @@ export default function People({ live, open }) {
       <Press still onPress={() => pick(c)} state={{ selected: Boolean(sel) }} label={`${nameOf(c)}, ${second}, ${points(c.points || 0)}`} testID={`person-${c.id}`}
         style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 64, paddingHorizontal: S.md, paddingVertical: S.sm, borderRadius: R.md, backgroundColor: sel ? C.goldSoft : 'transparent' }}>
         <Face c={c} />
-        <View style={{ flex: 1, gap: 1 }}><Txt t="strong" numberOfLines={1}>{nameOf(c)}</Txt><Txt t="small" c="soft" numberOfLines={1}>{second}</Txt></View>
-        <View style={{ alignItems: 'flex-end', gap: 1 }}><Txt t="strong" c={c.points ? 'goldText' : 'faint'} style={{ fontVariant: ['tabular-nums'] }}>{(c.points || 0).toLocaleString('en-IN')}</Txt><Txt t="tiny" c="faint">{c.points === 1 ? 'point' : 'points'}</Txt></View>
+        <View style={{ flex: 1, gap: S.xxs }}><Txt t="strong" numberOfLines={1}>{nameOf(c)}</Txt><Txt t="small" c="soft" numberOfLines={1}>{second}</Txt></View>
+        <View style={{ alignItems: 'flex-end', gap: S.xxs }}><Txt t="strong" c={c.points ? 'goldText' : 'faint'} style={{ fontVariant: ['tabular-nums'] }}>{(c.points || 0).toLocaleString('en-IN')}</Txt><Txt t="tiny" c="faint">{c.points === 1 ? 'point' : 'points'}</Txt></View>
       </Press>
     );
   };
   const nothing = view.q ? <Empty icon={I.Search} title={look ? 'No account' : 'Nobody found'} text={look ? `${typed} has no account.${beside ? ' Its points and orders are shown beside.' : ' It may still have points from the counter.'}` : 'Search by name, phone number, email or login. Type a whole phone number to look up its points.'} action={look && !beside ? `Look up ${typed}` : 'Clear the search'} onAction={() => (look && !beside ? pick(look) : put({ q: '' }))} />
     : view.only ? <Empty icon={I.Filter} title="Nobody in this group" action="Show everyone" onAction={() => put({ only: '' })} />
-      : <Empty icon={I.Users} title="No accounts yet" text="A customer makes one on the website or in the app. A guest with points but without an account is found by typing the phone number." />;
+      : <Empty icon={I.Users} title="No accounts yet" text="A customer makes one on the website or in the app. Guests who only have points show here too." />;
   return (
     <View style={{ flex: 1, flexDirection: 'row', gap: S.xl, marginTop: S.md }}>
-      <View style={{ width: beside ? 340 : undefined, flex: beside ? undefined : 1 }}>
+      <View style={{ width: side ? 340 : undefined, flex: side ? undefined : 1 }}>
         <View style={{ flexDirection: 'row', gap: S.xs, alignItems: 'center' }}>
           <SearchBox value={view.q} onChange={(q) => put({ q })} placeholder="Name, phone or email" style={{ flex: 1 }} />
           <IconBtn icon={I.SlidersHorizontal} label="Sort and filter" on={Boolean(changed)} onPress={() => setSheet(true)} testID="people-sort" />
@@ -58,7 +59,7 @@ export default function People({ live, open }) {
             ItemSeparatorComponent={() => <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 68 }} />} ListEmptyComponent={nothing} />
         )}</Load>
       </View>
-      {beside ? (
+      {side ? (
         <ScrollView key={on ? on.id : 'none'} style={{ flex: 1, marginRight: -S.xl }} contentContainerStyle={{ paddingRight: S.xl, paddingBottom: S.xxxl, gap: S.lg }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {on ? <Person id={on.guest ? '' : on.id} phone={on.phone} onGone={() => setChosen(null)} title /> : null}
         </ScrollView>) : null}

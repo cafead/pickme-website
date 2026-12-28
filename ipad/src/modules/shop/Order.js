@@ -12,6 +12,7 @@ import { addToCart, checkOrders, useShop } from './store';
 import { nameOf, riderKnown, riding, saying, stepsOf } from './follow';
 import { Notice, Page } from './Stage';
 import { OrderSpin } from './Spin';
+import { SumLines } from './parts';
 import { forget } from './Orders';
 
 export default function Order({ params, push, back }) {
@@ -20,7 +21,20 @@ export default function Order({ params, push, back }) {
   useEffect(() => { checkOrders(params.id); }, [params.id]);
   return <Page title={o ? nameOf(o) : 'Order'} back={back} push={push}>{(c) => (o ? <Inside c={c} o={o} push={push} back={back} /> : <Empty icon={I.Receipt} title="This order is not in the list any more" action="Back" onAction={back} />)}</Page>;
 }
+// What the total is made of: the server's own numbers once it answered, before that what the checkout said.
+function partsOf(o, c) {
+  if (o.kind === 'booking') return null;
+  const was = o.sum || {};
+  let x = o.sum;
+  if (o.subtotal !== undefined) {
+    const points = ((o.points || {}).used || 0) * (Number((c.loyalty || {}).rupeesPerPoint) || 1);
+    const wheel = Math.max(0, o.subtotal + (o.deliveryFee || 0) - (o.welcome || 0) - points - o.total);
+    x = { food: o.subtotal, fee: o.deliveryFee || 0, welcome: o.welcome || 0, points, wheel, percent: was.percent || 0 };
+  }
+  return x && (x.fee || x.welcome || x.points || x.wheel) ? x : null; // only the food: the total says it all
+}
 function Inside({ c, o, push, back }) {
+  const parts = partsOf(o, c);
   const now = saying(o); const steps = stepsOf(o); const d = o.delivery;
   const again = () => {
     const got = reorder(c, o.lines || []);
@@ -50,6 +64,7 @@ function Inside({ c, o, push, back }) {
               {(o.lines || []).map((l, n) => <Txt key={n}>{l.qty} × {l.name}{l.label ? ` (${l.label})` : ''}{(l.extras || []).length ? `, with ${l.extras.join(', ')}` : ''}</Txt>)}
               {o.schedule ? <Txt t="small" c="soft">For {o.schedule.bs || adLabel(o.schedule.date)}, {t12(o.schedule.time)}</Txt> : null}
               {o.tableNo ? <Txt t="small" c="soft">Table {o.tableNo}</Txt> : null}
+              {parts ? <View style={{ gap: S.xs, paddingTop: S.xs }} testID="order-sums"><SumLines of={parts} /></View> : null}
               <View style={{ flexDirection: 'row', alignItems: 'baseline' }}><Txt t="strong" style={{ flex: 1 }}>Total</Txt><Txt t="head">{rs(o.total)}</Txt></View>
               <Txt t="small" c={o.paid ? 'ok' : 'soft'}>{o.paid ? 'Paid' : 'Not paid yet'}</Txt>
               {o.pointsEarned ? <Txt t="small" c="soft">This order gave {o.pointsEarned} points.</Txt> : o.pointsAsked ? <Txt t="small" c="soft">Staff take {o.pointsAsked} points off at the counter.</Txt> : null}

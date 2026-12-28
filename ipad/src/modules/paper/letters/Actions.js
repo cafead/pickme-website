@@ -9,19 +9,30 @@ import { LIST, fresh, pathOf, todayLine } from './model';
 import { pickScan, sendScan } from './files';
 
 const listNow = () => get(LIST());
-export async function newLetter() {
+// One at a time: a second tap while the first letter is being made gets null and does nothing. When the answer got lost, the very
+// same letter is sent again for ten minutes: the website knows it by its number (core/api.js) and does not make a second one.
+let making = false; let lost = null;
+async function make(key, prepare) {
+  if (making) return null;
+  making = true;
+  try {
+    const body = lost && lost.key === key && Date.now() - lost.at < 9 * 60e3 ? lost.body : await prepare();
+    lost = null;
+    try { const l = await post('/api/admin/letters', body); refresh(LIST()); return l; } catch (e) { if (e.offline) lost = { key, body, at: Date.now() }; throw e; }
+  } finally { making = false; }
+}
+export const newLetter = () => make('new', async () => {
   const now = await listNow();
   const last = now.letters.find((l) => l.kind === 'written');
   const full = last ? await get(pathOf(last.id)).catch(() => null) : null;
-  const l = await post('/api/admin/letters', fresh(full, now.nextRef));
-  refresh(LIST());
-  return l;
-}
+  return fresh(full, now.nextRef);
+});
 export async function copyLetter(l) {
-  const [now, full] = await Promise.all([listNow(), get(pathOf(l.id))]);
-  const c = await post('/api/admin/letters', { doc: { ...full.doc, ref: now.nextRef, date: todayLine() }, opts: full.opts });
-  refresh(LIST());
-  toast(`Copy made with number ${c.ref} and today's date`);
+  const c = await make(`copy ${l.id}`, async () => {
+    const [now, full] = await Promise.all([listNow(), get(pathOf(l.id))]);
+    return { doc: { ...full.doc, ref: now.nextRef, date: todayLine() }, opts: full.opts };
+  });
+  if (c) toast(`Copy made with number ${c.ref} and today's date`);
   return c;
 }
 export async function deleteLetter(l) {

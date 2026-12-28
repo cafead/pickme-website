@@ -4,6 +4,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { get } from '../../core/api';
 import { saveContent, useContent } from '../../core/content';
+import { keeper } from '../menu/forgotten';
+import { sure } from '../menu/sure';
 import { keepMain } from './events';
 import { getAt, isObj, merge, same, setAt } from './path';
 
@@ -14,7 +16,9 @@ let st = { base: null, c: null, past: [], next: [], saving: false };
 let last = { tag: '', at: 0 };
 const subs = new Set();
 const set = (x) => { st = { ...st, ...x }; subs.forEach((f) => f()); };
-const kept = AsyncStorage.getItem(KEY).then((t) => (t ? JSON.parse(t) : null)).catch(() => null);
+const ipad = keeper(KEY, () => { kept = Promise.resolve(null); last = { tag: '', at: 0 }; sms = null; smsRev = -1; set({ base: null, c: null, past: [], next: [] }); fresh(); });
+let kept = AsyncStorage.getItem(KEY).then((t) => { if (t) ipad.found(); return t ? JSON.parse(t) : null; }).catch(() => null);
+let fresh = () => {}; // brings the website in again after the draft of another sign-in was dropped
 
 let timer = null;
 function keep() {
@@ -22,7 +26,7 @@ function keep() {
   timer = setTimeout(() => {
     const keys = st.base ? Object.keys(st.c).filter((k) => !same(st.base[k], st.c[k])) : [];
     const pick = (o) => Object.fromEntries(keys.map((k) => [k, o[k]]));
-    (keys.length ? AsyncStorage.setItem(KEY, JSON.stringify({ was: pick(st.base), mine: pick(st.c) })) : AsyncStorage.removeItem(KEY)).catch(() => {});
+    ipad.write(keys.length ? { was: pick(st.base), mine: pick(st.c) } : null);
   }, 500);
 }
 
@@ -63,11 +67,12 @@ function feed(live) {
 export function useDraft() {
   const live = useContent(60);
   const s = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => st, () => st);
-  useEffect(() => { if (live.data) feed(live.data); }, [live.data]);
+  useEffect(() => { ipad.check(); }, []);
+  useEffect(() => { fresh = () => { if (live.data) feed(live.data); }; fresh(); }, [live.data]);
   return { live, c: s.c, base: s.base, dirty: isDirty(s), canUndo: s.past.length > 0, canRedo: s.next.length > 0, saving: s.saving, flags: live.data || {} };
 }
 const isDirty = (s) => Boolean(s.base) && s.base !== s.c && !same(s.base, s.c);
-export const useUnsaved = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => isDirty(st), () => false);
+export const useUnsaved = () => { useEffect(() => { ipad.check(); }, []); return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => isDirty(st), () => false); };
 export const changedAt = (path) => !same(getAt(st.base, path), getAt(st.c, path));
 
 // Typing in one box is one step back, not one a letter.
@@ -90,7 +95,8 @@ export function dropAll() { editAll(() => st.base); }
 async function send(was, mine, note) {
   const live = await get('/api/content');
   const texts = await smsOf(live);
-  return saveContent((c) => { const n = { ...c, sms: isObj(c.sms) ? c.sms : texts }; return merge({ ...n, ...was }, { ...n, ...mine }, n); }, note.slice(0, 80));
+  const put = (c) => { const n = { ...c, sms: isObj(c.sms) ? c.sms : texts }; return merge({ ...n, ...was }, { ...n, ...mine }, n); };
+  return sure((edit) => saveContent(edit, note.slice(0, 80)), put);
 }
 export async function save(note) {
   const { base, c } = st;

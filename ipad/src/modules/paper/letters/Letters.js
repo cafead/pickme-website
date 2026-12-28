@@ -6,18 +6,21 @@ import { S, R, useC } from '../../../core/theme';
 import { useLive, useOffline } from '../../../core/live';
 import { ago, plural } from '../../../core/format';
 import { useNav } from '../../../nav/context';
-import { act, Btn, Card, Empty, IconBtn, Load, Press, Row, Screen, SearchBox, Section, Txt, Icons as I } from '../../../ui';
+import { act, Btn, Card, Dim, Empty, IconBtn, Load, Press, Row, Screen, SearchBox, Section, Txt, Icons as I } from '../../../ui';
 import { Preview, RATIO } from '../page/Preview';
 import { printPaper, sharePaper } from '../page/print';
-import { LIST, pathOf } from './model';
+import { FIRST, LIST, pathOf } from './model';
 import { useLetterPage } from './letterHtml';
 import { sendKept } from './useLetter';
 import { ScanView, printScan, shareScan } from './ScanView';
 import { AddScan, copyLetter, deleteLetter, endCut, newLetter, restoreLetter } from './Actions';
 import { Marks } from './Marks';
 
-export const titleOf = (l) => l.subject || (l.scan && l.scan.name) || 'No subject';
-export const subOf = (l) => [l.ref || 'No number', l.date, l.to].filter(Boolean).join(', ');
+// The words a new letter starts with are not a subject yet.
+export const titleOf = (l) => (l.subject && l.subject !== FIRST.subject ? l.subject : (l.scan && l.scan.name) || (l.kind === 'written' ? 'New letter' : 'No subject'));
+// "2083/09/13 (28 December 2026)" is long for a list: the English date is enough beside the Nepali number.
+const shortDate = (t) => { const m = /\(([^)]+)\)\s*$/.exec(t || ''); return (m ? m[1] : String(t || '')).slice(0, 30); };
+export const subOf = (l) => [l.ref || 'No number', shortDate(l.date)].filter(Boolean).join(', ');
 
 export default function Letters({ push, back, params }) {
   const C = useC();
@@ -35,12 +38,12 @@ export default function Letters({ push, back, params }) {
   const list = useMemo(() => all.filter((l) => !words || `${l.ref} ${l.subject} ${l.to} ${l.date} ${l.scan ? l.scan.name : ''}`.toLowerCase().includes(words)), [all, words]);
   const now = all.find((l) => l.id === id) || list[0];
   const open = (l) => push('letter', { id: l.id });
-  const write = () => act(async () => { setBusy(true); try { open(await newLetter()); } finally { setBusy(false); } });
+  const write = () => act(async () => { setBusy(true); try { const l = await newLetter(); if (l) open(l); } finally { setBusy(false); } });
   const actions = (
     <>
       <IconBtn icon={Stamp} label="Signature and stamp" onPress={() => setSheet('marks')} testID="open-marks" />
-      <Btn small icon={I.ScanLine} title="Add a scan" onPress={() => setSheet('scan')} testID="add-scan" />
-      <Btn kind="main" small icon={I.Plus} title="Write a letter" busy={busy} onPress={write} testID="new-letter" />
+      <Btn icon={I.ScanLine} title="Add a scan" onPress={() => setSheet('scan')} testID="add-scan" />
+      <Btn kind="main" icon={I.Plus} title="Write a letter" busy={busy} onPress={write} testID="new-letter" />
     </>);
   const row = (l, i) => {
     const on = beside && now && l.id === now.id;
@@ -77,7 +80,6 @@ export default function Letters({ push, back, params }) {
   );
 }
 function Beside({ l, assets, open, onGone, onScan, onNew }) {
-  const C = useC();
   const [w, setW] = useState(0);
   const [fit, setFit] = useState(null);
   const written = l.kind === 'written';
@@ -91,13 +93,13 @@ function Beside({ l, assets, open, onGone, onScan, onNew }) {
         <Btn small icon={I.Pencil} title={written ? 'Change the letter' : 'Open the scan'} onPress={() => open(l)} testID="open-letter" />
         <IconBtn icon={I.Printer} label="Print this letter" disabled={wait} onPress={() => (written ? out(printPaper) : act(() => printScan(l)))} testID="beside-print" />
         <IconBtn icon={I.Share} label="Share this letter as a PDF" disabled={wait} onPress={() => (written ? out(sharePaper) : act(() => shareScan(l)))} />
-        {written ? <><IconBtn icon={I.Copy} label="Make a copy with a new number" onPress={() => act(async () => { onNew(await copyLetter(l)); })} testID="copy-letter" /><IconBtn icon={I.ScanLine} label="Add the signed copy" onPress={onScan} /></> : null}
+        {written ? <><IconBtn icon={I.Copy} label="Make a copy with a new number" onPress={() => act(async () => { const c = await copyLetter(l); if (c) onNew(c); })} testID="copy-letter" /><IconBtn icon={I.ScanLine} label="Add the signed copy" onPress={onScan} /></> : null}
         <View style={{ flex: 1 }} />
         <IconBtn icon={I.Trash2} label="Delete this letter" onPress={() => act(async () => { if (await deleteLetter(l)) onGone(); })} testID="delete-letter" />
       </View>
-      <View style={{ height: w * RATIO || 400, borderRadius: R.sm, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line }}>
+      <Dim style={{ height: w * RATIO || 400 }}>
         {!written ? <ScanView l={l} /> : page.error || (full.error && !full.data) ? <Empty icon={I.FileText} title="The letter cannot be shown now" text={page.error || full.error} action="Try again" onAction={() => { page.again(); full.reload(); }} /> : <Preview parts={page.parts} body={page.body} onFit={setFit} still style={{ flex: 1 }} />}
-      </View>
+      </Dim>
     </View>
   );
 }

@@ -25,7 +25,7 @@ function One({ x }) {
   const drop = async () => { if (await ask(`Delete the menu picture of ${day}?`, 'Only this picture goes. The paper menu itself stays.', 'Delete it')) act(async () => { await del(`${SAVED}/${x.id}`); await refresh(SAVED); }, 'Deleted'); };
   return (
     <Card pad={S.md} style={{ gap: S.sm, width: 220 }}>
-      <Press label={`Share the menu of ${day}`} onPress={() => act(() => shareFromServer(file(x), `Pick Me menu ${String(x.at).slice(0, 10)}.png`))} style={{ borderRadius: R.sm, overflow: 'hidden', borderWidth: 1, borderColor: C.line, backgroundColor: C.sunk }}>
+      <Press label={`Share the menu of ${day}`} onPress={() => act(() => shareFromServer(file(x), `Pick Me menu ${String(x.at).slice(0, 10)}.png`))} style={{ borderRadius: R.sm, overflow: 'hidden', borderWidth: 1, borderColor: C.dark ? C.edge : C.line, backgroundColor: C.sunk, opacity: C.dark ? C.photo : 1 }}>
         {pic.data ? <Image source={{ uri: pic.data }} accessibilityLabel={`The paper menu of ${day}`} resizeMode="cover" style={{ width: '100%', aspectRatio: 1 / RATIO }} /> : <Bone h={280} r={0} />}
       </Press>
       <View><Txt t="strong">{day}, {time(x.at)}</Txt><Txt t="small" c="soft">{size(x.bytes)}, {x.w} by {x.h} dots</Txt></View>

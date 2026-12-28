@@ -18,13 +18,14 @@ export function NumField({ value, onChange, zero, ...rest }) {
   return <Field value={text} onChangeText={put} keyboardType="number-pad" inputMode="numeric" placeholder={zero || '0'} selectTextOnFocus maxLength={7} {...rest} />;
 }
 // A bare box for tables, with no label of its own above it.
-export function Cell({ value, onChange, label, number, style, placeholder, testID, onFocus, onBlur }) {
+// `lines`: a long name goes on to a second line instead of being cut.
+export function Cell({ value, onChange, label, number, lines, style, placeholder, testID, onFocus, onBlur }) {
   const C = useC();
   const [on, setOn] = useState(false);
   const [text, put] = useNumber(value, onChange);
-  return <TextInput accessibilityLabel={label} value={number ? text : value} onChangeText={number ? put : onChange} placeholder={placeholder || (number ? '0' : '')} placeholderTextColor={C.faint} selectionColor={C.gold} selectTextOnFocus={Boolean(number)} keyboardType={number ? 'number-pad' : 'default'} keyboardAppearance={C.dark ? 'dark' : 'light'} testID={testID}
+  return <TextInput accessibilityLabel={label} value={number ? text : value} multiline={Boolean(lines)} {...(lines ? { numberOfLines: String(value || '').length > 20 ? 2 : 1, scrollEnabled: false, submitBehavior: 'blurAndSubmit' } : {})} onChangeText={number ? put : lines ? (t) => onChange(t.replace(/\s*\n\s*/g, ' ')) : onChange} placeholder={placeholder || (number ? '0' : '')} placeholderTextColor={C.faint} selectionColor={C.gold} selectTextOnFocus={Boolean(number)} maxLength={number ? 7 : 80} keyboardType={number ? 'number-pad' : 'default'} keyboardAppearance={C.dark ? 'dark' : 'light'} testID={testID}
     onFocus={() => { setOn(true); if (onFocus) onFocus(); }} onBlur={() => { setOn(false); if (onBlur) onBlur(); }}
-    style={[T.body, { minHeight: 44, paddingHorizontal: S.md, borderRadius: R.md, borderWidth: 1.5, borderColor: on ? C.gold : 'transparent', backgroundColor: on ? C.card : C.sunk, color: C.ink, lineHeight: undefined, outlineStyle: 'none', minWidth: 0 }, number && { textAlign: 'right', fontVariant: ['tabular-nums'], fontWeight: '600' }, style]} />;
+    style={[T.body, { minHeight: 44, paddingHorizontal: S.md, borderRadius: R.md, borderWidth: 1.5, borderColor: on ? C.gold : 'transparent', backgroundColor: on ? C.card : C.sunk, color: C.ink, lineHeight: undefined, outlineStyle: 'none', minWidth: 0 }, lines && { paddingVertical: S.sm + S.xxs }, number && { textAlign: 'right', fontVariant: ['tabular-nums'], fontWeight: '600' }, style]} />;
 }
 // A box that opens a sheet to choose one: options [[value, name, second line]]
 export function Pick({ label, title, value, options, onChange, empty = 'Choose', hint, style, testID }) {
@@ -32,7 +33,7 @@ export function Pick({ label, title, value, options, onChange, empty = 'Choose',
   const [open, setOpen] = useState(false);
   const now = options.find((o) => o[0] === value);
   return (
-    <View style={[{ gap: 6 }, style]}>
+    <View style={[{ gap: S.sm }, style]}>
       {label ? <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{label}</Txt> : null}
       <Press still onPress={() => setOpen(true)} label={`${label || title}: ${now ? now[1] : empty}`} testID={testID} style={{ minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingHorizontal: S.md, borderRadius: R.md, backgroundColor: C.sunk }}>
         <Txt c={now ? 'ink' : 'faint'} style={{ flex: 1 }} numberOfLines={1}>{now ? now[1] : empty}</Txt><I.ChevronDown size={18} color={C.faint} />
@@ -100,10 +101,10 @@ export function MoveRow({ grip, image, crops, title, sub, right, onPress, last, 
   const C = useC();
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.card }, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]}>
-      {grip ? <View style={{ marginLeft: -14 }}>{grip}</View> : null}
+      {grip ? <View style={{ marginLeft: -S.md }}>{grip}</View> : null}
       <Press still onPress={onPress} label={[title, typeof sub === 'string' ? sub : ''].filter(Boolean).join(', ')} testID={testID} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 60, paddingVertical: S.sm }}>
         {image !== undefined ? <SitePhoto uri={image} crops={crops} w={160} style={{ width: 48, height: 48, borderRadius: 24, opacity: off ? 0.45 : 1 }} /> : null}
-        <View style={{ flex: 1, gap: 1 }}><Txt t="strong" c={off ? 'soft' : 'ink'} numberOfLines={2}>{title}</Txt>{sub ? <Txt t="small" c="soft" numberOfLines={2}>{sub}</Txt> : null}</View>
+        <View style={{ flex: 1, gap: S.xxs }}><Txt t="strong" c={off ? 'soft' : 'ink'} numberOfLines={2}>{title}</Txt>{sub ? <Txt t="small" c="soft" numberOfLines={2}>{sub}</Txt> : null}</View>
         {right}
         {onPress ? <I.ChevronRight size={18} color={C.faint} /> : null}
       </Press>

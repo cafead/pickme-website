@@ -22,10 +22,10 @@ export default function Referrals({ live, open }) {
       return (
         <>
           <Columns left={<>
-            <Section title="Friends brought"><Figures min={104} items={[{ label: 'Friends', value: d.rows.length }, { label: 'First order done', value: d.rows.filter((r) => ['paid', 'capped', 'owed'].includes(r.status)).length }, { label: 'Points given', value: d.pointsGiven, sub: `worth ${worth(d.pointsGiven, rules)}` }, { label: 'Welcomes used', value: d.welcomes }]} /></Section>
+            <Section title="Friends brought"><Figures min={104} items={[{ label: 'Friends', value: d.rows.length }, { label: 'First order done', value: d.rows.filter((r) => ['paid', 'capped', 'owed', 'taken'].includes(r.status)).length }, { label: 'Points given', value: d.pointsGiven, sub: `worth ${worth(d.pointsGiven, rules)}` }, { label: 'Welcomes used', value: d.welcomes }]} /></Section>
             {d.accounts.length ? <Section title="Who brings friends"><View>{d.accounts.map((a, i) => <Row key={a.id} last={i === d.accounts.length - 1} title={a.name || a.phone || 'Without a name'} sub={`${a.friends} brought, ${a.paid} with points${a.waiting ? `, ${a.waiting} waiting` : ''}`} value={num(a.points)} onPress={() => open({ id: a.id })} />)}</View></Section> : null}</>}
           right={<>
-            <Rules title="The rules now" onDoor={() => go('site')} lines={R.on ? [`A friend gets Rs ${num(R.welcome)} off the first order.`, `The referrer gets ${points(R.reward)} when that order is done.`, `At most ${points(R.cap)} for one account in all, its own welcome counted.`] : ['Referrals are switched off on the website.']} />
+            <Rules title="The rules now" onDoor={() => go('site', 'main', { panel: 'referral', stamp: Date.now() })} lines={R.on ? [`A friend gets Rs ${num(R.welcome)} off the first order.`, `The referrer gets ${points(R.reward)} when that order is done.`, `At most ${points(R.cap)} for one account in all, its own welcome counted.`] : ['Referrals are switched off on the website.']} />
           </>} />
           <Section title="Every referral">
             {d.rows.length ? <>

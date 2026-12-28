@@ -6,12 +6,13 @@ import { act, ask, Btn, Card, Empty, IconBtn, Load, Pill, Screen, Seg, toast, Tx
 import { Bench } from '../page/Bench';
 import { Preview } from '../page/Preview';
 import { printPaper, sharePaper } from '../page/print';
-import { discard, redo, save, undo, useDraft } from './store';
+import { bigPriceChanges, discard, redo, save, undo, useDraft } from './store';
 import { useSheet } from './useSheet';
 import { keepPicture } from './picture';
 import { keyInfo, sectionOf } from './model';
 import { SectionsPanel, SectionPanel, LinePanel } from './Sections';
 import { TextPanel } from './TextPanel';
+import More from '../../menu/More';
 import { KindsPanel, KindPanel, PagePanel } from './LookPanels';
 
 const TABS = [['sections', 'Sections'], ['kinds', 'Text'], ['page', 'Page']];
@@ -24,7 +25,8 @@ export default function MenuPage({ push, back }) {
   const sheet = useSheet(d);
   const [stack, setStack] = useState([{ p: 'sections' }]);
   const [fit, setFit] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false); const running = useRef(false);
+  const [noPicture, setNoPicture] = useState(false); // saved, but its picture is not in Saved menus yet
   const camera = useRef(null); const scroll = useRef(null);
   const [shoot, setShoot] = useState(null); // the full-size page that is turned into the picture
   const open = (at) => setStack((s) => [...s, at]);
@@ -40,18 +42,21 @@ export default function MenuPage({ push, back }) {
   };
   // Saving keeps the content first; the picture for the print shop follows and may fail without harm.
   const doSave = async () => {
-    setSaving(true);
+    if (running.current) return; // a second tap in the same moment would keep two pictures
+    running.current = true; setSaving(true);
     try {
+      const big = dirty ? bigPriceChanges() : [];
+      if (big.length && !await ask(big.length === 1 ? 'A website price changes a lot' : `${big.length} website prices change a lot`, `${big.slice(0, 6).join('\n')}${big.length > 6 ? `\nand ${big.length - 6} more` : ''}\n\n${big.some((x) => x.endsWith('no price')) ? 'Without a price it cannot be ordered on the website, in the app or in Billing.' : 'The website, the app and Billing get these prices too.'}`, 'Save them', { no: 'Check again' })) return;
       try { await save(); } catch (e) {
         if (e.code !== 'newer') throw e;
         if (!await ask('The paper menu was changed on another device', 'Save yours over it? The other changes to the paper menu are then gone. Website prices changed elsewhere stay.', 'Save mine', { no: 'Not now' })) return;
         await save(true);
       }
-      toast('Saved. Making the picture for Saved menus.');
+      setNoPicture(true); toast('Saved. Making the picture for Saved menus.');
       setShoot({ parts: sheet.parts, body: sheet.body, paper: sheet.paper });
       await new Promise((ok) => { setTimeout(ok, 60); });
-      try { await keepPicture(camera.current, sheet.paper); toast('The picture is in Saved menus'); } catch (e) { toast('The menu is saved, but its picture could not be made. Save again to try once more.', 'bad'); }
-    } catch (e) { toast(e.message, 'bad'); } finally { setShoot(null); setSaving(false); }
+      try { await keepPicture(camera.current, sheet.paper); setNoPicture(false); toast('The picture is in Saved menus'); } catch (e) { toast('The menu is saved, but its picture could not be made. Press Make the picture to try once more.', 'bad'); }
+    } catch (e) { toast(e.message, 'bad'); } finally { running.current = false; setShoot(null); setSaving(false); }
   };
   const throwAway = async () => { if (await ask('Throw away the changes that are not saved?', 'The paper menu goes back to the last saved one.', 'Throw them away', { no: 'Keep them' })) { discard(); setStack([{ p: 'sections' }]); } };
   const Panel = PANELS[at.p];
@@ -59,10 +64,8 @@ export default function MenuPage({ push, back }) {
   const actions = (
     <>
       <IconBtn icon={I.Undo2} label="Undo" disabled={!canUndo} onPress={undo} testID="menu-undo" /><IconBtn icon={I.Redo2} label="Do it again" disabled={!canRedo} onPress={redo} />
-      <IconBtn icon={I.Archive} label="Saved menus" onPress={() => push('saved')} />
-      <IconBtn icon={I.Share} label="Share as a PDF" disabled={!sheet.ready} onPress={() => act(() => sharePaper(sheet.html(), 'Pick Me Cafe menu'))} testID="menu-share" />
-      <IconBtn icon={I.Printer} label="Print" disabled={!sheet.ready} onPress={() => act(() => printPaper(sheet.html()))} testID="menu-print" />
-      <Btn kind="main" small title="Save the menu" busy={saving} disabled={!dirty && !saving} onPress={doSave} testID="menu-save" />
+      <More testID="menu-more" items={[sheet.ready && ['Print', I.Printer, () => act(() => printPaper(sheet.html())), 'menu-print'], sheet.ready && ['Share as a PDF', I.Share, () => act(() => sharePaper(sheet.html(), 'Pick Me Cafe menu')), 'menu-share'], ['Saved menus', I.Archive, () => push('saved'), 'menu-saved', 'A picture of each saved menu, for the print shop']]} />
+      <Btn kind="main" icon={I.Save} title={!dirty && noPicture ? 'Make the picture' : 'Save'} label={!dirty && noPicture ? 'Make the picture for Saved menus' : 'Save the menu'} busy={saving} disabled={!dirty && !saving && !noPicture} onPress={doSave} testID="menu-save" />
     </>);
   return (
     <Screen title="Print menu" note={!has ? undefined : dirty ? 'Not saved yet' : 'All changes are saved'} back={back} live={live} scroll={false} wide actions={actions}>

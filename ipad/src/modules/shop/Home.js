@@ -51,7 +51,7 @@ function Hero({ c, open, setTab, push }) {
         <Txt t="small" c="soft" style={{ flexGrow: 1, flexShrink: 1 }}>{b.hoursText}</Txt>
         {site('hero', 'the top photo and its words')}
       </View>
-      <Grid min={phone ? 100 : 200} gap={S.md}>
+      <Grid min={phone ? 100 : 150} gap={S.md}>
         <Way icon={I.Utensils} title="Menu" onPress={() => setTab('menu')} />
         <Way icon={I.Cake} title="Cakes" onPress={() => setTab('cakes')} />
         <Way icon={I.CalendarDays} title="Book a table" onPress={() => push('book')} />

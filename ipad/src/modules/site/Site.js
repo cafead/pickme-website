@@ -16,22 +16,23 @@ import Start from './Start';
 // Scrolls to a box the search found.
 function useSeek() {
   const scroll = useRef(null); const y = useRef(0);
-  const seek = (node) => {
+  const seek = (node, onlyIfHidden) => {
     const box = scroll.current;
     if (!node || !box) return;
     const frame = box.getNativeScrollRef ? box.getNativeScrollRef() : box;
-    frame.measureInWindow((sx, sy) => node.measureInWindow((nx, ny) => box.scrollTo({ y: Math.max(0, y.current + ny - sy - 90), animated: true })));
+    frame.measureInWindow((sx, sy, sw, sh) => node.measureInWindow((nx, ny, nw, nh) => (onlyIfHidden && ny >= sy && ny + nh <= sy + sh) || box.scrollTo({ y: Math.max(0, y.current + ny - sy - 90), animated: true })));
   };
   return { scroll, seek, y, onScroll: (e) => { y.current = e.nativeEvent.contentOffset.y; } };
 }
 function Bar({ draft, see = '/', title = 'See the website' }) {
+  const { width } = useNav(); // on half a screen the four always fit beside the title, so Save keeps its place
   const names = changedPanels().map((p) => p.name);
   const go = () => act(() => save(`iPad: ${names.join(', ') || 'website'}`), 'The website is saved');
   return (
     <>
       <IconBtn icon={I.Undo2} label="Undo" disabled={!draft.canUndo} onPress={undo} testID="undo" />
       <IconBtn icon={I.Redo2} label="Redo" disabled={!draft.canRedo} onPress={redo} testID="redo" />
-      {see === false ? null : <Btn icon={I.ExternalLink} title={title} label="See it on the website" onPress={() => seeSite(see)} />}
+      {see === false ? null : width < 700 ? <IconBtn icon={I.ExternalLink} label="See it on the website" onPress={() => seeSite(see)} testID="see" /> : <Btn icon={I.ExternalLink} title={title} label="See it on the website" onPress={() => seeSite(see)} />}
       <Btn kind="main" icon={I.Save} title="Save" onPress={go} busy={draft.saving} disabled={!draft.dirty} testID="save" />
     </>
   );
@@ -55,7 +56,7 @@ function useReminder(dirty) {
   const was = useRef(front);
   useEffect(() => { if (was.current && !front && dirty) toast('Edit website has changes that are not saved yet.', 'bad'); was.current = front; }, [front, dirty]);
 }
-function List({ c, at, open, plain }) {
+function List({ c, at, open, plain, spot }) {
   const C = useC();
   const marked = new Set(changedPanels().map((p) => p.id));
   return GROUPS.map(([name, panels]) => {
@@ -63,14 +64,14 @@ function List({ c, at, open, plain }) {
       const on = at === p.id; const Icon = p.icon;
       if (plain) return <Row key={p.id} icon={Icon} title={p.name} sub={p.say(c)} lines={1} onPress={() => open(p.id, [])} last={i === panels.length - 1} testID={`panel-${p.id}`} right={marked.has(p.id) ? <Txt t="small" c="warn">Not saved</Txt> : null} />;
       return (
-        <Press key={p.id} still label={`${p.name}, ${p.say(c)}${marked.has(p.id) ? ', not saved' : ''}`} state={{ selected: on }} testID={`panel-${p.id}`} onPress={() => open(p.id, [])} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 52, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: on ? C.goldSoft : 'transparent' }}>
+        <View key={p.id} ref={on ? spot : undefined} collapsable={false}><Press still label={`${p.name}, ${p.say(c)}${marked.has(p.id) ? ', not saved' : ''}`} state={{ selected: on }} testID={`panel-${p.id}`} onPress={() => open(p.id, [])} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 52, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: on ? C.goldSoft : 'transparent' }}>
           <Icon size={18} color={on ? C.goldText : C.soft} strokeWidth={1.9} />
           <View style={{ flex: 1 }}><Txt c={on ? 'goldText' : 'ink'} numberOfLines={1} style={{ fontWeight: on ? '600' : '500', fontSize: 15 }}>{p.name}</Txt><Txt t="tiny" c="faint" numberOfLines={1}>{p.say(c)}</Txt></View>
           {marked.has(p.id) ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.warn }} /> : null}
-        </Press>
+        </Press></View>
       );
     });
-    return plain ? <Section key={name} title={name} gap={0}>{rows}</Section> : <View key={name} style={{ gap: 2 }}><Txt t="tiny" c="faint" accessibilityRole="header" style={{ fontWeight: '600', paddingHorizontal: S.md, paddingTop: S.md, paddingBottom: 4 }}>{name}</Txt>{rows}</View>;
+    return plain ? <Section key={name} title={name} gap={0}>{rows}</Section> : <View key={name} style={{ gap: S.xxs }}><Txt t="tiny" c="faint" accessibilityRole="header" style={{ fontWeight: '600', paddingHorizontal: S.md, paddingTop: S.md, paddingBottom: S.xs }}>{name}</Txt>{rows}</View>;
   });
 }
 function Found({ q, c, open, go, clear }) {
@@ -87,7 +88,9 @@ export default function Site({ params, push }) {
   const C = useC();
   const [at, setAt] = useState({ id: '', at: [], focus: '' });
   const [q, setQ] = useState('');
-  const pane = useSeek();
+  const pane = useSeek(); const side = useSeek(); const spot = useRef(null);
+  // The chosen row is always in sight in the list, also when a door from another part opened its panel.
+  useEffect(() => { if (!wide || !at.id) return undefined; const t = setTimeout(() => side.seek(spot.current, true), 120); return () => clearTimeout(t); }, [at.id, wide, Boolean(c), Boolean(q.trim())]);
   const memo = useRef(new Map()); // where each page of the pane was scrolled to
   useReminder(draft.dirty);
   const open = (id, steps = [], focus = '', top = false) => {
@@ -115,10 +118,10 @@ export default function Site({ params, push }) {
       <View style={{ flex: 1, flexDirection: 'row', gap: S.lg }}>
         <View style={{ width: 288, gap: S.sm }}>
           {search}
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: S.xxl }}>
+          <ScrollView ref={side.scroll} onScroll={side.onScroll} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: S.xxl }}>
             {found || <>
               <Press still label="Quick switches" state={{ selected: !at.id }} testID="panel-start" onPress={() => open('')} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: at.id ? 'transparent' : C.goldSoft }}><I.SlidersHorizontal size={18} color={at.id ? C.soft : C.goldText} /><Txt c={at.id ? 'ink' : 'goldText'} style={{ fontSize: 15, fontWeight: at.id ? '500' : '600' }}>Quick switches</Txt></Press>
-              <List c={c} at={at.id} open={open} />
+              <List c={c} at={at.id} open={open} spot={spot} />
             </>}
           </ScrollView>
         </View>
