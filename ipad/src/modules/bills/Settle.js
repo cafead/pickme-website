@@ -48,7 +48,8 @@ export function bodyOf(o) {
   const amount = cents(off.reduce((t, [v]) => t + v, 0));
   return { lines, subtotal, total: Math.max(0, cents(subtotal - amount)), discount: { kind: 'amount', value: amount, amount, reason: off.map(([, why]) => why).join(' + ') }, customer: { name: o.name || '', pan: '', phone: o.phone || '' }, table: o.type === 'dinein' && o.tableNo ? String(o.tableNo) : '', note: '', orderId: o.id };
 }
-const paidBy = (o) => { const p = o.payment || {}; const m = (p.collected && p.collected.method) || p.method || ''; return /esewa/i.test(m) ? 'eSewa' : /fone/i.test(m) ? 'Fonepay' : /cash|cod|later/i.test(m) ? 'Cash' : m || 'online'; };
+// The same rule as the server's bill (paidHow in server/billing.js), so the paper here says what will be printed.
+const paidBy = (o, payments = []) => { const p = o.payment || {}; const m = String((p.collected && p.collected.method) || p.method || '').toLowerCase(); return payments.find((v) => v.toLowerCase().includes(m === 'fonepay' ? 'fone' : m || '~')) || { esewa: 'eSewa', fonepay: 'Fonepay', cash: 'Cash' }[m] || 'Online'; };
 export const isPaid = (o) => Boolean(o.paid);
 
 export function MakeBill({ order, onClose, onMade }) {
@@ -64,7 +65,7 @@ function Make({ o, setup, content, onClose, onMade }) {
   const [made] = useState(() => newId('ipad')); const ref = (paidIn && paidIn.billRef) || made; // the same press sent twice stays one bill
   const [paying, setPaying] = useState(Boolean(paidIn));
   const { discount, total, subtotal, ...rest } = bodyOf(o);
-  const look = { ...rest, no: 'New bill', at: o.createdAt, subtotal, discount, total, payment: isPaid(o) ? paidBy(o) : '', unpaid: !isPaid(o), payWhen: o.type === 'delivery' ? 'delivery' : o.type === 'pickup' ? 'pickup' : 'counter', address: o.type === 'delivery' ? o.address || '' : '' };
+  const look = { ...rest, no: 'New bill', at: o.createdAt, subtotal, discount, total, payment: isPaid(o) ? paidBy(o, setup.payments) : '', unpaid: !isPaid(o), payWhen: o.type === 'delivery' ? 'delivery' : o.type === 'pickup' ? 'pickup' : 'counter', address: o.type === 'delivery' ? o.address || '' : '' };
   const save = async (more) => {
     try {
       const b = await post('/api/desk/bills', { ref, ...rest, discount: { kind: 'amount', value: discount.value, reason: discount.reason }, ...more });
@@ -74,7 +75,7 @@ function Make({ o, setup, content, onClose, onMade }) {
   if (paidIn || (paying && !isPaid(o))) return <><View style={{ alignItems: 'center' }}><Txt t="small" c="soft">{o.name || `Order ${o.id}`}</Txt><Txt t="hero">{rs(total)}</Txt></View><Pay total={total} setup={setup} content={content} purpose="bill" billRef={ref} keep={`order:${o.id}`} doneText="Mark as paid and save" onPaid={(how) => save(how)} />{paidIn ? null : <Btn kind="quiet" icon={I.ChevronLeft} title="Back to the bill" onPress={() => setPaying(false)} style={{ alignSelf: 'center' }} />}</>;
   return (
     <>
-      <Txt t="small" c="soft" center>{`Order ${o.id}, ${time(o.createdAt)}. ${isPaid(o) ? `Already paid with ${paidBy(o)}, so nothing more is taken.` : 'Not paid yet.'}`}</Txt>
+      <Txt t="small" c="soft" center>{`Order ${o.id}, ${time(o.createdAt)}. ${isPaid(o) ? `Already paid (${paidBy(o, setup.payments)}), so nothing more is taken.` : 'Not paid yet.'}`}</Txt>
       {isPaid(o) ? <Btn kind="main" icon={I.Receipt} title="Make the bill" onPress={() => save({})} testID="make-paid" />
         : <><Btn kind="main" icon={I.Banknote} title={`Take ${rs(total)} now`} onPress={() => setPaying(true)} testID="make-pay" /><Btn icon={I.Receipt} title={o.type === 'delivery' ? 'Make the bill, the rider takes the money' : 'Make the bill, pay later'} onPress={() => save({ payLater: true })} testID="make-later" /></>}
       <Paper rows={billRows(look, setup, content)} setup={setup} />
