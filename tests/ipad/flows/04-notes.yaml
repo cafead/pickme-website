@@ -1,0 +1,60 @@
+appId: np.com.pickmecafe.owner
+name: Write a note and a task
+---
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: LANDSCAPE_LEFT
+      LOOK: light
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: notes
+      TAG: "04"
+- tapOn:
+    id: "new-note"
+- extendedWaitUntil:
+    visible:
+      id: "note-title"
+    timeout: 10000
+- tapOn:
+    id: "note-title"
+- inputText: "Orange cake from the iPad test"
+- tapOn:
+    id: "note-text"
+- inputText: "Two eggs, one orange"
+- takeScreenshot: "04-note-keyboard"
+- tapOn:
+    id: "sheet-action"
+- extendedWaitUntil:
+    visible: ".*Orange cake from the iPad test.*"
+    timeout: 10000
+# the sheet has to be gone before the next box can be typed in
+- extendedWaitUntil:
+    notVisible:
+      id: "note-title"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: "04-note-saved"
+- tapOn:
+    id: "quick-task"
+- inputText: "Order milk from the iPad test"
+- tapOn:
+    id: "quick-task-add"
+- extendedWaitUntil:
+    visible: ".*Order milk from the iPad test.*"
+    timeout: 10000
+- takeScreenshot: "04-task-added"
+# still there after the app was closed and opened again
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: PORTRAIT
+      LOOK: light
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: notes
+      TAG: "04-again"
+- assertVisible: ".*Orange cake from the iPad test.*"

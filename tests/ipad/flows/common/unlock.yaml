@@ -1,0 +1,27 @@
+appId: np.com.pickmecafe.owner
+name: Put the finger on, if the app asks
+---
+# The lock comes up by itself when the app opens. The helper offers a right finger for 12 seconds.
+- evalScript: ${http.get('http://localhost:3112/match').body}
+# iPad Pro only: Apple asks once whether the app may use Face ID (asked for with a finger there is no such question).
+- tapOn:
+    text: "OK|Allow"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "nav-home|unlock"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "unlock"
+    commands:
+      - evalScript: ${http.get('http://localhost:3112/match').body}
+      - tapOn:
+          id: "unlock"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "nav-home"
+    timeout: 30000
+- evalScript: ${http.get('http://localhost:3112/stop').body}

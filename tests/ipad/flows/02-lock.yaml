@@ -1,0 +1,46 @@
+appId: np.com.pickmecafe.owner
+name: The lock, a wrong finger, then the right one
+---
+- evalScript: ${http.get('http://localhost:3112/light').body}
+- evalScript: ${http.get('http://localhost:3112/enrol').body}
+- evalScript: ${http.get('http://localhost:3112/stop').body}
+- launchApp:
+    stopApp: true
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "02-lock-asks"
+# nothing of the cafe may be on the screen before the finger
+- assertNotVisible:
+    id: "sales-today"
+- assertNotVisible:
+    id: "nav-home"
+- evalScript: ${http.get('http://localhost:3112/nomatch').body}
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: "02-lock-wrong-finger"
+- assertNotVisible:
+    id: "nav-home"
+- tapOn:
+    text: "Not now|Cancel"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: "02-lock-covered"
+- assertVisible:
+    text: "Your cafe is waiting"
+    optional: true
+- runFlow:
+    file: common/unlock.yaml
+- takeScreenshot: "02-lock-open"
+# away and back within 20 seconds: no finger is asked for again
+- pressKey: Home
+- waitForAnimationToEnd:
+    timeout: 2000
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "nav-home"
+    timeout: 8000
+- takeScreenshot: "02-lock-back-soon"

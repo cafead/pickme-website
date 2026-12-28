@@ -1,0 +1,36 @@
+appId: np.com.pickmecafe.owner
+name: Find a part in the list, open it and take its picture (ID, TAG)
+---
+# scrollUntilVisible swipes in the middle of the screen, which is the page and not the list, so the list is swiped here.
+- repeat:
+    times: 12
+    while:
+      notVisible:
+        id: "nav-${ID}"
+    commands:
+      - swipe:
+          start: "3%,75%"
+          end: "3%,40%"
+          duration: 600
+- tapOn:
+    id: "nav-${ID}"
+# At the very edge of the list a tap can miss: bring it further in and tap once more.
+- runFlow:
+    when:
+      notVisible:
+        id: "nav-${ID}"
+        selected: true
+    commands:
+      - swipe:
+          start: "3%,60%"
+          end: "3%,45%"
+          duration: 600
+      - tapOn:
+          id: "nav-${ID}"
+- assertVisible:
+    id: "nav-${ID}"
+    selected: true
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: "${TAG}-${ID}"
+- assertNotVisible: "Something went wrong on this page"

@@ -1,0 +1,89 @@
+appId: np.com.pickmecafe.owner
+name: The two 3D cafes (with the made-up page of tests/ipad/fake-3d.js)
+---
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: LANDSCAPE_LEFT
+      LOOK: light
+- repeat:
+    times: 12
+    while:
+      notVisible:
+        id: "nav-walk"
+    commands:
+      - swipe:
+          start: "3%,75%"
+          end: "3%,40%"
+          duration: 600
+- tapOn:
+    id: "nav-walk"
+- extendedWaitUntil:
+    visible: "Test 3D cafe"
+    timeout: 40000
+- extendedWaitUntil:
+    visible: "Signed in: yes"
+    timeout: 15000
+- assertVisible: "Drawing: WebGL2"
+# full screen: the list is gone
+- assertNotVisible:
+    id: "nav-home"
+- takeScreenshot: "07-3d-open"
+- swipe:
+    start: "40%,40%"
+    end: "65%,50%"
+    duration: 700
+- extendedWaitUntil:
+    visible: "Dragged: 1"
+    timeout: 8000
+- takeScreenshot: "07-3d-dragged"
+# The microphone: Apple shows the app's own words, then the page hears yes or no. A GitHub Mac may have no microphone at
+# all, so what comes after the question is only a picture and never a failure.
+- tapOn: "Ask for the microphone"
+- extendedWaitUntil:
+    visible: ".*Talk together in the 3D cafe.*"
+    timeout: 8000
+    optional: true
+- takeScreenshot: "07-3d-microphone-asks"
+- tapOn:
+    text: "OK|Allow"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "07-3d-microphone-after"
+# the app must still be there (without the words for the microphone in the app, Apple closes it at this point)
+- assertVisible: "Test 3D cafe"
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "07-3d-standing"
+- setOrientation: LANDSCAPE_LEFT
+- tapOn:
+    id: "walk-leave"
+- extendedWaitUntil:
+    visible:
+      id: "nav-home"
+    timeout: 10000
+- takeScreenshot: "07-3d-left"
+- repeat:
+    times: 12
+    while:
+      notVisible:
+        id: "nav-newcafe"
+    commands:
+      - swipe:
+          start: "3%,75%"
+          end: "3%,40%"
+          duration: 600
+- tapOn:
+    id: "nav-newcafe"
+- extendedWaitUntil:
+    visible: "Test new cafe"
+    timeout: 40000
+- takeScreenshot: "07-3d-new-cafe"
+- tapOn:
+    id: "walk-leave"
+- extendedWaitUntil:
+    visible:
+      id: "nav-home"
+    timeout: 10000

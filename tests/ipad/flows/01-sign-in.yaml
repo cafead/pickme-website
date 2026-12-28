@@ -1,0 +1,49 @@
+appId: np.com.pickmecafe.owner
+name: Sign in as Arpana on a new iPad
+---
+- evalScript: ${http.get('http://localhost:3112/light').body}
+- evalScript: ${http.get('http://localhost:3112/enrol').body}
+- clearKeychain
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+      microphone: unset
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil:
+    visible:
+      id: "login-go"
+    timeout: 60000
+- takeScreenshot: "01-sign-in"
+# a wrong password is refused in words
+- tapOn:
+    id: "login-pw"
+- inputText: "wrong-password"
+- takeScreenshot: "01-sign-in-keyboard"
+- tapOn:
+    id: "login-go"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: "01-sign-in-refused"
+- assertVisible:
+    id: "login-go"
+- tapOn:
+    id: "login-pw"
+- eraseText: 40
+- inputText: "test-pass-123"
+- tapOn:
+    id: "login-go"
+# Apple may offer to keep the password. "Not Now" here is Apple's; the app's own Touch ID question says "Not now" too,
+# so it is only tapped while Apple's words are there.
+- runFlow:
+    when:
+      visible: ".*Save.*Password.*"
+    commands:
+      - tapOn: "Not Now"
+- runFlow:
+    file: common/unlock.yaml
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: "01-home-first"
+- assertVisible:
+    id: "glance"

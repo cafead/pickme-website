@@ -1,0 +1,47 @@
+appId: np.com.pickmecafe.owner
+name: Home and notes, lying and standing, light and dark
+---
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: LANDSCAPE_LEFT
+      LOOK: light
+- takeScreenshot: "03-lying-light-home"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: notes
+      TAG: "03-lying-light"
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: LANDSCAPE_LEFT
+      LOOK: dark
+- takeScreenshot: "03-lying-dark-home"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: notes
+      TAG: "03-lying-dark"
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: PORTRAIT
+      LOOK: light
+- takeScreenshot: "03-standing-light-home"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: notes
+      TAG: "03-standing-light"
+- runFlow:
+    file: common/open.yaml
+    env:
+      WAY: PORTRAIT
+      LOOK: dark
+- takeScreenshot: "03-standing-dark-home"
+- runFlow:
+    file: common/part.yaml
+    env:
+      ID: notes
+      TAG: "03-standing-dark"

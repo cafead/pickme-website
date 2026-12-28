@@ -1,0 +1,15 @@
+appId: np.com.pickmecafe.owner
+name: Turn the iPad
+---
+- runFlow:
+    when:
+      true: ${WAY == 'LANDSCAPE_LEFT'}
+    commands:
+      - setOrientation: LANDSCAPE_LEFT
+- runFlow:
+    when:
+      true: ${WAY == 'PORTRAIT'}
+    commands:
+      - setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 4000
