@@ -12,7 +12,7 @@ import { OUT, appear, enter } from '../core/motion';
 import { imageUrl } from '../core/api';
 import { useOffline } from '../core/live';
 import { ago } from '../core/format';
-import { From } from '../nav/context';
+import { From, Nav } from '../nav/context';
 import * as I from './icons';
 
 /* ---------- words ---------- */
@@ -205,7 +205,7 @@ export const Field = React.forwardRef(function Field({ label, hint, error, style
 const useField = styles((C) => ({
   box: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.sunk, borderRadius: R.md, borderWidth: 1.5, borderColor: 'transparent' },
   on: { borderColor: C.gold, backgroundColor: C.card }, err: { borderColor: C.bad },
-  input: { flex: 1, minHeight: 44, paddingHorizontal: S.md, paddingVertical: S.sm, color: C.ink, lineHeight: undefined, outlineStyle: 'none' },
+  input: { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: S.md, paddingVertical: S.sm, color: C.ink, lineHeight: undefined, outlineStyle: 'none' },
 }));
 export function SearchBox({ value, onChange, placeholder = 'Search', style }) {
   const C = useC();
@@ -260,6 +260,9 @@ function Panel({ open, onClose, title, action, onAction, actionOff, busy, childr
   const mark = useCallback(() => { typed.current = true; }, []);
   React.useEffect(() => { typed.current = false; }, [open]);
   const close = async () => { if ((typed.current || more) && !keeps && !(await ask('Close without saving?', 'What you typed here is lost.', 'Close', { no: 'Go on writing' }))) return; if (onClose) onClose(); };
+  // Another page behind it (a notification was tapped): the sheet closes too, and still asks when words would be lost.
+  const { moved } = React.useContext(Nav); const seen = useRef(moved);
+  React.useEffect(() => { if (seen.current !== moved) { seen.current = moved; if (open) close(); } }, [moved]); // eslint-disable-line react-hooks/exhaustive-deps
   const Body = scroll ? ScrollView : View;
   const fit = Platform.OS === 'web' && scroll ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }; // in a browser a short job makes a short panel
   return (

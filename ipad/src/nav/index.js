@@ -133,10 +133,11 @@ export default function Shell() {
   const [at, setAt] = useState('home');
   const [opened, setOpened] = useState({ home: {} });
   const [bare, setBare] = useState(false); // the 3D cafes fill the whole screen
+  const [moved, setMoved] = useState(0); // counts every move, so an open sheet knows that the page behind it changed
   const go = useCallback((id, screen, params) => {
     const mod = MODULES.find((m) => m.id === id);
     if (!mod) { console.error(`No part of the app is called "${id}"`); return; }
-    setOver(false);
+    setOver(false); setMoved((n) => n + 1);
     setOpened((o) => (o[id] ? o : { ...o, [id]: { screen, params } }));
     setAt((was) => {
       const ref = refs[id];
@@ -156,7 +157,7 @@ export default function Shell() {
   usePush(go); // notifications while the app is closed, and what a tap on one opens
   const slim = roomy ? slimPick === true : true;
   const pane = width - (bare ? 0 : slim ? SLIM : FULL) - inset.right;
-  const nav = useMemo(() => ({ go, at, width: pane, setBare, slim }), [go, at, pane, slim]);
+  const nav = useMemo(() => ({ go, moved, at, width: pane, setBare, slim }), [moved, go, at, pane, slim]);
   useEffect(() => { if (typeof window !== 'undefined' && window.document) window.PM_GO = go; }, [go]); // for the tests in a browser
   return (
     <Nav.Provider value={nav}>
