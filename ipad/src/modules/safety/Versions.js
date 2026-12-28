@@ -18,7 +18,7 @@ const value = (s) => s.split(' → ').map((x) => (x === 'true' ? 'On' : x === 'f
 const titleOf = (v) => nice(v.note) || (v.changes.length ? nice(v.changes[0].split(': ')[0]) + (v.changes.length > 1 ? ` and ${v.changes.length - 1} more` : '') : 'Saved without a change');
 
 export function VersionRow({ v, now, on, who, last, onPress }) {
-  return <Row icon={now ? I.Globe : I.History} tone={now ? 'ok' : undefined} title={titleOf(v)} sub={`${who(v.by)}, ${short(v.at)}`} last={last} onPress={onPress} right={now ? <Pill text="On the website now" tone="ok" /> : on ? <Pill text="Shown" tone="gold" /> : null} testID="version" />;
+  return <Row icon={now ? I.Globe : I.History} tone={now ? 'ok' : undefined} title={titleOf(v)} sub={`${who(v.by)}, ${short(v.at)}`} last={last} onPress={onPress} right={now ? <Pill text="Live now" tone="ok" /> : on ? <Pill text="Shown" tone="gold" /> : null} testID="version" />;
 }
 
 export default function Versions({ params, push, back }) {

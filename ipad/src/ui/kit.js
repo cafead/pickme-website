@@ -12,6 +12,7 @@ import { OUT, appear, enter } from '../core/motion';
 import { imageUrl } from '../core/api';
 import { useOffline } from '../core/live';
 import { ago } from '../core/format';
+import { From } from '../nav/context';
 import * as I from './icons';
 
 /* ---------- words ---------- */
@@ -41,9 +42,12 @@ export function Press({ children, style, onPress, disabled, label, role = 'butto
   );
 }
 // kind: main (one per screen or card) | plain | quiet | bad.  Press runs `onPress`; while a promise runs the button waits.
-export function Btn({ title, onPress, kind = 'plain', icon: Icon, small, busy, disabled, style, testID, label }) {
+// Buttons in a page's heading (Screen `actions`) are all of one size and stand on the page itself, so they get a card's colours.
+const Head = React.createContext(false);
+export function Btn({ title, onPress, kind = 'plain', icon: Icon, small: little, busy, disabled, style, testID, label }) {
   const s = useBtn();
   const C = useC();
+  const head = React.useContext(Head); const small = little && !head;
   const [wait, setWait] = useState(false);
   const alive = useRef(true);
   React.useEffect(() => () => { alive.current = false; }, []);
@@ -54,7 +58,7 @@ export function Btn({ title, onPress, kind = 'plain', icon: Icon, small, busy, d
   const color = kind === 'main' ? C.onGold : kind === 'bad' ? C.bad : kind === 'quiet' ? C.goldText : C.ink;
   const waiting = busy || wait;
   return (
-    <Press onPress={go} disabled={disabled || waiting} label={label || title} testID={testID} hitSlop={small ? 6 : 0} style={[s.btn, s[kind], small && s.small, style]}>
+    <Press onPress={go} disabled={disabled || waiting} label={label || title} testID={testID} hitSlop={small ? S.xs : 0} style={[s.btn, s[kind], small && s.small, head && kind === 'plain' && s.head, style]}>
       {waiting ? <ActivityIndicator size="small" color={color} /> : Icon ? <Icon size={small ? 16 : 18} color={color} strokeWidth={2} /> : null}
       <Words style={[small ? T.small : T.strong, { color, fontWeight: '600' }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{title}</Words>
     </Press>
@@ -62,15 +66,16 @@ export function Btn({ title, onPress, kind = 'plain', icon: Icon, small, busy, d
 }
 const useBtn = styles((C) => ({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.sm, minHeight: 44, paddingHorizontal: S.lg, borderRadius: R.md },
-  small: { minHeight: 34, paddingHorizontal: S.md, borderRadius: 10, gap: 6 },
+  small: { minHeight: 36, paddingHorizontal: S.md, borderRadius: R.sm, gap: S.sm }, head: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
   main: { backgroundColor: C.goldFill }, plain: { backgroundColor: C.sunk }, quiet: { backgroundColor: 'transparent', paddingHorizontal: S.sm }, bad: { backgroundColor: C.badSoft },
 }));
 export function IconBtn({ icon: Icon, label, onPress, on, color, size = 20, style, testID, disabled, dot }) {
   const C = useC();
+  const head = React.useContext(Head);
   return (
-    <Press onPress={onPress} label={label} disabled={disabled} testID={testID} state={on === undefined ? undefined : { selected: on }} style={[{ width: 44, height: 44, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.goldSoft : 'transparent' }, style]}>
+    <Press onPress={onPress} label={label} disabled={disabled} testID={testID} state={on === undefined ? undefined : { selected: on }} style={[{ width: 44, height: 44, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.goldSoft : 'transparent' }, head && { backgroundColor: on ? C.goldSoft : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line }, style]}>
       <Icon size={size} color={color || (on ? C.goldText : C.soft)} strokeWidth={1.9} />
-      {dot ? <View style={{ position: 'absolute', top: 9, right: 9, width: 9, height: 9, borderRadius: 5, backgroundColor: C.bad, borderWidth: 1.5, borderColor: C.card }} /> : null}
+      {dot ? <View style={{ position: 'absolute', top: S.sm, right: S.sm, width: 10, height: 10, borderRadius: R.pill, backgroundColor: C.gold, borderWidth: 2, borderColor: C.card }} /> : null}
     </Press>
   );
 }
@@ -84,6 +89,7 @@ export function Card({ children, style, pad = S.lg, onPress, label, testID }) {
 const useCard = styles((C) => ({ card: { backgroundColor: C.card, borderRadius: R.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, ...(C.dark ? { borderTopWidth: 1, borderTopColor: C.edge } : {}) } }));
 // A card with its heading, an optional line under it, and one action at the right.
 // `bleed`: the content runs to the card's edges (a strip that slides sideways, a full-width list), the heading keeps its space.
+const mid = { flexDirection: 'row', alignItems: 'center', gap: S.md, flexShrink: 0 }; // a sign stands in the middle of its line, whatever it is
 export function Section({ title, note, action, onAction, right, children, style, pad = S.lg, gap = S.md, bleed, testID }) {
   return (
     <Card style={[{ gap }, bleed && { paddingVertical: S.lg }, style]} pad={bleed ? 0 : pad} testID={testID}>
@@ -93,7 +99,7 @@ export function Section({ title, note, action, onAction, right, children, style,
             <Txt t="head" accessibilityRole="header">{title}</Txt>
             {note ? <Txt t="small" c="faint">{note}</Txt> : null}
           </View>
-          {right}
+          {right ? <View style={mid}>{right}</View> : null}
           {action ? <Btn kind="quiet" small title={action} onPress={onAction} /> : null}
         </View>
       ) : null}
@@ -117,15 +123,20 @@ export function Columns({ left, right, share = 1.62, at = 880, gap = S.lg, style
     </View>
   );
 }
-// Children in equal columns; as many as fit with each at least `min` wide.
-export function Grid({ min = 260, gap = S.lg, children, style }) {
+// Children in equal columns; as many as fit with each at least `min` wide. `even`: no card is left alone in a half-empty last
+// row: the number of columns that fills the rows best is taken, and the last row spreads over the whole width.
+export function Grid({ min = 260, gap = S.lg, even, children, style }) {
   const [w, setW] = useState(0);
   const items = React.Children.toArray(children).filter(Boolean);
-  const n = w ? Math.max(1, Math.min(items.length, Math.floor((w + gap) / (min + gap)))) : 1;
+  const most = w ? Math.max(1, Math.min(items.length, Math.floor((w + gap) / (min + gap)))) : 1;
+  let n = most;
+  if (even) while (n > 2 && items.length % n && items.length % n < n - 1) n -= 1;
+  if (n < 2 || (items.length % n && items.length % n < n - 1)) n = most;
+  const over = even ? items.length % n : 0; const wide = over ? Math.floor((w - gap * (over - 1)) / over) : 0;
   const each = w ? Math.floor((w - gap * (n - 1)) / n) : 0;
   return (
     <View onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} style={[{ flexDirection: 'row', flexWrap: 'wrap', gap }, style]}>
-      {w ? items.map((c, i) => <View key={c.key || i} style={{ width: each }}>{c}</View>) : null}
+      {w ? items.map((c, i) => <View key={c.key || i} style={{ width: over && i >= items.length - over ? wide : each }}>{c}</View>) : null}
     </View>
   );
 }
@@ -136,7 +147,7 @@ export function Pill({ text, tone = 'plain', icon: Icon, style }) {
   const C = useC();
   const [bg, fg] = { gold: [C.goldSoft, C.goldText], ok: [C.okSoft, C.ok], bad: [C.badSoft, C.bad], warn: [C.warnSoft, C.warn], blue: [C.blueSoft, C.blue], plain: [C.sunk, C.soft] }[tone];
   return (
-    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: bg, borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' }, style]}>
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: S.xs, backgroundColor: bg, borderRadius: R.pill, paddingHorizontal: S.sm, paddingVertical: S.xs, alignSelf: 'flex-start' }, style]}>
       {Icon ? <Icon size={13} color={fg} strokeWidth={2.2} /> : null}
       <Words style={[T.tiny, { color: fg, fontWeight: '600' }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{text}</Words>
     </View>
@@ -145,20 +156,21 @@ export function Pill({ text, tone = 'plain', icon: Icon, style }) {
 export function Badge({ n, tone = 'gold' }) {
   const C = useC();
   if (!n) return null;
-  return <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'bad' ? C.bad : C.goldSoft }}><Words style={[T.tiny, { fontWeight: '700', fontVariant: ['tabular-nums'], color: tone === 'bad' ? C.card : C.goldText }]} maxFontSizeMultiplier={1.2}>{n > 99 ? '99+' : n}</Words></View>;
+  return <View style={{ minWidth: 24, height: 24, borderRadius: R.pill, paddingHorizontal: S.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'bad' ? C.bad : C.goldSoft }}><Words style={[T.tiny, { fontWeight: '700', fontVariant: ['tabular-nums'], color: tone === 'bad' ? C.card : C.goldText }]} maxFontSizeMultiplier={1.2}>{n > 99 ? '99+' : n}</Words></View>;
 }
+// The icon has no box behind it; `tone` colours it only when it says something (bad, warn, ok, blue, gold), so long lists stay calm.
 // A row in a list: picture or icon, title, second line, something at the right. onPress adds the chevron.
 export function Row({ icon: Icon, image, tone, title, sub, right, value, onPress, style, last, testID, lines = 2 }) {
   const C = useC();
   const inside = (
     <>
-      {image !== undefined ? <Pic uri={image} size={44} /> : Icon ? <View style={{ width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'bad' ? C.badSoft : tone === 'warn' ? C.warnSoft : tone === 'ok' ? C.okSoft : tone === 'blue' ? C.blueSoft : C.goldSoft }}><Icon size={18} color={tone === 'bad' ? C.bad : tone === 'warn' ? C.warn : tone === 'ok' ? C.ok : tone === 'blue' ? C.blue : C.goldText} strokeWidth={1.9} /></View> : null}
-      <View style={{ flex: 1, gap: 1 }}>
+      {image !== undefined ? <Pic uri={image} size={44} /> : Icon ? <View style={{ width: 24, alignItems: 'flex-start' }}><Icon size={20} color={tone === 'gold' ? C.goldText : ['bad', 'warn', 'ok', 'blue'].includes(tone) ? C[tone] : C.soft} strokeWidth={1.9} /></View> : null}
+      <View style={{ flex: 1, gap: S.xxs }}>
         <Txt t="strong" numberOfLines={lines}>{title}</Txt>
         {sub ? <Txt t="small" c="soft" numberOfLines={lines}>{sub}</Txt> : null}
       </View>
       {value !== undefined ? <Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{value}</Txt> : null}
-      {right}
+      {right ? <View style={mid}>{right}</View> : null}
       {onPress ? <I.ChevronRight size={18} color={C.faint} /> : null}
     </>
   );
@@ -180,10 +192,10 @@ export const Field = React.forwardRef(function Field({ label, hint, error, style
   const C = useC();
   const [on, setOn] = useState(false);
   return (
-    <View style={[{ gap: 6 }, style]}>
+    <View style={[{ gap: S.sm }, style]}>
       {label ? <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{label}</Txt> : null}
       <View style={[s.box, on && s.on, error && s.err, box]}>
-        <TextInput ref={ref} accessibilityLabel={label} placeholderTextColor={C.faint} selectionColor={C.gold} multiline={multiline} style={[T.body, s.input, multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 11 }]} keyboardAppearance={C.dark ? 'dark' : 'light'} onChangeText={(t) => { if (typed) typed(); if (onChangeText) onChangeText(t); }} onFocus={(e) => { setOn(true); if (onFocus) onFocus(e); }} onBlur={(e) => { setOn(false); if (onBlur) onBlur(e); }} {...rest} />
+        <TextInput ref={ref} accessibilityLabel={label} placeholderTextColor={C.faint} selectionColor={C.gold} multiline={multiline} style={[T.body, s.input, multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: S.md }]} keyboardAppearance={C.dark ? 'dark' : 'light'} onChangeText={(t) => { if (typed) typed(); if (onChangeText) onChangeText(t); }} onFocus={(e) => { setOn(true); if (onFocus) onFocus(e); }} onBlur={(e) => { setOn(false); if (onBlur) onBlur(e); }} {...rest} />
         {right}
       </View>
       {error ? <Txt t="small" c="bad" accessibilityLiveRegion="polite">{error}</Txt> : hint ? <Txt t="small" c="faint">{hint}</Txt> : null}
@@ -193,7 +205,7 @@ export const Field = React.forwardRef(function Field({ label, hint, error, style
 const useField = styles((C) => ({
   box: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.sunk, borderRadius: R.md, borderWidth: 1.5, borderColor: 'transparent' },
   on: { borderColor: C.gold, backgroundColor: C.card }, err: { borderColor: C.bad },
-  input: { flex: 1, minHeight: 44, paddingHorizontal: S.md, paddingVertical: 8, color: C.ink, lineHeight: undefined, outlineStyle: 'none' },
+  input: { flex: 1, minHeight: 44, paddingHorizontal: S.md, paddingVertical: S.sm, color: C.ink, lineHeight: undefined, outlineStyle: 'none' },
 }));
 export function SearchBox({ value, onChange, placeholder = 'Search', style }) {
   const C = useC();
@@ -203,9 +215,9 @@ export function SearchBox({ value, onChange, placeholder = 'Search', style }) {
 export function Seg({ options, value, onChange, style, small }) {
   const C = useC();
   return (
-    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', backgroundColor: C.sunk, borderRadius: R.md, padding: 3, alignSelf: 'flex-start', maxWidth: '100%' }, style]}>
+    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', backgroundColor: C.sunk, borderRadius: R.md, padding: S.xs, alignSelf: 'flex-start', maxWidth: '100%' }, style]}>
       {options.map((o) => { const [v, t, n] = Array.isArray(o) ? o : [o, o]; const on = v === value; return (
-        <Pressable key={String(v)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t} onPress={() => onChange(v)} hitSlop={small ? 6 : 3} style={{ flexDirection: 'row', gap: 6, minHeight: small ? 30 : 38, paddingHorizontal: small ? S.md : S.lg, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : 'transparent', ...(on && !C.dark ? { boxShadow: '0 1px 3px rgba(33,26,19,0.14)' } : on ? { backgroundColor: C.line } : {}) }}>
+        <Pressable key={String(v)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t} onPress={() => onChange(v)} hitSlop={small ? 6 : S.xs} style={{ flexDirection: 'row', gap: S.sm, minHeight: small ? 32 : 36, paddingHorizontal: small ? S.md : S.lg, borderRadius: R.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : 'transparent', ...(on && !C.dark ? { boxShadow: '0 1px 3px rgba(33,26,19,0.14)' } : on ? { backgroundColor: C.line } : {}) }}>
           <Words style={[T.small, { fontWeight: on ? '600' : '500', color: on ? C.ink : C.soft }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{t}</Words>{n ? <Badge n={n} /> : null}
         </Pressable>); })}
     </View>
@@ -218,7 +230,7 @@ export function Chips({ options, value, onChange, style, many }) {
   return (
     <View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }, style]}>
       {options.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o]; const on = has(v); return (
-        <Press key={String(v)} label={t} state={{ selected: on }} hitSlop={4} onPress={() => onChange(many ? (on ? value.filter((x) => x !== v) : [...(value || []), v]) : v)} style={{ minHeight: 38, paddingHorizontal: S.md + 2, borderRadius: R.pill, justifyContent: 'center', backgroundColor: on ? C.goldSoft : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line }}>
+        <Press key={String(v)} label={t} state={{ selected: on }} hitSlop={4} onPress={() => onChange(many ? (on ? value.filter((x) => x !== v) : [...(value || []), v]) : v)} style={{ minHeight: 36, paddingHorizontal: S.md, borderRadius: R.sm, justifyContent: 'center', backgroundColor: on ? C.goldSoft : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line }}>
           <Words style={[T.small, { fontWeight: '600', color: on ? C.goldText : C.soft }]} maxFontSizeMultiplier={1.3}>{t}</Words>
         </Press>); })}
     </View>
@@ -229,7 +241,7 @@ export function Toggle({ title, note, value, onChange, last, disabled }) {
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 56, paddingVertical: S.sm }, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]}>
       <View style={{ flex: 1 }}><Txt t="body">{title}</Txt>{note ? <Txt t="small" c="faint">{note}</Txt> : null}</View>
-      <Switch value={Boolean(value)} onValueChange={onChange} disabled={disabled} accessibilityLabel={title} trackColor={{ true: C.gold, false: C.line }} thumbColor="#FFFFFF" ios_backgroundColor={C.line} {...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF' } : {})} />
+      <Switch value={Boolean(value)} onValueChange={onChange} disabled={disabled} accessibilityLabel={title} trackColor={{ true: C.gold, false: C.line }} thumbColor={C.knob} ios_backgroundColor={C.line} {...(Platform.OS === 'web' ? { activeThumbColor: C.knob } : {})} />
     </View>
   );
 }
@@ -239,23 +251,24 @@ export function Stepper({ value, onChange, min = 0, max = 9999, label }) {
 
 /* ---------- a panel over the screen ---------- */
 // For one short job (add, edit, choose). Cancel at the top left, the job's own button at the top right.
-// Closing it with typed words asks first. `keeps`: what is typed is kept anyway (it saves by itself), so nothing is asked.
+// Closing it with typed words asks first; `typed`: something else was changed (a tick, a colour), so it asks too. `keeps`: what is typed is kept anyway (it saves by itself), so nothing is asked.
 const Typed = React.createContext(null);
 export function Sheet(props) { return <Raised><Panel {...props} /></Raised>; }
-function Panel({ open, onClose, title, action, onAction, actionOff, busy, children, wide, scroll = true, keeps }) {
+function Panel({ open, onClose, title, action, onAction, actionOff, busy, children, wide, scroll = true, keeps, typed: more }) {
   const C = useC();
   const typed = useRef(false);
   const mark = useCallback(() => { typed.current = true; }, []);
   React.useEffect(() => { typed.current = false; }, [open]);
-  const close = async () => { if (typed.current && !keeps && !(await ask('Close without saving?', 'What you typed here is lost.', 'Close', { no: 'Go on writing' }))) return; if (onClose) onClose(); };
+  const close = async () => { if ((typed.current || more) && !keeps && !(await ask('Close without saving?', 'What you typed here is lost.', 'Close', { no: 'Go on writing' }))) return; if (onClose) onClose(); };
   const Body = scroll ? ScrollView : View;
+  const fit = Platform.OS === 'web' && scroll ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }; // in a browser a short job makes a short panel
   return (
     <Modal visible={Boolean(open)} transparent={Platform.OS === 'web'} animationType="slide" presentationStyle={Platform.OS === 'web' ? undefined : wide ? 'pageSheet' : 'formSheet'} onRequestClose={close}>
       <GestureHandlerRootView style={[{ flex: 1 }, Platform.OS === 'web' && { backgroundColor: C.shade, alignItems: 'center', justifyContent: 'center' }]}>
-        <View accessibilityViewIsModal style={[{ backgroundColor: C.bg }, Platform.OS === 'web' ? { width: wide ? 760 : 560, maxWidth: '94%', height: '86%', borderRadius: R.lg, overflow: 'hidden' } : { flex: 1 }]}>
+        <View accessibilityViewIsModal style={[{ backgroundColor: C.bg }, Platform.OS === 'web' ? { width: wide ? 760 : 560, maxWidth: '94%', ...(scroll ? { maxHeight: '86%' } : { height: '86%' }), borderRadius: R.lg, overflow: 'hidden' } : { flex: 1 }]}>
           <SheetTop title={title} onClose={close} action={action} onAction={onAction} actionOff={actionOff} busy={busy} />
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={60}>
-            <Typed.Provider value={mark}><Body style={{ flex: 1 }} {...(scroll ? { contentContainerStyle: { padding: S.xl, gap: S.lg, paddingBottom: S.xxxl }, keyboardShouldPersistTaps: 'handled', keyboardDismissMode: 'interactive' } : {})}>{open ? children : null}</Body></Typed.Provider>
+          <KeyboardAvoidingView style={fit} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={60}>
+            <Typed.Provider value={mark}><Head.Provider value={false}><Body style={fit} {...(scroll ? { contentContainerStyle: { padding: S.xl, gap: S.lg, paddingBottom: S.xxxl }, keyboardShouldPersistTaps: 'handled', keyboardDismissMode: 'interactive' } : {})}>{open ? children : null}</Body></Head.Provider></Typed.Provider>
           </KeyboardAvoidingView>
           <ToastHost under={60} />
           <LockCover />
@@ -268,9 +281,9 @@ function SheetTop({ title, onClose, action, onAction, actionOff, busy }) {
   const C = useC();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: S.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, backgroundColor: C.card }}>
-      <View style={{ width: 130, alignItems: 'flex-start' }}><Btn kind="quiet" title={action ? 'Cancel' : 'Close'} onPress={onClose} testID="sheet-close" /></View>
+      <View style={{ minWidth: 112, alignItems: 'flex-start' }}><Btn kind="quiet" title={action ? 'Cancel' : 'Close'} onPress={onClose} testID="sheet-close" /></View>
       <Txt t="head" center numberOfLines={1} style={{ flex: 1 }} accessibilityRole="header">{title}</Txt>
-      <View style={{ width: 130, alignItems: 'flex-end' }}>{action ? <Btn kind="main" small title={action} onPress={onAction} disabled={actionOff} busy={busy} testID="sheet-action" /> : null}</View>
+      <View style={{ minWidth: 112, alignItems: 'flex-end' }}>{action ? <Btn kind="main" title={action} onPress={onAction} disabled={actionOff} busy={busy} testID="sheet-action" /> : null}</View>
     </View>
   );
 }
@@ -299,7 +312,7 @@ export function ToastHost({ under = 0 }) {
     <SafeAreaView edges={under ? [] : ['top']} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: under + S.md, alignItems: 'center' }}>
       <Animated.View key={m.at} entering={appear}>
         <Pressable onPress={() => { last = null; setM(null); }} accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, maxWidth: 520, marginHorizontal: S.lg, backgroundColor: C.dark ? C.edge : C.ink, borderRadius: R.md, paddingHorizontal: S.lg, paddingVertical: S.md }}>
-          <Icon size={18} color={m.tone === 'bad' ? '#F0A08F' : '#9AD8B4'} /><Words style={[T.small, { color: '#FFFFFF', fontWeight: '500', flexShrink: 1 }]}>{m.text}</Words>
+          <Icon size={18} color={m.tone === 'bad' ? C.badOnInk : C.okOnInk} /><Words style={[T.small, { color: C.onInk, fontWeight: '500', flexShrink: 1 }]}>{m.text}</Words>
         </Pressable>
       </Animated.View>
     </SafeAreaView>
@@ -322,7 +335,7 @@ export function Empty({ icon: Icon = I.Coffee, title, text, action, onAction, st
 }
 const PULSE = { '0%': { opacity: 0.55 }, '50%': { opacity: 1 }, '100%': { opacity: 0.55 } };
 export function Bone({ w = '100%', h = 16, r = 8, style }) { const C = useC(); return <Animated.View style={[{ width: w, height: h, borderRadius: r, backgroundColor: C.sunk, animationName: PULSE, animationDuration: '1400ms', animationIterationCount: 'infinite', animationTimingFunction: 'ease-in-out' }, style]} />; }
-export const Bones = ({ rows = 4 }) => <View accessibilityLabel="Loading" style={{ gap: S.md }}>{Array.from({ length: rows }, (_, i) => <View key={i} style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}><Bone w={36} h={36} r={10} /><View style={{ flex: 1, gap: 7 }}><Bone w={`${70 - (i % 3) * 12}%`} h={14} /><Bone w={`${45 - (i % 2) * 10}%`} h={11} /></View></View>)}</View>;
+export const Bones = ({ rows = 4 }) => <View accessibilityLabel="Loading" style={{ gap: S.md }}>{Array.from({ length: rows }, (_, i) => <View key={i} style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}><Bone w={24} h={24} r={R.sm} /><View style={{ flex: 1, gap: S.sm }}><Bone w={`${70 - (i % 3) * 12}%`} h={14} /><Bone w={`${45 - (i % 2) * 10}%`} h={11} /></View></View>)}</View>;
 // <Load of={live}>{(data) => …}</Load> : grey shapes first, then the data; a fault with nothing kept says so with Try again.
 export function Load({ of, rows, children, empty }) {
   if (of.data !== null && of.data !== undefined) { const e = empty && empty(of.data); return e || children(of.data); }
@@ -331,17 +344,18 @@ export function Load({ of, rows, children, empty }) {
 }
 
 // One box for "not switched on yet" and similar. tone: warn | blue | gold | ok | bad. `action`: at most one next step.
-export function Notice({ title, text, tone = 'warn', icon, action, onAction, style }) {
+export function Notice({ title, text, tone = 'warn', icon, action, onAction, children, style }) {
   const C = useC();
   const Icon = icon || { bad: I.TriangleAlert, ok: I.CircleCheck }[tone] || I.Info;
   const [bg, fg] = { gold: [C.goldSoft, C.goldText], ok: [C.okSoft, C.ok], bad: [C.badSoft, C.bad], blue: [C.blueSoft, C.blue] }[tone] || [C.warnSoft, C.warn];
   return (
-    <View accessible={!action} style={[{ flexDirection: 'row', gap: S.md, padding: S.lg, borderRadius: R.md, backgroundColor: bg }, style]}>
+    <View accessible={!action && !children} style={[{ flexDirection: 'row', gap: S.md, padding: S.lg, borderRadius: R.md, backgroundColor: bg }, style]}>
       <Icon size={20} color={fg} strokeWidth={1.9} style={{ marginTop: 1 }} />
       <View style={{ flex: 1, gap: S.xs }}>
         {title ? <Txt t="strong">{title}</Txt> : null}
         {text ? <Txt t="small" c="soft">{text}</Txt> : null}
         {action ? <Btn title={action} onPress={onAction} style={{ alignSelf: 'flex-start', marginTop: S.sm, backgroundColor: C.card }} /> : null}
+        {children}
       </View>
     </View>
   );
@@ -360,14 +374,21 @@ export function Screen({ title, note, back, actions, children, scroll = true, li
   const lives = (Array.isArray(live) ? live : live ? [live] : []);
   const at = lives.map((l) => l.at).filter(Boolean).sort()[0];
   const [pull, setPull] = useState(false);
+  const from = React.useContext(From);
+  const gone = offline && at;
   const top = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingBottom: S.md, flexWrap: 'wrap' }}>
-      {back ? <IconBtn icon={I.ChevronLeft} label="Back" size={26} onPress={back} testID="back" style={{ marginLeft: -12 }} /> : null}
-      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>
-        <Txt t="title" accessibilityRole="header" numberOfLines={2}>{title}</Txt>
-        {offline && at ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn">No internet. These figures are from {ago(new Date(at).toISOString())}.</Txt></View> : note ? <Txt t="small" c="soft">{note}</Txt> : null}
+    <View style={{ gap: S.xs, paddingBottom: S.md }}>
+      {back ? (
+        <Press onPress={back} label={from ? `Back to ${from}` : 'Back'} testID="back" hitSlop={{ top: S.sm, bottom: S.sm, left: S.md, right: S.md }} style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs, minHeight: 32, alignSelf: 'flex-start', marginLeft: -6 }}>
+          <I.ChevronLeft size={20} color={C.goldText} strokeWidth={2} /><Txt t="small" c="goldText" style={{ fontWeight: '600' }} numberOfLines={1}>{from || 'Back'}</Txt>
+        </Press>) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: S.lg, rowGap: S.md, flexWrap: 'wrap' }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: S.xxs }}>
+          <Txt t="title" accessibilityRole="header" numberOfLines={2}>{title}</Txt>
+          {gone ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><I.WifiOff size={14} color={C.warn} /><Txt t="small" c="warn" style={{ flexShrink: 1 }}>No internet. This is how it was {ago(new Date(at).toISOString())}.</Txt></View> : note ? <Txt t="small" c="soft">{note}</Txt> : null}
+        </View>
+        {actions ? <Head.Provider value><View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}>{actions}</View></Head.Provider> : null}
       </View>
-      {actions ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, flexWrap: 'wrap' }}>{actions}</View> : null}
     </View>
   );
   const width = { width: '100%', maxWidth: wide ? undefined : 1180, alignSelf: 'center' };

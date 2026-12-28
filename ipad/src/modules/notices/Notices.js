@@ -7,13 +7,13 @@ import { post } from '../../core/api';
 import { Active, change, refresh, useLive } from '../../core/live';
 import { ago, dayName, dayOf, plural, time } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { Chips, Columns, Empty, Icons as I, Load, Row, Screen, Section } from '../../ui';
+import { Chips, Empty, Icons as I, Load, Row, Screen, Section } from '../../ui';
 import { about, FILTERS, open, plain } from './kinds';
 import PushCard from './PushCard';
 
 const LIST = '/api/desk/notices';
 export default function Notices() {
-  const { go, width } = useNav();
+  const { go } = useNav();
   const live = useLive(LIST, 20);
   const fresh = useFresh(live.data);
   const [filter, setFilter] = useState('');
@@ -29,7 +29,7 @@ export default function Notices() {
   return (
     <Screen title="Notifications" note={live.data ? (n ? `${plural(n, 'new one', 'new ones')} since you last looked` : 'You have seen everything') : 'Everything the bell has rung for'} live={live} testID="notices">
       <Chips options={FILTERS} value={filter} onChange={setFilter} />
-      {width >= 880 ? <Columns left={list} right={<PushCard />} /> : <><PushCard folded />{list}</>}
+      <PushCard folded />{list}
     </Screen>
   );
 }
@@ -37,7 +37,7 @@ function Notice({ n, isNew, last, onPress }) {
   const C = useC();
   const body = plain(n.body);
   return <Row icon={n.about.icon} tone={n.about.tone} title={plain(n.title)} sub={[isNew ? ago(n.at) : time(n.at), body].filter(Boolean).join('. ')} lines={3} last={last} onPress={onPress} testID={`notice-${n.kind}`}
-    right={isNew ? <View accessibilityLabel="New" style={{ width: S.sm, height: S.sm, borderRadius: R.pill, backgroundColor: C.bad }} /> : null} />;
+    right={isNew ? <View accessibilityLabel="New" style={{ width: S.sm, height: S.sm, borderRadius: R.pill, backgroundColor: C.gold }} /> : null} />;
 }
 // The ids that were new in this visit. Seen by the server as soon as they are on her screen.
 function useFresh(data) {

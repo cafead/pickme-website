@@ -5,12 +5,12 @@ import { MODULES } from '..';
 
 const ORDER = /^PM-\d{6}-\w+$/;
 const PROBLEM = /^\d{4}-\d{2}-\d{2}-[a-f0-9]{8}$/;
-const order = (id) => (ORDER.test(id) ? ['orders', 'order', { id }] : ['orders']);
+const order = (id) => (ORDER.test(id) ? ['orders', 'order', { id }] : ['orders', 'main', { tab: 'live' }]);
 
 // kind: [icon, tone, filter, where(id)]
 const KINDS = {
   order: [I.Receipt, 'gold', 'orders', order], start: [I.ChefHat, 'gold', 'orders', order], cancel: [I.CircleX, 'bad', 'orders', order], status: [I.Receipt, 'gold', 'orders', order], info: [I.Info, 'blue', 'other', order],
-  eta: [I.Bike, 'blue', 'orders', order], delivery: [I.Bike, 'blue', 'orders', order], ride: [I.Bike, 'blue', 'orders', order], unreach: [I.Phone, 'bad', 'orders', order], call: [I.Bell, 'bad', 'orders', () => ['orders']],
+  eta: [I.Bike, 'blue', 'orders', order], delivery: [I.Bike, 'blue', 'orders', order], ride: [I.Bike, 'blue', 'orders', order], unreach: [I.Phone, 'bad', 'orders', order], call: [I.Bell, 'bad', 'orders', () => ['orders', 'main', { tab: 'live' }]],
   tab: [I.Armchair, 'gold', 'orders', (id) => ['billing', 'main', { tab: id }]],
   cash: [I.Wallet, 'bad', 'money', () => ['money']], remind: [I.Wallet, 'warn', 'money', () => ['money']], handover: [I.HandCoins, 'gold', 'money', () => ['money']], fonepay: [I.QrCode, 'warn', 'money', (id) => ['money', 'fonepay', { ref: id }]],
   stock: [I.Package, 'warn', 'stock', () => ['stock', 'main', { tab: 'menu' }]], supply: [I.ShoppingBasket, 'warn', 'stock', () => ['stock', 'shopping']],
@@ -41,7 +41,7 @@ export function open(go, to) {
   const mod = MODULES.find((m) => m.id === part);
   if (!mod) return;
   const there = Boolean(mod.screens[page]);
-  go(part, there ? page : 'main', there && params ? { ...params, at: Date.now() } : undefined);
+  go(part, there ? page : 'main', { ...(there ? params : {}), at: Date.now() });
 }
 // The server writes for the staff phones; here the app's own words are used.
 export const plain = (t) => String(t || '').replace(/acknowledged/gi, (w) => (w[0] === 'A' ? 'Received' : 'received')).replace(/\bdriver\b/g, 'rider').replace(/\bDriver\b/g, 'Rider').replace(/Rs\.? ?(?=\d)/g, 'Rs\u00a0').replace(/ · /g, ', ').replace(/\bNOT\b/g, 'not').replace(/\bSHORT\b/g, 'short').replace(/\bCANCELLED\b/g, 'cancelled').replace(/ — |—/g, ', ');

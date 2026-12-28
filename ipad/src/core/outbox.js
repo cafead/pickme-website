@@ -41,4 +41,6 @@ export async function flush(want) {
   } finally { sending = false; }
   return got;
 }
+// Signed out: nothing written here may be sent under the next sign-in.
+export async function forgetOutbox() { await ready; rows = []; await save(); }
 setInterval(() => { if (rows.length) flush().catch(() => {}); }, 15000);

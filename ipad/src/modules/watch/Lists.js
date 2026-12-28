@@ -22,7 +22,7 @@ function EntryRow({ r, on, onPress, last }) {
   const C = useC(); const Icon = kindOf(r.kind).icon; const warm = r.look && !r.seen;
   return (
     <Press still onPress={onPress} label={`${r.isNew ? 'New. ' : ''}${r.title}. ${r.text}. ${r.name}, ${time(r.at)}`} state={{ selected: on }} testID={`entry-${r.kind}`} style={[{ flexDirection: 'row', gap: S.md, padding: S.md, paddingHorizontal: S.lg, backgroundColor: on ? C.goldSoft : 'transparent' }, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]}>
-      <View style={{ width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.card : warm ? C.warnSoft : C.sunk }}><Icon size={18} color={warm ? C.warn : C.soft} strokeWidth={1.9} /></View>
+      <View style={{ width: 24, paddingTop: 1 }}><Icon size={20} color={warm ? C.warn : C.soft} strokeWidth={1.9} /></View>
       <View style={{ flex: 1, gap: S.xxs }}>
         <Txt t="strong">{r.title}</Txt>
         <Txt t="small" c="soft" numberOfLines={2}>{r.text}</Txt>

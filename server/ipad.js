@@ -98,7 +98,14 @@ module.exports = function ipad(x) {
   app.post('/api/admin/ipad/notes', admin, json, async (req, res) => {
     const owner = mine(req);
     const d = notes.get();
-    let changed = false; let full = false;
+    let changed = false; let full = false; const dev = req.session.dev || '';
+    // Two iPads changed the words of one note without knowing of each other: the newer one stays, the other one is kept as a copy.
+    const words = (n) => JSON.stringify([n.title, n.text, n.items.map((i) => i.text)]);
+    const keep = (loser, was, n, base) => {
+      if (!base || base === was.at || was.deleted || n.deleted || (was.dev || '') === dev || words(was) === words(n)) return;
+      const id = `${loser.id.slice(0, 24)}-${Date.parse(loser.at).toString(36)}`;
+      if (ID.test(id) && !d.rows.some((r) => r.id === id)) { d.rows.unshift({ ...loser, id, owner, title: `${loser.title || 'Note'} (other iPad)`.slice(0, 200), pinned: false }); changed = true; }
+    };
     // 10 MB for one owner. Making a note shorter, ticking or deleting always works.
     const weight = (n) => Buffer.byteLength(JSON.stringify(n)); let room = 10e6 - d.rows.reduce((s, r) => s + (r.owner === owner ? weight(r) : 0), 0);
     for (const raw of (Array.isArray(req.body.changes) ? req.body.changes : []).slice(0, 2000)) {
@@ -106,11 +113,14 @@ module.exports = function ipad(x) {
       if (!n) continue;
       const i = d.rows.findIndex((r) => r.id === n.id);
       if (i >= 0 && d.rows[i].owner !== owner) continue;
-      if (i >= 0 && Date.parse(d.rows[i].at) >= Date.parse(n.at)) continue;
+      if (dev) n.dev = dev;
+      const was = i >= 0 ? d.rows[i] : null; const base = str(raw.base, 40);
+      if (was && Date.parse(was.at) >= Date.parse(n.at)) { if (was.at !== n.at) keep(n, was, n, base); continue; }
       const more = weight(n) - (i >= 0 ? weight(d.rows[i]) : 0);
       if (more > 200 && more > room) { full = true; continue; }
       room -= more;
       if (i >= 0) d.rows[i] = n; else d.rows.unshift(n);
+      if (was) keep(was, was, n, base);
       changed = true;
     }
     if (changed) {

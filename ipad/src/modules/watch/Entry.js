@@ -1,7 +1,7 @@
 // One entry: the facts, why it is listed, the bill itself, and the mark with a note. It says what was written down, never more.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { useLive } from '../../core/live';
 import { adLabel, bsLabel, dayName, dayOf, rs, time } from '../../core/format';
 import { useNav } from '../../nav/context';
@@ -27,20 +27,22 @@ export function Entry({ e, path }) {
         </View>
       </Card>
       <Section title="Why it is listed" gap={S.sm}>
-        {e.why.map((w) => <View key={w} style={{ flexDirection: 'row', gap: S.sm }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.gold, marginTop: 8 }} /><Txt style={{ flex: 1 }}>{w}</Txt></View>)}
+        {e.why.map((w) => <View key={w} style={{ flexDirection: 'row', gap: S.sm }}><View style={{ width: S.xs, height: S.xs, borderRadius: R.pill, backgroundColor: C.gold, marginTop: 8 }} /><Txt style={{ flex: 1 }}>{w}</Txt></View>)}
       </Section>
       <Mark key={e.id} e={e} path={path} />
       {e.billId ? <BillLines id={e.billId} /> : null}
     </View>
   );
 }
+const DRAFTS = new Map(); // a note begun and not saved stays with its entry while she looks at another one
 function Mark({ e, path }) {
-  const old = (e.seen && e.seen.note) || ''; const [note, setNote] = useState(old);
-  useEffect(() => { setNote(old); }, [old]);
+  const old = (e.seen && e.seen.note) || ''; const [note, put] = useState(DRAFTS.has(e.id) ? DRAFTS.get(e.id) : old); const was = useRef(old);
+  const setNote = (v) => { put(v); if (v.trim() === old) DRAFTS.delete(e.id); else DRAFTS.set(e.id, v); };
+  useEffect(() => { if (was.current !== old) { was.current = old; DRAFTS.delete(e.id); put(old); } }, [old, e.id]);
   const same = note.trim() === old;
   return (
     <Section title={e.seen ? 'Seen' : 'Have you looked at it?'} note={e.seen ? `${dayName(dayOf(e.seen.at))}, ${time(e.seen.at)}, by ${e.seen.by}` : 'It leaves the number beside Watch. It stays in the list.'}>
-      <Field label="Your note" placeholder="For example: asked Niruta, typed twice" value={note} onChangeText={setNote} maxLength={400} multiline testID="note" hint="Only owner logins see it." />
+      <Field label="Your note" placeholder="For example: asked Niruta, typed twice" value={note} onChangeText={setNote} maxLength={400} multiline testID="note" hint={same ? 'Only owner logins see it.' : 'Not saved yet. It stays here while you look at other entries.'} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
         {e.seen ? <Btn kind="main" title="Save the note" disabled={same} onPress={() => markSeen(path, [e.id], { note: note.trim(), done: 'Note saved' })} testID="save-note" /> : <Btn kind="main" icon={I.Eye} title={note.trim() ? 'Mark as seen with the note' : 'Mark as seen'} onPress={() => markSeen(path, [e.id], { note: note.trim() })} testID="seen" />}
         {e.seen ? <Btn title="Mark as not seen" onPress={() => markSeen(path, [e.id], { on: false })} testID="unseen" /> : null}

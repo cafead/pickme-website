@@ -1,22 +1,24 @@
 // Signed in once (owner: "she would never have to log in again"). The sign-in is renewed at every opening; it ends only when
-// Arpana signs out here or this iPad is signed out in the website's admin.
+// Arpana signs out here, or this iPad is signed out from another iPad or the website's admin.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as Device from 'expo-device';
 import * as api from './api';
 import * as secret from './secret';
 import { forgetAll } from './live';
 import { forgetNotes } from './notes';
+import { forgetOutbox } from './outbox';
 import { VERSION } from './version';
 
 const KEY = 'pm_ipad_token';
 const WHO = 'pm_ipad_who';
 const Ctx = createContext(null);
-const device = () => Device.deviceName || Device.modelName || 'iPad';
+// iPadOS calls every iPad just "iPad", so the model stands behind its name.
+const device = () => { const [name, model] = [Device.deviceName || '', Device.modelName || '']; return !name ? model || 'iPad' : model && !name.includes(model) ? `${name}, ${model}` : name; };
 export function SessionProvider({ children }) {
   const [state, setState] = useState({ ready: false, in: false, name: '', second: false, why: '' });
   const out = useCallback(async (why) => {
     api.setToken('');
-    await Promise.all([secret.drop(KEY), secret.drop(WHO), forgetAll(), forgetNotes()]).catch(() => {});
+    await Promise.all([secret.drop(KEY), secret.drop(WHO), forgetAll(), forgetNotes(), forgetOutbox()]).catch(() => {});
     setState({ ready: true, in: false, name: '', second: false, why: why || '' });
   }, []);
   const keep = useCallback(async (r) => {
@@ -25,7 +27,7 @@ export function SessionProvider({ children }) {
     setState({ ready: true, in: true, name: r.name, second: Boolean(r.second), why: '' });
   }, []);
   useEffect(() => {
-    api.whenSignedOut(() => out('This iPad was signed out in the website\'s admin. Sign in again to go on.'));
+    api.whenSignedOut(() => out('This iPad was signed out from another place. Sign in again to go on.'));
     (async () => {
       let t = null; let who = {};
       try { t = await secret.read(KEY); who = JSON.parse((await secret.read(WHO)) || '{}'); } catch (e) { /* first opening */ }

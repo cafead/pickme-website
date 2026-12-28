@@ -1,5 +1,7 @@
 // Lucide icons (owner's rule: Lucide, not emoji). Each is imported alone so the app stays quick to start. Need another one?
 // Import it in your own folder the same way: import X from 'lucide-react-native/icons/<name>';
+export { default as Tablet } from 'lucide-react-native/icons/tablet';
+export { default as Rotate3d } from 'lucide-react-native/icons/rotate-3d';
 export { default as House } from 'lucide-react-native/icons/house';
 export { default as Receipt } from 'lucide-react-native/icons/receipt';
 export { default as Bike } from 'lucide-react-native/icons/bike';
@@ -17,7 +19,6 @@ export { default as Lightbulb } from 'lucide-react-native/icons/lightbulb';
 export { default as Printer } from 'lucide-react-native/icons/printer';
 export { default as Mail } from 'lucide-react-native/icons/mail';
 export { default as Box } from 'lucide-react-native/icons/box';
-export { default as Rotate3d } from 'lucide-react-native/icons/rotate-3d';
 export { default as Store } from 'lucide-react-native/icons/store';
 export { default as NotebookPen } from 'lucide-react-native/icons/notebook-pen';
 export { default as ShieldCheck } from 'lucide-react-native/icons/shield-check';

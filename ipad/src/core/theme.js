@@ -11,6 +11,7 @@ const LIGHT = {
   gold: '#A87A1E', goldText: '#80590F', goldSoft: '#F7EED9', onGold: '#FFFFFF', goldFill: '#8E6512',
   ok: '#22724A', okSoft: '#E4F3EA', bad: '#B23A26', badSoft: '#FBE9E4', warn: '#8F5B08', warnSoft: '#FBEFD6', blue: '#2B5FA8', blueSoft: '#E6EEF9',
   shade: 'rgba(33,26,19,0.38)', edge: '#EAE4D8', photo: 1,
+  knob: '#FFFFFF', onInk: '#FFFFFF', okOnInk: '#9AD8B4', badOnInk: '#F0A08F', bar: '#E3CD9C',
   series: ['#A87A1E', '#128463', '#7A5AA6', '#C2583B'], before: '#B9B0A2', grid: '#EFEAE0',
 };
 // The dark version follows the post Dipendra chose for it (28 Dec 2026, "9 ways to make your dark mode look less generic"), kept in
@@ -24,6 +25,7 @@ const DARK = {
   gold: '#CDA557', goldText: '#DDBD7C', goldSoft: '#2C2A19', onGold: '#17150C', goldFill: '#CDA557',
   ok: '#86BF9F', okSoft: '#1A3428', bad: '#DD9382', badSoft: '#3A2520', warn: '#DDB26C', warnSoft: '#342C19', blue: '#9BB9DA', blueSoft: '#1B2C39',
   shade: 'rgba(3,8,6,0.62)', photo: 0.88,
+  knob: '#FFFFFF', onInk: '#FFFFFF', okOnInk: '#9AD8B4', badOnInk: '#F0A08F', bar: '#5A4A2C',
   series: ['#B98A2A', '#3A9C80', '#9374C9', '#D06A4A'], before: '#64716A', grid: '#1E2B25',
 };
 // A panel over the page (kit's Sheet) wears these: the same colours, one step nearer to the light.
@@ -31,7 +33,7 @@ const UP = { ...DARK, bg: '#17241F', card: '#1F2E28', sunk: '#293A33', line: '#3
 
 // 4 pt steps (IBM Carbon, Microsoft Fluent). Name them, never type them.
 export const S = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 };
-export const R = { sm: 8, md: 12, lg: 18, pill: 999 };
+export const R = { xs: 4, sm: 8, md: 12, lg: 18, pill: 999 };
 // Text styles: size / line. Apple's names. The serif is only for a screen's title and Arpana's quote.
 export const SERIF = 'CormorantGaramond_600SemiBold';
 export const SERIF_ITALIC = 'CormorantGaramond_500Medium_Italic';

@@ -22,7 +22,7 @@ export default function Watch({ params, push }) {
   // Another part may open it at one kind or one entry: go('watch', 'main', { from, to, kind, id, only }).
   useEffect(() => { if (params.kind || params.id || params.only) { setTab('entries'); setF({ ...NONE, kind: params.kind || '', only: params.only || 'all' }); setPicked(params.id || ''); } }, [params]);
   const view = { tab, setTab, f, setF, picked, setPicked };
-  const share = () => act(() => shareFile(csv([['Date', 'Time', 'Kind', 'What', 'Details', 'Amount (Rs)', 'Signed in', 'Bill', 'Worth a look', 'Seen', 'Note'], ...d.rows.map((r) => [r.day, time(r.at), kindOf(r.kind).one, r.title, r.text, r.amount, r.name, r.billNo, r.look ? 'yes' : '', r.seen ? 'yes' : '', (r.seen && r.seen.note) || ''])]), `Pick Me watch ${d.from} to ${d.to}.csv`, 'text/csv'));
+  const share = () => act(() => shareFile(csv([['Date', 'Time', 'Kind', 'What', 'Details', 'Amount (Rs)', 'Signed in', 'Bill', 'Worth a look', 'Seen', 'Note'], ...d.rows.map((r) => [r.day, time(r.at), kindOf(r.kind).one, r.title, r.text, r.amount, r.name, r.billNo, r.look ? 'yes' : '', r.seen ? 'yes' : '', (r.seen && r.seen.note) || '']), ...(d.total > d.rows.length ? [['', '', '', `Only the newest ${d.rows.length} of ${d.total} entries. Choose fewer days for the others.`]] : [])]), `Pick Me watch ${d.from} to ${d.to}.csv`, 'text/csv'), d.total > d.rows.length ? `The file holds the newest ${d.rows.length} of ${d.total}` : undefined);
   return (
     <Screen title="Watch" note={[spanText(period.from, period.to), nepaliText(period.from, period.to)].filter(Boolean).join(', ')} live={live} scroll={false}
       actions={<><IconBtn icon={I.Share} label="Share this list as a file" disabled={!d} onPress={share} testID="watch-share" /><IconBtn icon={I.SlidersHorizontal} label="What is worth a look" disabled={!d} onPress={() => setRules(true)} testID="rules" /></>}
@@ -43,7 +43,7 @@ function Body({ d, path, q, view, push }) {
     return d.rows.filter((r) => (!f.person || r.name === f.person) && (!f.day || r.day === f.day) && (f.only === 'all' || (f.only === 'look' ? r.look : r.isNew)) && words.every((w) => `${r.title} ${r.text} ${r.name} ${r.billNo} ${r.orderId} ${(r.seen && r.seen.note) || ''}`.toLowerCase().includes(w)));
   }, [d, f]);
   const rows = f.kind ? base.filter((r) => r.kind === f.kind) : base; const count = (k) => base.filter((r) => r.kind === k).length;
-  const fresh = rows.filter((r) => r.isNew); const news = d.rows.filter((r) => r.isNew).length; const chosen = d.rows.find((r) => r.id === picked) || rows.find((r) => r.isNew) || rows[0];
+  const fresh = rows.filter((r) => r.isNew); const news = d.rows.filter((r) => r.isNew).length; const unseen = d.rows.filter((r) => r.look && !r.seen).length; const chosen = d.rows.find((r) => r.id === picked) || rows.find((r) => r.isNew) || rows[0];
   // The entry stays chosen after it is marked, although it is not new any more.
   useEffect(() => { if (two && !picked && chosen) setPicked(chosen.id); }, [two, picked, chosen, setPicked]);
   const id = chosen ? chosen.id : ''; useEffect(() => { if (right.current) right.current.scrollTo({ y: 0, animated: false }); }, [id]);
@@ -56,8 +56,8 @@ function Body({ d, path, q, view, push }) {
         <Card style={{ gap: S.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
             <View style={{ flex: 1 }}>
-              <Txt t="figure">{news ? `${news} new to look at` : 'You have seen everything'}</Txt>
-              <Txt t="small" c="soft">{plural(d.total, 'entry', 'entries')} beside {plural(d.bills, 'bill')} of {rs(d.sales)}. It shows what was written down, not who is right or wrong.</Txt>
+              <Txt t="figure">{news ? `${news} new to look at` : unseen ? 'Nothing new' : 'You have seen everything'}</Txt>
+              <Txt t="small" c="soft">{!news && unseen ? `${plural(unseen, 'older one is', 'older ones are')} not marked as seen. ` : ''}{plural(d.total, 'entry', 'entries')}. In the same days {plural(d.bills, 'bill was', 'bills were')} made, {rs(d.sales)}. It shows what was written down, not who is right or wrong.</Txt>
             </View>
             {fresh.length > 1 ? <Btn small title="Mark all as seen" onPress={all} testID="all-seen" /> : null}
           </View>

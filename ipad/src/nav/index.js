@@ -6,12 +6,12 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { NavigationContainer, NavigationIndependentTree, StackActions, CommonActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { S, R, T, SERIF, useC } from '../core/theme';
-import { Active } from '../core/live';
+import { Active, useLive } from '../core/live';
 import { Guard, setWhere } from '../core/crash';
 import { Badge, Empty, IconBtn, ToastHost, Words, Icons as I } from '../ui';
 import { MODULES, GROUPS } from '../modules';
 import { usePush } from '../modules/notices/push';
-import { Nav } from './context';
+import { From, Nav } from './context';
 
 const FULL = 244, SLIM = 72;
 const refs = {};
@@ -45,12 +45,13 @@ function wrap(mod, name) {
       const partOn = useContext(Active);
       const [front, setFront] = useState(true);
       useEffect(() => { const a = navigation.addListener('focus', () => setFront(true)); const b = navigation.addListener('blur', () => setFront(false)); return () => { a(); b(); }; }, [navigation]);
+      const st = navigation.getState(); const here = st.routes.findIndex((r) => r.key === route.key);
       return (
-        <Active.Provider value={partOn && front}>
+        <From.Provider value={here === 1 ? mod.name : ''}><Active.Provider value={partOn && front}>
           <Guard where={key} fallback={(again) => <Empty icon={I.TriangleAlert} title="Something went wrong on this page" text="It has been reported by itself. The rest of the app still works." action="Open it again" onAction={again} style={{ flex: 1, justifyContent: 'center' }} />}>
             <Page params={route.params || {}} push={push} back={name === 'main' ? undefined : back} navigation={navigation} />
           </Guard>
-        </Active.Provider>
+        </Active.Provider></From.Provider>
       );
     });
   }
@@ -58,31 +59,64 @@ function wrap(mod, name) {
 }
 
 function useCount(mod) { return mod.useCount ? mod.useCount() : 0; } // eslint-disable-line react-hooks/rules-of-hooks
-function Item({ mod, on, slim, onPress }) {
+// Gold says "something waits"; red only for orders nobody has received yet.
+const useRed = (mod) => (useLive(mod.id === 'orders' ? '/api/desk/orders' : null, 8).data || []).some((o) => o.status === 'pending');
+function Item({ mod, on, onPress }) {
   const C = useC();
-  const n = useCount(mod);
+  const n = useCount(mod); const red = useRed(mod);
   const Icon = mod.icon;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={n ? `${mod.name}, ${n} waiting` : mod.name} accessibilityState={{ selected: on }} testID={`nav-${mod.id}`}
-      style={({ pressed, hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 44, borderRadius: R.md, paddingHorizontal: slim ? 0 : S.md, justifyContent: slim ? 'center' : 'flex-start', backgroundColor: on ? C.goldSoft : pressed || hovered ? C.sunk : 'transparent' })}>
-      <Icon size={20} color={on ? C.goldText : C.soft} strokeWidth={on ? 2.1 : 1.8} />
-      {slim ? (n ? <View style={{ position: 'absolute', top: 6, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: C.bad, borderWidth: 1.5, borderColor: C.side }} /> : null) : <><Words style={[T.body, { flex: 1, fontSize: 15, fontWeight: on ? '600' : '500', color: on ? C.goldText : C.ink }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{mod.name}</Words><Badge n={n} /></>}
+      style={({ pressed, hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 44, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: on ? C.goldSoft : pressed || hovered ? C.sunk : 'transparent' })}>
+      <Icon size={20} color={on ? C.goldText : C.soft} strokeWidth={1.9} />
+      <Words style={[T.body, { flex: 1, fontSize: 15, fontWeight: on ? '600' : '500', color: on ? C.goldText : C.ink }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{mod.name}</Words><Badge n={n} tone={red ? 'bad' : 'gold'} />
     </Pressable>
   );
 }
-function Side({ at, go, slim, onToggle }) {
+// Upright and on half a screen: a narrow strip with the five parts she needs most, each with its name, the part she is in when
+// it is another one, and "All" for the whole list.
+const MOST = ['home', 'orders', 'billing', 'chats', 'money'].map((id) => MODULES.find((m) => m.id === id));
+const REST = MODULES.filter((m) => !MOST.includes(m) && !m.hidden);
+const NAMES = { orders: 'Orders' };
+function Tab({ name, label, icon: Icon, on, n, red, onPress, testID }) {
   const C = useC();
   return (
-    <SafeAreaView edges={['top', 'left', 'bottom']} style={{ width: slim ? SLIM : FULL, backgroundColor: C.side, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: C.line }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', height: 60, paddingHorizontal: slim ? 0 : S.lg, justifyContent: slim ? 'center' : 'flex-start' }}>
-        {slim ? null : <Words style={{ flex: 1, fontFamily: SERIF, fontSize: 26, color: C.goldText }} numberOfLines={1} maxFontSizeMultiplier={1.2}>Pick Me</Words>}
-        <IconBtn icon={I.PanelLeft} label={slim ? 'Show the names in the list' : 'Make the list narrow'} onPress={onToggle} testID="side-toggle" style={slim ? null : { marginRight: -8 }} />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={n ? `${label || name}, ${typeof n === 'number' ? `${n} waiting` : 'something waits'}` : label || name} accessibilityState={{ selected: on }} testID={testID}
+      style={({ pressed, hovered }) => ({ alignItems: 'center', justifyContent: 'center', gap: S.xs, minHeight: 56, paddingVertical: S.xs, borderRadius: R.md, backgroundColor: on ? C.goldSoft : pressed || hovered ? C.sunk : 'transparent' })}>
+      <View><Icon size={22} color={on ? C.goldText : C.soft} strokeWidth={1.9} />{n ? <View style={{ position: 'absolute', top: -S.xs, right: -S.xs, width: 10, height: 10, borderRadius: R.pill, backgroundColor: red ? C.bad : C.gold, borderWidth: 2, borderColor: on ? C.goldSoft : C.side }} /> : null}</View>
+      <Words style={[T.tiny, { fontSize: 11, lineHeight: 14, fontWeight: on ? '600' : '500', color: on ? C.goldText : C.soft, textAlign: 'center' }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{name}</Words>
+    </Pressable>
+  );
+}
+function PartTab({ mod, on, onPress }) { const n = useCount(mod); const red = useRed(mod); return <Tab name={NAMES[mod.id] || mod.name.split(' ')[0]} label={mod.name} icon={mod.icon} n={n} red={red} on={on} onPress={onPress} testID={`nav-${mod.id}`} />; }
+function AllTab({ onPress }) { let any = false; for (const m of REST) if (useCount(m)) any = true; return <Tab name="All" label="Show every part of the app" icon={I.PanelLeft} n={any} onPress={onPress} testID="side-toggle" />; } // eslint-disable-line react-hooks/rules-of-hooks
+function Rail({ at, go, onOpen }) {
+  const C = useC();
+  const other = MOST.some((m) => m.id === at) ? null : MODULES.find((m) => m.id === at);
+  return (
+    <SafeAreaView edges={['top', 'left', 'bottom']} style={{ width: SLIM, backgroundColor: C.side, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: C.line }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: S.xs, paddingVertical: S.md, gap: S.sm }}>
+        <AllTab onPress={onOpen} />
+        <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginHorizontal: S.sm }} />
+        {MOST.map((m) => <PartTab key={m.id} mod={m} on={at === m.id} onPress={() => go(m.id)} />)}
+        {other ? <><View style={{ height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginHorizontal: S.sm }} /><PartTab key={other.id} mod={other} on onPress={() => go(other.id)} /></> : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+function Side({ at, go, onToggle }) {
+  const C = useC();
+  return (
+    <SafeAreaView edges={['top', 'left', 'bottom']} style={{ width: FULL, backgroundColor: C.side, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: C.line }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', height: 64, paddingLeft: S.xl - S.xs, paddingRight: S.md }}>
+        <Words style={{ flex: 1, fontFamily: SERIF, fontSize: 28, color: C.goldText }} numberOfLines={1} maxFontSizeMultiplier={1.2}>Pick Me</Words>
+        <IconBtn icon={I.PanelLeft} label="Make the list narrow" onPress={onToggle} testID="side-toggle" />
       </View>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: S.sm, paddingBottom: S.xl, gap: 2 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: S.sm, paddingBottom: S.xl, gap: S.xxs }}>
         {GROUPS.map((grp) => {
           const list = MODULES.filter((m) => m.group === grp.id && !m.hidden);
           if (!list.length) return null;
-          return <View key={grp.id} style={{ gap: 2, marginTop: grp.name ? S.md : 0 }}>{grp.name ? slim ? <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginHorizontal: S.md, marginBottom: S.sm }} /> : <Words accessibilityRole="header" style={[T.tiny, { color: C.faint, fontWeight: '600', paddingHorizontal: S.md, paddingBottom: 4 }]}>{grp.name}</Words> : null}{list.map((m) => <Item key={m.id} mod={m} slim={slim} on={at === m.id} onPress={() => go(m.id)} />)}</View>;
+          return <View key={grp.id} style={{ gap: S.xxs, marginTop: grp.name ? S.lg : 0 }}>{grp.name ? <Words accessibilityRole="header" style={[T.tiny, { color: C.faint, fontWeight: '600', paddingHorizontal: S.md, paddingBottom: S.xs }]}>{grp.name}</Words> : null}{list.map((m) => <Item key={m.id} mod={m} on={at === m.id} onPress={() => go(m.id)} />)}</View>;
         })}
       </ScrollView>
     </SafeAreaView>
@@ -107,8 +141,13 @@ export default function Shell() {
     setAt((was) => {
       const ref = refs[id];
       if (ref && ref.isReady && ref.isReady()) {
-        if (screen && screen !== 'main') ref.dispatch(StackActions.push(screen, params));
-        else if (was === id || params) { if (ref.canGoBack()) ref.dispatch(StackActions.popToTop()); if (params) ref.dispatch(CommonActions.setParams(params)); }
+        // From another part a page opens straight above the part's first page, so Back never leads to an old one.
+        if (screen && screen !== 'main') { if (was !== id && ref.canGoBack()) ref.dispatch(StackActions.popToTop()); ref.dispatch(StackActions.push(screen, params)); }
+        else if (was === id || params) {
+          if (ref.canGoBack()) ref.dispatch(StackActions.popToTop());
+          // What an earlier visit asked for (a form, a filter) must not come back with this one.
+          if (params) { const old = (ref.getRootState().routes[0] || {}).params || {}; ref.dispatch(CommonActions.setParams({ ...Object.fromEntries(Object.keys(old).map((k) => [k, undefined])), ...params })); }
+        }
       }
       return id;
     });
@@ -117,12 +156,12 @@ export default function Shell() {
   usePush(go); // notifications while the app is closed, and what a tap on one opens
   const slim = roomy ? slimPick === true : true;
   const pane = width - (bare ? 0 : slim ? SLIM : FULL) - inset.right;
-  const nav = useMemo(() => ({ go, at, width: pane, setBare }), [go, at, pane]);
+  const nav = useMemo(() => ({ go, at, width: pane, setBare, slim }), [go, at, pane, slim]);
   useEffect(() => { if (typeof window !== 'undefined' && window.document) window.PM_GO = go; }, [go]); // for the tests in a browser
   return (
     <Nav.Provider value={nav}>
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: C.bg }}>
-        {bare ? null : <Side at={at} go={go} slim={slim} onToggle={() => (roomy ? setSlimPick(!slim) : setOver(true))} />}
+        {bare ? null : slim ? <Rail at={at} go={go} onOpen={() => (roomy ? setSlimPick(false) : setOver(true))} /> : <Side at={at} go={go} onToggle={() => setSlimPick(true)} />}
         <View style={{ flex: 1, paddingTop: bare ? 0 : inset.top, paddingRight: bare ? 0 : inset.right }}>
           {MODULES.filter((m) => opened[m.id]).map((m) => (
             <View key={m.id} style={[{ flex: 1 }, at !== m.id && { display: 'none' }]} accessibilityElementsHidden={at !== m.id} importantForAccessibility={at === m.id ? 'auto' : 'no-hide-descendants'}>
@@ -134,7 +173,7 @@ export default function Shell() {
         {over && !bare ? (
           <View style={StyleSheet.absoluteFill}>
             <Pressable accessibilityLabel="Close the list" onPress={() => setOver(false)} style={[StyleSheet.absoluteFill, { backgroundColor: C.shade }]} />
-            <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0 }}><Side at={at} go={go} slim={false} onToggle={() => setOver(false)} /></View>
+            <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0 }}><Side at={at} go={go} onToggle={() => setOver(false)} /></View>
           </View>
         ) : null}
       </View>

@@ -6,7 +6,7 @@ import Animated, { useAnimatedProps, useAnimatedReaction, useReducedMotion, useS
 import { scheduleOnRN } from 'react-native-worklets';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Circle, Defs, Line as SLine, LinearGradient, Path, Stop } from 'react-native-svg';
-import { S, T, thin, useC } from '../core/theme';
+import { S, R, T, thin, useC } from '../core/theme';
 import { OUT } from '../core/motion';
 import { adLabel, h12, num, rs, rsShort, weekday } from '../core/format';
 
@@ -39,20 +39,21 @@ export function SalesCurve({ today, before, now, from = 7, to = 21, height = 230
     const first = (list) => (list || []).findIndex((x) => x > 0);
     const last = (list) => (list || []).reduce((m, x, i) => (x > 0 ? i : m), -1);
     const a = Math.min(from, ...[first(today), first(before)].filter((x) => x >= 0));
-    const b = Math.min(24, Math.max(to, last(today) + 1, last(before) + 1, now ? Math.ceil(now) : 0));
+    const b = Math.min(24, Math.max(to, last(today) + 1, last(before) + 1));
     const sum = (list, end) => { const out = [[a, 0]]; let t = 0; for (let h = a; h < Math.min(b, Math.ceil(end)); h += 1) { t += (list || [])[h] || 0; out.push([Math.min(h + 1, end), t]); } return out; };
-    const T1 = sum(today, now === null || now === undefined ? b : Math.min(Math.max(now, a), b)); const T0 = before ? sum(before, b) : [];
+    // The other day's line ends with its last sale: after closing time it would only run on flat.
+    const T1 = sum(today, now === null || now === undefined ? b : Math.min(Math.max(now, a), b)); const T0 = before ? sum(before, Math.min(b, Math.max(a, last(before) + 1))) : [];
     const max = nice(Math.max(1, ...T1.map((p) => p[1]), ...T0.map((p) => p[1])));
     return { a, b, T1, T0, max };
   }, [today, before, now, from, to]);
-  const L = 44, B = 24, TOP = 10, RIGHT = 10;
+  const L = 40, B = 24, TOP = 12, RIGHT = 12;
   const X = (h) => L + ((h - g.a) / (g.b - g.a)) * (w - L - RIGHT); const Y = (v) => TOP + (1 - v / g.max) * (height - TOP - B);
   // Straight between hours, rounded a little, never dipping below what was sold (monotone curve).
   const curve = (pts) => pts.map((p, i) => { const x = X(p[0]), y = Y(p[1]); if (!i) return `M${x},${y}`; const px = X(pts[i - 1][0]), py = Y(pts[i - 1][1]); const m = (px + x) / 2; return `C${m},${py} ${m},${y} ${x},${y}`; }).join('');
   const len = w * 1.6 + height * 2;
   const line = useAnimatedProps(() => ({ strokeDashoffset: len * (1 - drawn.get()) }), [len]);
   const wash = useAnimatedProps(() => ({ fillOpacity: Math.max(0, drawn.get() * 2 - 1) }));
-  const value = (pts, h) => { let v = null; for (let i = 1; i < pts.length; i += 1) if (h >= pts[i - 1][0] && h <= pts[i][0]) { const k = (h - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0] || 1); v = pts[i - 1][1] + k * (pts[i][1] - pts[i - 1][1]); } return v; };
+  const value = (pts, h) => { let v = null; for (let i = 1; i < pts.length; i += 1) if (h >= pts[i - 1][0] && h <= pts[i][0]) { const k = (h - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0] || 1); v = pts[i - 1][1] + k * (pts[i][1] - pts[i - 1][1]); } if (v === null && pts.length && h > pts[pts.length - 1][0]) v = pts[pts.length - 1][1]; return v; };
   const pick = (x) => { const h = g.a + ((x - L) / Math.max(1, w - L - RIGHT)) * (g.b - g.a); const hh = Math.round(Math.max(g.a, Math.min(g.b, h))); setAt((o) => (o === hh ? o : hh)); };
   const touch = Gesture.Pan().minDistance(0).activeOffsetX([-6, 6]).failOffsetY([-14, 14]).runOnJS(true).onBegin((e) => pick(e.x)).onUpdate((e) => pick(e.x)).onFinalize(() => setAt(null));
   const hover = Gesture.Hover().runOnJS(true).onUpdate((e) => pick(e.x)).onEnd(() => setAt(null));
@@ -66,7 +67,7 @@ export function SalesCurve({ today, before, now, from = 7, to = 21, height = 230
             <Svg width={w} height={height}>
               <Defs><LinearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={C.gold} stopOpacity={C.dark ? 0.3 : 0.22} /><Stop offset="1" stopColor={C.gold} stopOpacity={0} /></LinearGradient></Defs>
               {[0, 0.5, 1].map((k) => <SLine key={k} x1={L} x2={w - RIGHT} y1={Y(g.max * k)} y2={Y(g.max * k)} stroke={C.grid} strokeWidth={1} />)}
-              {before ? <Path d={curve(g.T0)} fill="none" stroke={C.before} strokeWidth={2} strokeLinecap="round" strokeDasharray="1.5,5" /> : null}
+              {before && g.T0.length > 1 ? <Path d={curve(g.T0)} fill="none" stroke={C.before} strokeWidth={2} strokeLinecap="round" strokeDasharray="1.5,5" /> : null}
               {g.T1.length > 1 ? <APath animatedProps={wash} d={`${curve(g.T1)}L${X(end[0])},${Y(0)}L${X(g.a)},${Y(0)}Z`} fill={`url(#g${id})`} /> : null}
               {g.T1.length > 1 ? <APath animatedProps={line} d={curve(g.T1)} fill="none" stroke={C.gold} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={`${len},${len}`} /> : null}
               {at !== null ? <SLine x1={X(at)} x2={X(at)} y1={TOP} y2={Y(0)} stroke={C.faint} strokeWidth={1} /> : null}
@@ -95,9 +96,9 @@ function Beat({ x, y, color, ring, still }) {
 function Tip({ x, w, title, rows }) {
   const C = useC(); const W = 176;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: Math.max(0, Math.min(w - W, x > w / 2 ? x - W - 12 : x + 12)), width: W, padding: S.sm + 2, gap: 3, borderRadius: 10, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, boxShadow: '0 6px 18px rgba(33,26,19,0.12)' }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: Math.max(0, Math.min(w - W, x > w / 2 ? x - W - 12 : x + 12)), width: W, padding: S.md, gap: S.xs, borderRadius: R.sm, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, boxShadow: '0 6px 18px rgba(33,26,19,0.12)' }}>
       <Text style={[T.tiny, { color: C.soft }]}>{title}</Text>
-      {rows.map(([c, n, v]) => <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><View style={{ width: 10, height: 3, borderRadius: 2, backgroundColor: c }} /><Text style={[T.tiny, { color: C.soft, flex: 1 }]} numberOfLines={1}>{n}</Text><Text style={[T.tiny, { color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{v}</Text></View>)}
+      {rows.map(([c, n, v]) => <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 3, borderRadius: 2, backgroundColor: c }} /><Text style={[T.tiny, { color: C.soft, flex: 1 }]} numberOfLines={1}>{n}</Text><Text style={[T.tiny, { color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{v}</Text></View>)}
     </View>
   );
 }
@@ -117,7 +118,7 @@ export function Bars({ rows, height = 150, format = rs, on, onPick, name }) {
       <View style={{ height, flexDirection: 'row', alignItems: 'flex-end' }}>
         {w ? rows.map((r, n) => (
           <Pressable key={r.key} accessibilityRole={onPick ? 'button' : 'text'} accessibilityLabel={`${r.name || r.label}: ${format(r.value)}`} onPress={() => { setTip(r.key); if (onPick) onPick(r.key); }} onHoverIn={() => setTip(r.key)} onHoverOut={() => setTip(null)} style={{ width: each, height, alignItems: 'center', justifyContent: 'flex-end' }}>
-            <Grow h={Math.max(r.value > 0 ? 4 : 2, (r.value / max) * (height - 34))} w={bar} n={n} color={r.value <= 0 ? C.line : r.key === strong ? C.gold : tip === r.key ? C.goldText : C.dark ? '#5A4A2C' : '#E3CD9C'} />
+            <Grow h={Math.max(r.value > 0 ? 4 : 2, (r.value / max) * (height - 34))} w={bar} n={n} color={r.value <= 0 ? C.line : r.key === strong ? C.gold : tip === r.key ? C.goldText : C.bar} />
             <Text style={[T.tiny, { color: r.key === strong ? C.ink : C.faint, fontWeight: r.key === strong ? '700' : '400', height: 20, marginTop: 4, width: each * every, textAlign: 'center' }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{(rows.length - 1 - n) % every === 0 ? r.label : ' '}</Text>
           </Pressable>
         )) : null}
@@ -126,10 +127,12 @@ export function Bars({ rows, height = 150, format = rs, on, onPick, name }) {
     </View>
   );
 }
-function Grow({ h, w, n, color }) {
+// The movement is written once, outside: a new one at each drawing starts the bars again from nothing (a bar was seen missing).
+const GROW = { from: { transform: [{ scaleY: 0.02 }] }, to: { transform: [{ scaleY: 1 }] } };
+const Grow = React.memo(function Grow({ h, w, n, color }) {
   const reduced = useReducedMotion();
-  return <Animated.View style={{ width: w, height: h, borderTopLeftRadius: Math.min(5, w / 2), borderTopRightRadius: Math.min(5, w / 2), backgroundColor: color, transformOrigin: 'bottom', ...(reduced ? {} : { animationName: { from: { transform: [{ scaleY: 0.02 }] }, to: { transform: [{ scaleY: 1 }] } }, animationDuration: '520ms', animationDelay: `${Math.min(n, 20) * 22}ms`, animationFillMode: 'both', animationTimingFunction: 'ease-out' }) }} />;
-}
+  return <Animated.View style={{ width: w, height: h, borderTopLeftRadius: Math.min(5, w / 2), borderTopRightRadius: Math.min(5, w / 2), backgroundColor: color, transformOrigin: 'bottom', ...(reduced ? {} : { animationName: GROW, animationDuration: '520ms', animationDelay: `${Math.min(n, 20) * 22}ms`, animationFillMode: 'backwards', animationTimingFunction: 'ease-out' }) }} />;
+});
 // days: { '2026-12-28': { total, orders } }
 export function DayBars({ days, height, onPick, on }) {
   const rows = Object.keys(days || {}).sort().map((d) => ({ key: d, value: days[d].total, label: weekday(d).slice(0, 2), name: `${weekday(d)}, ${adLabel(d)}`, more: days[d].orders !== undefined ? [['transparent', 'Orders', num(days[d].orders)]] : [] }));
@@ -154,15 +157,15 @@ export function Split({ parts, format = rs, order }) {
   if (!all) return null;
   return (
     <View style={{ gap: S.md }}>
-      <View style={{ flexDirection: 'row', gap: 2, height: 12 }}>{list.map((p) => <Animated.View key={p.name} style={{ flexGrow: p.value, flexBasis: 0, minWidth: 4, borderRadius: 4, backgroundColor: color(p.name) }} />)}</View>
-      <View style={{ gap: 6 }}>{list.map((p) => <View key={p.name} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: color(p.name) }} /><Text style={[T.small, { color: C.soft, flex: 1 }]} numberOfLines={1}>{p.name}</Text><Text style={[T.small, { color: C.faint, fontVariant: ['tabular-nums'] }]}>{Math.round((p.value / all) * 100)}%</Text><Text style={[T.small, { color: C.ink, fontWeight: '600', minWidth: 74, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>{format(p.value)}</Text></View>)}</View>
+      <View style={{ flexDirection: 'row', gap: S.xxs, height: 12 }}>{list.map((p) => <Animated.View key={p.name} style={{ flexGrow: p.value, flexBasis: 0, minWidth: 4, borderRadius: 4, backgroundColor: color(p.name) }} />)}</View>
+      <View style={{ gap: S.sm }}>{list.map((p) => <View key={p.name} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: color(p.name) }} /><Text style={[T.small, { color: C.soft, flex: 1 }]} numberOfLines={1}>{p.name}</Text><Text style={[T.small, { color: C.faint, fontVariant: ['tabular-nums'] }]}>{Math.round((p.value / all) * 100)}%</Text><Text style={[T.small, { color: C.ink, fontWeight: '600', minWidth: 74, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>{format(p.value)}</Text></View>)}</View>
     </View>
   );
 }
-// How much of something is left or done. value 0 to 1. tone: gold ok warn bad
+// How much of something is left or done. value 0 to 1. tone: gold ok warn bad plain
 export function Level({ value, tone = 'gold', h = 6, style }) {
   const C = useC(); const v = Math.max(0, Math.min(1, value || 0));
-  return <View style={[{ height: h, borderRadius: h / 2, backgroundColor: C.sunk, overflow: 'hidden' }, style]}><Animated.View style={{ height: h, width: `${v * 100}%`, borderRadius: h / 2, backgroundColor: C[tone], transitionProperty: 'width', transitionDuration: 500, transitionTimingFunction: 'ease-out' }} /></View>;
+  return <View style={[{ height: h, borderRadius: h / 2, backgroundColor: C.sunk, overflow: 'hidden' }, style]}><Animated.View style={{ height: h, width: `${v * 100}%`, borderRadius: h / 2, backgroundColor: tone === 'plain' ? C.before : C[tone], transitionProperty: 'width', transitionDuration: 500, transitionTimingFunction: 'ease-out' }} /></View>;
 }
 // A ring of ticks, with words in the middle.
 export function Gauge({ value, size = 120, children, tone = 'gold' }) {

@@ -52,6 +52,14 @@ async function load(e) {
   })();
   return e.busy;
 }
+// Answers kept for a day long gone (one address for each day) are cleared at the start.
+setTimeout(async () => {
+  try {
+    const old = Date.now() - 40 * 864e5; const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(KEEP) && /\d{4}-\d\d-\d\d/.test(k));
+    const gone = []; for (const k of keys) { const m = /"at":(\d+)}$/.exec((await AsyncStorage.getItem(k)) || ''); if (!m || Number(m[1]) < old) gone.push(k); }
+    if (gone.length) await AsyncStorage.multiRemove(gone);
+  } catch (e) { /* next time */ }
+}, 20000);
 setInterval(() => {
   if (!awake || !api.getToken()) return;
   const now = Date.now();

@@ -1,6 +1,7 @@
 // Arpana's notes and tasks. They live on the iPad first, so writing never waits for the internet; what changed is sent as
 // soon as it can be, and the newer change of a note wins (server/ipad.js).
 import { useEffect, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as api from './api';
 import { newId, today } from './format';
@@ -30,7 +31,9 @@ const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 900); };
 export function saveNote(note) {
   const at = new Date().toISOString();
   const old = note.id && st.rows.find((r) => r.id === note.id);
-  const row = { kind: 'note', title: '', text: '', items: [], done: false, pinned: false, color: 'plain', due: '', made: at, ...old, ...note, id: note.id || newId('n'), at };
+  // `base` = the state this change was made on: when another iPad changed the note meanwhile, the server keeps both.
+  const base = !old ? '' : st.dirty.includes(old.id) ? old.base || '' : old.at;
+  const row = { kind: 'note', title: '', text: '', items: [], done: false, pinned: false, color: 'plain', due: '', made: at, ...old, ...note, id: note.id || newId('n'), at, base };
   set({ rows: [row, ...st.rows.filter((r) => r.id !== row.id)], dirty: [...new Set([...st.dirty, row.id])] });
   soon();
   return row;
@@ -38,6 +41,10 @@ export function saveNote(note) {
 export const dropNote = (id) => saveNote({ id, deleted: true });
 export async function forgetNotes() { await ready; set({ rows: [], dirty: [] }); }
 setInterval(() => { if (st.dirty.length) sync(); }, 20000);
+// What was written on another iPad comes when the app is opened again, and every minute while a page with notes is there.
+let front = true;
+AppState.addEventListener('change', (s) => { front = s === 'active'; if (front && subs.size) sync(); });
+setInterval(() => { if (front && subs.size) sync(); }, 60000);
 const snap = () => st;
 export function useNotes() {
   const s = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, snap, snap);

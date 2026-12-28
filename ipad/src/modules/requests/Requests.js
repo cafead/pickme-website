@@ -43,8 +43,8 @@ export default function Requests() {
             </View>)}
         </Load>
       </Card>
-      <Sheet open={open} onClose={() => setOpen('')} title={open === 'bug' ? 'Report a fault' : 'Ask for a feature'} action="Send" onAction={send} actionOff={!text.trim()} busy={busy}>
-        <Field label={open === 'bug' ? 'What went wrong, and what were you doing?' : 'What should the app do?'} value={text} onChangeText={setText} multiline autoFocus testID="request-text" />
+      <Sheet open={Boolean(open)} onClose={() => { setOpen(''); setText(''); }} title={open === 'bug' ? 'Report a fault' : 'Ask for a feature'} action="Send" onAction={send} actionOff={!text.trim()} busy={busy}>
+        <Field label={open === 'bug' ? 'What went wrong, and what were you doing?' : 'What should the app do?'} value={text} onChangeText={setText} maxLength={3000} multiline autoFocus testID="request-text" />
         <Txt t="small" c="faint">It goes to the list both owners see. The answer shows here.</Txt>
       </Sheet>
     </Screen>

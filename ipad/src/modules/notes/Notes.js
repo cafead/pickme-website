@@ -30,7 +30,7 @@ export function QuickTask() {
   const add = () => { if (v.trim()) { saveNote({ kind: 'task', title: v.trim() }); setV(''); } };
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.sunk, borderRadius: R.md, paddingLeft: S.md }}>
-      <TextInput value={v} onChangeText={setV} placeholder="Add a task" accessibilityLabel="Add a task" placeholderTextColor={C.faint} onSubmitEditing={add} submitBehavior="submit" returnKeyType="done" style={[T.body, { flex: 1, minHeight: 44, color: C.ink, lineHeight: undefined, outlineStyle: 'none' }]} testID="quick-task" />
+      <TextInput value={v} onChangeText={setV} placeholder="Add a task" maxLength={200} accessibilityLabel="Add a task" placeholderTextColor={C.faint} onSubmitEditing={add} submitBehavior="submit" returnKeyType="done" style={[T.body, { flex: 1, minWidth: 0, minHeight: 44, color: C.ink, lineHeight: undefined, outlineStyle: 'none' }]} testID="quick-task" />
       <IconBtn icon={I.Plus} label="Add the task" color={v.trim() ? C.goldText : C.faint} onPress={add} testID="quick-task-add" />
     </View>
   );
@@ -42,7 +42,7 @@ export function NoteCard({ n, onPress }) {
     <Press onPress={onPress} label={n.title || n.text.slice(0, 60) || 'Note'} style={{ backgroundColor: tint(C, n.color), borderRadius: R.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, padding: S.lg, gap: S.sm, minHeight: 130 }}>
       <View style={{ flexDirection: 'row', gap: S.sm }}><Txt t="head" numberOfLines={2} style={{ flex: 1 }}>{n.title || n.text.split('\n')[0] || 'Note'}</Txt>{n.pinned ? <I.Pin size={16} color={C.goldText} /> : null}</View>
       {n.title && n.text ? <Txt t="small" c="soft" numberOfLines={6}>{n.text}</Txt> : null}
-      {(n.items || []).slice(0, 5).map((x) => <View key={x.id} style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>{x.done ? <I.CircleCheck size={14} color={C.ok} /> : <I.Circle size={14} color={C.faint} />}<Txt t="small" c={x.done ? 'faint' : 'soft'} numberOfLines={1} style={{ flex: 1 }}>{x.text}</Txt></View>)}
+      {(n.items || []).slice(0, 5).map((x) => <View key={x.id} style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>{x.done ? <I.CircleCheck size={14} color={C.ok} /> : <I.Circle size={14} color={C.faint} />}<Txt t="small" c={x.done ? 'faint' : 'soft'} numberOfLines={1} style={{ flex: 1 }}>{x.text}</Txt></View>)}
       <Txt t="tiny" c="soft" style={{ marginTop: 'auto' }}>{left ? `${left} left to do, ` : ''}{ago(n.at)}</Txt>
     </Press>
   );
@@ -56,12 +56,19 @@ export function NoteSheet({ note, onClose }) {
   const task = n.kind === 'task';
   const put = (x) => setN((o) => ({ ...o, ...x }));
   const items = n.items || [];
-  const save = () => { const clean = { ...n, title: n.title.trim(), items: items.filter((x) => x.text.trim()) }; if (clean.title || clean.text.trim() || clean.items.length) saveNote(clean); onClose(); };
+  const words = (x) => JSON.stringify([x.title || '', x.text || '', (x.items || []).filter((i) => i.text.trim()).map((i) => [i.text, Boolean(i.done)]), x.color || 'plain', x.due || '', Boolean(x.pinned)]);
+  const changed = words(n) !== words(note || {});
   const drop = async () => { if (await ask(task ? 'Delete this task?' : 'Delete this note?', 'It cannot be brought back.', 'Delete')) { dropNote(n.id); onClose(); } };
+  const save = () => {
+    const clean = { ...n, title: n.title.trim(), items: items.filter((x) => x.text.trim()) };
+    if (clean.title || clean.text.trim() || clean.items.length) { saveNote(clean); onClose(); }
+    else if (n.id) drop(); // everything was taken out: she means to delete it, but it is asked
+    else onClose();
+  };
   return (
-    <Sheet open onClose={onClose} title={n.id ? (task ? 'Task' : 'Note') : task ? 'New task' : 'New note'} action="Save" onAction={save}>
-      <Field label={task ? 'What needs doing?' : 'Title'} value={n.title} onChangeText={(title) => put({ title })} autoFocus={!n.id} testID="note-title" />
-      <Field label={task ? 'More about it (optional)' : 'Note'} value={n.text} onChangeText={(text) => put({ text })} multiline testID="note-text" />
+    <Sheet open typed={changed} onClose={onClose} title={n.id ? (task ? 'Task' : 'Note') : task ? 'New task' : 'New note'} action="Save" onAction={save}>
+      <Field label={task ? 'What needs doing?' : 'Title'} value={n.title} onChangeText={(title) => put({ title })} maxLength={200} autoFocus={!n.id} testID="note-title" />
+      <Field label={task ? 'More about it (optional)' : 'Note'} value={n.text} onChangeText={(text) => put({ text })} multiline maxLength={100000} testID="note-text" />
       {task ? (
         <View style={{ gap: S.sm }}>
           <Txt t="small" c="soft" style={{ fontWeight: '600' }}>By when?</Txt>
@@ -76,7 +83,7 @@ export function NoteSheet({ note, onClose }) {
             {items.map((x, i) => (
               <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <IconBtn icon={x.done ? I.CircleCheck : I.Circle} color={x.done ? C.ok : C.faint} label={x.done ? 'Mark as not done' : 'Mark as done'} onPress={() => put({ items: items.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)) })} />
-                <TextInput value={x.text} autoFocus={!x.text && i === items.length - 1 && i > 0} accessibilityLabel={`Line ${i + 1}`} onChangeText={(text) => put({ items: items.map((y) => (y.id === x.id ? { ...y, text } : y)) })} onSubmitEditing={() => put({ items: [...items, { id: newId('i'), text: '', done: false }] })} submitBehavior="submit" style={[T.body, { flex: 1, minHeight: 44, color: C.ink, lineHeight: undefined, outlineStyle: 'none', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]} />
+                <TextInput value={x.text} autoFocus={!x.text && i === items.length - 1 && i > 0} maxLength={300} accessibilityLabel={`Line ${i + 1}`} onChangeText={(text) => put({ items: items.map((y) => (y.id === x.id ? { ...y, text } : y)) })} onSubmitEditing={() => put({ items: [...items, { id: newId('i'), text: '', done: false }] })} submitBehavior="submit" style={[T.body, { flex: 1, minHeight: 44, color: C.ink, lineHeight: undefined, outlineStyle: 'none', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]} />
                 <IconBtn icon={I.X} size={18} label="Take this line off" onPress={() => put({ items: items.filter((y) => y.id !== x.id) })} />
               </View>))}
             <Btn kind="quiet" icon={I.Plus} title="Add a line" onPress={() => put({ items: [...items, { id: newId('i'), text: '', done: false }] })} style={{ alignSelf: 'flex-start' }} />

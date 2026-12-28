@@ -13,6 +13,7 @@ import { VersionRow } from './Versions';
 import { MakeSheet } from './Backups';
 import { words } from './words';
 
+const unknown = (live) => (live.offline ? 'Not known without internet' : live.error ? 'Could not be loaded' : ' ');
 export default function Safety({ push }) {
   const { width } = useNav();
   const versions = useLive(HISTORY, 60); const auto = useLive(AUTO, 120); const bin = useLive(BIN, 120); const log = useLive(LOG, 60);
@@ -31,12 +32,12 @@ export default function Safety({ push }) {
         <Section title="Backups" note="A copy of everything, in one file">
           <Btn kind="main" icon={I.Archive} title="Make a backup file" onPress={() => setMake(true)} testID="make-backup" />
           <View>
-            <Row icon={I.Clock} tone={auto.data && !auto.data.files.length ? 'warn' : 'ok'} title="Every night by itself" sub={!auto.data ? ' ' : auto.data.files.length ? `Last one ${auto.data.last ? `${ago(auto.data.last.at)}, ${size(auto.data.last.bytes)}` : size(auto.data.files[0].bytes)}` : 'None kept yet'} onPress={() => push('backups')} testID="to-backups" />
+            <Row icon={I.Clock} tone={!auto.data ? undefined : auto.data.files.length ? 'ok' : 'warn'} title="Every night by itself" sub={!auto.data ? unknown(auto) : auto.data.files.length ? `Last one ${auto.data.last ? `${ago(auto.data.last.at)}, ${size(auto.data.last.bytes)}` : size(auto.data.files[0].bytes)}` : 'None kept yet'} onPress={() => push('backups')} testID="to-backups" />
             <Row icon={I.Undo2} title="Put a backup back" sub="From a file on this iPad" onPress={() => push('restore')} last testID="to-restore" />
           </View>
         </Section>
         <Section gap={S.xs}>
-          <Row icon={I.Trash2} title="Bin" sub={bin.data ? (bin.data.length ? `${plural(bin.data.length, 'deleted thing')} can come back` : 'Nothing was deleted') : ' '} onPress={() => push('bin')} testID="to-bin" />
+          <Row icon={I.Trash2} title="Bin" sub={bin.data ? (bin.data.length ? `${plural(bin.data.length, 'deleted thing')} can come back` : 'Nothing was deleted') : unknown(bin)} onPress={() => push('bin')} testID="to-bin" />
           <Row icon={I.ListChecks} title="Who did what" sub={last ? `${who(last.by)}: ${words(last).text}` : 'Sign-ins, bills, changes'} onPress={() => push('log')} last testID="to-log" />
         </Section>
       </>} />
