@@ -314,7 +314,7 @@ module.exports = function grow(x) {
       await DELIV.push(list, 'How was your visit to Pick Me Cafe?', 'Tap to rate us on Google. It helps a small cafe a lot.', { kind: 'review', id: a.id, url: googleLink() });
       a.sentAt = now(); changed = true;
     }
-    if (changed) await asks.set(all);
+    if (changed) await asks.set(asks.get()); // the list may be a new one after the pushes
   }
   app.post('/api/review-ask/tap', limit('asktap', 60, 60 * 60e3), json, async (req, res) => {
     const b = req.body || {};

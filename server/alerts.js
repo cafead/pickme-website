@@ -120,7 +120,7 @@ module.exports = function alerts(x) {
         DELIV.push(to, `New order ${o.id}`, `The cafe phone has not answered. ${o.type === 'delivery' ? 'Delivery' : o.type === 'pickup' ? 'Pickup' : 'At the cafe'}${o.tableNo ? `, table ${o.tableNo}` : ''} · Rs. ${o.total}`, { kind: 'order', id: o.id, channel: 'alarm' });
       }
     }
-    if (changed) await orders.set(list);
+    if (changed) await orders.set(orders.get());
     // The rider is given the delivery (and rung) once the cafe phone has acknowledged, or the wait is over.
     for (const o of late) if (x.onDriverRelease) await Promise.resolve(x.onDriverRelease(o)).catch((e) => console.error('Driver not assigned:', e.message));
   }

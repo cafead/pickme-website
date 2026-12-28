@@ -137,7 +137,7 @@ module.exports = function spin(x) {
     if (!s || s.reversed || !(s.amount > 0)) return;
     if (s.credited && s.points > 0) await CUST.addPoints(s.phone, -s.points, 'reverse', { order: o.id, by, note: 'Order cancelled: wheel cashback taken back' });
     s.reversed = true; s.reversedAt = new Date().toISOString(); s.owed = false;
-    await box.set({ ...cur });
+    await box.set({ ...S() }); // read again: somebody may have spun while the points went back
     (o.log = o.log || []).push({ at: s.reversedAt, by, what: `Wheel cashback ${s.credited ? `(${s.points} points) taken back` : 'cancelled'}` });
   }
 

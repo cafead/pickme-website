@@ -65,7 +65,16 @@ class Store {
     }
   }
   get() { return this.data; }
+  // Lists are replaced by new ones (a new order makes a new list). A page that read the list, waited for something and
+  // then saves the list it read would wipe what came in meanwhile (28 Dec 2026). So the store remembers what a replaced
+  // list held; when such an old list is saved, only what was added to or taken off it is done to the list of now.
+  // A copy made of an old list (filter, slice, spread) cannot be seen here: after a wait, always start from get().
   set(data) {
+    if (Array.isArray(data) && data !== this.data && Array.isArray(this.data)) {
+      const now = this.data; const had = this.old && this.old.get(data);
+      if (had) data = Store.onto(now, had, data);
+      (this.old = this.old || new WeakMap()).set(now, now.slice());
+    }
     this.data = data;
     const text = JSON.stringify(data, null, 1);
     this.queue = this.queue.then(async () => {
@@ -76,6 +85,14 @@ class Store {
       await fs.promises.rename(tmp, this.file);
     }).catch((e) => console.error('Could not save', this.file, e.message));
     return this.queue;
+  }
+  static onto(now, had, mine) {
+    const before = new Set(had); const kept = new Set(mine);
+    const added = mine.filter((r) => !before.has(r)); const byId = new Map(added.filter((r) => r && r.id).map((r) => [r.id, r]));
+    const swap = (r) => (r && r.id && byId.get(r.id)) || null;
+    const out = now.filter((r) => swap(r) || kept.has(r) || !before.has(r)).map((r) => swap(r) || r);
+    const fresh = added.filter((r) => !out.includes(r));
+    return before.has(mine[0]) ? out.concat(fresh) : fresh.concat(out); // new rows go where the page put them
   }
 }
 Store.damaged = [];
@@ -1767,7 +1784,7 @@ app.post('/api/orders/:id/cancel', limit('cancel', 60, 15 * 60e3), json, async (
   o.log = Array.isArray(o.log) ? o.log : [];
   o.log.push({ at: o.updatedAt, by: 'customer', what: 'Cancelled by customer (within 1 minute)' });
   await CUST.onStatus(o, before, 'customer');
-  await orders.set(list);
+  await orders.set(orders.get());
   if (BILLS) await BILLS.returnStock((o.lines || []).map((l) => ({ key: `${l.itemId}|${l.label || ''}`, qty: l.qty }))).catch(() => {});
   DELIV.onCustomerCancel(o);
   audit('public', 'order-cancelled-by-customer', o.id);
@@ -2016,6 +2033,7 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   ensurePrintMenu(next);
   const changes = describeChanges(current, next);
   if (!listHistory().length) await addHistory({ at: new Date().toISOString(), by: 'owner', note: 'Website before your first save', changes: [] }, current);
+  if (content.get() !== current) return res.status(409).json({ error: 'The website was saved from another device after you opened this editor.', rev: content.get()._rev });
   next._rev = current._rev + 1;
   await content.set(next);
   const moved = renamedSizes(current, next);
@@ -2089,12 +2107,10 @@ async function dropUnusedMomentFiles(data) {
   const list = m.momentFiles || [];
   if (!list.length) return;
   const used = JSON.stringify(data);
-  const keep = [];
-  for (const file of list) {
-    if (used.includes(`/uploads/${file}`)) { keep.push(file); continue; }
-    await fs.promises.unlink(path.join(UPLOADS, file)).catch(() => {});
-  }
-  if (keep.length !== list.length) { m.momentFiles = keep; await meta.set(m); }
+  const gone = list.filter((file) => !used.includes(`/uploads/${file}`));
+  for (const file of gone) await fs.promises.unlink(path.join(UPLOADS, file)).catch(() => {});
+  // Read again: a guest may have sent a photo meanwhile.
+  if (gone.length) { const now = meta.get(); now.momentFiles = (now.momentFiles || []).filter((file) => !gone.includes(file)); await meta.set(now); }
 }
 const albumLive = (a) => {
   const today = nepalDate();
@@ -2367,6 +2383,9 @@ function listRoutes(base, name, store, fields, guard) {
     // The iPad also sends the step it saw (`from`): a tap on an old card never undoes what somebody else did meanwhile.
     if (name === 'bookings' && req.body.from && row.status !== req.body.from && row.status !== req.body.status) return res.status(409).json({ error: bookingMoved(row), code: 'moved' });
     if (name === 'orders' && req.body.from && row.status !== req.body.from && row.status !== req.body.status) return res.status(409).json({ error: orderMoved(row), code: 'moved' });
+    // Taking "paid" off: a bill that this tick paid opens again; one that was really paid stays, and staff are told.
+    const paidBill = name === 'orders' && row.paid && req.body.paid === false && BILLS ? BILLS.paidBillOf(row) : null;
+    if (paidBill && !paidBill.byTick) return res.status(409).json({ error: `Bill ${paidBill.no} of this order is already paid (${paidBill.payment}). The owner can cancel that bill first.`, code: 'billed' });
     const before = row.status;
     const done = [];
     for (const [k, check] of Object.entries(fields)) {
@@ -2383,9 +2402,10 @@ function listRoutes(base, name, store, fields, guard) {
       }
     }
     // An online payment confirmed here pays the bill that was printed for it meanwhile.
-    if (name === 'orders' && done.includes('paid=true') && row.billNo && ['esewa', 'fonepay'].includes((row.payment || {}).method) && BILLS) await BILLS.settleForOrder(row, row.payment.method, who(req));
+    if (name === 'orders' && done.includes('paid=true') && row.billNo && ['esewa', 'fonepay'].includes((row.payment || {}).method) && BILLS) await BILLS.settleForOrder(row, row.payment.method, who(req), true);
+    if (name === 'orders' && done.includes('paid=false') && BILLS) await BILLS.reopenForOrder(row, who(req));
     if (name === 'orders' && row.status !== before) { if (TEAM) TEAM.onDeskStatus(row, before); await CUST.onStatus(row, before, who(req)); DELIV.onStatus(row); }
-    await store.set(list);
+    await store.set(store.get()); // not the list from before the waits: an order sent meanwhile is only in the new one
     audit(who(req), `${name}-updated ${done.join(' ')}`, row.id);
     res.json(row);
   });
@@ -2583,7 +2603,7 @@ FP = require('./fonepay')({
     o.paid = true; o.paidAt = new Date().toISOString();
     o.payment = Object.assign({}, o.payment, { method: 'fonepay', api: true, ref: p.ref, trace: p.trace || '', amount: p.amount });
     (o.log = o.log || []).push({ at: o.paidAt, by: 'fonepay', what: `Paid Rs ${p.amount} with Fonepay (checked with Fonepay, after the order was made)` });
-    await orders.set(list);
+    await orders.set(orders.get());
     // Its waiting "pay later" bill is paid too, so the counter does not take the money again.
     if (BILLS) await BILLS.settleForOrder(o, 'fonepay', 'fonepay').catch(() => {});
   },

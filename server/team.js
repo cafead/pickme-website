@@ -156,8 +156,8 @@ module.exports = function team(x) {
     const o = list.find((y) => y.id === order.id);
     if (!o || o.driver) return;
     await assign(o, d, 'auto');
-    await orders.set(list);
-    if (dueAt(o) - Date.now() < 60 * 60e3) ringDriver(o);
+    await orders.set(orders.get());
+    if (o.driver && dueAt(o) - Date.now() < 60 * 60e3) ringDriver(o); // taken off him again meanwhile: nobody to ring
   }
   const ringDriver = (o) => DELIV.push(DELIV.driverTokens(o.driver.id), `New delivery ${o.id}`, `${o.address || 'See the map'} · Rs. ${o.total}${o.payment.method === 'cod' ? ' cash' : ''}. Tap to say when you can be at the cafe.`, { kind: 'delivery', id: o.id, channel: 'alarm' });
 
@@ -190,7 +190,7 @@ module.exports = function team(x) {
     delete o.delivery.noAnswer;
     logLine(o, who(req), `Driver: ${min} min to the cafe`);
     if (o.status === 'acknowledged') plan(o);
-    await orders.set(list);
+    await orders.set(orders.get());
     DELIV.push(DELIV.staffTokens(), `${o.driver.name}: ${min ? `${min} min to the cafe` : 'at the cafe'}`, `${again ? 'New time for' : 'Delivery'} ${o.id}.${o.status === 'pending' ? ' Acknowledge it and enter the time it takes.' : o.prep && !o.prep.rang ? ` Start making it at ${t12(o.prep.startAt)}.` : ''}`, { kind: 'eta', id: o.id, channel: again ? 'orders' : 'alarm' });
     res.json(DELIV.driverView(o));
   });
@@ -211,7 +211,7 @@ module.exports = function team(x) {
     o.updatedAt = now(); o.updatedBy = who(req);
     logLine(o, who(req), `Acknowledged, takes ${min} min (ready about ${t12(o.prep.readyAt)})`);
     await x.onStatusChange(o, before, who(req));
-    await orders.set(list);
+    await orders.set(orders.get());
     audit(who(req), 'order-accepted', o.id);
     // Next build (owner, 5 Dec 2026): a delivery's customer hears only what has really happened. The barista's
     // "Receive" = "Order received, being prepared"; the rider's own answer adds "the rider is on his way to the cafe".
@@ -232,7 +232,7 @@ module.exports = function team(x) {
     o.prep = { min, at: now(), by: who(req) };
     if (['preparing', 'ready'].includes(o.status)) { o.prep.readyAt = new Date(Date.now() + min * 60e3).toISOString(); o.prep.startAt = now(); o.prep.rang = true; } else plan(o);
     logLine(o, who(req), `New time: ready about ${t12(o.prep.readyAt)}`);
-    await orders.set(list);
+    await orders.set(orders.get());
     if (o.type !== 'delivery') DELIV.push(DELIV.customerTokens(o), `Order ${o.id}`, `New time: it will be ready about ${t12(o.prep.readyAt)}.`, { kind: 'status', id: o.id, channel: 'orders' });
     if (o.driver) DELIV.push(DELIV.driverTokens(o.driver.id), `${o.id}: ready about ${t12(o.prep.readyAt)}`, 'The cafe changed the time.', { kind: 'delivery', id: o.id, channel: 'orders' });
     res.json(o);
@@ -271,7 +271,7 @@ module.exports = function team(x) {
       if (method === 'cash') o.payment.cashHeld = true; else if (!fp) o.payment.toCheck = true;
       paidHook(o, method, who(req));
       logLine(o, who(req), method === 'cash' ? `Cash collected by the driver: Rs. ${o.total}` : `Paid to the cafe's ${method === 'esewa' ? 'eSewa' : 'Fonepay'} QR at the door (driver saw the customer's success screen)`);
-      await orders.set(list);
+      await orders.set(orders.get());
       audit(who(req), `collected-${method}`, o.id);
     }
     res.json(DELIV.driverView(o));
@@ -288,7 +288,7 @@ module.exports = function team(x) {
       DELIV.push(DELIV.staffTokens(), `${o.id}: driver cannot reach the customer`, `Please call ${o.name || 'the customer'} on ${o.phone}. ${o.driver.name} waits 10 minutes, then brings the order back.`, { kind: 'unreach', id: o.id, channel: 'alarm' });
       DELIV.push(DELIV.customerTokens(o), 'Your delivery is at your door', `${o.driver.name} is at your address and cannot reach you. Please answer your phone or come to the door.`, { kind: 'status', id: o.id, channel: 'orders' });
     }
-    await orders.set(list);
+    await orders.set(orders.get());
     res.json(DELIV.driverView(o));
   });
   app.post('/api/driver/orders/:id/return', driverGuard, async (req, res) => {
@@ -306,7 +306,7 @@ module.exports = function team(x) {
     needRefund(o, 'Not delivered');
     logLine(o, who(req), 'Not delivered: the customer could not be reached. Order brought back to the cafe.');
     await x.onStatusChange(o, before, who(req));
-    await orders.set(list);
+    await orders.set(orders.get());
     audit(who(req), 'delivery-returned', o.id);
     DELIV.push(DELIV.staffTokens(), `${o.id}: NOT delivered`, `${o.driver.name} is bringing it back. The customer could not be reached.`, { kind: 'order', id: o.id, channel: 'orders' });
     DELIV.push(DELIV.customerTokens(o), `Order ${o.id} was not delivered`, 'We could not reach you at your address. Please call the cafe.', { kind: 'status', id: o.id, channel: 'orders' });
@@ -335,7 +335,7 @@ module.exports = function team(x) {
     const o = list.find((y) => y.id === req.params.id);
     if (!o || !o.payment || !o.payment.cashHeld) return res.sendStatus(404);
     await takeCash(o, req);
-    await orders.set(list);
+    await orders.set(orders.get());
     res.json(o);
   });
   // Several at once: every order whose cash one rider carries (or the ids given).
@@ -346,7 +346,7 @@ module.exports = function team(x) {
     const rows = list.filter((o) => o.payment && o.payment.cashHeld && (ids ? ids.includes(o.id) : !rider || (o.driver && o.driver.id === rider)));
     if (!rows.length) return bad(res, 'No cash is waiting.');
     for (const o of rows) await takeCash(o, req);
-    await orders.set(list);
+    await orders.set(orders.get());
     const total = rows.reduce((a, o) => a + o.total, 0);
     res.json({ ok: true, count: rows.length, total, ids: rows.map((o) => o.id) });
   });
@@ -358,7 +358,7 @@ module.exports = function team(x) {
     delete o.payment.toCheck;
     o.payment.checked = { at: now(), by: who(req), name: firstName(req) };
     logLine(o, who(req), `Door payment seen in the statement (${o.payment.collected ? o.payment.collected.method : 'QR'})`);
-    await orders.set(list);
+    await orders.set(orders.get());
     audit(who(req), 'door-qr-seen', o.id);
     res.json(o);
   });
@@ -376,7 +376,7 @@ module.exports = function team(x) {
     }
     o.refund = Object.assign({}, o.refund, { need: false, how, doneAt: now(), by: who(req), name: firstName(req) });
     logLine(o, who(req), how === 'credit' ? `Rs. ${o.refund.amount} kept as ${o.refund.amount} Pick Me points` : `Rs. ${o.refund.amount} given back`);
-    await orders.set(list);
+    await orders.set(orders.get());
     audit(who(req), `refund-${how}`, o.id);
     res.json(o);
   });
@@ -398,7 +398,7 @@ module.exports = function team(x) {
     o.updatedAt = now(); o.updatedBy = who(req);
     logLine(o, who(req), `${firstName(req)} called ${o.driver.name}: ${riderMin} min to the cafe; food ready about ${t12(o.prep.readyAt)}`);
     if (o.status !== before) await x.onStatusChange(o, before, who(req));
-    await orders.set(list);
+    await orders.set(orders.get());
     audit(who(req), 'rider-by-phone', o.id);
     DELIV.push(DELIV.driverTokens(o.driver.id), `${o.id}: noted ${riderMin} min`, `${firstName(req)} wrote down what you said on the phone. Food ready about ${t12(o.prep.readyAt)}.`, { kind: 'delivery', id: o.id, channel: 'orders' });
     DELIV.push(DELIV.staffTokens(), `${o.id}: ${firstName(req)} called ${o.driver.name}`, `${riderMin} min to the cafe, ready about ${t12(o.prep.readyAt)}.`, { kind: 'order', id: o.id, channel: 'orders' });
@@ -483,6 +483,7 @@ module.exports = function team(x) {
         // The older driver page: "cash collected" ticked on Delivered.
         o.payment.collected = { method: 'cash', amount: o.total, at: now(), by: who(req), driverId: o.driver.id };
         o.payment.cashHeld = true;
+        paidHook(o, 'cash', who(req)); // the bill printed for it is paid too, as at the staff app's door step
       }
     }
   }
@@ -516,7 +517,7 @@ module.exports = function team(x) {
       if (d.locOff) { delete d.locOff; logLine(o, o.driver.name, "Rider's location is on again"); save = true; }
       if (o.location && flat(spot, o.location) <= 0.08 && (await markArrived(o, o.driver.name))) save = true;
     }
-    if (save) await orders.set(list);
+    if (save) await orders.set(orders.get());
     const back = returning.get(driverId);
     if (back && cafe()) {
       const left = flat(spot, cafe());
@@ -565,7 +566,7 @@ module.exports = function team(x) {
     // (starting the ride moves no money; taking the payment and closing stay with the rider and the owner).
     if (['picked', 'onway', 'delivered', 'returned'].includes((o.delivery || {}).status)) return res.json(o);
     await startRide(o, who(req), 'counter');
-    await orders.set(list);
+    await orders.set(orders.get());
     audit(who(req), 'delivery-started-by-counter', o.id);
     DELIV.push(DELIV.driverTokens(o.driver.id), `${o.id}: ride started for you`, `${firstName(req)} started the ride. The customer now sees you on the way.`, { kind: 'delivery', id: o.id, channel: 'orders' });
     res.json(o);
@@ -583,7 +584,7 @@ module.exports = function team(x) {
     if (!o) return;
     if (!['picked', 'onway'].includes((o.delivery || {}).status)) return bad(res, 'Start the ride first.');
     await markArrived(o, who(req));
-    await orders.set(list);
+    await orders.set(orders.get());
     res.json(DELIV.driverView(o));
   });
   // The rider's phone says its location is off (or not allowed all the time) during a delivery.
@@ -600,7 +601,7 @@ module.exports = function team(x) {
     const list = orders.get();
     let n = 0;
     for (const o of activeOf(mine(req))) if (['picked', 'onway'].includes((o.delivery || {}).status) && (await locationOff(o, str(req.body.why, 60)))) n += 1;
-    if (n) await orders.set(list);
+    if (n) await orders.set(orders.get());
     res.json({ ok: true, told: n });
   });
   // What the customer sees, one line at a time (owner's list g): Order received · Being prepared · Rider going to the
@@ -1661,7 +1662,7 @@ module.exports = function team(x) {
         if (o.driver) DELIV.push(DELIV.driverTokens(o.driver.id), `${o.id}: 10 minutes are over`, 'You can bring the order back to the cafe now.', { kind: 'delivery', id: o.id, channel: 'alarm' });
       }
     }
-    if (changed) await orders.set(list);
+    if (changed) await orders.set(orders.get());
     for (const [k, v] of rung) if (t - v > 3600e3) rung.delete(k);
   }
   if (process.env.TEAM_CLOCK !== 'off') {

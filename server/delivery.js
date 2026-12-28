@@ -266,7 +266,7 @@ module.exports = function delivery(x) {
       delete o.driver;
       delete o.delivery;
     }
-    await orders.set(list);
+    await orders.set(orders.get());
     audit(by, d ? 'driver-assigned' : 'driver-unassigned', o.id);
     res.json(o);
   });
@@ -321,7 +321,7 @@ module.exports = function delivery(x) {
     if (o.status !== before) { await x.onStatusChange(o, before, by); onStatus(o); }
     if (step === 'onway') smsNote(o, 'onway');
     if (step === 'onway') push(customerTokens(o), `Order ${o.id}`, `${o.driver.name} is on the way with your order.`, { kind: 'status', id: o.id, channel: 'orders' });
-    await orders.set(list);
+    await orders.set(orders.get());
     audit(by, `delivery-${step}`, o.id);
     res.json(driverView(o));
   });

@@ -14,6 +14,7 @@
  */
 const MODELS = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' };
 const PRICES = { 'claude-opus-5-6': [4, 20], 'claude-sonnet-5-6': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] };
+const DEAREST = Object.values(PRICES).reduce((a, b) => (b[1] > a[1] ? b : a)); // for a model that is not in the list
 const SEARCH_USD = 0.01; // one web search
 const AT_ONCE = 3;
 const WAIT = 90e3; // the longest a question waits for its turn
@@ -33,12 +34,12 @@ module.exports = function claude({ app, Store }) {
   const say = (text, code) => Object.assign(new Error(text), { code });
   const state = () => ({ on: Boolean(key() && sdk()), usd: Math.round(now().usd * 100) / 100, limit: limit(), parts: now().parts, asks: now().asks });
 
-  function cost(r, model) {
+  function cost(r) {
     const u = (r && r.usage) || {};
     const all = Array.isArray(u.iterations) && u.iterations.length ? u.iterations : [{ model: r && r.model, ...u }];
     let usd = 0;
     for (const q of all) {
-      const p = PRICES[q.model] || PRICES[model];
+      const p = PRICES[q.model] || DEAREST;
       const read = (Number(q.input_tokens) || 0) + (Number(q.cache_creation_input_tokens) || 0) * 1.25 + (Number(q.cache_read_input_tokens) || 0) * 0.05;
       usd += (read * p[0] + (Number(q.output_tokens) || 0) * p[1]) / 1e6;
     }
@@ -84,7 +85,7 @@ module.exports = function claude({ app, Store }) {
         ...(Object.keys(out).length ? { output_config: out } : {}), ...(small ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       });
       try { r = await send(); } catch (e) { if (!again(Number(e && e.status))) throw e; await pause(1500); r = await send(); }
-      await add(part, cost(r, id));
+      await add(part, cost(r));
       return r;
     } catch (e) {
       const s = Number(e && e.status);

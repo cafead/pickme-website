@@ -3554,6 +3554,7 @@
           else if (keep === 'copy') { delete body.id; body.name = `${name.slice(0, 105)} (my changes)`; flash(`Your changes are kept as "${body.name}".`); } else {
             const d = await api('GET', `/api/admin/studio/designs/${meta.id}`);
             setDoc(d.doc, { id: d.id, name: d.name, from: d.from, cat: d.cat, at: d.updatedAt });
+            $('#st-state').textContent = 'Saved';
             flash('This is the design from the other device.');
             return;
           }

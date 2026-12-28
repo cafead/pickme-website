@@ -687,7 +687,7 @@ module.exports = function customers(x) {
       if (!c.name && y.name) c.name = y.name;
       audit('customer:' + c.id, 'account-merged', y.id);
     }
-    if (touched) await orders.set(list);
+    if (touched) await orders.set(orders.get());
     const ids = new Set(others.map((y) => y.id));
     await people.set(people.get().filter((y) => !ids.has(y.id)));
   }
@@ -700,7 +700,7 @@ module.exports = function customers(x) {
     const list = orders.get();
     let touched = false;
     for (const o of list) if (o.customerId === c.id) { delete o.customerId; touched = true; }
-    if (touched) await orders.set(list);
+    if (touched) await orders.set(orders.get());
     await people.set(people.get().filter((y) => y.id !== c.id));
     audit('customer:' + c.id, 'account-deleted');
     custCookie(req, res, '');
@@ -790,15 +790,15 @@ module.exports = function customers(x) {
       const value = Number(L().rupeesPerPoint) || 1;
       const use = Math.min(o.points.asked, bal, Math.floor(o.subtotal / value));
       if (!use) return bad(res, 'This phone number has no points left.');
+      o.points = { used: use, value: use * value, approved: true, by, asked: o.points.asked }; // first, so a second tap is refused
       await addPoints(o.phone, -use, 'spend', { order: o.id, by });
-      o.points = { used: use, value: use * value, approved: true, by, asked: o.points.asked };
       o.total = Math.max(0, o.total - use * value);
       o.log.push({ at: new Date().toISOString(), by, what: `${use} points used (Rs. ${use * value} off)` });
     } else {
       o.points = { asked: o.points.asked, approved: false, by };
       o.log.push({ at: new Date().toISOString(), by, what: 'Points not used' });
     }
-    await orders.set(list);
+    await orders.set(orders.get());
     res.json(o);
   });
   // The points of one phone number, for the counter.
@@ -988,7 +988,7 @@ module.exports = function customers(x) {
       c.birthdayGiven = year;
       touched = true;
     }
-    if (touched) await people.set(list);
+    if (touched) await people.set(people.get());
   }
 
   /* ---------- automatic daily backup ----------

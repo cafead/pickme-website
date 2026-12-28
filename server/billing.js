@@ -261,11 +261,6 @@ module.exports = function billing(x) {
     const other = list.find((v) => v.id !== t.id && v.kind === 'table' && v.table === to);
     const from = t.title;
     if (other) {
-      // 14 Dec 2026: an order with a printed, unpaid bill joins another: that bill is replaced by the joined order's.
-      if (t.bill) {
-        const all = book.get(); const ob = all.bills.find((v) => v.id === t.bill.id && v.unpaid && !v.cancelled);
-        if (ob) { ob.cancelled = { at: new Date().toISOString(), by: who(req), reason: `Order joined Table ${to}` }; await book.set(all); await undoBill(ob, req, `Bill ${ob.no} cancelled: ${from} joined Table ${to}`); }
-      }
       if (other.bill) other.bill.stale = true;
       for (const l of t.lines) { const twin = other.lines.find((v) => lineId(v) === lineId(l) && (v.note || '') === (l.note || '')); if (twin) twin.qty += l.qty; else other.lines.push(l); }
       other.at = new Date().toISOString();
@@ -273,6 +268,12 @@ module.exports = function billing(x) {
       if (!other.name && t.name) other.name = t.name;
       await tabs.set(list.filter((v) => v.id !== t.id));
       await closeTab(t.id, { how: 'merged', title: from, table: t.table || 0, into: other.id, intoTable: to, name: nameOf(req) });
+      // 14 Dec 2026: an order with a printed, unpaid bill joins another: that bill is replaced by the joined order's.
+      // Done last: the two orders are one before anything is waited for, so nothing saved meanwhile is undone.
+      if (t.bill) {
+        const all = book.get(); const ob = all.bills.find((v) => v.id === t.bill.id && v.unpaid && !v.cancelled);
+        if (ob) { ob.cancelled = { at: new Date().toISOString(), by: who(req), reason: `Order joined Table ${to}` }; await book.set(all); await undoBill(ob, req, `Bill ${ob.no} cancelled: ${from} joined Table ${to}`); }
+      }
       audit(who(req), 'tab-merged', `${from} into Table ${to}`);
       return res.json(other);
     }
@@ -346,15 +347,25 @@ module.exports = function billing(x) {
     Object.assign(bill, extra || {});
   }
   // The rider was paid at the door (or the order was paid some other way): its waiting bill is paid too.
-  async function settleForOrder(o, method, by) {
+  // `tick`: staff ticked the order "paid"; taking that tick off opens the bill again (reopenForOrder).
+  async function settleForOrder(o, method, by, tick) {
     if (!o || !o.billNo) return null;
     const all = book.get();
     const bill = all.bills.find((v) => v.no === o.billNo && v.unpaid && !v.cancelled);
     if (!bill) return null;
-    settle(bill, LABEL[method] || method || 'Cash', by, { paidVia: o.payment && o.payment.collected && o.payment.collected.driverId ? 'rider' : 'counter' });
+    settle(bill, LABEL[method] || method || 'Cash', by, { paidVia: o.payment && o.payment.collected && o.payment.collected.driverId ? 'rider' : 'counter', ...(tick ? { byTick: true } : {}) });
     await book.set(all);
     audit(by, 'bill-paid', `${bill.no} ${bill.payment}`);
     return bill;
+  }
+  const paidBillOf = (o) => (o && o.billNo ? book.get().bills.find((v) => v.no === o.billNo && !v.unpaid && !v.cancelled) : null);
+  async function reopenForOrder(o, by) {
+    const bill = paidBillOf(o);
+    if (!bill || !bill.byTick) return;
+    Object.assign(bill, { unpaid: true, payment: 'Pay later' });
+    for (const k of ['paidAt', 'paidBy', 'paidVia', 'byTick']) delete bill[k];
+    await book.set(book.get());
+    audit(by, 'bill-reopened', bill.no);
   }
   // The counter takes the payment of a waiting bill (pickup, or a delivery the rider did not close).
   const billOf = (id) => book.get().bills.find((v) => v.id === id || v.no === id);
@@ -386,7 +397,7 @@ module.exports = function billing(x) {
         o.paid = true;
         o.payment = Object.assign({}, o.payment, { collected: { method: /cash/i.test(payment) ? 'cash' : payment.toLowerCase(), amount: bill.total, at: bill.paidAt, by: who(req), atCounter: true } });
         (o.log = o.log || []).push({ at: bill.paidAt, by: who(req), what: `Paid at the counter (${payment}), bill ${bill.no}` });
-        await orders.set(list);
+        await orders.set(orders.get());
       }
     }
     // 14 Dec 2026: a cafe order whose bill was printed before payment is closed now.
@@ -397,6 +408,7 @@ module.exports = function billing(x) {
   // A paid order is closed. Money that is already in (a Fonepay QR) for an order that got more items meanwhile: only
   // the paid items leave, the rest stays open under the same table.
   async function finishTab(tab, bill, req) {
+    tab = tabs.get().find((t) => t.id === tab.id) || tab; // as it is now, not as it was before the waits
     const left = bill.lines.filter((l) => l.key || l.name).map((l) => ({ k: lineId(l), qty: l.qty }));
     const rest = [];
     if (bill.fonepay) {
@@ -458,7 +470,7 @@ module.exports = function billing(x) {
     res.json(b);
   });
 
-  app.post('/api/desk/bills', desk, json, oneByOne((req) => str(req.body && req.body.tabId, 40), async (req, res) => {
+  app.post('/api/desk/bills', desk, json, oneByOne((req) => str(req.body && (req.body.tabId || req.body.orderId || req.body.ref), 40), async (req, res) => {
     const b = req.body || {};
     // The same bill sent again (a double tap, bad internet) gets the bill it already made.
     const again = /^[a-z0-9]{8,40}$/i.test(b.ref || '') && book.get().bills.find((v) => v.ref === b.ref);
@@ -623,9 +635,9 @@ module.exports = function billing(x) {
       const o = list.find((v) => v.id === orderId);
       // A discount given on its bill: the order asks for the same money, so the rider, the counter and the customer see one sum.
       if (o && !o.paid && o.total !== bill.total) { o.billed = { no: bill.no, was: o.total }; o.total = bill.total; }
-      if (o && later) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed, to be paid ${later === 'delivery' ? 'at the door' : 'at pickup'}` }); await orders.set(list); }
-      else if (o && o.paid && !o.billNo) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} printed (already paid)` }); await orders.set(list); }
-      else if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(list); }
+      if (o && later) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed, to be paid ${later === 'delivery' ? 'at the door' : 'at pickup'}` }); await orders.set(orders.get()); }
+      else if (o && o.paid && !o.billNo) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} printed (already paid)` }); await orders.set(orders.get()); }
+      else if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(orders.get()); }
     }
     if (x.onBill) Promise.resolve(x.onBill(bill)).catch(() => {}); // version 16: the Google review ask after a visit
     res.json(bill);
@@ -654,7 +666,7 @@ module.exports = function billing(x) {
           delete o.billNo;
           if (o.billed && o.billed.no === b.no) { o.total = o.billed.was; delete o.billed; }
           (o.log = o.log || []).push({ at: b.cancelled.at, by: who(req), what: `Bill ${b.no} cancelled` });
-          await orders.set(list);
+          await orders.set(orders.get());
         }
       }
     }
@@ -706,5 +718,5 @@ module.exports = function billing(x) {
     for (const [a, b] of list) if (stock[a] !== undefined) { if (stock[b] === undefined) stock[b] = stock[a]; delete stock[a]; n += 1; }
     if (n) await setup.set({ ...s, stock });
   }
-  return { renameKeys, feeOfBill, settleForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
+  return { renameKeys, feeOfBill, settleForOrder, paidBillOf, reopenForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
 };

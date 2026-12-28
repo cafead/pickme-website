@@ -494,7 +494,7 @@ module.exports = function cafe(x) {
     (o.log = Array.isArray(o.log) ? o.log : []).push({ at: o.updatedAt, by: who(req), what: `Cancelled: ${text}` });
     if (o.paid && x.needRefund) x.needRefund(o, text); // version 17: "Refund needed" until Refunded or Kept as points
     await x.onStatusChange(o, before, who(req));
-    await orders.set(list);
+    await orders.set(orders.get());
     // Counted things go back when it was not made yet.
     if (['pending', 'acknowledged'].includes(before)) await BILLS.returnStock((o.lines || []).map((l) => ({ key: `${l.itemId}|${l.label || ''}`, qty: l.qty }))).catch(() => {});
     await deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Order ${o.id} cancelled: ${text}`, amount: o.total });
@@ -740,12 +740,14 @@ module.exports = function cafe(x) {
   app.post('/api/desk/items/:id/photo', desk, rawImage, async (req, res) => {
     const ext = sniffImage(req.body, false);
     if (!ext) return bad(res, 'Please choose a JPG or PNG photo.');
+    if (!(BILLS.SETUP().items || []).some((v) => v.id === req.params.id)) return res.status(404).json({ error: 'That item is not on the counter list.' });
+    const file = `${crypto.randomBytes(10).toString('hex')}.${ext}`;
+    await fs.promises.writeFile(path.join(UPLOADS, file), req.body);
+    // Read only now: stock counted while the picture was being written stays.
     const cur = BILLS.setup.get();
     const items = (BILLS.SETUP().items || []).slice();
     const it = items.find((v) => v.id === req.params.id);
     if (!it) return res.status(404).json({ error: 'That item is not on the counter list.' });
-    const file = `${crypto.randomBytes(10).toString('hex')}.${ext}`;
-    await fs.promises.writeFile(path.join(UPLOADS, file), req.body);
     it.image = `/uploads/${file}`;
     await BILLS.setup.set(Object.assign({}, cur, { items }));
     audit(who(req), 'counter-item-photo', it.name);
