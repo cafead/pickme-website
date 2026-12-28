@@ -21,7 +21,7 @@ function List({ d, push, first }) {
   const by = (k) => d.rows.find((r) => r.key === k);
   const value = SORT[sort][1]; const order = (a, b) => { const x = value(a), y = value(b); return x === null ? (y === null ? b.sold - a.sold : 1) : y === null ? -1 : y - x; };
   const words = q.trim().toLowerCase();
-  const list = words ? d.rows.filter((r) => `${full(r)} ${r.group}`.toLowerCase().includes(words)) : show === 'best' ? [...d.best, ...(todo ? [] : d.next)].map(by).filter(Boolean).sort((a, b) => Boolean(a.recipe) - Boolean(b.recipe)) : d.rows.filter((r) => (show === 'with' ? r.recipe : show === 'without' ? !r.recipe : true)).sort(order);
+  const list = words ? d.rows.filter((r) => `${full(r)} ${r.group}`.toLowerCase().includes(words)) : show === 'best' ? [...d.best, ...(todo ? [] : d.next)].map(by).filter(Boolean) : d.rows.filter((r) => (show === 'with' ? r.recipe : show === 'without' ? !r.recipe : true)).sort(order);
   const open = by(at) || (two ? list[0] : null);
   const press = (r) => (two ? setAt(r.key) : push('dish', { key: r.key }));
   const rank = (r) => d.best.indexOf(r.key) + 1;

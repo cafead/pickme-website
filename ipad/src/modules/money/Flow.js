@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { S, useC } from '../../core/theme';
-import { plural, rs, time } from '../../core/format';
+import { plural, time } from '../../core/format';
 import { Txt } from '../../ui';
 import { NUM, apart, exact, over, startName } from './data';
 
@@ -19,7 +19,7 @@ export function partsOf(s, online, isToday) {
     if (s.out) cashOut.push({ name: 'Spent for the cafe', note: 'expenses in cash', value: s.out });
     if (s.deposit) cashOut.push({ name: 'Community bank', note: 'given to the collector', value: s.deposit });
     if (s.handed) cashOut.push({ name: 'With you', note: 'handed over', value: s.handed });
-    const end = s.closedAt ? { note: apart(s.diff) ? `counted: ${over(s.diff)}` : 'counted, it matches', tone: apart(s.diff) ? 'bad' : 'ok' } : { note: isToday ? 'should be there now' : 'never counted', tone: isToday ? '' : 'warn' };
+    const end = s.closedAt ? { note: apart(s.diff) ? `counted: ${over(s.diff)}` : 'counted, it matches', tone: apart(s.diff) ? 'bad' : 'ok' } : { note: isToday ? 'should be there now' : 'still open, not counted', tone: isToday ? '' : 'warn' };
     cashOut.push({ name: s.closedAt ? 'Should be in the drawer' : 'In the drawer', value: Math.max(0, s.expected), strong: true, ...end });
   }
   (online || []).forEach((r) => net.push({ name: r.payment, note: plural(r.count, 'payment'), value: r.total }));
@@ -68,7 +68,7 @@ export default function Flow({ drawer, online, isToday }) {
     const net = p.net.length ? place(p.net, p.bank, Math.min(scale, THIN / Math.max(1, sum(p.net))), from, xs, false) : null;
     return { side, xs, cash, net, height: from + (net ? net.height : -S.lg) };
   }, [w, p]);
-  const says = [...p.cashIn.map((x) => `${x.name} ${rs(x.value)}`), 'went into the drawer.', ...p.cashOut.map((x) => `${x.name} ${rs(x.value)}, ${x.note || ''}.`), ...p.net.map((x) => `${x.name} ${rs(x.value)} went to the bank.`)].join(' ');
+  const says = [...p.cashIn.map((x) => `${x.name} ${exact(x.value)}`), 'went into the drawer.', ...p.cashOut.map((x) => `${x.name} ${exact(x.value)}, ${x.note || ''}.`), ...p.net.map((x) => `${x.name} ${exact(x.value)} went to the bank.`)].join(' ');
   const draw = (one, color, soft = 1) => (one ? (
     <React.Fragment key={color}>
       {one.ribbons.map((r) => <Path key={r.key} d={r.d} fill={r.tone === 'bad' ? C.bad : color} fillOpacity={(C.dark ? 0.32 : 0.24) * soft} />)}

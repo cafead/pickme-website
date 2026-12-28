@@ -2,10 +2,10 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { useLive } from '../../core/live';
-import { dayName, rs, time, today } from '../../core/format';
+import { dayName, time, today } from '../../core/format';
 import { Card, Chips, Empty, Load, Row, Screen } from '../../ui';
 import I from './icons';
-import { dayPath, useDay } from './data';
+import { exact, dayPath, useDay } from './data';
 import DayPick from './DayPick';
 
 const KIND = {
@@ -27,7 +27,7 @@ export default function Log({ params = {}, back }) {
         return (
           <>
             <Chips value={kind} onChange={setKind} options={[['money', `All about money (${money.length})`], ...names, ...(d.log.length > money.length ? [['Stock', `Stock (${d.log.length - money.length})`]] : [])]} />
-            <Card>{rows.length ? null : <Empty icon={I.ListChecks} title="Nothing about money" text="Only stock was changed on this day." />}<View>{rows.map((r, i) => { const [, icon, tone] = look(r.kind); return <Row key={`${r.at}${i}`} icon={icon} tone={tone} title={plain(r.text)} sub={`${r.name || 'The counter'}, ${time(r.at)}`} value={r.amount ? rs(r.amount) : undefined} last={i === rows.length - 1} />; })}</View></Card>
+            <Card>{rows.length ? null : <Empty icon={I.ListChecks} title="Nothing about money" text="Only stock was changed on this day." />}<View>{rows.map((r, i) => { const [, icon, tone] = look(r.kind); return <Row key={`${r.at}${i}`} icon={icon} tone={tone} title={plain(r.text)} sub={`${r.name || 'The counter'}, ${time(r.at)}`} value={r.amount ? exact(r.amount) : undefined} last={i === rows.length - 1} />; })}</View></Card>
           </>);
       }}</Load>
     </Screen>

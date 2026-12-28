@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { useLive } from '../../core/live';
 import { shareFile } from '../../core/out';
 import { dayName, plural, rs, time } from '../../core/format';
-import { act, ask, Btn, Card, Chips, Empty, IconBtn, Load, Screen, SearchBox, Seg, Txt, Icons as I } from '../../ui';
+import { act, ask, Btn, Card, Chips, FilterGroup, Filters, IconBtn, Load, Screen, Seg, Txt, Icons as I } from '../../ui';
 import { csv } from '../sales/csv';
 import { nepaliText, PeriodBar, spanText, useHeld, usePeriod } from '../sales/period';
 import { TwoPane, useTwo } from '../sales/TwoPane';
@@ -14,6 +14,7 @@ import { KINDS, kindOf } from './kinds';
 import { Days, Entries, People, Usual } from './Lists';
 import { Rules } from './Rules';
 
+const ONLY = [['look', 'Worth a look'], ['new', 'New'], ['all', 'Everything']];
 const NONE = { kind: '', person: '', day: '', q: '', only: 'all' };
 export default function Watch({ params, push }) {
   const period = usePeriod('month', params);
@@ -51,7 +52,7 @@ function Body({ d, path, q, view, push }) {
   const filtered = Boolean(f.kind || f.person || f.day || f.q || f.only !== 'all');
   const all = async () => { if (await ask(`Mark ${plural(fresh.length, 'entry', 'entries')} as seen?`, 'They stay in the list, and each can be marked as not seen again.', 'Mark as seen', { bad: false, no: 'Not now' })) markSeen(path, fresh.map((r) => r.id)); };
   return (
-    <TwoPane rightRef={right} right={chosen ? <Entry e={chosen} path={path} /> : <Empty icon={I.ShieldCheck} title="Nothing chosen" text="Choose an entry to see its facts." />} left={(
+    <TwoPane rightRef={right} right={chosen ? <Entry e={chosen} path={path} /> : null} left={(
       <>
         <Card style={{ gap: S.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
@@ -65,9 +66,11 @@ function Body({ d, path, q, view, push }) {
         <Seg options={[['entries', 'Entries'], ['people', 'People'], ['days', 'Days'], ['usual', 'Usual']]} value={tab} onChange={setTab} />
         {tab === 'entries' ? (
           <View style={{ gap: S.md }}>
-            <SearchBox value={f.q} onChange={(v) => set({ q: v })} placeholder="Search a bill number, name or reason" />
-            <Seg small options={[['look', 'Worth a look'], ['new', 'New'], ['all', 'Everything']]} value={f.only} onChange={(v) => set({ only: v })} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}><Chips style={{ flexWrap: 'nowrap' }} value={f.kind} onChange={(v) => set({ kind: v })} options={[['', 'All kinds'], ...Object.entries(KINDS).filter(([k]) => count(k) || f.kind === k).map(([k, v]) => [k, `${v.name} ${count(k)}`])]} /></ScrollView>
+            <Filters value={f.q} onChange={(v) => set({ q: v })} placeholder="Search a bill number, name or reason" set={Boolean(f.kind) || f.only !== 'all'} onClear={() => set(NONE)}>
+              <FilterGroup label="Which entries"><Seg small options={ONLY} value={f.only} onChange={(v) => set({ only: v })} /></FilterGroup>
+              <FilterGroup label="Kind"><Chips value={f.kind} onChange={(v) => set({ kind: v })} options={[['', 'All kinds'], ...Object.entries(KINDS).filter(([k]) => count(k) || f.kind === k).map(([k, v]) => [k, `${v.name} ${count(k)}`])]} /></FilterGroup>
+            </Filters>
+            {f.only !== 'all' || f.kind ? <Txt t="small" c="soft">Shown: {[(ONLY.find(([v]) => v === f.only) || ONLY[2])[1].toLowerCase(), f.kind && KINDS[f.kind] ? KINDS[f.kind].name.toLowerCase() : ''].filter(Boolean).join(', ')}, {rows.length} of {d.rows.length}</Txt> : null}
             {f.person || f.day ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>{f.person ? <Btn small icon={I.X} title={f.person} label={`Stop showing only ${f.person}`} onPress={() => set({ person: '' })} /> : null}{f.day ? <Btn small icon={I.X} title={dayName(f.day)} label={`Stop showing only ${dayName(f.day)}`} onPress={() => set({ day: '' })} /> : null}</View> : null}
             {d.total > d.rows.length ? <Txt t="small" c="faint">These are the newest {d.rows.length} of {d.total}. Choose fewer days to see the others.</Txt> : null}
           </View>

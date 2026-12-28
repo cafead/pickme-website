@@ -2,10 +2,10 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { S } from '../../../core/theme';
-import { del, get, post } from '../../../core/api';
+import { del, get, post, put } from '../../../core/api';
 import { refresh } from '../../../core/live';
 import { act, ask, Btn, Sheet, toast, Txt, Icons as I } from '../../../ui';
-import { LIST, fresh, pathOf, todayLine } from './model';
+import { FIRST, LIST, fresh, pathOf, todayLine } from './model';
 import { pickScan, sendScan } from './files';
 
 const listNow = () => get(LIST());
@@ -21,12 +21,16 @@ async function make(key, prepare) {
     try { const l = await post('/api/admin/letters', body); refresh(LIST()); return l; } catch (e) { if (e.offline) lost = { key, body, at: Date.now() }; throw e; }
   } finally { making = false; }
 }
-export const newLetter = () => make('new', async () => {
+// A letter in which nothing is written yet is opened again, with today's date, so that looking in does not use up numbers.
+const blank = (l) => Boolean(l && l.doc) && ['subject', 'to', 'text'].every((k) => l.doc[k] === FIRST[k]);
+export async function newLetter() {
   const now = await listNow();
   const last = now.letters.find((l) => l.kind === 'written');
   const full = last ? await get(pathOf(last.id)).catch(() => null) : null;
-  return fresh(full, now.nextRef);
-});
+  if (!blank(full)) return make('new', async () => fresh(full, now.nextRef));
+  toast(`Letter ${full.ref || ''} is still empty. Write in this one.`);
+  return full.doc.date === todayLine() ? full : put(pathOf(full.id), { doc: { date: todayLine() }, base: full.updatedAt });
+}
 export async function copyLetter(l) {
   const c = await make(`copy ${l.id}`, async () => {
     const [now, full] = await Promise.all([listNow(), get(pathOf(l.id))]);

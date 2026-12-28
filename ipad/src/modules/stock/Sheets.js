@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { S, T, useC } from '../../core/theme';
-import { rs } from '../../core/format';
+import { exact } from '../../core/format';
 import { done } from '../../core/haptic';
 import { ask, Chips, Field, Line, Press, Row, Sheet, toast, Txt, Icons as I } from '../../ui';
 import { amount, arrived, askFor, counted, leftText, n2, saveItem, setCount, toNum, toRs, units, usedOne } from './data';
@@ -27,9 +27,10 @@ export function AmountSheet({ job, onClose }) {
     const cash = paid.trim() ? toRs(paid) : 0;
     if (n === null || (kind !== 'set' && n <= 0)) { setBad({ v: kind === 'set' ? 'Type how much is left, 0 when it is finished.' : 'Type an amount above 0.' }); return; }
     if (cash === null) { setBad({ paid: 'Type the money as a number, or leave it empty.' }); return; }
+    if (kind === 'use' && now <= 0) { setBad({ v: 'There is none left to take off. When that is wrong, count it again.' }); return; }
     if (kind === 'use' && counted(item) && n > now && !await ask(`There ${now > 0 && now <= 1 ? 'was' : 'were'} only ${n2(now)}`, `${item.name}: by the last count there ${now > 0 && now <= 1 ? 'was' : 'were'} ${amount(now, item.unit)}. Save it as 0?`, 'Save as 0', { no: 'Change the amount' })) return;
     setBusy(true);
-    const ok = kind === 'use' ? await usedOne(item, n) : kind === 'arrived' ? await arrived(item, n, cash) : await setCount(item, n);
+    const ok = kind === 'use' ? await usedOne(item, Math.min(n, now)) : kind === 'arrived' ? await arrived(item, n, cash) : await setCount(item, n);
     setBusy(false);
     if (!ok) return;
     if (kind === 'set') toast(ok === 'kept' ? 'Kept on this iPad. It is sent when the internet is back.' : `${item.name}: ${n ? `${amount(n, item.unit)} counted` : 'none left'}`);
@@ -44,16 +45,17 @@ export function AmountSheet({ job, onClose }) {
       <Field label={`${K.label} (${units(item.unit)})`} value={v} onChangeText={(t) => { setV(t); setBad({}); }} error={bad.v} keyboardType="decimal-pad" autoFocus selectTextOnFocus onSubmitEditing={save} testID="amount" style={{ maxWidth: 280 }} />
       {quick.length ? <Chips options={quick.map((q) => [n2(q), amount(q, item.unit)])} value={v} onChange={(t) => { setV(t); setBad({}); }} /> : null}
       {then !== null && kind !== 'set' ? <Txt c="soft">Then there {then > 0 && then <= 1 ? 'is' : 'are'} <Txt style={[T.strong, { color: C.ink }]}>{then > 0 ? amount(then, item.unit) : 'none left'}</Txt>{then > 0 ? ' in the cafe.' : '.'}</Txt> : null}
-      {kind === 'arrived' ? <><Line /><Field label="Paid with cash from the drawer (Rs, if any)" value={paid} onChangeText={(t) => { setPaid(t); setBad({}); }} error={bad.paid} keyboardType="number-pad" hint={toRs(paid) ? `${rs(toRs(paid))} is written as an expense and taken off the drawer.` : 'Leave it empty when it was paid online or later. An online payment is written in Money.'} testID="paid" style={{ maxWidth: 420 }} /></> : null}
+      {kind === 'arrived' ? <><Line /><Field label="Paid with cash from the drawer (Rs, if any)" value={paid} onChangeText={(t) => { setPaid(t); setBad({}); }} error={bad.paid} keyboardType="number-pad" hint={toRs(paid) ? `${exact(toRs(paid))} is written as an expense and taken off the drawer.` : 'Leave it empty when it was paid online or later. An online payment is written in Money.'} testID="paid" style={{ maxWidth: 420 }} /></> : null}
     </Sheet>
   );
 }
 
+const USUAL = ['piece', 'kg', 'litre', 'packet', 'bottle', 'box'];
 const BLANK = { name: '', unit: 'piece', group: '', left: '', low: '', buy: '', where: '', note: '' };
 // job: { item } to change it, { item: null, name? } for a new one, or null
 export function EditSheet({ job, data, onClose, onAdded }) {
-  const [f, setF] = useState(BLANK); const [bad, setBad] = useState({}); const [busy, setBusy] = useState(false); const [own, setOwn] = useState(false);
-  useEffect(() => { if (job) { const i = job.item; const t = (n) => (Number.isFinite(n) ? n2(n) : ''); setF(i ? { name: i.name, unit: i.unit, group: i.group, low: t(i.low), buy: t(i.buy), where: i.where || '', note: i.note || '', left: '' } : { ...BLANK, name: job.name || '', note: job.note || '' }); setBad({}); setOwn(false); setBusy(false); } }, [job]);
+  const [f, setF] = useState(BLANK); const [bad, setBad] = useState({}); const [busy, setBusy] = useState(false); const [own, setOwn] = useState(false); const [every, setEvery] = useState(false);
+  useEffect(() => { if (job) { const i = job.item; const t = (n) => (Number.isFinite(n) ? n2(n) : ''); setF(i ? { name: i.name, unit: i.unit, group: i.group, low: t(i.low), buy: t(i.buy), where: i.where || '', note: i.note || '', left: '' } : { ...BLANK, name: job.name || '', note: job.note || '' }); setBad({}); setOwn(false); setEvery(false); setBusy(false); } }, [job]);
   if (!job || !data) return <Sheet open={false} onClose={onClose} title="" />;
   const put = (k) => (v) => { setF((o) => ({ ...o, [k]: v })); setBad({}); };
   const groups = groupsOf(data.items).map((g) => g.name); const places = [...new Set(data.items.map((i) => i.where).filter(Boolean))].slice(0, 8);
@@ -74,7 +76,7 @@ export function EditSheet({ job, data, onClose, onAdded }) {
   return (
     <Sheet open onClose={onClose} title={job.item ? `Change ${job.item.name}` : 'Add a thing to the list'} action={job.item ? 'Save' : 'Add it'} onAction={save} busy={busy}>
       <Field label="Name" value={f.name} onChangeText={put('name')} error={bad.name} placeholder="Oat milk" maxLength={60} autoFocus={!job.item} testID="sup-name" />
-      <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Counted in</Txt><Chips options={data.units.map((u) => [u, units(u)])} value={f.unit} onChange={put('unit')} /></View>
+      <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Counted in</Txt><Chips options={[...(every ? data.units : [...USUAL, ...(USUAL.includes(f.unit) ? [] : [f.unit])]).map((u) => [u, units(u)]), ...(every ? [] : [['', 'More']])]} value={f.unit} onChange={(u) => (u ? put('unit')(u) : setEvery(true))} /></View>
       <View style={{ gap: S.sm }}>
         <Txt t="small" c="soft" style={{ fontWeight: '600' }}>Group</Txt>
         <Chips options={[...groups.map((g) => [g, g]), ['', 'A new group']]} value={own ? '' : f.group || 'none'} onChange={(g) => { setOwn(!g); put('group')(g); }} />

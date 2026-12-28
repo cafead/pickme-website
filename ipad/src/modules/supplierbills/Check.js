@@ -48,6 +48,7 @@ export default function Check({ b, setup, correcting, onSaved, onCancel, onOpen,
     setErr(e); if (Object.keys(e).length) { wrong(); toast(Object.values(e)[0], 'bad'); return; }
     if (unsure && !(await ask(`${plural(unsure, 'thing')} not checked yet`, 'Claude was not sure about what is marked. Save the bill as it is?', 'Save the bill', { bad: false, no: 'Look again' }))) return;
     if (!correcting && (checks.twins || []).length && !(await ask('Is this bill in the list already?', `${checks.twins[0].no} from ${checks.twins[0].supplier} looks the same: ${rp(checks.twins[0].total)}. Save this one too?`, 'Save it too', { no: 'Do not save' }))) return;
+    if (diff && d.lines.length && !(await ask('The lines do not add up', `They come to ${rp(checks.adds)}, and the total says ${rp(d.total)}: ${rp(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'}. Save it like this?`, 'Save it like this', { bad: false, no: 'Look again' }))) return;
     setBusy(true);
     const body = { ...d, toStock: toStock && goods.length > 0, toPrices: toPrices && priced.length > 0, correct: Boolean(correcting), ...(correcting ? {} : { pay: { method: paid, expense }, due: paid === 'none' ? d.due : '' }) };
     const text = JSON.stringify(body); if (sent.current.text !== text) sent.current = { text, key: newId('k') }; // the same save sent twice keeps its key

@@ -4,10 +4,9 @@ import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { post } from '../../core/api';
 import { done } from '../../core/haptic';
-import { rs } from '../../core/format';
 import { useLive } from '../../core/live';
-import { act, Chips, Field, Seg, Sheet, Txt } from '../../ui';
-import { amountOf, dropDraft, reload, useDraft, useOnlineName } from './data';
+import { act, ask, Chips, Field, Seg, Sheet, Txt } from '../../ui';
+import { exact, amountOf, dropDraft, reload, useDraft, useOnlineName } from './data';
 
 const WHAT = ['Milk', 'Gas', 'Vegetables', 'Eggs', 'Sugar', 'Ice', 'Water jars', 'Packaging', 'Cleaning things', 'Repair', 'Transport', 'Staff food'];
 const wrongAmount = (t) => (amountOf(t) > 0 ? '' : 'Type the amount in rupees.');
@@ -24,6 +23,9 @@ function useSave(key, path, words, onClose) {
   };
   return { busy, tried, save, close: () => { setTried(false); onClose(); } };
 }
+// One 0 too many is the likely slip: more than the cafe should hold is asked about first.
+const tooMuch = async (n, left) => left !== null && n > left && !(await ask(`${exact(n)} is more than the cafe should hold`, `By the bills and the counts there should be ${exact(left)} now. Is the amount right?`, 'Yes, save it', { bad: false, no: 'Change the amount' }));
+function useHeld(open) { const live = useLive(open ? '/api/desk/handovers' : null, 30).data; return live && live.left !== null && live.left !== undefined ? live.left : null; }
 const Amount = (p) => <Field label="How much, in rupees" keyboardType="decimal-pad" autoFocus testID="amount" {...p} />;
 
 export function ExpenseSheet({ open, onClose }) {
@@ -50,9 +52,9 @@ export function ExpenseSheet({ open, onClose }) {
 export function DepositSheet({ open, onClose }) {
   const [v, put] = useDraft('dep', { amount: '', ref: '', note: '' });
   const s = useSave('dep', '/api/desk/deposits', 'The deposit is saved', onClose);
-  const wrong = wrongAmount(v.amount);
+  const wrong = wrongAmount(v.amount); const left = useHeld(open);
   return (
-    <Sheet open={open} onClose={s.close} title="Add today's deposit" action="Save" busy={s.busy} onAction={() => s.save({ amount: amountOf(v.amount), ref: v.ref.trim(), note: v.note.trim() }, !wrong)}>
+    <Sheet open={open} onClose={s.close} title="Add today's deposit" action="Save" busy={s.busy} onAction={async () => { if (wrong || !(await tooMuch(amountOf(v.amount), left))) s.save({ amount: amountOf(v.amount), ref: v.ref.trim(), note: v.note.trim() }, !wrong); }}>
       <Txt c="soft">The cash given to the community bank's collector. It is taken off what should be in the drawer.</Txt>
       <Amount value={v.amount} onChangeText={(amount) => put({ amount })} error={s.tried ? wrong : ''} />
       <Field label="Receipt or passbook number, if any" value={v.ref} onChangeText={(ref) => put({ ref })} maxLength={40} autoCorrect={false} />
@@ -64,13 +66,12 @@ export function DepositSheet({ open, onClose }) {
 export function HandSheet({ open, onClose }) {
   const [v, put] = useDraft('hand', { amount: '', note: '' });
   const s = useSave('hand', '/api/desk/handovers', 'Saved as received by you', onClose);
-  const live = useLive(open ? '/api/desk/handovers' : null, 30).data;
+  const left = useHeld(open);
   const wrong = wrongAmount(v.amount); const n = amountOf(v.amount);
-  const left = live && live.left !== null ? live.left : null;
   return (
-    <Sheet open={open} onClose={s.close} title="Take cash home" action="Save" busy={s.busy} onAction={() => s.save({ amount: n, note: v.note.trim() }, !wrong)}>
+    <Sheet open={open} onClose={s.close} title="Take cash home" action="Save" busy={s.busy} onAction={async () => { if (wrong || !(await tooMuch(n, left))) s.save({ amount: n, note: v.note.trim() }, !wrong); }}>
       <Txt c="soft">Cash you take out of the cafe yourself. When staff hand it to you and write it down, press Received instead.</Txt>
-      <Amount value={v.amount} onChangeText={(amount) => put({ amount })} error={s.tried ? wrong : ''} hint={left === null ? undefined : n ? n > left ? `That is more than the cafe should hold (${rs(left)}).` : `${rs(left - n)} stays in the cafe as change.` : `The cafe should hold ${rs(left)} now.`} />
+      <Amount value={v.amount} onChangeText={(amount) => put({ amount })} error={s.tried ? wrong : ''} hint={left === null ? undefined : n ? n > left ? `That is more than the cafe should hold (${exact(left)}).` : `${exact(left - n)} stays in the cafe as change.` : `The cafe should hold ${exact(left)} now.`} />
       <Field label="Note, if you want" value={v.note} onChangeText={(note) => put({ note })} maxLength={120} />
     </Sheet>
   );

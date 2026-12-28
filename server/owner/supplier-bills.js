@@ -567,5 +567,18 @@ module.exports = function supplierBills(x) {
       return b.lines.map((l) => ({ name: l.name, meaning: l.meaning, supplyId: l.supplyId, ingredientId: l.ingredientId, total: M.lineTotal(l) })).filter((l) => l.total > 0);
     },
   };
+  // An expense that a bill wrote was put right or taken off under Money: the bill's payment follows, so both say the same.
+  // (cafe.js calls this after it saved the expense. The bill's own changes come back here too, with its own reason.)
+  app.locals.expenseChanged = async (e, reason) => {
+    const b = data().bills.find((q) => (q.pays || []).some((p) => p.expenseId === e.id));
+    if (!b || /^Supplier bill SB-\d+ (changed|corrected)$/.test(reason)) return;
+    await alone(b.id, async () => {
+      const p = b.pays.find((q) => q.expenseId === e.id); if (!p) return;
+      if (e.void) { Object.assign(p, { expense: false, expenseId: '', wrote: null }); op(b, { kind: 'money-off', payId: p.id, amount: e.amount, name: str(reason, 120), state: 'done' }); } else if (e.amount !== p.amount || e.method !== p.method) {
+        Object.assign(p, { amount: e.amount, method: e.method, wrote: { amount: e.amount, method: e.method } }); op(b, { kind: 'money-fix', payId: p.id, amount: e.amount, method: e.method, name: str(reason, 120), state: 'done' });
+      }
+      await save();
+    }).catch((x2) => console.error('Supplier bill after a change in Money:', x2 && x2.message));
+  };
   return { addToBackup, restoreFromBackup };
 };

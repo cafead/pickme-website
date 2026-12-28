@@ -5,7 +5,6 @@ import { View } from 'react-native';
 import { S, R, T, useC } from '../../core/theme';
 import { post } from '../../core/api';
 import { done, tick } from '../../core/haptic';
-import { rs } from '../../core/format';
 import { useLive } from '../../core/live';
 import { act, ask, Btn, Field, IconBtn, Line, Pill, Seg, Sheet, Txt, Icons as I } from '../../ui';
 import { CASH, DUTIES, NUM, RIDER, amountOf, apart, dropDraft, exact, over, reload, useDraft } from './data';
@@ -26,7 +25,7 @@ function NoteRow({ note, value, onChange }) {
       <IconBtn icon={I.Minus} label={`One ${note} rupee note less`} disabled={!n} onPress={() => step(-1)} />
       <Field accessibilityLabel={`How many ${note} rupee notes`} value={value || ''} onChangeText={(t) => onChange(t.replace(/\D/g, '').slice(0, 5))} keyboardType="number-pad" placeholder="0" selectTextOnFocus style={{ width: 76 }} textAlign="center" testID={`note-${note}`} />
       <IconBtn icon={I.Plus} label={`One ${note} rupee note more`} onPress={() => step(1)} testID={`note-${note}-more`} />
-      <Txt t="body" c={n ? 'ink' : 'faint'} style={[NUM, { width: 96, textAlign: 'right' }]}>{rs(n * note)}</Txt>
+      <Txt t="body" c={n ? 'ink' : 'faint'} style={[NUM, { width: 96, textAlign: 'right' }]}>{exact(n * note)}</Txt>
     </View>
   );
 }
@@ -56,9 +55,9 @@ export default function CountSheet({ kind, onClose, onNext }) {
   const close = () => { setEnd(null); onClose(); };
   const save = async () => {
     const diff = should === null ? 0 : total - should;
-    if (evening && !(await ask('Close the drawer?', `${rs(total)} counted${apart(diff) ? `, ${over(diff)}` : ', it matches'}. After this the drawer opens again with the next morning's count.`, 'Close the drawer', { bad: false, no: 'Count again' }))) return;
+    if (evening && !(await ask('Close the drawer?', `${exact(total)} counted${apart(diff) ? `, ${over(diff)}` : ', it matches'}. After this the drawer opens again with the next morning's count.`, 'Close the drawer', { bad: false, no: 'Count again' }))) return;
     setBusy(true);
-    const r = await act(() => (evening ? post('/api/desk/cash/close', { counted: total }) : post('/api/desk/cash/open', { float: total })));
+    const r = await act(() => (evening ? post('/api/desk/cash/close', { counted: total }) : post('/api/desk/cash/open', { float: total })), 'The count is saved');
     setBusy(false);
     if (!r) return;
     done(); dropDraft(`count-${kind}`); reload();
@@ -83,7 +82,7 @@ export default function CountSheet({ kind, onClose, onNext }) {
           </View>
         </View>)}
       {evening && duties && !duties.deposit.count ? <Reminder text="No deposit is written down today. If the collector came, add it before you close." button="Add the deposit" onPress={() => onNext('dep')} /> : null}
-      {evening && rider && rider.total > 0 ? <Reminder text={`${rs(rider.total)} from deliveries is still with the rider. Take it first, so it is counted today.`} /> : null}
+      {evening && rider && rider.total > 0 ? <Reminder text={`${exact(rider.total)} from deliveries is still with the rider. Take it first, so it is counted today.`} /> : null}
     </Sheet>
   );
 }
@@ -97,8 +96,8 @@ function Result({ end, evening, onClose, onNext }) {
   return (
     <View style={{ gap: S.lg, alignItems: 'center', paddingVertical: S.lg }}>
       <View style={{ width: 72, height: 72, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: off ? C.badSoft : C.okSoft }}>{off ? <I.TriangleAlert size={32} color={C.bad} /> : <I.Check size={34} color={C.ok} />}</View>
-      <Txt t="figure" center>{off ? over(end.diff) : evening ? 'The cash matches' : `${rs(end.amount)} to start with`}</Txt>
-      <Txt c="soft" center style={{ maxWidth: 420 }}>{off ? `${rs(end.amount)} counted, and it should be ${rs(end.against)}. It is written in the day's log. ${end.diff < 0 ? 'An expense, a deposit or cash handed to you may not be written down yet.' : 'A bill paid in cash may be missing, or something was entered twice.'}` : evening ? `${rs(end.amount)} is in the drawer, as it should be.` : end.against === null ? 'From now on the app adds up every cash bill.' : 'The same as the last count left.'}</Txt>
+      <Txt t="figure" center>{off ? over(end.diff) : evening ? 'The cash matches' : `${exact(end.amount)} to start with`}</Txt>
+      <Txt c="soft" center style={{ maxWidth: 420 }}>{off ? `${exact(end.amount)} counted, and it should be ${exact(end.against)}. It is written in the day's log. ${end.diff < 0 ? 'An expense, a deposit or cash handed to you may not be written down yet.' : 'A bill paid in cash may be missing, or something was entered twice.'}` : evening ? `${exact(end.amount)} is in the drawer, as it should be.` : end.against === null ? 'From now on the app adds up every cash bill.' : 'The same as the last count left.'}</Txt>
       <View style={{ flexDirection: 'row', gap: S.sm, flexWrap: 'wrap', justifyContent: 'center' }}>
         {evening ? <Btn icon={I.HandCoins} title="Take cash home" onPress={() => onNext('hand')} /> : null}
         <Btn kind="main" title="Done" onPress={onClose} testID="count-done" />

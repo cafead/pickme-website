@@ -25,10 +25,10 @@ export default function Stock({ params, push }) {
   const pad = { gap: S.lg, paddingBottom: S.xxxl };
   return (
     <Screen title="Stock and shopping" note={note} live={tab === 'supplies' ? sup : tab === 'menu' ? menu : sold} scroll={false} testID="stock"
-      actions={tab === 'sold' ? null : <>{tab === 'supplies' && width >= 560 ? <Btn icon={I.Plus} title="Add a thing" onPress={() => setAdd({ item: null })} testID="add-thing" /> : null}{tab === 'supplies' ? <Btn icon={I.ShoppingBasket} title={shop ? `Shopping list, ${shop}` : 'Shopping list'} label={`Shopping list, ${plural(shop, 'thing')}`} onPress={() => push('shopping')} testID="to-shopping" /> : null}<Btn kind="main" icon={I.ListChecks} title="Count" label="Start counting" onPress={() => push('count', tab === 'menu' ? { group: 'menu' } : undefined)} testID="to-count" /></>}
+      actions={tab === 'sold' ? null : <>{tab === 'supplies' ? <Btn icon={I.Plus} title="Add a thing" onPress={() => setAdd({ item: null })} testID="add-thing" /> : null}{tab === 'supplies' ? <Btn icon={I.ShoppingBasket} title={shop ? `Shopping list, ${shop}` : 'Shopping list'} label={`Shopping list, ${plural(shop, 'thing')}`} onPress={() => push('shopping')} testID="to-shopping" /> : null}<Btn kind="main" icon={I.ListChecks} title="Count" label="Start counting" onPress={() => push('count', tab === 'menu' ? { group: 'menu' } : undefined)} testID="to-count" /></>}
       head={<Seg options={tabs} value={tab} onChange={setTab} style={{ marginBottom: S.lg }} />}>
       {tab === 'supplies' ? <Supplies live={sup} side={side} push={push} onAdd={(name) => setAdd({ item: null, name })} filter={filter} setFilter={setFilter} chosen={chosen} setChosen={setChosen} />
-        : <ScrollView key={tab} style={{ flex: 1 }} contentContainerStyle={pad} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">{tab === 'menu' ? <MenuCount live={menu} /> : <SoldOut live={sold} onCounts={() => setTab('menu')} />}</ScrollView>}
+        : <ScrollView key={tab} style={{ flex: 1 }} contentContainerStyle={pad} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">{tab === 'menu' ? <MenuCount live={menu} /> : <SoldOut live={sold} counts={menu.data} onCounts={() => setTab('menu')} />}</ScrollView>}
       <EditSheet job={add} data={sup.data} onClose={() => setAdd(null)} onAdded={(id) => { setFilter('all'); if (side) setChosen(id); else push('item', { id }); }} />
     </Screen>
   );

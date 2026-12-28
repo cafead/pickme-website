@@ -11,7 +11,7 @@ export default function Item({ params, back }) {
   const need = live.data && live.data.needs.find((n) => n.id === params.id);
   const item = live.data && live.data.items.find((i) => i.id === (need ? need.itemId : params.id));
   return (
-    <Screen title={item ? item.name : need ? need.text : 'Supplies'} note={item ? item.group : undefined} back={back} live={live} testID="stock-item">
+    <Screen title={item ? item.name : need ? need.text : 'Supplies'} note={item ? item.group : undefined} back={back} live={live} narrow testID="stock-item">
       <Load of={live}>{(d) => (item ? <ItemPanel id={item.id} data={d} onGone={back} />
         : <Empty title={need ? 'This is on the shopping list' : 'This is no longer on the list'} text={need ? 'It was asked for by its name, it is not one of your supplies.' : 'Somebody removed it, or it was added again under another name.'} action="Open the shopping list" onAction={() => go('stock', 'shopping')} />)}</Load>
     </Screen>

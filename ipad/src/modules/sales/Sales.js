@@ -5,7 +5,7 @@ import { useLive } from '../../core/live';
 import { shareFile, shareFromServer } from '../../core/out';
 import { addDays, adLabel, dayName, h12, hourNow, num, plural, rs, weekday } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { act, Btn, Card, Columns, Count, Empty, Grid, Load, Rise, Row, SalesCurve, Screen, Section, Seg, Sheet, Txt, Icons as I } from '../../ui';
+import { act, Btn, Card, Columns, Count, Empty, Grid, Load, MoreBtn, Rise, Row, SalesCurve, Screen, Section, Seg, Sheet, Txt, Icons as I } from '../../ui';
 import { Ads } from './Ads';
 import { daysCsv, itemsCsv, partsCsv } from './csv';
 import { byFor, group } from './group';
@@ -26,8 +26,8 @@ export default function Sales({ params, push }) {
   const choices = against(period.days); const vs = choices.some(([v]) => v === pick) ? pick : 'before'; const q = { from: period.from, to: period.to, vs };
   const live = useHeld(useLive(`/api/admin/sales?${query(q)}`, period.to === period.today ? 60 : 600));
   return (
-    <Screen title="Sales" note={[spanText(period.from, period.to), nepaliText(period.from, period.to)].filter(Boolean).join(', ')} live={live} actions={<><DatesBtn period={period} /><Btn title="Share" icon={I.Share} disabled={!live.data || live.old} onPress={() => setShare(true)} testID="share" /></>}>
-      <PeriodBar period={period} ids={['today', 'yesterday', 'week', 'month', 'year', 'nepali']} dates={false} />
+    <Screen title="Sales" note={[spanText(period.from, period.to), nepaliText(period.from, period.to)].filter(Boolean).join(', ')} live={live} actions={<><DatesBtn period={period} nepali /><Btn title="Share" icon={I.Share} disabled={!live.data || live.old} onPress={() => setShare(true)} testID="share" /></>}>
+      <PeriodBar period={period} ids={['today', 'yesterday', 'week', 'month', 'year']} dates={false} />
       <Load of={live} rows={8}>{(d) => <View style={{ gap: S.lg, opacity: live.old ? 0.45 : 1 }} pointerEvents={live.old ? 'none' : 'auto'}><Body d={d} q={q} period={period} push={push} choices={choices} setVs={setPick} /></View>}</Load>
       <ShareSheet open={share} onClose={() => setShare(false)} d={live.data} />
     </Screen>
@@ -43,7 +43,7 @@ function Body({ d, q, period, push, choices, setVs }) {
   if (!now.orders && !d.was.orders) return <Card><Empty icon={I.ChartLine} title={d.from === d.to ? 'No sales on this day' : 'No sales in these days'} text="Paid bills and online orders are counted here by themselves. Choose other days to see earlier sales." action="Show the last 30 days" onAction={() => period.choose('month')} /></Card>;
   return (
     <>
-      <Rise><Sold d={d} period={period} beside={<View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}><Txt t="small" c="soft">Compared with</Txt><Seg small options={choices} value={q.vs} onChange={setVs} /></View>} /></Rise>
+      <Rise><Sold d={d} period={period} beside={<View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt t="small" c="soft">Compared with: {(choices.find(([v]) => v === q.vs) || choices[0])[1].toLowerCase()}</Txt>{choices.length > 1 ? <MoreBtn icon={I.ChevronDown} label="Compare with other days" items={choices.filter(([v]) => v !== q.vs).map(([v, title]) => ({ title, onPress: () => setVs(v), testID: `vs-${v}` }))} testID="compare" /> : null}</View>} /></Rise>
       <Rise n={1}>
         <Card>
           <Grid min={150} gap={S.lg}>
@@ -97,18 +97,16 @@ function Sold({ d, period, beside }) {
         <View style={{ flexGrow: 1, flexBasis: 260 }}>
           <Txt t="small" c="soft">{one ? 'Sold' : `Sold in ${d.days} days, about ${rs(now.total / Math.max(1, Object.keys(now.days).length))} on a day with sales`}</Txt>
           <Txt t="hero" accessibilityLabel={rs(now.total)}><Count value={now.total} /></Txt>
-          {was.orders ? <Change now={now.total} was={was.total} than={`${rs(was.total)} ${one ? `on ${weekday(was.from)}, ${adLabel(was.from)}` : `from ${spanText(was.from, was.to)}`}${d.cut ? ', counted up to this hour' : ''}`} /> : <Txt t="small" c="faint">No sales {one ? `on ${weekday(was.from)}, ${adLabel(was.from)}` : 'in the days before'} to compare with</Txt>}
+          {was.orders ? <Change now={now.total} was={was.total} than={`${rs(was.total)} ${one ? `on ${weekday(was.from)}, ${adLabel(was.from)}` : `from ${spanText(was.from, was.to)}`}${d.cut ? ', counted up to this hour' : ''}`} /> : d.cut ? <Txt t="small" c="faint">{one ? `By this time on ${weekday(was.from)}, ${adLabel(was.from)}, nothing was sold yet` : 'By this time nothing was sold yet in the days before'}</Txt> : <Txt t="small" c="faint">No sales {one ? `on ${weekday(was.from)}, ${adLabel(was.from)}` : 'in the days before'} to compare with</Txt>}
         </View>
-        <View style={{ gap: S.sm }}>
-          <Seg small style={END} value={view} onChange={(v) => { setView(v); setDay(''); }} options={[['line', one ? 'Adding up' : 'Line'], ['bars', one ? 'By hour' : 'Bars'], ['list', 'List']]} />
-          {units.length ? <Seg small style={END} value={use} onChange={(v) => { setBy(v); setDay(''); }} options={units} /> : null}
-        </View>
+        <Seg small style={END} value={view} onChange={(v) => { setView(v); setDay(''); }} options={[['line', one ? 'Adding up' : 'Line'], ['bars', one ? 'By hour' : 'Bars'], ['list', 'List']]} />
       </View>
       {beside}
       {view === 'line' && one ? <><ReadOut nowName={nowName} wasName={wasName} /><SalesCurve today={now.hourTotals} before={was.wholeHours || was.hourTotals} now={live ? hourNow() : null} todayName={nowName} beforeName={wasName} /></> : null}
       {view === 'line' && !one ? <Trend points={rows} nowName={nowName} wasName={was.orders ? wasName : ''} onPick={setDay} /> : null}
       {view === 'bars' ? <WideBars height={210} on={one ? now.hourTotals.indexOf(Math.max(...now.hourTotals)) : day} rows={one ? hours : rows.map((r) => ({ ...r, more: [['transparent', 'Sales', num(r.orders)], ...(was.orders ? [['transparent', 'Before', rs(r.was)]] : [])] }))} onPick={one ? undefined : setDay} name={one ? 'Sales by hour' : 'Sales over these days'} /> : null}
       {view === 'list' ? <Listed one={one} hours={now} rows={rows} compare={Boolean(was.orders)} onOpen={open} /> : null}
+      {units.length ? <Seg small style={END} value={use} onChange={(v) => { setBy(v); setDay(''); }} options={units} /> : null}
       {view !== 'list' && !one && chosen ? <Row icon={I.CalendarDays} title={chosen.name} sub={`${rs(chosen.value)}, ${plural(chosen.orders, 'sale')}`} right={<Btn small title={use === 'day' ? 'Open this day' : use === 'week' ? 'Open this week' : 'Open this month'} onPress={() => open(chosen)} testID="open-day" />} last /> : null}
     </Card>
   );

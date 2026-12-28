@@ -61,7 +61,7 @@ export default function Letters({ push, back, params }) {
       {all.length > 5 || q ? <SearchBox value={q} onChange={setQ} placeholder="Search number, subject or name" /> : null}
       <Section title={words ? plural(list.length, 'letter') : `Letters (${all.length})`} gap={0}>
         {list.length ? list.map(row) : words ? <Empty icon={I.Search} title="No letter has these words" text="Try the number, the subject or the company." action="Clear the search" onAction={() => setQ('')} />
-          : <Empty icon={I.Mail} title="No letters yet" text="Write one on the Pick Me letterhead, or add a scan of a signed one." action="Write the first letter" onAction={write} />}
+          : <Empty quiet icon={I.Mail} title="No letters yet" text="Write one on the Pick Me letterhead, or add a scan of a signed one." action="Write the first letter" onAction={write} />}
       </Section>
       {deleted.length ? (
         <Card>

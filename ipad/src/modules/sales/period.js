@@ -38,17 +38,18 @@ export function useHeld(live) {
   return live.data || live.error || !last.current ? { ...live, old: false } : { ...live, data: last.current, old: true };
 }
 // The same choice as a button for the page's header.
-export function DatesBtn({ period }) {
+// nepali: the sheet also offers the Nepali month so far.
+export function DatesBtn({ period, nepali }) {
   const [open, setOpen] = useState(false);
-  return <><IconBtn icon={I.CalendarDays} label="Choose dates" onPress={() => setOpen(true)} testID="choose-dates" /><DatesSheet open={open} from={period.from} to={period.to} onClose={() => setOpen(false)} onPick={(a, b) => { period.pick(a, b); setOpen(false); }} /></>;
+  return <><IconBtn icon={I.CalendarDays} label="Choose dates" onPress={() => setOpen(true)} testID="choose-dates" /><DatesSheet quick={nepali ? [monthName(period.today), () => { period.choose('nepali'); setOpen(false); }] : null} open={open} from={period.from} to={period.to} onClose={() => setOpen(false)} onPick={(a, b) => { period.pick(a, b); setOpen(false); }} /></>;
 }
 // dates={false}: the days are chosen in the header, and only shown here once they are chosen.
 export function PeriodBar({ period, ids, dates = true }) {
   const [open, setOpen] = useState(false);
-  const own = period.id === 'dates' ? spanText(period.from, period.to) : NAMES.dates;
+  const chosen = period.id === 'dates' ? spanText(period.from, period.to) : period.id === 'nepali' && !ids.includes('nepali') ? monthName(period.today) : ''; const own = chosen || NAMES.dates;
   return (
     <>
-      <Chips value={period.id} onChange={(v) => (v === 'dates' ? setOpen(true) : period.choose(v))} options={[...ids.map((i) => [i, i === 'nepali' ? monthName(period.today) : NAMES[i]]), ...(dates || period.id === 'dates' ? [['dates', own]] : [])]} />
+      <Chips value={chosen ? 'dates' : period.id} onChange={(v) => (v === 'dates' ? setOpen(true) : period.choose(v))} options={[...ids.map((i) => [i, i === 'nepali' ? monthName(period.today) : NAMES[i]]), ...(dates || chosen ? [['dates', own]] : [])]} />
       <DatesSheet open={open} from={period.from} to={period.to} onClose={() => setOpen(false)} onPick={(a, b) => { period.pick(a, b); setOpen(false); }} />
     </>
   );
@@ -56,7 +57,7 @@ export function PeriodBar({ period, ids, dates = true }) {
 
 const at = (day) => new Date(`${day}T12:00:00`); // midday, so no time zone can move the day
 const dayFrom = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function DatesSheet({ open, from, to, onClose, onPick }) {
+function DatesSheet({ quick, open, from, to, onClose, onPick }) {
   const C = useC();
   const [a, setA] = useState(from); const [b, setB] = useState(to);
   React.useEffect(() => { if (open) { setA(from); setB(to); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,6 +71,7 @@ function DatesSheet({ open, from, to, onClose, onPick }) {
   const turned = a > b;
   return (
     <Sheet open={open} onClose={onClose} title="Choose the days" action="Show these days" onAction={() => (turned ? onPick(b, a) : onPick(a, b))} wide>
+      {quick ? <Chips value="" options={[['q', quick[0]]]} onChange={quick[1]} /> : null}
       <Columns at={640} share={1} gap={S.xl} left={one('First day', a, setA)} right={one('Last day', b, setB)} />
       <Txt t="small" c="faint">{turned ? 'The first day is after the last one. They will be put in the right order.' : 'For one day, choose the same day twice.'}</Txt>
     </Sheet>

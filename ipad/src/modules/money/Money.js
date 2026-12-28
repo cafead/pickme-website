@@ -3,11 +3,11 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { S, T, useC } from '../../core/theme';
 import { useLive } from '../../core/live';
-import { dayOf, plural, rs, time, today } from '../../core/format';
+import { dayOf, plural, time, today } from '../../core/format';
 import { Btn, Card, Columns, Count, Empty, IconBtn, Load, Pill, Rise, Row, Screen, Section, Seg, Sheet, Txt } from '../../ui';
 import { useNav } from '../../nav/context';
 import I from './icons';
-import { CASH, DUTIES, NUM, PAYS, apart, bankPath, changedAfter, dayPath, exact, movesOf, openedLine, over, payAsk, startName, unbilledPath, useDay } from './data';
+import { CASH, DUTIES, NUM, PAYS, apart, bankPath, changedAfter, closedWhen, dayPath, exact, movesOf, openedLine, over, payAsk, startName, unbilledPath, useDay } from './data';
 import DayPick from './DayPick';
 import Flow from './Flow';
 import Moves from './Moves';
@@ -32,7 +32,7 @@ function Figure({ s, isToday, left, changed }) {
   if (s.closedAt) {
     return (
       <View style={{ gap: S.xs }}>
-        <Txt t="small" c="soft">Counted at {time(s.closedAt)} by {s.closedBy}</Txt>
+        <Txt t="small" c="soft">Counted at {closedWhen(s)} by {s.closedBy}</Txt>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}><Txt t="hero">{exact(s.counted)}</Txt><Pill tone={apart(s.diff) ? 'bad' : 'ok'} icon={apart(s.diff) ? I.TriangleAlert : I.Check} text={over(s.diff)} style={{ alignSelf: 'center' }} /></View>
         {apart(s.diff) ? <Txt t="small" c="soft">It should have been {exact(s.expected)}.</Txt> : null}
         {changed ? <Txt t="small" c="soft">An entry was changed after this count, so these are the figures of the count.</Txt> : null}
@@ -42,7 +42,7 @@ function Figure({ s, isToday, left, changed }) {
   }
   return (
     <View style={{ gap: S.xs }}>
-      <Txt t="small" c="soft">{isToday ? 'Should be in the drawer now' : 'Should be in the drawer. It was never counted'}</Txt>
+      <Txt t="small" c="soft">{isToday ? 'Should be in the drawer now' : 'Should have been in the drawer at the end of that day. The drawer is still open, not counted yet'}</Txt>
       <Count value={s.expected} format={exact} style={[T.hero, { color: s.expected < 0 ? C.bad : C.ink }]} maxFontSizeMultiplier={1.2} testID="expected" />
       <Txt t="small" c="faint">{openedLine(s)}</Txt>
     </View>
@@ -61,9 +61,9 @@ function Drawer({ s, earlier, online, isToday, early, due, left, changed, onDo }
       <Flow drawer={s} online={online} isToday={isToday} />
       <View style={{ gap: S.sm }}>
         <Sum s={s} />
-        {s.expected < 0 && !s.closedAt ? <Note tone="bad">More cash went out than came in. The morning count may be too low, or a cash bill is missing.</Note> : null}
-        {s.carry && apart(s.carry.diff) ? <Note>The first count was {rs(Math.abs(s.carry.diff))} {s.carry.diff < 0 ? 'less' : 'more'} than the last evening count left ({rs(s.carry.expected)}).</Note> : null}
-        {isToday && early >= 1 ? <Note>{rs(early)} of today's cash bills came before the drawer was opened, so they are not in this figure.</Note> : null}
+        {s.expected < 0 && !s.closedAt ? <Note tone="bad">More cash went out than came in. The morning count may be too low, a cash bill is missing, or an amount was typed wrong.</Note> : null}
+        {s.carry && apart(s.carry.diff) ? <Note>The first count was {exact(Math.abs(s.carry.diff))} {s.carry.diff < 0 ? 'less' : 'more'} than the last evening count left ({exact(s.carry.expected)}).</Note> : null}
+        {isToday && early >= 1 ? <Note>{exact(early)} of today's cash bills came before the drawer was opened, so they are not in this figure.</Note> : null}
       </View>
     </Card>
   );
@@ -71,7 +71,7 @@ function Drawer({ s, earlier, online, isToday, early, due, left, changed, onDo }
 function NoDrawer({ isToday, online, cash, carry, onDo }) {
   return (
     <Card style={{ gap: S.lg }} testID="drawer">
-      <Empty icon={I.Banknote} title={isToday ? 'The drawer is not open yet' : 'The drawer was not opened on this day'} text={isToday ? `Count the cash that is in it${carry ? `. The last count left ${rs(carry.expected)}` : ''}. From then on the app knows what should be there.` : cash ? `${rs(cash)} came in with cash bills, but nobody counted, so the app cannot say if it was right.` : 'Nobody counted the cash, so there is nothing to compare.'} style={{ paddingVertical: S.md }} />
+      <Empty icon={I.Banknote} title={isToday ? 'The drawer is not open yet' : 'The drawer was not opened on this day'} text={isToday ? `Count the cash that is in it${carry ? `. The last count left ${exact(carry.expected)}` : ''}. From then on the app knows what should be there.` : cash ? `${exact(cash)} came in with cash bills, but nobody counted, so the app cannot say if it was right.` : 'Nobody counted the cash, so there is nothing to compare.'} style={{ paddingVertical: S.md }} />
       {isToday ? <Btn kind="main" icon={I.Banknote} title="Count the morning cash" onPress={() => onDo('open')} style={{ alignSelf: 'center' }} testID="do-open" /> : null}
       {online && online.length ? <Flow drawer={null} online={online} isToday={isToday} /> : null}
     </Card>
@@ -103,7 +103,7 @@ export default function Money({ params = {}, push }) {
       <Rise><Load of={sum} rows={5}>{() => (isToday && !cash.data ? <Load of={cash} rows={5}>{drawerCard}</Load> : drawerCard())}</Load></Rise>
       <Columns
         left={(
-          <Section title={isToday ? 'Today' : 'That day'} note={sum.data ? `${plural(sum.data.sum.bills, 'paid bill')}, ${rs(sum.data.sum.total)}: ${rs(sum.data.sum.cash)} in cash, ${rs(sum.data.sum.online)} online` : undefined} action="Whole day" onAction={() => push('day', { day })}>
+          <Section title={isToday ? 'Today' : 'That day'} note={sum.data ? `${plural(sum.data.sum.bills, 'paid bill')}, ${exact(sum.data.sum.total)}: ${exact(sum.data.sum.cash)} in cash, ${exact(sum.data.sum.online)} online` : undefined} action="Whole day" onAction={() => push('day', { day })}>
             <Load of={sum} rows={4}>{() => (moves.length ? <Moves list={moves} onOpen={setMove} /> : <Empty icon={I.Coins} title="Nothing written down" text={isToday ? 'Expenses, deposits and cash you take show here, with the name of who wrote them.' : 'No expense, deposit or cash count on this day.'} />)}</Load>
           </Section>)}
         right={(
@@ -112,7 +112,7 @@ export default function Money({ params = {}, push }) {
               <Load of={bank} rows={1}>{(d) => (d.rows.length ? <View>{d.rows.map((r) => <BankRow key={r.payment} day={day} row={r} />)}</View> : <Txt t="small" c="faint">Nothing was paid online {isToday ? 'yet' : 'on this day'}.</Txt>)}</Load>
             </Section>
             {loose && loose.rows.length ? (
-              <Section title="Paid orders without a bill" note={loose.missing ? `${rs(loose.missing)} of it is not in the drawer or the online money above` : 'Already counted above'} gap={0} testID="unbilled">
+              <Section title="Paid orders without a bill" note={loose.missing ? `${exact(loose.missing)} of it is not in the drawer or the online money above` : 'Already counted above'} gap={0} testID="unbilled">
                 {loose.rows.slice(0, 6).map((o, i, a) => <Row key={o.id} title={o.name || o.id} sub={`${o.how}, ${time(o.at)}`} right={<Txt t="strong" style={NUM}>{exact(o.total)}</Txt>} onPress={() => go('orders', 'order', { id: o.id })} last={i === a.length - 1} />)}
               </Section>) : null}
             <Card pad={0} style={{ paddingHorizontal: S.lg }}>

@@ -1,7 +1,7 @@
 // Small pieces of the Sales pages: a figure with its change, and parts of a whole beside the days before.
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { S, useC } from '../../core/theme';
+import { R, S, useC } from '../../core/theme';
 import { rs } from '../../core/format';
 import { Bars, Press, Txt, Icons as I } from '../../ui';
 
@@ -25,7 +25,7 @@ export function Figure({ label, value, note, now, was, calm, onPress }) {
   const inside = (
     <>
       <Txt t="small" c="soft">{label}</Txt>
-      <Txt t="figure" adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.7}>{value}</Txt>
+      <Txt t="figureSmall" adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.7}>{value}</Txt>
       {now !== undefined ? <Change now={now} was={was} calm={calm} t="tiny" /> : null}
       {note ? <Txt t="tiny" c="faint">{note}</Txt> : null}
     </>
@@ -41,7 +41,7 @@ export function Shares({ parts, unit = 'sale', plain }) {
       {parts.map((p) => (
         <View key={p.key} accessible accessibilityLabel={`${p.name}: ${rs(p.total)}, ${p.orders} ${unit}s${plain ? '' : `, ${changeOf(p.total, p.was).text}`}`} style={{ gap: S.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: S.sm }}><Txt t="small" style={{ flex: 1, fontWeight: '600' }}>{p.name}</Txt><Txt t="small" style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>{rs(p.total)}</Txt></View>
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: C.sunk, overflow: 'hidden' }}><View style={{ height: 8, width: `${(p.total / top) * 100}%`, borderRadius: 4, backgroundColor: C.gold }} /></View>
+          <View style={{ height: 8, borderRadius: R.xs, backgroundColor: C.sunk, overflow: 'hidden' }}><View style={{ height: 8, width: `${(p.total / top) * 100}%`, borderRadius: R.xs, backgroundColor: C.gold }} /></View>
           <View style={{ flexDirection: 'row', gap: S.sm }}><Txt t="tiny" c="faint" style={{ flex: 1 }}>{all ? Math.round((p.total / all) * 100) : 0}% of the money, {p.orders} {p.orders === 1 ? unit : `${unit}s`}</Txt>{plain ? null : <Change now={p.total} was={p.was} t="tiny" />}</View>
         </View>
       ))}

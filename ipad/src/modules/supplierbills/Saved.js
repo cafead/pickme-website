@@ -34,6 +34,7 @@ export default function Saved({ b, push, reload, onAddPhoto }) {
         {b.lines.length ? <View>{b.lines.map((l) => <Row key={l.id} title={lineName(l)} sub={[l.name && l.name !== lineName(l) ? l.name : '', l.qty ? `${howMuch(l.qty, l.unit)}${l.price ? ` × ${rp(l.price)}` : ''}` : ''].filter(Boolean).join(' · ')} value={rp(lineTotal(l))} onPress={c[l.id] && c[l.id].key ? () => push('thing', { key: c[l.id].key, name: l.supplyName || lineName(l) }) : undefined} />)}</View> : <Txt c="soft">Only the total was written.</Txt>}
         {open.length ? <Notice title={open.length === 1 ? 'One line is not in the stock' : `${open.length} lines are not in the stock`} text={`${open.map((l) => `${lineName(l)}. ${notIn(l, c[l.id])}`).join('\n')}\nPress "Correct the bill" to answer.`} /> : null}
         <View style={{ gap: S.xs }}>{[['Discount', b.discount], ['VAT', b.vat]].filter(([, v]) => v).map(([t, v]) => <Sum key={t} name={t} value={rp(v)} />)}<Sum name="Total" value={rp(b.total)} strong /></View>
+        {b.lines.length && b.checks && b.checks.diff ? <Txt t="small" c="warn">The lines come to {rp(b.checks.adds)}, {rp(Math.abs(b.checks.diff))} {b.checks.diff > 0 ? 'more' : 'less'} than the total. Press "Correct the bill" when a line is wrong.</Txt> : null}
       </Section>
       <Section title="Payments" action={b.left > 0 ? 'Change the day' : undefined} onAction={() => setDue(true)}>
         {b.pays.length ? <View>{b.pays.map((p, i) => <Row key={p.id} icon={p.method === 'cash' ? I.Banknote : I.CreditCard} tone={p.method === 'cash' ? undefined : 'blue'} title={`${rp(p.amount)}, ${HOW[p.method].toLowerCase()}`} sub={`${dayName(p.day)}${p.name ? ` by ${p.name}` : ''} · ${p.inExpenses ? 'in the expenses' : 'not in the expenses'}`} right={<Btn small kind="quiet" title="Take back" onPress={() => unpay(p)} />} last={i === b.pays.length - 1} />)}</View> : <Txt c="soft">Nothing is paid yet. {dueText(b)}.</Txt>}
@@ -50,6 +51,7 @@ const Sum = ({ name, value, strong }) => <View style={{ flexDirection: 'row', ju
 const SAY = {
   stock: (o) => (o.qty > 0 ? `${o.name}: ${howMuch(o.qty, o.unit)} added to the stock` : `${o.name}: ${howMuch(-o.qty, o.unit)} taken off the stock again`),
   expense: (o) => `${rp(o.amount)} written in the expenses (${o.method === 'cash' ? 'cash' : 'online'})`, 'expense-off': (o) => `Expense of ${rp(o.amount)} taken off`, 'expense-fix': (o) => `Expense changed to ${rp(o.amount)}`,
+  'money-fix': (o) => `Put right in Money: ${rp(o.amount)}, ${o.method === 'cash' ? 'cash' : 'online'} (${o.name})`, 'money-off': (o) => `Expense of ${rp(o.amount)} taken off in Money (${o.name})`,
   price: (o) => `${o.name}: ${rp(o.price)} for one ${o.unit} in the dish costs`, 'price-off': (o) => `${o.name}: the price of this bill taken out of the dish costs`,
 };
 const say = (o) => (SAY[o.kind] ? SAY[o.kind](o) : o.name || 'One more step');

@@ -9,7 +9,7 @@ import { plural } from '../../core/format';
 import { tick } from '../../core/haptic';
 import Ban from 'lucide-react-native/icons/ban';
 import { act, Btn, Card, Empty, Grid, Load, Pic, Press, SearchBox, Section, Txt, Icons as I } from '../../ui';
-import { MENU } from './data';
+import { fullName, MENU } from './data';
 
 // The list, with a photo for each and the ones that are out because their count is at 0.
 export function useSoldOut() {
@@ -42,11 +42,13 @@ function Tile({ i, onCounts }) {
     </Press>
   );
 }
-export function SoldOut({ live, onCounts }) {
+// counts: the counted sizes, so a slice at 0 shows here too while the whole cake can still be ordered.
+export function SoldOut({ live, counts, onCounts }) {
   const [q, setQ] = useState('');
   return (
     <Load of={live} rows={6}>{(d) => {
-      const out = d.all.filter((i) => i.out); const zero = d.all.filter((i) => i.zero); const hit = (i) => !q.trim() || i.name.toLowerCase().includes(q.trim().toLowerCase());
+      const out = d.all.filter((i) => i.out); const whole = d.all.filter((i) => i.zero); const known = new Map(d.all.map((i) => [i.id, i]));
+      const sizes = (counts ? counts.counted : []).filter((x) => x.left <= 0 && !x.counter && known.has(x.id) && !known.get(x.id).zero && !known.get(x.id).out && !known.get(x.id).off).map((x) => ({ id: x.key, name: fullName(x), image: x.image, zero: true })); const zero = [...whole, ...sizes]; const hit = (i) => !q.trim() || i.name.toLowerCase().includes(q.trim().toLowerCase());
       const groups = d.groups.map((g) => ({ ...g, items: g.items.filter(hit) })).filter((g) => g.items.length);
       return (
         <>

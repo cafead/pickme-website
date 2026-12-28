@@ -194,6 +194,11 @@ async function serverTest() {
       await new Promise((done) => { const q = require('http').request({ host: '127.0.0.1', port: u.port, path: u.pathname, method: 'POST', headers: { ...c.head, 'Content-Type': 'application/json', 'Content-Length': body.length } }); q.on('error', () => {}); q.end(body, () => setTimeout(() => { q.destroy(); done(); }, 5)); });
       await new Promise((done) => { setTimeout(done, 700); }); const g = await c.get(P('/billgone1')); ok('the app went away while saving: stock and expense are written', g.status === 'saved' && g.ops.length === 2 && g.ops.every((o) => o.state === 'done'), g.ops); }
 
+    // its expense put right, then removed, under Money: the bill says the same (round 2, money 3)
+    { const g = await c.get(P('/billgone1')); const x = (await spent()).find((r) => r.note.includes(g.no)); await c.post(`/api/admin/expenses/${x.id}`, { amount: 300, method: 'online', reason: 'typed wrong' });
+      let n = await c.get(P('/billgone1')); ok('an expense changed in Money: the bill follows', n.paid === 300 && n.left === 30 && n.pays[0].method === 'online' && n.ops.some((o) => o.kind === 'money-fix'), [n.pays, n.ops]);
+      await c.post(`/api/admin/expenses/${x.id}`, { remove: true, reason: 'twice' }); n = await c.get(P('/billgone1')); ok('an expense removed in Money: the bill says it is not in Money', n.pays[0].amount === 300 && !n.pays[0].inExpenses && n.ops.some((o) => o.kind === 'money-off'), [n.pays, n.ops]); }
+
     // backups: records come back, nothing is doubled, no picture leaves in this one
     const zip = Buffer.from(await (await fetch(`${c.url}/api/admin/backup?full=1`, { headers: c.head })).arrayBuffer());
     if (zip.slice(0, 2).toString() === 'PK') { const AdmZip = require('adm-zip'); const z = new AdmZip(zip); ok('the backup has the records', z.getEntry('supplier-bills.json')); const pics = new AdmZip(Buffer.from(await (await fetch(c.url + P('/pictures.zip'), { headers: c.head })).arrayBuffer())); ok('all photos in one file', pics.test() && pics.getEntries().some((e) => /^supplier-bills\/bill-/.test(e.entryName)) && pics.getEntry('manifest.json')); } else ok('the backup opens', false, zip.toString().slice(0, 100)); // eslint-disable-line global-require

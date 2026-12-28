@@ -9,6 +9,6 @@ export function TwoPane({ left, right, rightRef }) {
   const C = useC(); const two = useTwo();
   const pad = { paddingBottom: S.xxxl, gap: S.lg };
   const list = <ScrollView style={{ flex: 1 }} contentContainerStyle={[pad, two && { paddingRight: S.lg }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">{left}</ScrollView>;
-  if (!two) return list;
+  if (!two || !right) return list;
   return <View style={{ flex: 1, flexDirection: 'row' }}><View style={{ flex: 1.1 }}>{list}</View><ScrollView ref={rightRef} style={{ flex: 1, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: C.line }} contentContainerStyle={[pad, { paddingLeft: S.lg }]}>{right}</ScrollView></View>;
 }

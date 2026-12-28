@@ -12,7 +12,7 @@ export function Move({ pct, style }) { return <Pill style={style} tone={pct > 0 
 export function Trend({ prices, w }) { const lo = Math.min(...prices); return <Spark values={prices.map((p) => p - lo)} w={w} />; }
 export const moveText = (m) => `${rp(m.was)} before, on ${day(m.date)} (${adLabel(m.date)})${m.same ? '' : `, from ${m.supplier}`}`;
 
-export function Owed({ b }) { return b.left > 0 ? <Pill tone={b.late ? 'bad' : 'warn'} icon={I.Clock} text={b.late ? 'Late' : 'Not paid'} /> : null; }
+export function Owed({ b }) { return b.left > 0 ? <Pill tone={b.late ? 'bad' : 'warn'} icon={I.Clock} text={b.left < b.total ? `${rp(b.left)} to pay` : b.late ? 'Late' : 'Not paid'} /> : null; }
 // One bill in a list. `by`: what stands first, the supplier (default) or the day (on a supplier's own page).
 export function BillRow({ b, onPress, last, by = 'supplier' }) {
   const what = b.status === 'draft' ? b.reading ? 'Claude is reading it' : b.fault ? 'Could not be read' : 'Waiting for your check' : '';

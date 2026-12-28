@@ -6,10 +6,10 @@ import { get } from '../../core/api';
 import { useLive } from '../../core/live';
 import { useNav } from '../../nav/context';
 import { printHtml, sharePdf, shareText } from '../../core/out';
-import { adLabel, bsLabel, dayName, plural, rs, time, today, weekday } from '../../core/format';
-import { act, Btn, Card, Columns, Empty, IconBtn, Line, Load, Pill, Row, Screen, Section, Split, Txt } from '../../ui';
+import { adLabel, bsLabel, dayName, plural, time, today, weekday } from '../../core/format';
+import { act, Btn, Card, Columns, Empty, Line, Load, MoreBtn, Pill, Row, Screen, Section, Split, Txt } from '../../ui';
 import I from './icons';
-import { NUM, apart, changedAfter, dayPath, exact, movesOf, over, startName, useDay } from './data';
+import { NUM, apart, changedAfter, closedWhen, dayPath, exact, movesOf, over, startName, useDay } from './data';
 import { payColours } from '../bills/data';
 import DayPick from './DayPick';
 import EntrySheet from './Entry';
@@ -22,11 +22,11 @@ function Sales({ d }) {
   const { sum } = d; const kinds = [['dinein', 'At a table'], ['pickup', 'Taken away'], ['delivery', 'Delivered']].filter(([k]) => sum.byType[k]);
   return (
     <Section title="Sales">
-      <View><Txt t="hero">{rs(sum.total)}</Txt><Txt c="soft">{plural(sum.bills, 'paid bill')}{kinds.length ? `: ${kinds.map(([k, w]) => `${sum.byType[k]} ${w.toLowerCase()}`).join(', ')}` : ''}</Txt></View>
-      <Split parts={Object.entries(sum.byPayment).map(([name, value]) => ({ name, value }))} order={payColours(Object.keys(sum.byPayment))} />
+      <View><Txt t="hero">{exact(sum.total)}</Txt><Txt c="soft">{plural(sum.bills, 'paid bill')}{kinds.length ? `: ${kinds.map(([k, w]) => `${sum.byType[k]} ${w.toLowerCase()}`).join(', ')}` : ''}</Txt></View>
+      <Split parts={Object.entries(sum.byPayment).map(([name, value]) => ({ name, value }))} order={payColours(Object.keys(sum.byPayment))} format={exact} />
       {sum.discount || sum.deliveryFees || sum.cancelled ? <Line /> : null}
-      {sum.discount ? <Fact name="Discounts given" value={rs(sum.discount)} /> : null}
-      {sum.deliveryFees ? <Fact name="Delivery fees, inside the sales" value={rs(sum.deliveryFees)} /> : null}
+      {sum.discount ? <Fact name="Discounts given" value={exact(sum.discount)} /> : null}
+      {sum.deliveryFees ? <Fact name="Delivery fees, inside the sales" value={exact(sum.deliveryFees)} /> : null}
       {sum.cancelled ? <Fact name="Cancelled bills" value={String(sum.cancelled)} tone="bad" /> : null}
     </Section>
   );
@@ -46,7 +46,7 @@ function CashMatch({ d, isToday }) {
           {s.handed ? <Fact name="To you" value={minus(s.handed)} /> : null}
           <Line />
           <Fact name="Should be in the drawer" value={exact(s.expected)} strong />
-          {s.closedAt ? <><Fact name={`Counted by ${s.closedBy}, ${time(s.closedAt)}`} value={exact(s.counted)} /><Pill tone={apart(s.diff) ? 'bad' : 'ok'} icon={apart(s.diff) ? I.TriangleAlert : I.Check} text={over(s.diff)} />{changedAfter(s, d) ? <Txt t="small" c="soft">An entry of this day was changed after the count. These figures are those of the count.</Txt> : null}</> : <Pill tone="warn" text={isToday ? 'Not counted yet' : 'Never counted'} />}
+          {s.closedAt ? <><Fact name={`Counted by ${s.closedBy}, ${closedWhen(s)}`} value={exact(s.counted)} /><Pill tone={apart(s.diff) ? 'bad' : 'ok'} icon={apart(s.diff) ? I.TriangleAlert : I.Check} text={over(s.diff)} />{changedAfter(s, d) ? <Txt t="small" c="soft">An entry of this day was changed after the count. These figures are those of the count.</Txt> : null}</> : <Pill tone="warn" text={isToday ? 'Not counted yet' : 'Still open, not counted yet'} />}
         </View>)) : <Txt c="soft">The drawer was not opened, so the cash cannot be matched.</Txt>}
       {d.left !== null && d.left !== undefined ? <><Line /><Fact name="Change left in the cafe now" value={exact(d.left)} strong /></> : null}
     </Section>
@@ -59,9 +59,9 @@ function Look({ d, go }) {
   return (
     <Section title="To look at">
       <View>
-        {d.waiting.length ? <Row icon={I.Clock} tone="warn" title={`${plural(d.waiting.length, 'bill')} still to be paid`} sub={d.waiting.slice(0, 4).map((b) => `${b.no}${b.name ? ` ${b.name}` : b.table ? ` table ${b.table}` : ''}`).join(', ')} value={rs(owed)} onPress={() => go('bills')} last={!cancelled.length && !d.handLate.length} /> : null}
-        {d.handLate.map((h, i, a) => <Row key={h.id} icon={I.HandCoins} title="Handed to you the evening before" sub={`${h.name}, ${time(h.at)}${h.got ? '' : ', not received yet'}`} value={rs(h.amount)} last={i === a.length - 1 && !cancelled.length} />)}
-        {cancelled.map((r, i, a) => <Row key={r.at} icon={I.CircleX} tone="bad" title={r.text} sub={`${r.name}, ${time(r.at)}`} value={r.amount ? rs(r.amount) : undefined} last={i === a.length - 1} />)}
+        {d.waiting.length ? <Row icon={I.Clock} tone="warn" title={`${plural(d.waiting.length, 'bill')} still to be paid`} sub={d.waiting.slice(0, 4).map((b) => `${b.no}${b.name ? ` ${b.name}` : b.table ? ` table ${b.table}` : ''}`).join(', ')} value={exact(owed)} onPress={() => go('bills')} last={!cancelled.length && !d.handLate.length} /> : null}
+        {d.handLate.map((h, i, a) => <Row key={h.id} icon={I.HandCoins} title="Handed to you the evening before" sub={`${h.name}, ${time(h.at)}${h.got ? '' : ', not received yet'}`} value={exact(h.amount)} last={i === a.length - 1 && !cancelled.length} />)}
+        {cancelled.map((r, i, a) => <Row key={r.at} icon={I.CircleX} tone="bad" title={r.text} sub={`${r.name}, ${time(r.at)}`} value={r.amount ? exact(r.amount) : undefined} last={i === a.length - 1} />)}
       </View>
     </Section>
   );
@@ -71,7 +71,7 @@ function Sold({ d, go }) {
   return (
     <>
       {d.best.length ? <Section title="Sold most">{d.best.map((b) => <Fact key={b.name} name={b.name} value={String(b.qty)} />)}</Section> : null}
-      {d.byStaff.length ? <Section title="Who made the bills">{d.byStaff.map((b) => <Fact key={b.name} name={`${b.name}, ${plural(b.bills, 'bill')}`} value={rs(b.total)} />)}</Section> : null}
+      {d.byStaff.length ? <Section title="Who made the bills">{d.byStaff.map((b) => <Fact key={b.name} name={`${b.name}, ${plural(b.bills, 'bill')}`} value={exact(b.total)} />)}</Section> : null}
       {d.stock.length ? <Section title="Running low" action="Open stock" onAction={() => go('stock')}>{d.stock.map((v) => <Fact key={v.name} name={v.name} value={`${v.left} left`} />)}</Section> : null}
     </>
   );
@@ -87,7 +87,7 @@ export default function Day({ params = {}, push, back }) {
     <Screen title={isToday ? 'Today' : weekday(day)} note={`${adLabel(day)}, ${bsLabel(day)}`} back={back} live={live} testID="day" actions={(
       <>
         <DayPick day={day} onChange={setDay} />
-        {narrow ? <><IconBtn icon={I.Printer} label="Print" onPress={print} /><IconBtn icon={I.FileText} label="Share as a PDF" onPress={pdf} /></> : <><Btn icon={I.Printer} title="Print" onPress={print} testID="day-print" /><Btn icon={I.FileText} title="PDF" onPress={pdf} testID="day-pdf" /></>}
+        {narrow ? <MoreBtn items={[{ title: 'Print', icon: I.Printer, onPress: print }, { title: 'Share as a PDF', icon: I.FileText, onPress: pdf }]} testID="day-more" /> : <><Btn icon={I.Printer} title="Print" onPress={print} testID="day-print" /><Btn icon={I.FileText} title="PDF" onPress={pdf} testID="day-pdf" /></>}
         <Btn kind="main" icon={I.Share} title="Share" onPress={() => act(async () => shareText((await get(`/api/desk/summary.txt?day=${day}`)).text))} testID="day-share" />
       </>)}>
       <Load of={live} rows={8}>{(d) => {
@@ -100,9 +100,9 @@ export default function Day({ params = {}, push, back }) {
             right={(
               <>
                 <CashMatch d={d} isToday={isToday} />
-                {d.online.length ? <Section title="Paid online">{d.online.map((r) => <Fact key={r.payment} name={`${r.payment}, ${r.seen ? 'seen in the bank' : 'not checked'}`} value={rs(r.total)} />)}</Section> : null}
-                {d.orders.count ? <Section title="Online orders" action="Open" onAction={() => go('orders')}><Fact name={[`${d.orders.done} done`, d.orders.cancelled ? `${d.orders.cancelled} cancelled` : ''].filter(Boolean).join(', ')} value={plural(d.orders.count, 'order')} /><Fact name="Worth, without cancelled ones" value={rs(d.orders.total)} /></Section> : null}
-                {d.sum.discounts.length ? <Section title="Discounts">{d.sum.discounts.map((v, i) => <View key={`${v.no}${i}`} style={{ gap: S.xxs }}><Fact name={v.reason || 'No reason written'} value={rs(v.amount)} /><Txt t="small" c="faint">{v.no}, by {v.by}{v.percent ? `, ${v.percent}%` : ''}</Txt></View>)}</Section> : null}
+                {d.online.length ? <Section title="Paid online">{d.online.map((r) => <Fact key={r.payment} name={`${r.payment}, ${r.seen ? 'seen in the bank' : 'not checked'}`} value={exact(r.total)} />)}</Section> : null}
+                {d.orders.count ? <Section title="Online orders" action="Open" onAction={() => go('orders')}><Fact name={[`${d.orders.done} done`, d.orders.cancelled ? `${d.orders.cancelled} cancelled` : ''].filter(Boolean).join(', ')} value={plural(d.orders.count, 'order')} /><Fact name="Worth, without cancelled ones" value={exact(d.orders.total)} /></Section> : null}
+                {d.sum.discounts.length ? <Section title="Discounts">{d.sum.discounts.map((v, i) => <View key={`${v.no}${i}`} style={{ gap: S.xxs }}><Fact name={v.reason || 'No reason written'} value={exact(v.amount)} /><Txt t="small" c="faint">{v.no}, by {v.by}{v.percent ? `, ${v.percent}%` : ''}</Txt></View>)}</Section> : null}
               </>)} />
         );
       }}</Load>

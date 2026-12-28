@@ -9,9 +9,9 @@ import { saveContent, useContent } from '../../core/content';
 import { choosePhoto, sendPhoto } from '../../core/photo';
 import { shareText } from '../../core/out';
 import { useNav } from '../../nav/context';
-import { adLabel, dayName, dayOf, rs, time } from '../../core/format';
-import { act, ask, Btn, Chips, Columns, Empty, Field, Load, Pill, Row, Screen, Section, Sheet, Toggle, Txt, Icons as I } from '../../ui';
-import { NUM, PAYS, payLook, payState, payWhat } from './data';
+import { adLabel, dayName, dayOf, time } from '../../core/format';
+import { act, ask, Btn, Chips, Columns, Empty, Field, Load, Notice, Pill, Row, Screen, Section, Sheet, Toggle, Txt, Icons as I } from '../../ui';
+import { NUM, PAYS, exact, payLook, payState, payWhat } from './data';
 import PaySheet from './Pay';
 
 const SETUP = '/api/desk/bill-setup', READY = '/api/pay/fonepay/available', KEY = '/api/admin/fonepay-key';
@@ -30,21 +30,21 @@ function Payments({ live, onOpen }) {
           <View>
             {rows.slice(0, more).map((p, i, a) => { const [word, tone] = payState(p); return (
               <Row key={p.ref} title={payWhat(p)} sub={`${dayName(dayOf(p.createdAt))}, ${time(p.createdAt)}`} last={i === a.length - 1} onPress={() => onOpen(p.ref)} testID="pay-row"
-                right={<View style={{ alignItems: 'flex-end', gap: S.xxs }}><Txt t="strong" style={NUM}>{rs(p.amount)}</Txt><Pill text={payLook(p) && p.status === 'paid' ? 'No bill has it' : word} tone={payLook(p) ? 'bad' : tone} style={{ alignSelf: 'flex-end' }} /></View>} />); })}
+                right={<View style={{ alignItems: 'flex-end', gap: S.xxs }}><Txt t="strong" style={NUM}>{exact(p.amount)}</Txt><Pill text={payLook(p) && p.status === 'paid' ? 'No bill has it' : word} tone={payLook(p) ? 'bad' : tone} style={{ alignSelf: 'flex-end' }} /></View>} />); })}
             {rows.length > more ? <Btn kind="quiet" title={`Show more (${rows.length - more})`} onPress={() => setMore(more + 50)} /> : null}
           </View>);
       }}</Load>
     </Section>
   );
 }
-function Connection() {
-  const ready = useLive(READY, 600); const key = useLive(KEY, 600);
+function Connection({ ready }) {
+  const key = useLive(KEY, 600);
   const [test, setTest] = useState(null); const [open, setOpen] = useState(false);
   const run = async () => { const r = await act(() => get('/api/admin/fonepay/test')); if (r) setTest(r); };
   const make = async () => { if (await ask('Make the key?', 'It is made once. Then its public part goes to the bank.', 'Make the key', { bad: false, no: 'Not now' }) && await act(() => post(KEY, {}), 'The key is made')) refresh(KEY); };
   const pem = key.data && key.data.publicKeyPem;
   return (
-    <Section title="Connection">
+    <Section title={ready.data && !ready.data.setUp ? 'Connection details' : 'Connection'}>
       <Load of={ready} rows={1}>{(d) => (
         <View style={{ gap: S.md }}>
           <Pill tone={d.setUp ? 'ok' : 'warn'} icon={d.setUp ? I.Check : I.Clock} text={d.setUp ? 'Account details are in place' : 'Not connected yet'} />
@@ -129,9 +129,12 @@ export default function Fonepay({ params = {}, back }) {
   useEffect(() => { if (params.ref) setRef(params.ref); }, [params.ref, params.at]);
   const pay = (live.data && live.data.rows.find((p) => p.ref === ref)) || null;
   const esewa = web && web.payment && web.payment.esewa && web.payment.esewa.enabled !== false;
+  const ready = useLive(READY, 600); const off = Boolean(ready.data && !ready.data.setUp); const [details, setDetails] = useState(false);
   return (
     <Screen title="Fonepay" note="Money that goes straight to your bank account" back={back} live={live} testID="fonepay">
-      <Columns share={1.3} left={<><Payments live={live} onOpen={setRef} /><CafeQr name="Fonepay" field="fonepay" />{esewa ? <CafeQr name="eSewa" field="esewa" /> : null}</>} right={<><Connection /><Switches /></>} />
+      {off ? <Notice title="Fonepay with the exact amount is not connected yet" text="Dipendra has to connect it with the bank. Until then guests pay with the printed QR." /> : null}
+      <Columns share={1.3} left={<><Payments live={live} onOpen={setRef} /><CafeQr name="Fonepay" field="fonepay" />{esewa ? <CafeQr name="eSewa" field="esewa" /> : null}</>} right={<>{off ? null : <Connection ready={ready} />}<Switches /></>} />
+      {off ? details ? <Connection ready={ready} /> : <Btn kind="quiet" title="For Dipendra: connection details" onPress={() => setDetails(true)} style={{ alignSelf: 'flex-start' }} testID="fp-details" /> : null}
       <PaySheet pay={pay} onClose={() => setRef('')} onOrder={(id) => go('orders', 'order', { id })} />
     </Screen>
   );

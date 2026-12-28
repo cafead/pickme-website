@@ -2,19 +2,16 @@
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { R, S, useC } from '../../core/theme';
+import { S } from '../../core/theme';
 import { post, upload } from '../../core/api';
 import { blobOf, choosePhoto } from '../../core/photo';
 import { newId } from '../../core/format';
-import { Notice, ask, Btn, Card, Press, Sheet, toast, Txt, Icons as I } from '../../ui';
+import { Notice, ask, Btn, Card, Row, Sheet, toast, Txt, Icons as I } from '../../ui';
 import { P, billPath, refreshAll } from './data';
 import { Thumb } from './Viewer';
 
 const MAX = 8;
-function Way({ icon: Icon, title, text, onPress, testID }) {
-  const C = useC();
-  return <Press still onPress={onPress} label={`${title}. ${text}`} testID={testID} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 64 }}><View style={{ width: 44, height: 44, borderRadius: R.md, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' }}><Icon size={22} color={C.goldText} strokeWidth={1.8} /></View><View style={{ flex: 1 }}><Txt t="strong">{title}</Txt><Txt t="small" c="soft">{text}</Txt></View><I.ChevronRight size={18} color={C.faint} /></Press>;
-}
+const Way = ({ text, last, ...rest }) => <Row {...rest} sub={text} last={last} />;
 
 // claude: { on, usedUp }. onOpen(id) opens the new bill.
 export default function AddBill({ open, onClose, claude, onOpen }) {
@@ -54,12 +51,12 @@ export default function AddBill({ open, onClose, claude, onOpen }) {
         </Card>
       ) : (
         <>
-          <Card style={{ gap: S.xs }}>
+          <Card style={{ paddingVertical: S.xs }}>
             <Way icon={I.Camera} title="Photograph the bill" text="Flat on a table, in good light. One photo for each page." onPress={() => pick('camera')} testID="way-camera" />
             <Way icon={I.Image} title="Choose photos" text="Photos of the bill that are already on this iPad." onPress={() => pick('photos')} testID="way-photos" />
-            <Way icon={I.FileText} title="Choose a PDF" text="A bill that came by email or WhatsApp." onPress={() => pick('pdf')} testID="way-pdf" />
+            <Way icon={I.FileText} title="Choose a PDF" text="A bill that came by email or WhatsApp." onPress={() => pick('pdf')} testID="way-pdf" last />
           </Card>
-          <Card><Way icon={I.Pencil} title="Write it by hand" text="Without a photo. One can be added later." onPress={busy ? undefined : byHand} testID="way-hand" /></Card>
+          <Card style={{ paddingVertical: S.xs }}><Way last icon={I.Pencil} title="Write it by hand" text="Without a photo. One can be added later." onPress={busy ? undefined : byHand} testID="way-hand" /></Card>
           <Txt t="small" c="faint">{reads ? 'Claude reads the lines and prices, you check them beside the photo. Nothing is counted before you save. Each bill read uses a little of the Claude credit.' : 'Nothing is counted before you save.'}</Txt>
         </>
       )}

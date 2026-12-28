@@ -16,15 +16,15 @@ function Bar({ top, h, w, x, color, n, up = true, dim }) {
 
 // steps: [{ id, name, value, kind: 'start' | 'less' | 'end', about }]. Each step begins where the one before it ended. The words
 // about the pressed step stand under the graph, so nothing is hidden behind a finger.
-export function Steps({ steps, height = 240, hint }) {
+export function Steps({ steps, height = 160, hint }) {
   const C = useC();
   const [w, onLayout] = useWidth(); const [held, setHeld] = useState(null); const [under, setUnder] = useState(null); const on = under || held; // pressed, or under the trackpad's pointer
   let run = 0;
   const bars = steps.map((s) => { const from = s.kind === 'less' ? run : 0; const to = s.kind === 'less' ? run - s.value : s.value; run = to; return { ...s, hi: Math.max(from, to), lo: Math.min(from, to), to }; });
   const hi = Math.max(1, ...bars.map((b) => b.hi)); const lo = Math.min(0, ...bars.map((b) => b.lo));
   const TOP = 32, FOOT = lo < 0 ? 32 : 4; const y = (v) => TOP + ((hi - v) / (hi - lo)) * (height - TOP - FOOT);
-  const each = w / bars.length; const bw = Math.min(64, each * 0.6);
-  const color = (b) => (b.kind === 'start' ? C.gold : b.kind === 'less' ? C.before : b.value < 0 ? C.bad : b.calm ? C.before : C.ok);
+  const each = w / bars.length; const bw = Math.min(40, each * 0.6);
+  const color = (b) => (b.kind === 'start' ? C.bar : b.kind === 'less' ? C.before : b.value < 0 ? C.bad : C.gold);
   const pick = bars.find((b) => b.id === on);
   return (
     <View onLayout={onLayout} style={{ gap: S.sm }}>

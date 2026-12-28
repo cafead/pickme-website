@@ -38,7 +38,7 @@ export const ENTRY = {
 export const gotOther = (r) => Boolean(r.got && apart(r.got.amount - r.amount));
 function entry(kind, r) {
   const online = kind === 'exp' && r.method !== 'cash';
-  const tag = r.void ? ['Removed', 'plain'] : kind === 'hand' && !r.got ? ['Not received yet', 'warn'] : kind === 'hand' && gotOther(r) ? [`You got ${rs(r.got.amount)}`, 'bad'] : online ? ['Online', 'blue'] : r.edits ? ['Changed', 'plain'] : null;
+  const tag = r.void ? ['Removed', 'plain'] : kind === 'hand' && !r.got ? ['Not received yet', 'warn'] : kind === 'hand' && gotOther(r) ? [`You got ${exact(r.got.amount)}`, 'bad'] : online ? ['Online', 'blue'] : r.edits ? ['Changed', 'plain'] : null;
   return { key: r.id, at: r.at, day: r.day, kind, icon: ENTRY[kind].icon, title: kind === 'exp' ? r.what : ENTRY[kind].name, sub: [r.name, r.ref && `receipt ${r.ref}`, noteOf(r)].filter(Boolean).join(', '), amount: -r.amount, tag, off: Boolean(r.void), row: r };
 }
 // A drawer opened a second time in the afternoon did not start with morning cash.
@@ -47,13 +47,15 @@ export const startName = (s) => (/ AM$/.test(time(s.openedAt)) ? 'Morning cash' 
 export function movesOf({ expenses = [], deposits = [], handovers = [], cash = [] }) {
   const out = [...expenses.map((r) => entry('exp', r)), ...deposits.map((r) => entry('dep', r)), ...handovers.map((r) => entry('hand', r))];
   cash.forEach((s) => {
-    out.push({ key: `${s.id}a`, at: s.openedAt, kind: 'count', icon: 'Banknote', title: `${startName(s)} counted`, sub: s.carry && apart(s.carry.diff) ? `${s.openedBy}, the last count left ${rs(s.carry.expected).replace(' ', '\u00a0')}` : s.openedBy, amount: s.float, still: true, tag: s.carry && apart(s.carry.diff) ? [over(s.carry.diff), 'warn'] : null });
-    if (s.closedAt) out.push({ key: `${s.id}b`, at: s.closedAt, kind: 'count', icon: 'Lock', title: 'Evening cash counted', sub: `${s.closedBy}, should be ${rs(s.expected).replace(' ', '\u00a0')}`, amount: s.counted, still: true, tag: [over(s.diff), apart(s.diff) ? 'bad' : 'ok'] });
+    out.push({ key: `${s.id}a`, at: s.openedAt, kind: 'count', icon: 'Banknote', title: `${startName(s)} counted`, sub: s.carry && apart(s.carry.diff) ? `${s.openedBy}, the last count left ${exact(s.carry.expected)}` : s.openedBy, amount: s.float, still: true, tag: s.carry && apart(s.carry.diff) ? [over(s.carry.diff), 'warn'] : null });
+    if (s.closedAt) out.push({ key: `${s.id}b`, at: s.closedAt, day: dayOf(s.openedAt), kind: 'count', icon: 'Lock', title: 'Evening cash counted', sub: `${s.closedBy}, should be ${exact(s.expected)}`, amount: s.counted, still: true, tag: [over(s.diff), apart(s.diff) ? 'bad' : 'ok'] });
     (s.payouts || []).forEach((p, i) => out.push({ key: `${s.id}p${i}`, at: p.at, kind: 'exp', icon: 'ArrowUpRight', title: p.reason, sub: p.by, amount: -p.amount }));
   });
   return out.sort((a, b) => (a.at < b.at ? 1 : -1));
 }
-export const signed = (m) => (m.still ? rs(m.amount) : `${m.amount < 0 ? '−' : '+'} ${rs(Math.abs(m.amount))}`);
+export const signed = (m) => (m.still ? exact(m.amount) : `${m.amount < 0 ? '−' : '+'} ${exact(Math.abs(m.amount))}`);
+// A drawer counted after midnight, or the next morning, belongs to the day it was opened; its time then says the day too.
+export const closedWhen = (s) => (dayOf(s.closedAt) === dayOf(s.openedAt) ? time(s.closedAt) : `${time(s.closedAt)}, ${adLabel(dayOf(s.closedAt))}`);
 export const openedLine = (s) => `Opened ${dayOf(s.openedAt) === today() ? '' : `on ${weekday(dayOf(s.openedAt))}, ${adLabel(dayOf(s.openedAt))}, `}at ${time(s.openedAt)} by ${s.openedBy || 'the counter'}`;
 
 /* ---------- Fonepay's states in words ---------- */

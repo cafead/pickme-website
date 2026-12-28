@@ -18,8 +18,8 @@ const PAGE = { real: Real, dishes: Dishes, things: Ingredients, costs: Costs, sp
 const NOTE = { real: 'What stays after ingredients, wages, rent and everything else', dishes: 'What each dish costs you and what it earns', things: 'What you buy, at which price, and since when', costs: 'Wages, rent, electricity: each day carries its part', spent: 'Which expenses are already in the profit, and which come on top' };
 
 export default function Profit({ params, push }) {
-  const [tab, setTab] = useState(params.tab || 'real');
-  useEffect(() => { if (params.tab) setTab(params.tab); }, [params.tab, params.at]);
+  const [tab, setTab] = useState(PAGE[params.tab] ? params.tab : 'real');
+  useEffect(() => { if (PAGE[params.tab]) setTab(params.tab); }, [params.tab, params.at]);
   // What the page shows, so that pulling down and the note about old figures without internet are right on each of them.
   const [asked, setAsked] = useState(null);
   const live = useLive({ dishes: `${API}/dishes`, things: `${API}/ingredients`, costs: `${API}/costs` }[tab] || asked, 120);

@@ -5,7 +5,7 @@ import { S, R, T, useC } from '../../core/theme';
 import { useLive } from '../../core/live';
 import { put } from '../../core/api';
 import { addDays, adLabel, bsLabel, dayName, plural, today, weekday } from '../../core/format';
-import { act, Btn, Card, Columns, Count, Empty, Icons as I, IconBtn, Level, Line, Load, Pill, Row, Section, Seg, Sheet, Toggle, Txt } from '../../ui';
+import { act, Btn, Card, Columns, Count, Empty, Icons as I, IconBtn, Level, Line, Load, Pill, Row, Section, Seg, Sheet, Split, Toggle, Txt } from '../../ui';
 import { API, full, money, percent, reloadAll, since, useKept } from './bits';
 import { DayProfit, Steps } from './graphs';
 
@@ -76,6 +76,7 @@ function Answer({ d, by }) {
     { id: 'other', name: 'Other expenses', value: s.other, kind: 'less', about: d.others.length ? d.others.slice(0, 3).map((e) => `${e.what} ${money(e.amount)}`).join(', ') + (d.others.length > 3 ? ' and more' : '') : 'Nothing else was spent' },
     { id: 'profit', name: !sure ? 'Left so far' : loss ? 'Loss' : 'Profit', value: s.profit, kind: 'end', calm: !sure, about: s.sales > 0 ? `${money(s.profit)} is ${percent((s.profit / s.sales) * 100)} of the sales` : 'No sales' },
   ];
+  const costs = steps.filter((x) => x.kind === 'less' && x.value); // one cost and what is left: a line says it, bars would only be heavy
   const none = steps.filter((x) => x.kind === 'less' && !x.value).map((x) => (x.id === 'food' ? 'No ingredients are taken off yet' : x.about));
   return (
     <Card pad={S.xl} style={{ gap: S.lg }} testID="answer">
@@ -87,8 +88,8 @@ function Answer({ d, by }) {
         </View>
         {now && by === 'day' && s.fixed > 0 ? <Txt t="small" c="faint" style={{ marginTop: S.xs }}>The whole day of wages and rent is already taken off, so the figure starts below zero and climbs with each sale.</Txt> : null}
       </View>
-      <Steps steps={steps.filter((x) => x.kind !== 'less' || x.value)} hint="Press a bar to see what is in it" />
-      {none.length ? <Txt t="small" c="faint" center>{none.join('. ')}.</Txt> : null}
+      {costs.length > 1 || (loss && costs.length) ? <Steps steps={[steps[0], ...costs, steps[4]]} hint="Press a bar to see what is in it" /> : costs.length && s.sales > 0 ? <><Split order={[steps[4].name, '', '', '']} parts={[{ name: costs[0].name, value: costs[0].value }, { name: steps[4].name, value: s.profit }]} />{costs[0].about ? <Txt t="small" c="faint">{costs[0].name}: {costs[0].about}</Txt> : null}</> : null}
+      {none.length ? <Txt t="small" c="faint" center={costs.length > 1}>{none.join('. ')}.</Txt> : null}
     </Card>
   );
 }

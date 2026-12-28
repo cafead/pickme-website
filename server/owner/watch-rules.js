@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const NP = 345 * 60e3;
 const day = (iso) => new Date(Date.parse(iso) + NP).toISOString().slice(0, 10);
 const clock = (iso) => { const [h, m] = new Date(Date.parse(iso) + NP).toISOString().slice(11, 16).split(':').map(Number); return { m: h * 60 + m, text: `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }; };
-const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+const rs = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return `Rs ${v.toLocaleString('en-IN', Number.isInteger(v) ? {} : { minimumFractionDigits: 2 })}`; };
 const pct = (n) => `${Math.round(n * 10) / 10}%`;
 const money = (n) => Math.round(Number(n) * 100) / 100;
 const hash = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 10);
@@ -133,15 +133,18 @@ function entries({ bills, orders, log, cash, expenses, deposits, handovers, spin
   }
 
   /* ---------- money that was written down and then changed ---------- */
+  // What a correction replaced: the amount, or only the words, the way of paying, the receipt number.
+  const way = (m) => (m === 'cash' ? 'cash' : 'online');
+  const changed = (e, diff, now) => [diff ? `${rs(e.was)} became ${rs(now)}` : '', e.wasWhat ? `it was called "${e.wasWhat}"` : '', e.wasMethod ? `it was paid ${way(e.wasMethod)}` : '', e.wasRef !== undefined ? `the receipt was ${e.wasRef || 'empty'}` : ''].filter(Boolean).join(', ') || `${rs(now)} stayed the same`;
   const edits = (rows, id, noun) => {
     for (const r of rows) {
       const called = r.what ? `${noun} "${r.what}"` : noun; const madeBy = person(r.by, r.name);
-      (r.edits || []).forEach((e, i) => { const now = r.edits[i + 1] ? r.edits[i + 1].was : r.amount; const diff = money(now - e.was); put({ id: `${id}:${r.id}:${i}`, kind: 'money', at: e.at, name: person(e.by === 'Owner' ? 'owner' : e.by), amount: Math.abs(diff), look: Math.abs(diff) >= R.amount, title: `${called} changed`, text: `${rs(e.was)} became ${rs(now)}: ${e.reason}`, why: ['Only an owner login can change it, with a reason. The old amount is kept.'], facts: [['Was', rs(e.was)], ['Now', rs(now)], ['First written by', madeBy], ['Reason written', e.reason]] }); });
+      (r.edits || []).forEach((e, i) => { const next = r.edits.slice(i + 1).find((x) => Boolean(x.got) === Boolean(e.got)); const now = next ? next.was : e.got && r.got ? r.got.amount : r.amount; const diff = money(now - e.was); put({ id: `${id}:${r.id}:${i}`, kind: 'money', at: e.at, name: person(e.by === 'Owner' ? 'owner' : e.by), amount: Math.abs(diff), look: Math.abs(diff) >= R.amount, title: `${called} changed`, text: `${changed(e, diff, now)}: ${e.reason}`, why: ['Only an owner login can change it, with a reason. What was there before is kept.'], facts: [...(diff ? [['Was', rs(e.was)], ['Now', rs(now)]] : [['Amount', rs(now)]]), ...(e.wasWhat ? [['Called before', e.wasWhat]] : []), ...(e.wasMethod ? [['Paid before', way(e.wasMethod)]] : []), ['First written by', madeBy], ['Reason written', e.reason]] }); });
       if (r.void) put({ id: `${id}:${r.id}:void`, kind: 'money', at: r.void.at, name: person(r.void.by === 'Owner' ? 'owner' : r.void.by), amount: r.amount, look: r.amount >= R.amount, title: `${called} removed`, text: `${rs(r.amount)}: ${r.void.reason}`, why: ['Only an owner login can remove it, with a reason. It stays in the list as removed.'], facts: [['Amount', rs(r.amount)], ['First written by', madeBy], ['Reason written', r.void.reason]] });
     }
   };
   edits(expenses, 'expense', 'Expense'); edits(deposits, 'deposit', 'Deposit'); edits(handovers, 'handover', 'Cash handed over');
-  for (const h of handovers) if (h.got && !h.void && !(h.edits || []).length && Math.abs(h.got.amount - h.amount) >= 1) { const diff = money(h.got.amount - h.amount); put({ id: `handgot:${h.id}`, kind: 'cash', at: h.got.at, name: person(h.by, h.name), amount: Math.abs(diff), look: Math.abs(diff) >= R.cash, title: `Cash handed over: ${rs(Math.abs(diff))} ${diff < 0 ? 'less' : 'more'} received`, text: `${rs(h.amount)} written, ${rs(h.got.amount)} received`, why: ['The amount written by the counter and the amount the owner received are not the same.', 'A miscount or a note stuck to another is a common reason.'], facts: [['Written', rs(h.amount)], ['Received', rs(h.got.amount)], ['Received by', h.got.by === 'Owner' ? 'Owner login' : h.got.by]] }); }
+  for (const h of handovers) if (h.got && !h.void && Math.abs(h.got.amount - h.amount) >= 1) { const diff = money(h.got.amount - h.amount); put({ id: `handgot:${h.id}`, kind: 'cash', at: h.got.at, name: person(h.by, h.name), amount: Math.abs(diff), look: Math.abs(diff) >= R.cash, title: `Cash handed over: ${rs(Math.abs(diff))} ${diff < 0 ? 'less' : 'more'} received`, text: `${rs(h.amount)} written, ${rs(h.got.amount)} received`, why: ['The amount written by the counter and the amount the owner received are not the same.', 'A miscount or a note stuck to another is a common reason.'], facts: [['Written', rs(h.amount)], ['Received', rs(h.got.amount)], ['Received by', h.got.by === 'Owner' ? 'Owner login' : h.got.by]] }); }
 
   /* ---------- the drawer ---------- */
   for (const s of cash) {

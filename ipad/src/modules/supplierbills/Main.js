@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { shareFromServer } from '../../core/out';
 import { S } from '../../core/theme';
 import { useLive } from '../../core/live';
-import { today, dayName, plural } from '../../core/format';
+import { today, dayName, dayOf, plural } from '../../core/format';
 import { post } from '../../core/api';
 import { useNav } from '../../nav/context';
 import { act, Btn, Columns, Empty, IconBtn, Level, Load, Pill, Rise, Row, Screen, SearchBox, Section, Seg, Txt, Icons as I } from '../../ui';
@@ -42,7 +42,7 @@ export default function Main({ params, push }) {
   );
 }
 
-const First = ({ onAdd }) => <Section><Empty icon={I.ScanLine} title="No supplier bills yet" text="Photograph a bill and Claude reads the lines and prices. You check them, and the app keeps the prices, so it can tell you when one goes up." action="Add the first bill" onAction={onAdd} /></Section>;
+const First = ({ onAdd }) => <Section><Empty quiet icon={I.ScanLine} title="No supplier bills yet" text="Photograph a bill and Claude reads the lines and prices. You check them, and the app keeps the prices, so it can tell you when one goes up." action="Add the first bill" onAction={onAdd} /></Section>;
 const Drafts = ({ list, onOpen }) => <Section title="To check" note="Not counted anywhere until you save them">{<View>{list.map((b, i) => <BillRow key={b.id} b={b} onPress={() => onOpen(b.id)} last={i === list.length - 1} />)}</View>}</Section>;
 
 function Found({ of, find, onOpen }) {
@@ -88,7 +88,7 @@ function Deleted({ list }) {
   const [open, setOpen] = useState(false);
   return (
     <Section title="Deleted bills" note="Kept for 30 days" action={open ? 'Hide' : `Show ${list.length}`} onAction={() => setOpen(!open)}>
-      {open ? <View>{list.map((b, i) => <Row key={b.id} icon={I.Trash2} title={b.supplier} sub={`${b.no} · ${rp(b.total)} · deleted ${dayName(b.deletedAt.slice(0, 10)).toLowerCase()}`} last={i === list.length - 1} right={<Btn small title="Bring it back" onPress={async () => { if (await act(() => post(`${billPath(b.id)}/restore`), `${b.no} is back`)) refreshAll(b.id); }} />} />)}</View> : null}
+      {open ? <View>{list.map((b, i) => <Row key={b.id} icon={I.Trash2} title={b.supplier} sub={`${b.no} · ${rp(b.total)} · deleted ${dayName(dayOf(b.deletedAt)).toLowerCase()}`} last={i === list.length - 1} right={<Btn small title="Bring it back" onPress={async () => { if (await act(() => post(`${billPath(b.id)}/restore`), `${b.no} is back`)) refreshAll(b.id); }} />} />)}</View> : null}
     </Section>
   );
 }

@@ -4,9 +4,9 @@ import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { get, post } from '../../core/api';
 import { refresh } from '../../core/live';
-import { dayName, dayOf, rs, time } from '../../core/format';
+import { dayName, dayOf, time } from '../../core/format';
 import { act, ask, Btn, Card, Field, Pill, Sheet, Txt, Icons as I } from '../../ui';
-import { ORDERS, PAYS, payLoose, payState, payWhat } from './data';
+import { ORDERS, PAYS, exact, payLoose, payState, payWhat } from './data';
 
 const Fact = ({ name, children }) => <View style={{ flexDirection: 'row', gap: S.lg }}><Txt t="small" c="soft" style={{ width: 130 }}>{name}</Txt><Txt t="small" style={{ flex: 1 }} selectable>{children}</Txt></View>;
 const madeBy = (by) => (!by ? '' : /^customer/.test(by) ? ', by the guest' : /^owner/.test(by) ? ', by you or the other owner' : `, by ${String(by).replace(/^\w+:/, '')}`);
@@ -25,7 +25,7 @@ export default function PaySheet({ pay, onClose, onOrder }) {
   const mark = async () => {
     setTried(true);
     if (!reason.trim()) return;
-    if (!(await ask('Did you see the money in the bank?', `${rs(pay.amount)} for ${payWhat(pay)} is written as paid. ${pay.for === 'order' ? 'The order goes to the cafe as paid. ' : ''}This cannot be taken back.`, 'Yes, mark it paid', { bad: false, no: 'Not sure' }))) return;
+    if (!(await ask('Did you see the money in the bank?', `${exact(pay.amount)} for ${payWhat(pay)} is written as paid. ${pay.for === 'order' ? 'The order goes to the cafe as paid. ' : ''}This cannot be taken back.`, 'Yes, mark it paid', { bad: false, no: 'Not sure' }))) return;
     setBusy(true);
     const r = await act(() => post(`/api/admin/fonepay/${pay.ref}/mark-paid`, { reason: reason.trim() }), 'Marked as paid');
     setBusy(false);
@@ -34,14 +34,14 @@ export default function PaySheet({ pay, onClose, onOrder }) {
   if (by) {
     return (
       <Sheet open onClose={() => setBy(false)} title="Mark it paid by hand" action="Mark paid" onAction={mark} busy={busy}>
-        <Txt c="soft">Only when you have seen {rs(pay.amount)} in the bank yourself and Fonepay did not say so. Your name and the reason stay with the payment.</Txt>
+        <Txt c="soft">Only when you have seen {exact(pay.amount)} in the bank yourself and Fonepay did not say so. Your name and the reason stay with the payment.</Txt>
         <Field label="How do you know it is paid?" value={reason} onChangeText={setReason} maxLength={200} autoFocus placeholder="Seen in the bank app at 2:10 PM" error={tried && !reason.trim() ? 'Write a few words, so it can be understood later.' : ''} testID="mark-reason" />
       </Sheet>
     );
   }
   return (
     <Sheet open onClose={onClose} title="Fonepay payment">
-      <View style={{ gap: S.xs }}><Txt t="head">{payWhat(pay)}</Txt><Txt t="hero">{rs(pay.amount)}</Txt><Pill text={word} tone={tone} /></View>
+      <View style={{ gap: S.xs }}><Txt t="head">{payWhat(pay)}</Txt><Txt t="hero">{exact(pay.amount)}</Txt><Pill text={word} tone={tone} /></View>
       {pay.problem ? <Card style={{ gap: S.xs }}><Txt t="strong" c="bad">What Fonepay said</Txt><Txt t="small">{pay.problem}</Txt></Card> : null}
       {payLoose(pay) ? <Card style={{ gap: S.xs }}><Txt t="strong" c="bad">No bill has this money</Txt><Txt t="small">The guest paid, but the bill was not saved with it. Look in Bills for the table or name, or give the money back.</Txt></Card> : null}
       <Card style={{ gap: S.sm }}>

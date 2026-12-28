@@ -68,7 +68,8 @@ export function bigPriceChanges() {
     return (x.prices || []).flatMap((p, i) => {
       const is = (y.prices || []).find((q) => (q.label || '') === (p.label || '')) || ((y.prices || []).length === x.prices.length ? y.prices[i] : null);
       const a = Number(p.price) || 0; const b = Number(is && is.price) || 0;
-      return !a || a === b || (b && b >= a * 0.6 && b <= a * 1.6) ? [] : [`${[y.name, p.label].filter(Boolean).join(' ')}: ${rs(a)} to ${b ? rs(b) : 'no price'}`];
+      if (!a) return b && b < 30 ? [`${[y.name, p.label].filter(Boolean).join(' ')}: only ${rs(b)}`] : []; // emptied before, and now almost nothing: a digit is missing
+      return a === b || (b && b >= a * 0.6 && b <= a * 1.6) ? [] : [`${[y.name, p.label].filter(Boolean).join(' ')}: ${rs(a)} to ${b ? rs(b) : 'no price'}`];
     });
   });
 }
