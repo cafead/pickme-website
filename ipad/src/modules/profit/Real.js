@@ -81,7 +81,7 @@ function Answer({ d, by }) {
         <Txt t="small" c="soft">{loss ? 'Real loss' : 'Real profit'}{now ? (by === 'day' ? ' today, so far' : ', up to today') : ''}</Txt>
         <Count value={s.profit} format={money} style={[T.hero, { color: loss ? C.bad : C.ink }]} maxFontSizeMultiplier={1.3} testID="profit-figure" />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}>
-          {d.before.sales > 0 ? <><Pill tone={diff >= 0 ? 'ok' : 'bad'} icon={diff >= 0 ? I.TrendingUp : I.TrendingDown} text={`${money(Math.abs(diff))} ${diff >= 0 ? words[0] : words[1]}`} /><Txt t="small" c="soft">than {beside(d, by)} ({money(d.before.profit)}){now && by === 'day' ? ', the whole day' : ''}</Txt></> : <Txt t="small" c="soft">{by === 'day' ? bsLabel(d.from) : plural(d.days, 'day')}</Txt>}
+          {d.before.sales > 0 ? <><Pill tone={diff >= 0 ? 'ok' : 'bad'} icon={diff >= 0 ? I.TrendingUp : I.TrendingDown} text={`${money(Math.abs(diff))} ${diff >= 0 ? words[0] : words[1]}`} /><Txt t="small" c="soft" style={{ flexShrink: 1 }}>than {beside(d, by)} ({money(d.before.profit)}){now && by === 'day' ? ', the whole day' : ''}</Txt></> : <Txt t="small" c="soft">{by === 'day' ? bsLabel(d.from) : plural(d.days, 'day')}</Txt>}
         </View>
         {now && by === 'day' && s.fixed > 0 ? <Txt t="small" c="faint" style={{ marginTop: S.xs }}>The whole day of wages and rent is already taken off, so the figure starts below zero and climbs with each sale.</Txt> : null}
       </View>
