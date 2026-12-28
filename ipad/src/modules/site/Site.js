@@ -33,7 +33,7 @@ function Bar({ draft, see = '/', title = 'See the website' }) {
     <>
       <IconBtn icon={I.Undo2} label="Undo" disabled={!draft.canUndo} onPress={undo} testID="undo" />
       <IconBtn icon={I.Redo2} label="Redo" disabled={!draft.canRedo} onPress={redo} testID="redo" />
-      {see === false ? null : width < 700 ? <IconBtn icon={I.ExternalLink} label="See it on the website" onPress={() => seeSite(see)} testID="see" /> : <Btn icon={I.ExternalLink} title={title} label="See it on the website" onPress={() => seeSite(see)} />}
+      {see === false ? (width < 700 ? <View style={{ width: 44 }} /> : null) : width < 700 ? <IconBtn icon={I.ExternalLink} label="See it on the website" onPress={() => seeSite(see)} testID="see" /> : <Btn icon={I.ExternalLink} title={title} label="See it on the website" onPress={() => seeSite(see)} />}
       <Btn kind="main" icon={I.Save} title="Save" onPress={go} busy={draft.saving} disabled={!draft.dirty} testID="save" />
     </>
   );

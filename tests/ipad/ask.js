@@ -87,6 +87,11 @@ const menuItem = async (w) => (await call('GET', '/api/content')).d.menu.categor
   c = await asks('Make the cappuccino 180'); [k] = c.last.cards;
   const site = (await call('GET', '/api/content')).d; site.menu.categories.flatMap((g) => g.items).find((i) => i.id === cap.id).prices[0].price = 199; delete site.soldOut; await call('PUT', '/api/admin/content', site);
   let r = await press(c, k, 'yes'); ok('changed since: nothing is overwritten', r.s === 409 && /changed since/.test(r.d.error) && (await now()) === 199, r);
+  // done, and then changed by hand: it is left as it is, and the button goes
+  c = await asks('Make the cappuccino 180'); [k] = c.last.cards; await press(c, k, 'yes'); const by = (await call('GET', '/api/content')).d;
+  by.menu.categories.flatMap((g) => g.items).find((i) => i.id === cap.id).prices[0].price = 199; delete by.soldOut; await call('PUT', '/api/admin/content', by);
+  const could = (await call('GET', `${A}/chats/${c.id}`)).d.msgs.at(-1).cards[0].canUndo; r = await press(c, k, 'undo');
+  ok('changed again since: no undo, and no button for it', could && r.s >= 400 && (await now()) === 199 && (await call('GET', `${A}/chats/${c.id}`)).d.msgs.at(-1).cards[0].canUndo === false, { could, r });
 
   // the other changes: yes, look, undo, look
   const both = async (text, look, after, before, n = 0) => {
