@@ -20,6 +20,8 @@ const { v2From, names = {} } = (() => { try { return require('../staff/version.j
 const vlabel = (b) => names[String(Number(b))] || (Number(b) >= v2From ? `2.${Number(b) - v2From}` : `1.${b}`);
 
 const { ringStart } = require('./ringtime');
+const PAID = require('./paid');
+
 module.exports = function team(x) {
   const { app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, notify, DELIV, NP_OFFSET } = x;
   const state = new Store('team.json', { leave: {}, latest: null });
@@ -324,16 +326,19 @@ module.exports = function team(x) {
   // cash order is closed only when the counter takes the rider's cash (`payment.cashReceived`, `closedAt`).
   async function takeCash(o, req) {
     delete o.payment.cashHeld;
-    o.payment.cashReceived = { at: now(), by: who(req), name: firstName(req) };
+    o.payment.cashReceived = { at: now(), by: who(req), name: firstName(req), amount: o.payment.collected && !o.payment.collected.atCounter && o.payment.collected.amount > 0 ? o.payment.collected.amount : o.total };
     o.closedAt = now();
     logLine(o, who(req), `Cash received from the driver: Rs. ${o.total} (order closed)`);
     if (x.onCashReceived) await x.onCashReceived(o, who(req)); // version 17: cash-on-delivery points are earned now
     audit(who(req), 'driver-cash-received', o.id);
   }
+  // Somebody did this step a moment before: say so (it was "not found", which helps nobody).
+  const already = (res, o, text) => (o ? res.status(409).json({ error: text, code: 'moved' }) : res.sendStatus(404));
+  const byWhom = (v) => (v && v.name) || 'Somebody';
   app.post('/api/desk/orders/:id/cash-received', deskGuard, async (req, res) => {
     const list = orders.get();
     const o = list.find((y) => y.id === req.params.id);
-    if (!o || !o.payment || !o.payment.cashHeld) return res.sendStatus(404);
+    if (!o || !o.payment || !o.payment.cashHeld) return already(res, o, o && o.payment && o.payment.cashReceived ? `${byWhom(o.payment.cashReceived)} has already taken this cash.` : 'No cash is waiting for this order.');
     await takeCash(o, req);
     await orders.set(orders.get());
     res.json(o);
@@ -354,7 +359,7 @@ module.exports = function team(x) {
   app.post('/api/desk/orders/:id/qr-seen', deskGuard, async (req, res) => {
     const list = orders.get();
     const o = list.find((y) => y.id === req.params.id);
-    if (!o || !o.payment || !o.payment.toCheck) return res.sendStatus(404);
+    if (!o || !o.payment || !o.payment.toCheck) return already(res, o, o && o.payment && o.payment.checked ? `${byWhom(o.payment.checked)} has already seen this payment.` : 'No payment of this order waits to be checked.');
     delete o.payment.toCheck;
     o.payment.checked = { at: now(), by: who(req), name: firstName(req) };
     logLine(o, who(req), `Door payment seen in the statement (${o.payment.collected ? o.payment.collected.method : 'QR'})`);
@@ -366,7 +371,7 @@ module.exports = function team(x) {
   app.post('/api/desk/orders/:id/refund', deskGuard, json, async (req, res) => {
     const list = orders.get();
     const o = list.find((y) => y.id === req.params.id);
-    if (!o || !o.refund || !o.refund.need) return res.sendStatus(404);
+    if (!o || !o.refund || !o.refund.need) return already(res, o, o && o.refund && o.refund.how ? `${byWhom(o.refund)} has already done this: ${o.refund.how === 'credit' ? 'kept as Pick Me points' : 'the money was given back'}.` : 'This order needs no refund.');
     const how = req.body.how === 'credit' ? 'credit' : req.body.how === 'refunded' ? 'refunded' : '';
     if (!how) return bad(res, 'Choose Refunded or Kept as points.');
     if (how === 'credit') {
@@ -374,8 +379,11 @@ module.exports = function team(x) {
       const why = await x.onCredit(o, who(req));
       if (why) return bad(res, why);
     }
-    o.refund = Object.assign({}, o.refund, { need: false, how, doneAt: now(), by: who(req), name: firstName(req) });
-    logLine(o, who(req), how === 'credit' ? `Rs. ${o.refund.amount} kept as ${o.refund.amount} Pick Me points` : `Rs. ${o.refund.amount} given back`);
+    // Given back in cash or online: the page asks; an older page means the way it was paid. Its bill is cancelled with it.
+    const way = how === 'refunded' ? (['cash', 'online'].includes(req.body.way) ? req.body.way : PAID.way(o) === 'cash' ? 'cash' : PAID.way(o) ? 'online' : '') : '';
+    const bill = how === 'refunded' && x.onRefunded ? await x.onRefunded(o, way, req) : '';
+    o.refund = Object.assign({}, o.refund, { ...(way ? { way } : {}), ...(bill ? { bill } : {}), need: false, how, doneAt: now(), by: who(req), name: firstName(req) });
+    logLine(o, who(req), how === 'credit' ? `Rs. ${o.refund.amount} kept as ${o.refund.amount} Pick Me points` : `Rs. ${o.refund.amount} given back${way ? ` (${way === 'cash' ? 'cash' : 'online'})` : ''}`);
     await orders.set(orders.get());
     audit(who(req), `refund-${how}`, o.id);
     res.json(o);

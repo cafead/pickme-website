@@ -10,6 +10,7 @@
  * Files: bills.json { next, bills[] }, bill-setup.json { header, footer, payments[], items[] }.
  */
 const crypto = require('crypto');
+const PAID = require('./paid');
 
 module.exports = function billing(x) {
   const { app, Store, json, str, bad, content, orders, audit, desk, admin, who, NP_OFFSET, ownerOk, isOwner, loyalty } = x;
@@ -358,6 +359,76 @@ module.exports = function billing(x) {
     audit(by, 'bill-paid', `${bill.no} ${bill.payment}`);
     return bill;
   }
+  // Money that goes back to the customer: `back` is 'cash' (out of the drawer), 'online' or 'no' (the bill was wrong, not the sale).
+  // One place for the owner's "Cancel the bill" and for the refund of a cancelled order. The order gets free for a new bill.
+  async function cancelBill(b, { reason, back, req, at }) {
+    const when = at || new Date().toISOString();
+    const o = b.orderId ? orders.get().find((v) => v.id === b.orderId && v.billNo === b.no) : null;
+    const wasPaid = !b.unpaid;
+    const got = o && o.payment && o.payment.collected;
+    // An online order that was paid stays paid unless somebody says that the money went back (old pages do not ask).
+    const how = !wasPaid ? '' : back || (o && o.paid ? 'no' : '');
+    b.cancelled = { at: when, by: who(req), reason, ...(how ? { back: { how, amount: b.total, ...(got && got.method === 'cash' && !got.atCounter ? { rider: true } : {}) } } : {}) };
+    if (o) {
+      const log = (what) => (o.log = o.log || []).push({ at: when, by: who(req), what });
+      const price = () => { if (o.billed && o.billed.no === b.no) { o.total = o.billed.was; delete o.billed; } };
+      delete o.billNo;
+      if (!o.paid) { price(); log(`Bill ${b.no} cancelled`); } else if (how === 'no') {
+        // Still paid: the next bill gets the same way and time of paying.
+        if (!PAID.way(o)) o.payment = Object.assign({}, o.payment, { collected: { method: wayOf(b.payment), amount: b.total, at: b.paidAt || b.at, by: b.paidBy || b.by, atCounter: true } });
+        log(`Bill ${b.no} cancelled, the order stays paid`);
+      } else if (o.status === 'cancelled') {
+        o.refund = Object.assign({ amount: b.total, why: reason, at: when }, o.refund, { need: false, how: 'refunded', way: how, bill: b.no, doneAt: when, by: who(req), name: nameOf(req) });
+        log(`Bill ${b.no} cancelled, the money went back (${how === 'cash' ? 'cash' : 'online'})`);
+      } else {
+        price();
+        o.paid = false; delete o.paidAt;
+        o.back = { no: b.no, amount: b.total, how, at: when, by: who(req) };
+        if (got && got.atCounter) delete o.payment.collected;
+        if (o.payment && ['esewa', 'fonepay'].includes(o.payment.method)) o.payment = Object.assign({}, o.payment, { method: 'later' }); // paid anew, at the cafe
+        if (o.payment) delete o.payment.toCheck;
+        log(`Bill ${b.no} cancelled, Rs. ${b.total} given back (${how === 'cash' ? 'cash' : 'online'}). The order is not paid now`);
+        if (x.onMoneyBack) await x.onMoneyBack(o, who(req));
+      }
+      await orders.set(orders.get());
+    }
+    await book.set(book.get());
+  }
+  const wayOf = (payment) => (['cash', 'esewa'].find((v) => String(payment || '').toLowerCase().includes(v)) || (/fone/i.test(payment || '') ? 'fonepay' : String(payment || '').toLowerCase()));
+  // The order is paid (again): what was given back before no longer matters, and the way it was paid is kept with it.
+  async function paidNow(o, bill, by) {
+    o.paid = true;
+    o.payment = Object.assign({}, o.payment, { collected: { method: wayOf(bill.payment), amount: bill.total, at: bill.paidAt || bill.at, by, atCounter: true } });
+    if (o.back) { delete o.back; if (x.onPaidAgain) await x.onPaidAgain(o, by); }
+  }
+  // "The money was given back" for a cancelled order: its paid bill goes with it (server/team.js). Gives the bill's number.
+  async function refundForOrder(o, how, req) {
+    const b = paidBillOf(o);
+    if (!b) return '';
+    await cancelBill(b, { reason: 'Order cancelled, money given back', back: how || (wayOf(b.payment) === 'cash' ? 'cash' : 'online'), req });
+    await afterCancel(b, req);
+    return b.no;
+  }
+  async function afterCancel(b, req) {
+    audit(who(req), 'bill-cancelled', `${b.no} ${b.cancelled.reason}`);
+    if (x.deskLog) await x.deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Bill ${b.no} cancelled: ${b.cancelled.reason}`, amount: b.total });
+    // Points go back the way they came.
+    if (b.points && b.points.used) await loyalty.add(b.points.phone, b.points.used, 'refund', { by: who(req), note: `Bill ${b.no} cancelled` });
+    if (b.points && b.points.earned) await loyalty.add(b.points.phone, -b.points.earned, 'reverse', { by: who(req), note: `Bill ${b.no} cancelled` });
+  }
+  // An order that is cancelled takes its waiting bill with it: nobody can pay it any more.
+  async function orderCancelled(o, by) {
+    const b = o && o.billNo ? book.get().bills.find((v) => v.no === o.billNo && v.unpaid && !v.cancelled) : null;
+    if (!b) return;
+    const at = new Date().toISOString();
+    b.cancelled = { at, by, reason: 'The order was cancelled' };
+    delete o.billNo;
+    if (o.billed && o.billed.no === b.no) { o.total = o.billed.was; delete o.billed; }
+    (o.log = o.log || []).push({ at, by, what: `Bill ${b.no} cancelled with the order` });
+    if (b.points && b.points.used) await loyalty.add(b.points.phone, b.points.used, 'refund', { by, note: `Bill ${b.no} cancelled` });
+    await book.set(book.get());
+    audit(by, 'bill-cancelled', `${b.no} with its order`);
+  }
   const paidBillOf = (o) => (o && o.billNo ? book.get().bills.find((v) => v.no === o.billNo && !v.unpaid && !v.cancelled) : null);
   async function reopenForOrder(o, by) {
     const bill = paidBillOf(o);
@@ -394,8 +465,7 @@ module.exports = function billing(x) {
       const list = orders.get();
       const o = list.find((v) => v.id === bill.orderId);
       if (o && !o.paid) {
-        o.paid = true;
-        o.payment = Object.assign({}, o.payment, { collected: { method: /cash/i.test(payment) ? 'cash' : payment.toLowerCase(), amount: bill.total, at: bill.paidAt, by: who(req), atCounter: true } });
+        await paidNow(o, bill, who(req));
         (o.log = o.log || []).push({ at: bill.paidAt, by: who(req), what: `Paid at the counter (${payment}), bill ${bill.no}` });
         await orders.set(orders.get());
       }
@@ -485,10 +555,10 @@ module.exports = function billing(x) {
     if (!lines.length) return bad(res, 'Add at least one item to the bill.');
     if (lines.some((l) => !Number.isFinite(l.price) || l.price < 0 || l.price > 1e6 || !(l.qty >= 1 && l.qty <= 999))) return bad(res, 'One of the lines has a wrong price or quantity.');
     const subtotal = money(lines.reduce((n, l) => n + l.price * l.qty, 0));
-    const dKind = b.discount && b.discount.kind === 'percent' ? 'percent' : 'amount';
-    const dValue = Math.max(0, Number(b.discount && b.discount.value) || 0);
+    let dKind = b.discount && b.discount.kind === 'percent' ? 'percent' : 'amount';
+    let dValue = Math.max(0, Number(b.discount && b.discount.value) || 0);
     if (dKind === 'percent' && dValue > 100) return bad(res, 'A discount cannot be more than 100%.');
-    const dAmount = Math.min(subtotal, money(dKind === 'percent' ? subtotal * dValue / 100 : dValue));
+    let dAmount = Math.min(subtotal, money(dKind === 'percent' ? subtotal * dValue / 100 : dValue));
     // Staff may give a discount up to the limit; a bigger one needs the owner (logged in, or the owner's password).
     const cap = Number(SETUP().maxDiscount);
     // Santa's wheel (15 Dec 2026, owner: "staff will have option to enter discount up to 50%"): the % the customer's
@@ -496,7 +566,10 @@ module.exports = function billing(x) {
     // does not count against the staff limit either.
     const wheelPct = wheelOn() && b.discount && b.discount.wheel === true && dKind === 'percent' && [5, 10, 50].includes(dValue) ? dValue : 0;
     const ownO = str(b.orderId, 40) ? orders.get().find((v) => v.id === str(b.orderId, 40)) : null;
-    const own = ownO && ownO.wheel ? Number(ownO.wheel.amount) || 0 : 0;
+    let own = ownO && ownO.wheel ? Number(ownO.wheel.amount) || 0 : 0;
+    // A new bill for a paid order whose first bill (with a discount) was cancelled: it says what was really paid.
+    let kept = 0;
+    if (ownO && ownO.paid && !ownO.billNo && ownO.billed && money(subtotal - dAmount - ownO.total) >= 0.01) { kept = money(subtotal - dAmount - ownO.total); dKind = 'amount'; dAmount = money(dAmount + kept); dValue = dAmount; own += kept; }
     const share = subtotal > 0 ? Math.max(0, dAmount - own) / subtotal * 100 : 0;
     if (!wheelPct && share > cap + 1e-9 && !isOwner(req)) {
       // The owner said yes from her phone (version 1.5): an approval for at least this share, used once.
@@ -540,7 +613,9 @@ module.exports = function billing(x) {
       if (same) return res.json(same); // a retry of the bill just made
       return res.status(409).json({ error: `This order already has bill ${po0.billNo}.`, billNo: po0.billNo });
     }
-    const paidHow = (o) => { const m = String((o.payment && ((o.payment.collected && o.payment.collected.method) || o.payment.method)) || '').toLowerCase(); return payments.find((v) => v.toLowerCase().includes(m === 'fonepay' ? 'fone' : m || '~')) || LABEL[m] || 'Online'; };
+    // Never "Online" by a guess: when nobody wrote down how it was paid, the page asks and sends it, and an old page gets cash.
+    const how0 = paidOrder ? PAID.way(paidOrder) : '';
+    const paidHow = () => (how0 ? PAID.label(how0, payments) : payments.includes(b.payment) ? b.payment : payments.find((v) => /cash/i.test(v)) || 'Cash');
     // Version 18: how it was paid is always chosen (cash stays in the drawer, online money goes to the bank).
     if (!b.payLater && !paidOrder && !payments.includes(b.payment)) return bad(res, 'Choose how it was paid: cash or one of the online ways.');
     const payment = payments.includes(b.payment) ? b.payment : payments[0];
@@ -595,9 +670,9 @@ module.exports = function billing(x) {
     const earn = L && phone && !orderId ? Math.floor((total - fee) * Number(L.percent) / 100 / (Number(L.rupeesPerPoint) || 1)) : 0;
     const bill = {
       id: 'bl_' + crypto.randomBytes(6).toString('hex'), ref, n: all.next, no: billNo(all.next), at: new Date().toISOString(), by: who(req), byName: nameOf(req),
-      lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: wheelPct ? `Santa's wheel ${wheelPct}%` : str(b.discount && b.discount.reason, 80), ...(wheelPct ? { wheel: wheelPct } : {}) }, total,
-      payment: later ? 'Pay later' : paidOrder ? paidHow(paidOrder) : fpPaid ? (payments.find((v) => /fone/i.test(v)) || 'Fonepay') : payment, received: later || paidOrder ? 0 : received, change: !later && !paidOrder && received > total ? money(received - total) : 0,
-      ...(paidOrder ? { paidAt: (paidOrder.payment && (paidOrder.payment.paidAt || paidOrder.payment.at || (paidOrder.payment.collected && paidOrder.payment.collected.at))) || paidOrder.paidAt || paidOrder.createdAt, paidVia: paidOrder.payment && paidOrder.payment.collected && paidOrder.payment.collected.driverId ? 'rider' : 'online' } : {}),
+      lines, subtotal, discount: { kind: dKind, value: dValue, amount: dAmount, reason: wheelPct ? `Santa's wheel ${wheelPct}%` : str(b.discount && b.discount.reason, 80) || (kept ? 'Discount on the first bill' : ''), ...(wheelPct ? { wheel: wheelPct } : {}) }, total,
+      payment: later ? 'Pay later' : paidOrder ? paidHow() : fpPaid ? (payments.find((v) => /fone/i.test(v)) || 'Fonepay') : payment, received: later || paidOrder ? 0 : received, change: !later && !paidOrder && received > total ? money(received - total) : 0,
+      ...(paidOrder ? { paidAt: PAID.paidAt(paidOrder), paidVia: paidOrder.payment && paidOrder.payment.collected && paidOrder.payment.collected.driverId ? 'rider' : how0 && how0 !== 'cash' && !(paidOrder.payment.collected || {}).atCounter ? 'online' : 'counter' } : {}),
       ...(later ? { unpaid: true, payWhen: later } : {}),
       ...(tabId && later === 'counter' && !orderId ? { tabId } : {}),
       ...(replaced ? { replaces: replaced.no } : {}),
@@ -636,8 +711,11 @@ module.exports = function billing(x) {
       // A discount given on its bill: the order asks for the same money, so the rider, the counter and the customer see one sum.
       if (o && !o.paid && o.total !== bill.total) { o.billed = { no: bill.no, was: o.total }; o.total = bill.total; }
       if (o && later) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed, to be paid ${later === 'delivery' ? 'at the door' : 'at pickup'}` }); await orders.set(orders.get()); }
-      else if (o && o.paid && !o.billNo) { o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} printed (already paid)` }); await orders.set(orders.get()); }
-      else if (o && !o.paid) { o.paid = true; o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), text: `Bill ${bill.no} made, marked paid` }); await orders.set(orders.get()); }
+      else if (o && o.paid && !o.billNo) {
+        o.billNo = bill.no; if (o.billed) o.billed.no = bill.no;
+        if (!how0) await paidNow(o, bill, who(req)); // now it is written down
+        (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} printed (already paid)` }); await orders.set(orders.get()); }
+      else if (o && !o.paid) { await paidNow(o, bill, who(req)); o.billNo = bill.no; (o.log = o.log || []).push({ at: bill.at, by: who(req), what: `Bill ${bill.no} made, marked paid` }); await orders.set(orders.get()); }
     }
     if (x.onBill) Promise.resolve(x.onBill(bill)).catch(() => {}); // version 16: the Google review ask after a visit
     res.json(bill);
@@ -650,25 +728,14 @@ module.exports = function billing(x) {
     const reason = str(req.body && req.body.reason, 120);
     if (!reason) return bad(res, 'Write why this bill is cancelled.');
     if (!b.cancelled) {
-      b.cancelled = { at: new Date().toISOString(), by: who(req), reason }; await book.set(all); audit('owner', 'bill-cancelled', `${b.no} ${reason}`);
-      if (x.deskLog) await x.deskLog({ kind: 'cancel', by: who(req), name: nameOf(req), text: `Bill ${b.no} cancelled: ${reason}`, amount: b.total });
-      // Points go back the way they came.
-      if (b.points && b.points.used) await loyalty.add(b.points.phone, b.points.used, 'refund', { by: 'owner', note: `Bill ${b.no} cancelled` });
-      if (b.points && b.points.earned) await loyalty.add(b.points.phone, -b.points.earned, 'reverse', { by: 'owner', note: `Bill ${b.no} cancelled` });
+      const back = ['cash', 'online', 'no'].includes(req.body.back) ? req.body.back : '';
+      const waited = b.unpaid;
+      await cancelBill(b, { reason, back, req });
+      await afterCancel(b, req);
       // A cafe order waiting with this bill becomes a plain open order again.
       if (b.tabId) { const tl = tabs.get(); const t = tl.find((v) => v.id === b.tabId && v.bill && v.bill.id === b.id); if (t) { delete t.bill; await tabs.set(tl); } }
       // That order is billed again, so what was counted for this bill goes back first.
-      if (b.unpaid && !b.orderId) await returnStock(b.lines);
-      // An online order that is not paid can get another bill, at its own price again.
-      if (b.orderId) {
-        const list = orders.get(); const o = list.find((v) => v.id === b.orderId && v.billNo === b.no && !v.paid);
-        if (o) {
-          delete o.billNo;
-          if (o.billed && o.billed.no === b.no) { o.total = o.billed.was; delete o.billed; }
-          (o.log = o.log || []).push({ at: b.cancelled.at, by: who(req), what: `Bill ${b.no} cancelled` });
-          await orders.set(orders.get());
-        }
-      }
+      if (waited && !b.orderId) await returnStock(b.lines);
     }
     res.json(b);
   });
@@ -718,5 +785,5 @@ module.exports = function billing(x) {
     for (const [a, b] of list) if (stock[a] !== undefined) { if (stock[b] === undefined) stock[b] = stock[a]; delete stock[a]; n += 1; }
     if (n) await setup.set({ ...s, stock });
   }
-  return { renameKeys, feeOfBill, settleForOrder, paidBillOf, reopenForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
+  return { refundForOrder, orderCancelled, renameKeys, feeOfBill, settleForOrder, paidBillOf, reopenForOrder, payDay, counts, addToBackup, restoreFromBackup, stockZero, stockOutIds, takeStock, returnStock, tabs, book, setup, SETUP, day, money };
 };

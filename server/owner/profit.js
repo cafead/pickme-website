@@ -15,6 +15,7 @@
  * Other parts (a supplier's bill with a new price) use app.locals.ownerProfit = { ingredients(), setPrice(id, price, unit, from) }.
  */
 const crypto = require('crypto');
+const PAID = require('../paid');
 const fs = require('fs');
 const path = require('path');
 const M = require('./profit-sums');
@@ -71,7 +72,7 @@ module.exports = function profit(x) {
     const good = BILLS.book.get().bills.filter((b) => BILLS.counts(b));
     const billed = new Set(good.map((b) => b.orderId).filter(Boolean));
     for (const b of good) add(BILLS.payDay(b), () => ({ total: Number(b.total) || 0, fee: BILLS.feeOfBill(b), lines: (b.lines || []).filter((l) => l.name !== 'Delivery charge').map(line) }));
-    for (const o of orders.get()) if (o.status !== 'cancelled' && !billed.has(o.id)) add(dayOf(o.createdAt), () => ({ total: Number(o.total) || 0, fee: Number(o.deliveryFee) || 0, lines: (o.lines || []).map(line) }));
+    for (const o of orders.get()) if (PAID.sold(o) && !billed.has(o.id)) add(dayOf(PAID.saleAt(o)), () => ({ total: Number(o.total) || 0, fee: Number(o.deliveryFee) || 0, lines: (o.lines || []).map(line) }));
     return { days, first };
   }
   const ingMap = () => new Map(store.get().ingredients.map((i) => [i.id, i]));

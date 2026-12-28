@@ -22,6 +22,7 @@
  * the amount, the owner confirms "Received" on her phone; it leaves the drawer like a deposit.
  */
 const crypto = require('crypto');
+const PAID = require('./paid');
 const fs = require('fs');
 const path = require('path');
 
@@ -129,26 +130,48 @@ module.exports = function cafe(x) {
 
   /* ---------- the cash drawer ---------- */
   const isCash = (p) => /cash/i.test(p || '');
+  // Cash the rider was paid at the door comes into the drawer when he hands it over (`drivers`), not with its bill.
+  const byRider = (b) => { if (b.cancelled && b.cancelled.back) return Boolean(b.cancelled.back.rider); const o = b.orderId && orders.get().find((v) => v.id === b.orderId); const c = o && o.payment && o.payment.collected; return Boolean(c && c.method === 'cash' && !c.atCounter); };
+  // Cash from guests between two moments, and the cash that went back to them. A bill paid and given back in the same time is
+  // simply not there; one that was paid earlier (or online, or to the rider) and given back in cash is money out.
+  function guestCash(from, end) {
+    const inside = (at) => Boolean(at) && ms(at) >= from && ms(at) <= end;
+    let sales = 0; let given = 0;
+    for (const b of BILLS.book.get().bills) {
+      if (b.unpaid) continue;
+      const came = isCash(b.payment) && inside(b.paidAt || b.at) && !byRider(b);
+      const c = b.cancelled; const how = c && c.back ? c.back.how : '';
+      if (!c || how === 'online') { if (came) sales += b.total; } else if (how === 'cash') { if (inside(c.at)) { if (!came) given += b.total; } else if (came && ms(c.at) > end) sales += b.total; }
+    }
+    for (const o of orders.get()) {
+      // Paid in cash at the counter, and its bill was cancelled because only the bill was wrong.
+      const c = o.payment && o.payment.collected;
+      if (o.paid && !o.billNo && c && c.method === 'cash' && c.atCounter && !(o.refund && o.refund.bill) && inside(c.at)) sales += c.amount || o.total;
+      // A cancelled order without a bill, given back in cash. Nobody wrote down how it was paid = its cash was never counted in.
+      const r = o.refund;
+      if (r && !r.need && r.how === 'refunded' && r.way === 'cash' && !r.bill && PAID.way(o) && inside(r.doneAt)) given += r.amount;
+    }
+    return { sales, given };
+  }
+  // Cash bills of a day that were paid while no drawer was open: they are in no drawer's figure.
+  function outsideDrawer(d) {
+    const open = cash.get().sessions.map((s) => [ms(s.openedAt), s.closedAt ? ms(s.closedAt) : Date.now()]);
+    return money(BILLS.book.get().bills.filter((b) => BILLS.counts(b) && isCash(b.payment) && BILLS.payDay(b) === d && !byRider(b) && !open.some(([a, z]) => ms(b.paidAt || b.at) >= a && ms(b.paidAt || b.at) <= z)).reduce((n, b) => n + b.total, 0));
+  }
   function expected(s, until) {
     const end = until ? ms(until) : Date.now();
     const from = ms(s.openedAt);
-    let sales = 0; let drivers = 0;
-    for (const b of BILLS.book.get().bills) {
-      const paidAt = ms(b.paidAt || b.at); // version 17: a pay-later bill counts when it is paid
-      if (b.cancelled || b.unpaid || !isCash(b.payment) || paidAt < from || paidAt > end) continue;
-      // A bill made for an order the driver was paid for in cash is counted when the driver hands the cash over.
-      if (b.orderId) { const o = orders.get().find((v) => v.id === b.orderId); if (o && o.payment && o.payment.collected && o.payment.collected.method === 'cash' && !o.payment.collected.atCounter) continue; }
-      sales += b.total;
-    }
-    for (const o of orders.get()) { const r = o.payment && o.payment.cashReceived; if (r && ms(r.at) >= from && ms(r.at) <= end) drivers += o.total; }
+    const { sales, given } = guestCash(from, end); let drivers = 0;
+    for (const o of orders.get()) { const r = o.payment && o.payment.cashReceived; if (r && ms(r.at) >= from && ms(r.at) <= end) drivers += r.amount === undefined ? o.total : r.amount; }
     // Version 19: an expense paid in cash comes out of the drawer, like "cash taken out" (the older way, kept for old pages).
     const spent = expenses.get().rows.filter((r) => !r.void && r.method === 'cash' && ms(r.at) >= from && ms(r.at) <= end).reduce((n, r) => n + r.amount, 0);
-    const out = (s.payouts || []).reduce((n, p) => n + p.amount, 0) + spent;
+    // Money given back to customers out of the drawer is in `out` too, so that every older page adds up; `given` says how much.
+    const out = (s.payouts || []).reduce((n, p) => n + p.amount, 0) + spent + given;
     // Version 18: cash handed to the community bank's collector leaves the drawer too.
     const deposit = deposits.get().rows.filter((r) => !r.void && ms(r.at) >= from && ms(r.at) <= end).reduce((n, r) => n + r.amount, 0);
     // Version 20: so does cash handed to the owner while the drawer is open.
     const handed = handovers.get().rows.filter((r) => !r.void && ms(r.at) >= from && ms(r.at) <= end).reduce((n, r) => n + r.amount, 0);
-    return { sales: money(sales), drivers: money(drivers), out: money(out), deposit: money(deposit), handed: money(handed), expected: money(s.float + sales + drivers - out - deposit - handed) };
+    return { sales: money(sales), drivers: money(drivers), out: money(out), given: money(given), deposit: money(deposit), handed: money(handed), expected: money(s.float + sales + drivers - out - deposit - handed) };
   }
   // What last night's count left in the cafe (less anything deposited after it): the next morning's cash should be this.
   function carry() {
@@ -156,14 +179,15 @@ module.exports = function cafe(x) {
     if (!last) return null;
     const after = deposits.get().rows.filter((r) => !r.void && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0)
       + expenses.get().rows.filter((r) => !r.void && r.method === 'cash' && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0)
-      + handovers.get().rows.filter((r) => !r.void && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0); // handed to the owner after the count
+      + handovers.get().rows.filter((r) => !r.void && ms(r.at) > ms(last.closedAt)).reduce((n, r) => n + r.amount, 0) // handed to the owner after the count
+      + guestCash(ms(last.closedAt) + 1, Date.now()).given; // given back to a customer after the count
     return { expected: money(last.counted - after), at: last.closedAt, by: last.closedBy };
   }
   const openSession = () => cash.get().sessions.find((s) => !s.closedAt) || null;
   const view = (s) => (s ? Object.assign({}, s, s.closedAt ? {} : expected(s)) : null);
   app.get('/api/desk/cash', desk, (req, res) => {
     const all = cash.get().sessions;
-    res.json({ open: view(openSession()), last: all.filter((s) => s.closedAt).slice(-60).reverse(), carry: openSession() ? null : carry() });
+    res.json({ open: view(openSession()), last: all.filter((s) => s.closedAt).slice(-60).reverse(), carry: openSession() ? null : carry(), outside: outsideDrawer(day(now())) });
   });
   app.post('/api/desk/cash/open', desk, json, async (req, res) => {
     const float = money(req.body && req.body.float);
@@ -327,21 +351,23 @@ module.exports = function cafe(x) {
   });
 
   /* ---------- money that never touches the drawer: paid online, it goes straight to the bank ---------- */
-  const LABEL = { esewa: 'eSewa', fonepay: 'Fonepay' };
   function onlineOf(d) {
-    const by = {};
-    const add = (name, amount) => { const k = LABEL[String(name).toLowerCase()] || name; by[k] = by[k] || { payment: k, total: 0, count: 0 }; by[k].total = money(by[k].total + amount); by[k].count += 1; };
-    for (const b of BILLS.book.get().bills) if (BILLS.counts(b) && BILLS.payDay(b) === d && !isCash(b.payment)) add(b.payment, b.total);
+    const by = {}; const kinds = BILLS.SETUP().payments; const bills = BILLS.book.get().bills;
+    const add = (name, amount) => { const k = { esewa: 'eSewa', fonepay: 'Fonepay' }[String(name).toLowerCase()] || name; by[k] = by[k] || { payment: k, total: 0, count: 0 }; by[k].total = money(by[k].total + amount); by[k].count += 1; };
+    // Paid online and given back in cash: the money did reach the bank, and the drawer has less.
+    const inBank = (b) => BILLS.counts(b) || Boolean(b.cancelled && !b.unpaid && b.cancelled.back && b.cancelled.back.how === 'cash');
+    for (const b of bills) if (inBank(b) && BILLS.payDay(b) === d && !isCash(b.payment)) add(b.payment, b.total);
     // Website and app orders paid online that never got a counter bill.
+    const billed = new Set(bills.filter((b) => inBank(b) && b.orderId).map((b) => b.orderId));
     for (const o of orders.get()) {
-      if (!o.paid || o.billNo || o.status === 'cancelled') continue;
-      const p = o.payment || {};
-      const m = ['esewa', 'fonepay'].includes(p.method) ? p.method : p.collected && ['esewa', 'fonepay'].includes(p.collected.method) ? p.collected.method : '';
-      const at = (p.collected && p.collected.at) || o.updatedAt || o.createdAt;
-      if (m && day(at) === d) add(m, o.total);
+      if (!o.paid || billed.has(o.id) || (o.refund && o.refund.how === 'refunded' && o.refund.way !== 'cash')) continue;
+      const m = PAID.way(o);
+      if (m && m !== 'cash' && day(PAID.paidAt(o)) === d) add(PAID.label(m, kinds), o.total);
     }
+    // The tick covers the money that was there when it was made: when more came in later, only that part was seen.
     const seen = bankSeen.get();
-    return Object.values(by).map((r) => Object.assign(r, { seen: seen[`${d}|${r.payment}`] || null })).sort((a, b) => b.total - a.total);
+    const look = (r) => { const v = seen[`${d}|${r.payment}`] || null; const more = v && v.total !== undefined && r.total - v.total >= 0.01; return Object.assign(r, { seen: more ? null : v }, more ? { before: v } : {}); };
+    return Object.values(by).map(look).sort((a, b) => b.total - a.total);
   }
   app.get('/api/desk/bank', desk, (req, res) => { const d = /^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : day(now()); res.json({ day: d, rows: onlineOf(d) }); });
   app.post('/api/admin/bank-seen', allow('admin'), json, async (req, res) => {
@@ -349,7 +375,11 @@ module.exports = function cafe(x) {
     const payment = str(req.body && req.body.payment, 30);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !payment) return bad(res, 'Choose the day and the payment type.');
     const all = Object.assign({}, bankSeen.get());
-    if (req.body.on === false) delete all[`${d}|${payment}`]; else all[`${d}|${payment}`] = { at: now(), by: nameOf(req) };
+    if (req.body.on === false) delete all[`${d}|${payment}`]; else {
+      // What the page showed when she pressed it (an older page does not say: what is there now).
+      const row = onlineOf(d).find((r) => r.payment === payment); const sent = Number(req.body.total);
+      all[`${d}|${payment}`] = { at: now(), by: nameOf(req), ...(row ? { total: Number.isFinite(sent) && sent > 0 ? Math.min(sent, row.total) : row.total, count: row.count } : {}) };
+    }
     // Old ticks are dropped after about two years.
     const keys = Object.keys(all).sort();
     for (const k of keys.slice(0, Math.max(0, keys.length - 3000))) delete all[k];
@@ -409,8 +439,9 @@ module.exports = function cafe(x) {
     const d = handovers.get();
     const row = d.rows.find((r) => r.id === req.params.id);
     if (!row || row.void) return res.status(404).json({ error: 'That entry was not found.' });
-    if (row.got) return res.json({ handover: handView(row) });
     const given = req.body && req.body.amount != null && req.body.amount !== '' ? money(req.body.amount) : row.amount;
+    if (row.got && Math.abs(row.got.amount - given) >= 0.01) return res.status(409).json({ error: `${row.got.by} has already written ${rs(row.got.amount)} for this.`, code: 'moved' });
+    if (row.got) return res.json({ handover: handView(row) });
     if (!(given >= 0 && given <= 1e7) || !Number.isFinite(given)) return bad(res, 'Type how much cash you received.');
     row.got = { at: now(), by: nameOf(req), amount: given };
     await handovers.set(d);
@@ -535,6 +566,9 @@ module.exports = function cafe(x) {
     }
     const online = orders.get().filter((o) => day(o.createdAt) === d);
     online.filter((o) => o.status === 'done' && !o.billNo).forEach((o) => (o.lines || []).forEach((l) => addSold(l.name, l.qty)));
+    // Paid website and app orders of the day that have no bill: sold, but not in the bills' total.
+    const noBill = PAID.alone(orders.get(), BILLS.book.get().bills, BILLS.counts).filter((o) => o.paid && day(PAID.saleAt(o)) === d);
+    sum.noBill = { count: noBill.length, total: money(noBill.reduce((n, o) => n + o.total, 0)) };
     const best = [...sold.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, qty]) => ({ name, qty }));
     const st = BILLS.SETUP().stock || {};
     const names = new Map();
@@ -549,7 +583,7 @@ module.exports = function cafe(x) {
       log: log.get().rows.filter((r) => day(r.at) === d).reverse(),
       stock,
       // A drawer still open since an earlier day: that day's page counts only up to its midnight, not today's bills.
-      cash: cash.get().sessions.filter((s) => day(s.openedAt) === d).map((s) => (!s.closedAt && d < day(now()) ? Object.assign({}, s, expected(s, new Date(Date.parse(`${d}T23:59:59.999+05:45`)).toISOString())) : view(s))),
+      cash: cash.get().sessions.filter((s) => day(s.openedAt) === d).map((s) => (!s.closedAt && d < day(now()) ? Object.assign({}, s, expected(s, new Date(Date.parse(`${d}T23:59:59.999+05:45`)).toISOString())) : view(s))).map((s) => (s && s.closedAt && BILLS.book.get().bills.some((b) => b.cancelled && !b.unpaid && isCash(b.payment) && !byRider(b) && ms(b.cancelled.at) > ms(s.closedAt) && ms(b.paidAt || b.at) >= ms(s.openedAt) && ms(b.paidAt || b.at) <= ms(s.closedAt)) ? Object.assign({}, s, { billsChanged: true }) : s)),
       deposits: depOfDay(d).map(depView),
       expenses: expOfDay(d).map(expView),
       handovers: handOfDay(d).map(handView),
@@ -562,14 +596,14 @@ module.exports = function cafe(x) {
   app.get('/api/desk/summary', desk, (req, res) => res.json(summary(/^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : day(now()))));
   const discountName = (v) => `${v.reason || 'No reason written'}${v.percent ? ` (${v.percent}%)` : ''}`;
   function summaryText(s) {
-    const lines = [`Pick Me Cafe: ${s.day}`, '', `Bills: ${s.sum.bills}, total ${rs(s.sum.total)}`, `Cash ${rs(s.sum.cash)} · Online ${rs(s.sum.online)}${s.sum.discount ? ` · Discounts ${rs(s.sum.discount)}` : ''}`, ...(s.sum.deliveryFees ? [`Delivery fees (inside the total): ${rs(s.sum.deliveryFees)}`] : []), `Website and app orders: ${s.orders.count} (${s.orders.done} done, ${s.orders.cancelled} cancelled), ${rs(s.orders.total)}`];
+    const lines = [`Pick Me Cafe: ${s.day}`, '', `Bills: ${s.sum.bills}, total ${rs(s.sum.total)}`, `Cash ${rs(s.sum.cash)} · Online ${rs(s.sum.online)}${s.sum.discount ? ` · Discounts ${rs(s.sum.discount)}` : ''}`, ...(s.sum.deliveryFees ? [`Delivery fees (inside the total): ${rs(s.sum.deliveryFees)}`] : []), ...(s.sum.noBill.count ? [`Paid orders without a bill (not in the total above): ${s.sum.noBill.count}, ${rs(s.sum.noBill.total)}`] : []), `Website and app orders: ${s.orders.count} (${s.orders.done} done, ${s.orders.cancelled} cancelled), ${rs(s.orders.total)}`];
     // Version 18: the day's cash match, the deposit, and the online money that went straight to the bank.
     const dep = (s.deposits || []).reduce((n, r) => n + r.amount, 0);
     lines.push('', 'CASH MATCH');
     if (!s.cash.length) lines.push('  The cash drawer was NOT opened today: the morning cash was not counted, so the cash cannot be matched.');
     for (const c of s.cash) {
       lines.push(`  Morning cash (${c.openedBy || 'staff'}): ${rs(c.float)}${c.carry && Math.abs(c.carry.diff) >= 1 ? `  [last night left ${rs(c.carry.expected)}: ${c.carry.diff > 0 ? 'over' : 'SHORT'} by ${rs(Math.abs(c.carry.diff))}]` : ''}`,
-        `  + Cash bills: ${rs(c.sales)}`, ...(c.drivers ? [`  + Cash from the rider: ${rs(c.drivers)}`] : []), `  - Cash taken out (purchases etc.): ${rs(c.out)}`, `  - Deposit to the community bank: ${rs(c.deposit || 0)}`, ...(c.handed ? [`  - Handed to the owner: ${rs(c.handed)}`] : []), `  = Should be in the cafe: ${rs(c.expected)}`,
+        `  + Cash bills: ${rs(c.sales)}`, ...(c.drivers ? [`  + Cash from the rider: ${rs(c.drivers)}`] : []), `  - Cash taken out (purchases etc.): ${rs(c.out - (c.given || 0))}`, ...(c.given ? [`  - Given back to customers: ${rs(c.given)}`] : []), `  - Deposit to the community bank: ${rs(c.deposit || 0)}`, ...(c.handed ? [`  - Handed to the owner: ${rs(c.handed)}`] : []), `  = Should be in the cafe: ${rs(c.expected)}`,
         c.closedAt ? `  Evening cash counted (${c.closedBy || 'staff'}): ${rs(c.counted)}  ->  ${c.diff === 0 ? 'MATCHES' : c.diff > 0 ? `OVER by ${rs(c.diff)}` : `SHORT by ${rs(-c.diff)}`}` : '  Evening cash: NOT COUNTED YET (the drawer is still open)');
     }
     lines.push('', dep || (s.deposits || []).length ? `Deposit to the community bank: ${rs(dep)}` : 'Deposit to the community bank: NOT ENTERED today', ...(s.deposits || []).map((r) => `  ${rs(r.amount)} by ${r.name}${r.ref ? `, receipt ${r.ref}` : ''}${r.note ? ` (${r.note})` : ''}`));
@@ -580,7 +614,7 @@ module.exports = function cafe(x) {
     if ((s.handLate || []).length) lines.push(`Handed over after yesterday's summary: ${rs(s.handLate.reduce((n, r) => n + r.amount, 0))}`, ...s.handLate.map(handLine));
     if (s.left != null) lines.push(`Change left in the cafe: ${rs(s.left)}`);
     if ((s.expenses || []).length) { const e = expSum(s.expenses); lines.push('', `Expenses: ${rs(e.cash + e.online)} (cash from the cafe ${rs(e.cash)}, paid online ${rs(e.online)})`, ...s.expenses.map((r) => `  ${rs(r.amount)} ${r.what} · ${r.method === 'cash' ? 'cash' : 'online'} · ${r.name}${r.note ? ` (${r.note})` : ''}`)); } else lines.push('', 'Expenses: none entered today');
-    if ((s.online || []).length) lines.push('', 'Paid online (goes straight to the bank, not in the drawer):', ...s.online.map((r) => `  ${r.payment}: ${rs(r.total)} in ${r.count} payment${r.count === 1 ? '' : 's'}${r.seen ? ` · seen in the bank by ${r.seen.by}` : ' · not yet checked in the bank'}`));
+    if ((s.online || []).length) lines.push('', 'Paid online (goes straight to the bank, not in the drawer):', ...s.online.map((r) => `  ${r.payment}: ${rs(r.total)} in ${r.count} payment${r.count === 1 ? '' : 's'}${r.seen ? ` · seen in the bank by ${r.seen.by}` : r.before ? ` · ${rs(r.before.total)} seen in the bank, ${rs(r.total - r.before.total)} new` : ' · not yet checked in the bank'}`));
     if ((s.waiting || []).length) lines.push('', `Bills waiting for payment: ${s.waiting.length}, ${rs(s.waiting.reduce((n, b) => n + b.total, 0))}`, ...s.waiting.map((b) => `  ${b.no} ${rs(b.total)} ${b.payWhen === 'delivery' ? 'on delivery' : b.payWhen === 'counter' ? `at the counter${b.table ? ` (table ${b.table})` : ''}` : 'at pickup'}${b.name ? ` (${b.name})` : ''}`));
     if ((s.sum.discounts || []).length) lines.push('', `Discounts given: ${rs(s.sum.discount)}`, ...s.sum.discounts.map((v) => `  ${rs(v.amount)} ${discountName(v)} · ${v.no} · ${v.by}`));
     if (s.byStaff.length) lines.push('', 'By staff:', ...s.byStaff.map((b) => `  ${b.name}: ${b.bills} bills, ${rs(b.total)}`));
@@ -597,7 +631,7 @@ module.exports = function cafe(x) {
     const tbl = (rows) => `<table style="width:100%;border-collapse:collapse">${rows.join('')}</table>`;
     const pills = (pairs) => `<table style="width:100%;border-collapse:separate;border-spacing:4px 0"><tr>${pairs.map(([k, v]) => `<td style="background:#f6f0e4;border-radius:8px;padding:6px 8px;font-size:11px;color:#7a6650"><b style="display:block;font-size:15px;color:#2b2119">${e(v)}</b>${e(k)}</td>`).join('')}</tr></table>`;
     const out = [];
-    out.push(card('Sales', `<div style="font-size:28px;font-weight:bold;color:#2b2119">${e(rs(s.sum.total))}</div><div style="font-size:12px;color:#7a6650;margin:2px 0 8px">${s.sum.bills} bills${s.sum.discount ? ` · discounts ${e(rs(s.sum.discount))}` : ''}${s.sum.deliveryFees ? ` · delivery fees ${e(rs(s.sum.deliveryFees))}` : ''}${s.sum.cancelled ? ` · ${s.sum.cancelled} cancelled` : ''}</div>${pills(Object.entries(s.sum.byPayment || {}).map(([k, v]) => [k, money(v).toLocaleString('en-IN')]))}<div style="height:6px"></div>${pills([['Dine-in', s.sum.byType.dinein], ['Pickup', s.sum.byType.pickup], ['Delivery', s.sum.byType.delivery]])}`));
+    out.push(card('Sales', `<div style="font-size:28px;font-weight:bold;color:#2b2119">${e(rs(s.sum.total))}</div><div style="font-size:12px;color:#7a6650;margin:2px 0 8px">${s.sum.bills} bills${s.sum.discount ? ` · discounts ${e(rs(s.sum.discount))}` : ''}${s.sum.deliveryFees ? ` · delivery fees ${e(rs(s.sum.deliveryFees))}` : ''}${s.sum.cancelled ? ` · ${s.sum.cancelled} cancelled` : ''}${s.sum.noBill.count ? `<br>Paid orders without a bill, not in this figure: ${s.sum.noBill.count}, ${e(rs(s.sum.noBill.total))}` : ''}</div>${pills(Object.entries(s.sum.byPayment || {}).map(([k, v]) => [k, money(v).toLocaleString('en-IN')]))}<div style="height:6px"></div>${pills([['Dine-in', s.sum.byType.dinein], ['Pickup', s.sum.byType.pickup], ['Delivery', s.sum.byType.delivery]])}`));
     const c = (s.cash || [])[s.cash.length - 1];
     out.push(card('Cash match', !c ? '<div style="color:#a32d2d;font-size:14px">The drawer was not opened: the cash cannot be matched.</div>' : tbl([row('Should be in the drawer', e(rs(c.expected))), row('Counted', c.closedAt ? e(rs(c.counted)) : 'not counted yet', c.closedAt ? '' : '#a32d2d'), ...(c.closedAt ? [row(c.diff === 0 ? '&#10003; Matches' : c.diff > 0 ? `Over by ${e(rs(c.diff))}` : `SHORT by ${e(rs(-c.diff))}`, e(`${c.closedBy || ''}`), Math.abs(c.diff) >= 1 ? '#a32d2d' : '#3b6d11')] : [])])));
     const ex = expSum(s.expenses || []);

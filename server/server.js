@@ -2401,6 +2401,8 @@ function listRoutes(base, name, store, fields, guard) {
         row.log.push({ at: row.updatedAt, by: who(req), what });
       }
     }
+    if (name === 'orders' && done.includes('paid=true')) row.paidAt = row.updatedAt; // the day this sale belongs to
+    if (name === 'orders' && done.includes('paid=false')) delete row.paidAt;
     // An online payment confirmed here pays the bill that was printed for it meanwhile.
     if (name === 'orders' && done.includes('paid=true') && row.billNo && ['esewa', 'fonepay'].includes((row.payment || {}).method) && BILLS) await BILLS.settleForOrder(row, row.payment.method, who(req), true);
     if (name === 'orders' && done.includes('paid=false') && BILLS) await BILLS.reopenForOrder(row, who(req));
@@ -2513,6 +2515,7 @@ TEAM = require('./team')({
   onPaid: (o, method, by) => (BILLS ? BILLS.settleForOrder(o, method, by) : null),
   onCashReceived: (o, by) => CUST.onCashReceived(o, by),
   onCredit: (o, by) => CUST.creditOrder(o, by),
+  onRefunded: (o, way, req) => (BILLS ? BILLS.refundForOrder(o, way, req) : ''),
   ringTokens: (o) => (ALERTS ? ALERTS.ringTokens(o) : DELIV.staffTokens()),
   riderOnly, RIDER_ONLY_TEXT,
   photoOf: (s) => (CAFE ? CAFE.photoOf(s) : ''),
@@ -2529,6 +2532,8 @@ BILLS = require('./billing')({
   deskLog: (row) => (CAFE ? CAFE.deskLog(row) : null),
   onLowStock: (rows) => { if (CAFE) CAFE.onLowStock(rows); },
   onBill: (b) => (GROW ? GROW.onBill(b) : null),
+  onMoneyBack: (o, by) => CUST.onMoneyBack(o, by),
+  onPaidAgain: (o, by) => CUST.onCashReceived(o, by),
   wheelOn: () => Boolean(SPIN && SPIN.discountOn()),
   onApproval: (a) => DELIV.push(DELIV.tokens.get().filter((t) => t.kind === 'staff' && t.staffId === 'owner'), `${a.by} asks for ${a.percent}% off`, `${a.what ? a.what + ': ' : ''}Rs. ${a.amount} off a bill of Rs. ${a.total}. Open the app to approve or refuse.`, { kind: 'approval', id: a.id, channel: 'alarm' }),
   isOwner: (req) => { const s = readSession(req); return Boolean(s && s.role === 'admin'); },

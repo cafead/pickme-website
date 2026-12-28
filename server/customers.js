@@ -13,6 +13,7 @@
  * spent first, and each earned lot expires after loyalty.expiryMonths.
  */
 const fs = require('fs');
+const PAID = require('./paid');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -766,6 +767,7 @@ module.exports = function customers(x) {
       if (n > 0) { await addPoints(o.phone, n, 'earn', { order: o.id, by }); o.pointsEarned = n; o.log.push({ at: new Date().toISOString(), by, what: `${n} points added` }); }
     }
     if (o.status === 'cancelled' && before !== 'cancelled') {
+      if (B && B.orderCancelled) await B.orderCancelled(o, by); // its waiting bill cannot be paid any more
       if (SP) await SP.onCancel(o, by).catch((e) => console.error(`Wheel cashback ${o.id}: ${e.message}`));
       if (o.pointsEarned) { await addPoints(o.phone, -o.pointsEarned, 'reverse', { order: o.id, by, note: 'Order cancelled' }); o.log.push({ at: new Date().toISOString(), by, what: `${o.pointsEarned} points taken back` }); o.pointsEarned = 0; }
       if (o.points && o.points.used && o.points.approved && !o.points.refunded) {
@@ -781,7 +783,8 @@ module.exports = function customers(x) {
   app.post('/api/desk/orders/:id/points', desk, json, async (req, res) => {
     const list = orders.get();
     const o = list.find((y) => y.id === req.params.id);
-    if (!o || !o.points || !o.points.asked || o.points.approved !== null) return res.sendStatus(404);
+    if (!o) return res.sendStatus(404);
+    if (!o.points || !o.points.asked || o.points.approved !== null) return res.status(409).json({ error: o.points && o.points.asked ? `Somebody has already answered this: ${o.points.approved ? 'the points are used' : 'no points are used'}.` : 'This order asks for no points.', code: 'moved' });
     const by = who(req);
     if (req.body.approve) {
       // the paper already says what to pay: points taken off now would make the order cost less than its bill
@@ -932,10 +935,9 @@ module.exports = function customers(x) {
       sales.push({ at: b.paidAt || b.at, day: d, total: Number(b.total) || 0, paid: true, type: b.delivery ? 'delivery' : o ? o.type : b.table ? 'dinein' : 'pickup', source: o ? (o.source || 'web') : 'counter', payment: String(b.payment || 'Other'), lines });
     }
     for (const o of all) {
-      const d = day(o.createdAt);
-      if (!inside(d) || o.status === 'cancelled' || billed.has(o.id)) continue;
-      const how = o.payment && ((o.payment.collected && o.payment.collected.method) || o.payment.method); // what the rider took at the door counts
-      sales.push({ at: o.createdAt, day: d, total: Number(o.total) || 0, paid: Boolean(o.paid), type: o.type, source: o.source || 'web', payment: !o.paid ? 'Not paid yet' : { fonepay: 'Fonepay', fonepayapi: 'Fonepay', esewa: 'eSewa', cash: 'Cash', cod: 'Cash' }[how] || 'Cash', lines: o.lines || [] });
+      const d = day(PAID.saleAt(o)); // the day it was paid, as in Billing and Money; while not paid, the day it was placed
+      if (!inside(d) || !PAID.sold(o) || billed.has(o.id)) continue;
+      sales.push({ at: PAID.saleAt(o), day: d, total: Number(o.total) || 0, paid: Boolean(o.paid), type: o.type, source: o.source || 'web', payment: !o.paid ? 'Not paid yet' : PAID.label(PAID.way(o), B ? B.SETUP().payments : []), lines: o.lines || [] });
     }
     const items = new Map();
     for (const v of sales) for (const l of v.lines) {
@@ -952,7 +954,7 @@ module.exports = function customers(x) {
     const byPayment = {};
     for (const v of sales) byPayment[v.payment] = (byPayment[v.payment] || 0) + v.total;
     const cancelled = all.filter((o) => o.status === 'cancelled' && inside(day(o.createdAt))).length
-      + bills.filter((b) => b.cancelled && !b.cancelled.replacedBy && !b.orderId && inside(day(b.at))).length;
+      + bills.filter((b) => b.cancelled && !b.cancelled.replacedBy && !(byId.get(b.orderId) && byId.get(b.orderId).status === 'cancelled') && inside(day(b.at))).length;
     const group = (f) => ({ orders: sales.filter(f).length, total: sum(sales.filter(f), (v) => v.total) });
     const pts = points.get().filter((l) => inside(day(l.at)));
     const phones = new Set(points.get().map((l) => l.phone));
@@ -1149,6 +1151,13 @@ ${store ? `<meta name="apple-itunes-app" content="app-id=${esc((/id(\d+)/.exec(s
     const n = earnFor(o);
     if (n > 0) { await addPoints(o.phone, n, 'earn', { order: o.id, by }); o.pointsEarned = n; (o.log = o.log || []).push({ at: new Date().toISOString(), by, what: `${n} points added (cash received)` }); }
   }
+  // Its bill was cancelled and the money went back: the points of it too, until it is paid again.
+  async function onMoneyBack(o, by) {
+    if (!o.pointsEarned) return;
+    await addPoints(o.phone, -o.pointsEarned, 'reverse', { order: o.id, by, note: 'Money given back' });
+    (o.log = o.log || []).push({ at: new Date().toISOString(), by, what: `${o.pointsEarned} points taken back` });
+    o.pointsEarned = 0; o.pointsWait = true;
+  }
   // A paid order kept as Pick Me points instead of a refund: 1 point = Rs 1 / rupeesPerPoint.
   async function creditOrder(o, by) {
     if (!pointsOn()) return 'Pick Me points are switched off.';
@@ -1157,5 +1166,5 @@ ${store ? `<meta name="apple-itunes-app" content="app-id=${esc((/id(\d+)/.exec(s
     if (n > 0) await addPoints(o.phone, n, 'adjust', { order: o.id, by, note: `Kept as points: ${o.id} not delivered / cancelled` });
     return '';
   }
-  return { useBills: (b) => { B = b; }, onAppLink: (f) => { appLink = f; }, onCashReceived, creditOrder, useGrow: (g) => { G = g; }, useSpin: (sp) => { SP = sp; }, useBackup: (f) => { wholeBackup = f; }, orderSms, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
+  return { useBills: (b) => { B = b; }, onAppLink: (f) => { appLink = f; }, onCashReceived, onMoneyBack, creditOrder, useGrow: (g) => { G = g; }, useSpin: (sp) => { SP = sp; }, useBackup: (f) => { wholeBackup = f; }, orderSms, people, onPlace, afterPlace, onStatus, soldOutIds, readCust, addToBackup, restoreFromBackup, normPhone, pointsOf, addPoints, pointsOn, loyaltyRules: L, smsOn };
 };

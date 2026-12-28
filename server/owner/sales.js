@@ -19,7 +19,7 @@ const between = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2020-01-01' && !Number.isNaN(Date.parse(v)) && plus(v, 0) === v;
 const money = (n) => Math.round(Number(n) * 100) / 100;
 const HOURS = () => Array.from({ length: 24 }, () => 0);
-const PAID = { fonepay: 'Fonepay', fonepayapi: 'Fonepay', esewa: 'eSewa', cash: 'Cash', cod: 'Cash' };
+const PAID = require('../paid');
 
 module.exports = function sales({ app, admin, orders, bookings, content, BILLS, CUST, DATA_DIR }) {
   const readFile = (name, none) => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), 'utf8')); } catch { return none; } };
@@ -40,10 +40,9 @@ module.exports = function sales({ app, admin, orders, bookings, content, BILLS, 
       });
     }
     for (const o of all) {
-      if (o.status === 'cancelled' || billed.has(o.id)) continue;
-      const how = o.payment && ((o.payment.collected && o.payment.collected.method) || o.payment.method);
-      add(o.createdAt, day(o.createdAt), {
-        id: o.id, total: Number(o.total) || 0, paid: Boolean(o.paid), type: o.type, source: o.source || 'web', payment: !o.paid ? 'Not paid yet' : PAID[how] || 'Cash', lines: o.lines || [], phone: o.phone || '',
+      if (!PAID.sold(o) || billed.has(o.id)) continue;
+      add(PAID.saleAt(o), day(PAID.saleAt(o)), {
+        id: o.id, total: Number(o.total) || 0, paid: Boolean(o.paid), type: o.type, source: o.source || 'web', payment: !o.paid ? 'Not paid yet' : PAID.label(PAID.way(o), BILLS.SETUP().payments), lines: o.lines || [], phone: o.phone || '',
         off: Number((o.wheel || {}).amount) || 0, points: Number((o.points || {}).value) || 0, fee: Number(o.deliveryFee) || 0,
       });
     }
@@ -94,11 +93,12 @@ module.exports = function sales({ app, admin, orders, bookings, content, BILLS, 
   function people(from, to, cut) {
     const inside = (iso) => { const d = day(iso); return d >= from && d <= to && !(cut && Date.parse(iso) > cut); };
     const ledger = readFile('points.json', []).filter((l) => inside(l.at));
+    const gone = new Set(orders.get().filter((o) => o.status === 'cancelled').map((o) => o.id)); // counted as an order, not once more as its bill
     const of = (kinds) => ledger.filter((l) => kinds.includes(l.kind)).reduce((n, l) => n + Number(l.amount || 0), 0);
     return {
       accounts: CUST.people.get().filter((c) => c.createdAt && inside(c.createdAt)).length, bookings: bookings.get().filter((b) => inside(b.createdAt)).length,
       points: { earned: of(['earn', 'birthday']), extra: of(['cashback', 'referral', 'adjust']), spent: -of(['spend']) },
-      cancelled: orders.get().filter((o) => o.status === 'cancelled' && inside(o.createdAt)).length + BILLS.book.get().bills.filter((b) => b.cancelled && !b.cancelled.replacedBy && !b.orderId && inside(b.at)).length,
+      cancelled: orders.get().filter((o) => o.status === 'cancelled' && inside(o.createdAt)).length + BILLS.book.get().bills.filter((b) => b.cancelled && !b.cancelled.replacedBy && !gone.has(b.orderId) && inside(b.at)).length,
     };
   }
   function owed() {
@@ -142,11 +142,9 @@ module.exports = function sales({ app, admin, orders, bookings, content, BILLS, 
   // whether server/cafe.js finds the money of each in the bank list or the drawer, '' = in neither.
   app.get('/api/admin/money/unbilled', admin, (req, res) => {
     const today = day(new Date().toISOString()); const to = isDay(req.query.to) ? req.query.to : today; const from = isDay(req.query.from) && req.query.from <= to ? req.query.from : to;
-    const billed = new Set(BILLS.book.get().bills.filter((b) => BILLS.counts(b)).map((b) => b.orderId).filter(Boolean));
-    const rows = orders.get().filter((o) => o.paid && o.status !== 'cancelled' && !billed.has(o.id)).map((o) => {
-      const p = o.payment || {}; const how = [p.method, (p.collected || {}).method].find((m) => ['esewa', 'fonepay'].includes(m)) || '';
-      const at = p.cashReceived ? p.cashReceived.at : (p.collected && p.collected.at) || (how ? o.updatedAt : o.paidAt) || o.createdAt;
-      return { id: o.id, name: o.name || '', type: o.type, total: Number(o.total) || 0, at, day: day(at), how: how ? PAID[how] : p.cashReceived || p.method === 'cod' || p.method === 'cash' ? 'Cash' : 'At the cafe', counted: how && !o.billNo ? 'bank' : p.cashReceived ? 'drawer' : '' };
+    const rows = PAID.alone(orders.get(), BILLS.book.get().bills, BILLS.counts).filter((o) => o.paid).map((o) => {
+      const p = o.payment || {}; const way = PAID.way(o); const at = PAID.paidAt(o); const till = p.collected && p.collected.atCounter;
+      return { id: o.id, name: o.name || '', type: o.type, total: Number(o.total) || 0, at, day: day(at), how: way ? PAID.label(way, BILLS.SETUP().payments) : 'At the cafe', known: Boolean(way), counted: way && way !== 'cash' ? 'bank' : p.cashReceived || (way && till) ? 'drawer' : '' };
     }).filter((o) => o.day >= from && o.day <= to).sort((a, b) => (a.at < b.at ? 1 : -1));
     res.json({ from, to, rows, total: sum(rows), missing: sum(rows.filter((r) => !r.counted)) });
   });
