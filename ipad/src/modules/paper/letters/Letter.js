@@ -1,7 +1,7 @@
 // One letter: her words at the left, the finished A4 page at the right. A touch on the paper goes to that text box; the
 // signature and the stamp can be pulled to their place. It saves by itself.
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import BoldIcon from 'lucide-react-native/icons/bold';
 import ItalicIcon from 'lucide-react-native/icons/italic';
 import UnderlineIcon from 'lucide-react-native/icons/underline';
@@ -16,11 +16,14 @@ import { printPaper, sharePaper } from '../page/print';
 import { FIRST, LIST, markWords, placeOf, placeText, toHtml, toText, todayLine } from './model';
 import { useLetterPage } from './letterHtml';
 import { useLetter } from './useLetter';
-import { AddScan, copyLetter, deleteLetter } from './Actions';
+import { AddScan, copyLetter, deleteLetter, endCut } from './Actions';
 import { Marks } from './Marks';
 import Scan from './Scan';
 
+const web = Platform.OS === 'web'; // a browser's text box does not grow by itself, the iPad's does
+const rows = (t, least) => (web ? { numberOfLines: Math.max(least, t.split('\n').reduce((n, x) => n + 1 + Math.floor(x.length / 44), 1)) } : {});
 const LINES = new Set(['to', 'text', 'close', 'details', 'lhContact']);
+const START = new Set(['to', 'subject', 'text']); // the first words of a new letter are chosen at a touch, so typing replaces them
 const ENDING = [['close', 'Closing words'], ['sigLabel', 'Under the signature'], ['details', 'Name and job'], ['stampLabel', 'Under the stamp']];
 const HEAD = [['lhName', 'Name of the cafe'], ['lhTag', 'Line under the name'], ['lhContact', 'Address and numbers'], ['refLabel', 'Word before the number'], ['dateLabel', 'Word before the date'], ['subjectLabel', 'Word before the subject'], ['foot', 'Line at the bottom of the page']];
 const SAYS = { saved: 'Saved', waiting: 'Saving', offline: 'No internet. Your words are kept on this iPad and saved later.', fault: 'Not saved yet. The iPad tries again by itself.' };
@@ -56,7 +59,7 @@ function Editor({ l, live, assets, back, push, state, round, setPart, setOpt, sa
     if (part && !open[part]) { jump.current = k; setOpen((x) => ({ ...x, [part]: true })); } else if (boxes.current[k]) boxes.current[k].focus();
   };
   useEffect(() => { const k = jump.current; jump.current = ''; if (k && boxes.current[k]) boxes.current[k].focus(); }, [open]);
-  const box = (k, label, more = {}) => <Field key={k} ref={(r) => { boxes.current[k] = r; }} label={label} value={show(k)} onChangeText={(v) => type(k, v)} onFocus={() => setPick(k)} multiline={LINES.has(k)} testID={`part-${k}`} {...more} />;
+  const box = (k, label, more = {}) => <Field key={k} ref={(r) => { boxes.current[k] = r; }} label={label} value={show(k)} onChangeText={(v) => type(k, v)} onFocus={() => setPick(k)} multiline={LINES.has(k)} box={{ overflow: 'hidden' }} selectTextOnFocus={START.has(k) && show(k) === toText(FIRST[k])} {...(LINES.has(k) ? rows(show(k), k === 'text' ? 12 : 3) : {})} testID={`part-${k}`} {...more} />;
   const place = (k, next) => setPart(k, placeText({ ...placeOf(l.doc, k), ...next }));
   const moved = (k, x, y) => { const p = placeOf(l.doc, k); place(k, { x: p.x + x, y: p.y + y }); };
   const fold = (id, title, note, body) => (
@@ -77,23 +80,23 @@ function Editor({ l, live, assets, back, push, state, round, setPart, setOpt, sa
         {usual ? null : <Btn kind="quiet" small title="Back to its usual place" label={`${name}: back to its usual place`} onPress={() => setPart(k, '0,0,100')} style={{ alignSelf: 'flex-start' }} testID={`usual-${k}`} />}
       </View>);
   };
-  const out = (run) => act(async () => { save(); await run(page.html(), page.name); });
+  const out = (run) => act(async () => { save(); if (await endCut(fit)) return; await run(page.html(), page.name); });
   const none = assets && ((o.sig && !assets.signature) || (o.stamp && !assets.stamp && !assets.stampScan));
   const actions = <><IconBtn icon={I.Share} label="Share as a PDF" disabled={!page.ready} onPress={() => out(sharePaper)} testID="letter-share" /><Btn kind="main" small icon={I.Printer} title="Print" disabled={!page.ready} onPress={() => out(printPaper)} testID="letter-print" /></>;
   return (
     <Screen title={l.subject || 'Letter'} note={SAYS[state]} back={() => { save(); back(); }} live={live} scroll={false} wide actions={actions} testID={`letter-${state}`}>
       <Bench editName="Write" wide={0.54}
         paper={page.error ? <Empty icon={I.FileText} title="The page cannot be shown now" text={page.error} action="Try again" onAction={page.again} /> : <Preview parts={page.parts} body={page.body} pick={pick} onTap={go} onMoved={moved} onFit={setFit} style={{ flex: 1 }} />}
-        under={<View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.sm }}>{!fit ? null : fit.over ? <Pill tone="bad" text="Too long for one page. Shorten it." /> : fit.size < 12 ? <Pill tone="warn" text={`Text made smaller (${fit.size} instead of 12) to stay on one page`} /> : <Pill tone="ok" text="One A4 page" />}</View>}>
+        under={<View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.sm }}>{!fit ? null : fit.over ? <Pill tone="bad" text="Too long for one page. Shorten it." /> : fit.size < 12 ? <Pill tone="warn" text={`Text made smaller (${fit.size} instead of 12) to stay on one page`} /> : <Pill tone="ok" text="One A4 page" />}{state === 'offline' || state === 'fault' ? <Txt t="small" c="warn" style={{ flex: 1, minWidth: 180 }}>{SAYS[state]}</Txt> : null}</View>}>
         <Card style={{ gap: S.md }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
             {box('ref', 'Number', { style: { flexGrow: 1, flexBasis: 110 }, autoCorrect: false })}
-            {box('date', 'Date', { style: { flexGrow: 3, flexBasis: 220 }, right: show('date') === todayLine() ? null : <Btn kind="quiet" small title="Today" label="Put today's date" onPress={() => type('date', todayLine())} /> })}
+            {box('date', 'Date', { style: { flexGrow: 3, flexBasis: 275 }, right: show('date') === todayLine() ? null : <Btn kind="quiet" small title="Today" label="Put today's date" onPress={() => type('date', todayLine())} /> })}
           </View>
           {box('to', 'To')}
           {box('subject', 'Subject')}
           <View style={{ gap: S.xs }}>
-            {box('text', 'The letter', { onSelectionChange: (e) => { sel.current = e.nativeEvent.selection; }, scrollEnabled: false, numberOfLines: Math.max(12, show('text').split('\n').reduce((n, x) => n + 1 + Math.floor(x.length / 48), 1)) })}
+            {box('text', 'The letter', { onSelectionChange: (e) => { sel.current = e.nativeEvent.selection; }, scrollEnabled: false })}
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}><IconBtn icon={BoldIcon} label="Bold" onPress={() => mark('*')} testID="mark-bold" /><IconBtn icon={ItalicIcon} label="Slanted" onPress={() => mark('_')} /><IconBtn icon={UnderlineIcon} label="Underlined" onPress={() => mark('~')} /><IconBtn icon={ListIcon} label="Points" onPress={() => mark('-')} /><Txt t="small" c="faint" style={{ flex: 1, minWidth: 160 }}>Choose words, then a button. An empty line starts a new paragraph.</Txt></View>
           </View>
         </Card>

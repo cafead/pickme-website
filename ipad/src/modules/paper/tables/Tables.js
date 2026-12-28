@@ -8,7 +8,7 @@ import { BASE } from '../../../core/api';
 import { useContent } from '../../../core/content';
 import { plural } from '../../../core/format';
 import { useNav } from '../../../nav/context';
-import { act, Bone, Btn, Card, Columns, Field, Grid, IconBtn, Load, Screen, Section, Seg, Stepper, Txt, Icons as I } from '../../../ui';
+import { act, Bone, Btn, Card, Columns, Empty, Field, Grid, IconBtn, Load, Screen, Section, Seg, Stepper, Txt, Icons as I } from '../../../ui';
 import { printPaper, sharePaper } from '../page/print';
 import { useFile } from '../page/files';
 import { SIZES, cardPage, cardsOf, qrOf } from './sheet';
@@ -39,6 +39,7 @@ export default function Tables({ back }) {
         {() => (
           <Columns share={2} left={(
             <Grid min={190}>
+              {good ? null : <Empty icon={I.QrCode} title="No codes to show" text="The website address is not complete, so the codes would lead nowhere." action="Use the usual address" onAction={() => setBase(BASE)} />}
               {cards.map((c) => (
                 <Card key={c.id} pad={S.md} style={{ alignItems: 'center', gap: S.sm }} testID={`qr-${c.id}`}>
                   <Qr link={c.link} />
@@ -51,7 +52,7 @@ export default function Tables({ back }) {
                 <Section title="How to print" gap={S.md}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt style={{ flex: 1 }}>Tables</Txt><Stepper label="tables" value={n} min={1} max={60} onChange={(v) => put({ n: v })} /></View>
                   <View style={{ gap: S.xs }}><Txt t="small" c="soft">Cards on one page</Txt><Seg options={SIZES} value={set.size} onChange={(size) => put({ size })} /></View>
-                  <Txt t="small" c="soft">{plural(pages, 'A4 page')} with lines to cut along. The printer beside one card prints it large on its own page.</Txt>
+                  {cards.length ? <Txt t="small" c="soft">{plural(pages, 'A4 page')} with lines to cut along. The printer beside one card prints it large on its own page.</Txt> : null}
                 </Section>
                 <Section title="Website address" gap={S.sm}>
                   <Field accessibilityLabel="Website address" value={base} onChangeText={setBase} autoCapitalize="none" autoCorrect={false} keyboardType="url" error={good ? '' : 'Write the whole address, starting with https://'} hint="Change it only if the website moves." testID="qr-base" />

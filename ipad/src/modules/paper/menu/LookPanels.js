@@ -96,15 +96,15 @@ export function PagePanel({ d }) {
         {p.dots.show ? <>{flag('Top left', 'dots', 'tl')}{flag('Bottom right', 'dots', 'br')}{tone('dots', '#BDBDBD')}{mm('How far they reach', 'size', { step: 2, min: 10, max: 150 }, 'dots')}{mm('Size of a dot', 'dot', { step: 0.05, min: 0.1, max: 3 }, 'dots')}{mm('Space between dots', 'step', { step: 0.1, min: 0.8, max: 8, last: true }, 'dots')}</> : null}
       </Section>
       <Section title="Line around the page" gap={0}>
-        {flag('Show it', 'border', 'show', !p.border.show)}
+        {flag('Show the line around the page', 'border', 'show', !p.border.show)}
         {p.border.show ? <>{tone('border')}{kind('border', [['solid', 'Full'], ['dashed', 'Dashes'], ['dotted', 'Dots'], ['double', 'Double']])}{mm('Thickness', 'width', { unit: 'pt', step: 0.1, min: 0.1, max: 12, or: 0.8 }, 'border')}{mm('Distance from the edge', 'inset', {}, 'border')}{mm('Round corners', 'radius', { last: true }, 'border')}</> : null}
       </Section>
       <Section title="Lines under headings" gap={0}>
-        {flag('Show them', 'headingLine', 'show', !p.headingLine.show)}
+        {flag('Show lines under headings', 'headingLine', 'show', !p.headingLine.show)}
         {p.headingLine.show ? <>{tone('headingLine')}{mm('Thickness', 'width', { unit: 'pt', step: 0.1, min: 0.1, max: 6, or: 0.5 }, 'headingLine')}{mm('Space above the line', 'gap', { step: 0.25, max: 20, last: true }, 'headingLine')}</> : null}
       </Section>
       <Section title="Lines between items" gap={0}>
-        {flag('Show them', 'rowLine', 'show', !p.rowLine.show)}
+        {flag('Show lines between items', 'rowLine', 'show', !p.rowLine.show)}
         {p.rowLine.show ? <>{tone('rowLine', '#D9D4CC')}{kind('rowLine', [['dotted', 'Dots'], ['dashed', 'Dashes'], ['solid', 'Full']])}{mm('Thickness', 'width', { unit: 'pt', step: 0.1, min: 0.1, max: 4, or: 0.3, last: true }, 'rowLine')}</> : null}
       </Section>
       <Section title="Note at the bottom" gap={S.sm}>

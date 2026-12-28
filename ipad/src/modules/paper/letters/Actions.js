@@ -33,6 +33,9 @@ export async function deleteLetter(l) {
 }
 export async function restoreLetter(l) { await post(`${pathOf(l.id)}/restore`); await refresh(LIST()); }
 
+// A letter that is still too long at the smallest size loses its end, often the signature: say so before the paper comes out.
+export const endCut = async (fit) => Boolean(fit && fit.over) && !await ask('The end of this letter does not fit on the page', 'The last lines, and perhaps the signature, would be missing. Shorten the letter first.', 'Go on anyway', { no: 'Shorten it' });
+
 // Adding a scan: camera, photos or files.  letter = the written letter it is the signed copy of
 export function AddScan({ open, onClose, letter, onDone }) {
   const [busy, setBusy] = useState('');

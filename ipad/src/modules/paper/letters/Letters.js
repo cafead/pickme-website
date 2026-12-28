@@ -13,7 +13,7 @@ import { LIST, pathOf } from './model';
 import { useLetterPage } from './letterHtml';
 import { sendKept } from './useLetter';
 import { ScanView, printScan, shareScan } from './ScanView';
-import { AddScan, copyLetter, deleteLetter, newLetter, restoreLetter } from './Actions';
+import { AddScan, copyLetter, deleteLetter, endCut, newLetter, restoreLetter } from './Actions';
 import { Marks } from './Marks';
 
 export const titleOf = (l) => l.subject || (l.scan && l.scan.name) || 'No subject';
@@ -46,7 +46,7 @@ export default function Letters({ push, back, params }) {
     const on = beside && now && l.id === now.id;
     return (
       <Press key={l.id} still onPress={() => (beside ? setId(l.id) : open(l))} label={`${titleOf(l)}, ${subOf(l)}`} state={{ selected: on }} testID={`letter-${i}`}
-        style={[{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 60, paddingVertical: S.sm, paddingHorizontal: S.sm, marginHorizontal: -S.sm, borderRadius: R.md }, on && { backgroundColor: C.goldSoft }, !on && i < list.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]}>
+        style={[{ flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 60, paddingVertical: S.sm, paddingHorizontal: S.sm, marginHorizontal: -S.sm }, on && { backgroundColor: C.goldSoft, borderRadius: R.md }, !on && i < list.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }]}>
         {l.kind === 'scan' ? <I.ScanLine size={20} color={C.blue} strokeWidth={1.9} accessibilityLabel="Scanned" /> : <I.FileText size={20} color={C.goldText} strokeWidth={1.9} accessibilityLabel="Written" />}
         <View style={{ flex: 1 }}><Txt t="strong" numberOfLines={2}>{titleOf(l)}</Txt><Txt t="small" c="soft" numberOfLines={2}>{subOf(l)}</Txt></View>
         {beside ? null : <I.ChevronRight size={18} color={C.faint} />}
@@ -79,22 +79,24 @@ export default function Letters({ push, back, params }) {
 function Beside({ l, assets, open, onGone, onScan, onNew }) {
   const C = useC();
   const [w, setW] = useState(0);
+  const [fit, setFit] = useState(null);
   const written = l.kind === 'written';
   const full = useLive(written ? pathOf(l.id) : null, 0);
   const page = useLetterPage(full.data, written ? assets : null);
   const wait = written && !page.ready;
+  const out = (run) => act(async () => { if (!await endCut(fit)) await run(page.html(), page.name); });
   return (
     <View style={{ gap: S.md }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}>
         <Btn small icon={I.Pencil} title={written ? 'Change the letter' : 'Open the scan'} onPress={() => open(l)} testID="open-letter" />
-        <IconBtn icon={I.Printer} label="Print this letter" disabled={wait} onPress={() => act(() => (written ? printPaper(page.html()) : printScan(l)))} testID="beside-print" />
-        <IconBtn icon={I.Share} label="Share this letter as a PDF" disabled={wait} onPress={() => act(() => (written ? sharePaper(page.html(), page.name) : shareScan(l)))} />
+        <IconBtn icon={I.Printer} label="Print this letter" disabled={wait} onPress={() => (written ? out(printPaper) : act(() => printScan(l)))} testID="beside-print" />
+        <IconBtn icon={I.Share} label="Share this letter as a PDF" disabled={wait} onPress={() => (written ? out(sharePaper) : act(() => shareScan(l)))} />
         {written ? <><IconBtn icon={I.Copy} label="Make a copy with a new number" onPress={() => act(async () => { onNew(await copyLetter(l)); })} testID="copy-letter" /><IconBtn icon={I.ScanLine} label="Add the signed copy" onPress={onScan} /></> : null}
         <View style={{ flex: 1 }} />
         <IconBtn icon={I.Trash2} label="Delete this letter" onPress={() => act(async () => { if (await deleteLetter(l)) onGone(); })} testID="delete-letter" />
       </View>
       <View style={{ height: w * RATIO || 400, borderRadius: R.sm, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line }}>
-        {!written ? <ScanView l={l} /> : page.error || (full.error && !full.data) ? <Empty icon={I.FileText} title="The letter cannot be shown now" text={page.error || full.error} action="Try again" onAction={() => { page.again(); full.reload(); }} /> : <Preview parts={page.parts} body={page.body} still style={{ flex: 1 }} />}
+        {!written ? <ScanView l={l} /> : page.error || (full.error && !full.data) ? <Empty icon={I.FileText} title="The letter cannot be shown now" text={page.error || full.error} action="Try again" onAction={() => { page.again(); full.reload(); }} /> : <Preview parts={page.parts} body={page.body} onFit={setFit} still style={{ flex: 1 }} />}
       </View>
     </View>
   );
