@@ -330,6 +330,28 @@ export function Load({ of, rows, children, empty }) {
   return <Bones rows={rows} />;
 }
 
+// One box for "not switched on yet" and similar. tone: warn | blue | gold | ok | bad. `action`: at most one next step.
+export function Notice({ title, text, tone = 'warn', icon, action, onAction, style }) {
+  const C = useC();
+  const Icon = icon || { bad: I.TriangleAlert, ok: I.CircleCheck }[tone] || I.Info;
+  const [bg, fg] = { gold: [C.goldSoft, C.goldText], ok: [C.okSoft, C.ok], bad: [C.badSoft, C.bad], blue: [C.blueSoft, C.blue] }[tone] || [C.warnSoft, C.warn];
+  return (
+    <View accessible={!action} style={[{ flexDirection: 'row', gap: S.md, padding: S.lg, borderRadius: R.md, backgroundColor: bg }, style]}>
+      <Icon size={20} color={fg} strokeWidth={1.9} style={{ marginTop: 1 }} />
+      <View style={{ flex: 1, gap: S.xs }}>
+        {title ? <Txt t="strong">{title}</Txt> : null}
+        {text ? <Txt t="small" c="soft">{text}</Txt> : null}
+        {action ? <Btn title={action} onPress={onAction} style={{ alignSelf: 'flex-start', marginTop: S.sm, backgroundColor: C.card }} /> : null}
+      </View>
+    </View>
+  );
+}
+// White paper and design previews: a little dimmer in the dark version, with a thin edge so they stand on the page.
+export function Dim({ children, style }) {
+  const C = useC();
+  return <View style={[{ borderRadius: R.sm, overflow: 'hidden', borderWidth: C.dark ? 1 : StyleSheet.hairlineWidth, borderColor: C.edge }, C.dark && { opacity: C.photo }, style]}>{children}</View>;
+}
+
 /* ---------- a whole screen ---------- */
 // Title at the top left (serif), a line under it, actions at the right. `back` shows the way back. Its content scrolls.
 export function Screen({ title, note, back, actions, children, scroll = true, live, wide, head, padded = true, testID, scrollRef, onScroll, wash }) {
