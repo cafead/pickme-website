@@ -63,7 +63,7 @@ export function TimeField({ label, value, onChange, open, close, after = '', err
   const [h, m] = (value || ':').split(':');
   const ok = (hh, mm) => { const t = `${hh}:${mm}`; return t >= open && t <= close && t > after; };
   const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).filter((x) => MIN.some((q) => ok(x, q)));
-  const hour = (hh) => { const q = ok(hh, m) ? m : MIN.find((x) => ok(hh, x)); onChange(`${hh}:${q}`); };
+  const hour = (hh) => { const q = m && ok(hh, m) ? m : MIN.find((x) => ok(hh, x)); onChange(`${hh}:${q}`); };
   return (
     <View style={{ gap: S.sm }}>
       <Txt t="small" c="soft" style={{ fontWeight: '600' }}>{label}{value ? `: ${t12(value)}` : ''}</Txt>

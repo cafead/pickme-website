@@ -44,7 +44,7 @@ export default function NewBooking({ what, onClose, onSaved }) {
     const e = {};
     if (digits(f.phone).length < 7) e.phone = 'A phone number is needed, so the cafe can reach the guest.';
     if (!f.time) e.time = 'Choose the time.';
-    setBad(e); if (Object.keys(e).length) return;
+    setBad(e); if (Object.keys(e).length) { toast(e.phone || e.time, 'bad'); return; } // the box itself may be scrolled away
     setBusy(true);
     try {
       const r = await addBooking({ name: f.name.trim(), phone: f.phone.trim(), people: f.people, date: f.day, dateBs: BS.label(f.day), time: f.time, seating: f.seating, food: f.food.trim(), cakeName: f.cakeName.trim(), decoration: f.decoration.trim(), remarks: f.remarks.trim(), once: f.once });
@@ -53,7 +53,7 @@ export default function NewBooking({ what, onClose, onSaved }) {
       if (changing) { const own = notes.of(from); if (own) writeNote(b, own); await dropBooking(from, ''); }
       done(); toast(changing ? 'Booking changed' : f.agreed ? 'Booked and confirmed' : 'Booked, still to confirm');
       kept.current = ''; onClose(); onSaved(r.id, f.day);
-    } catch (x) { if (x.offline) toast(x.message, 'bad'); else setBad({ [boxOf(x.message)]: x.message }); } finally { setBusy(false); }
+    } catch (x) { toast(x.message, 'bad'); if (!x.offline) setBad({ [boxOf(x.message)]: x.message }); } finally { setBusy(false); }
   };
   return (
     <Sheet open={open} onClose={onClose} title={changing ? 'Change the booking' : from ? 'Book again' : 'Add a booking'} action={changing ? 'Save the change' : 'Book the table'} onAction={save} busy={busy}>

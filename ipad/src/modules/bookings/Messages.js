@@ -50,7 +50,7 @@ function MessageRow({ m, on, last, onPress }) {
       <View style={{ flex: 1, gap: S.xxs }}>
         <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'baseline' }}><Txt t={m.read ? 'body' : 'strong'} numberOfLines={1} style={{ flex: 1 }}>{m.name || 'Guest'}</Txt><Txt t="tiny" c="faint">{ago(m.createdAt)}</Txt></View>
         <Txt t="small" c="soft" numberOfLines={2}>{m.text}</Txt>
-        {m.kind ? <Pill text={tag(m)} tone={TONE[kindOf(m)]} style={{ marginTop: S.xxs }} /> : null}
+        {m.kind ? <Pill text={tag(m)} tone={on ? 'plain' : TONE[kindOf(m)]} style={{ marginTop: S.xxs }} /> : null}
         {last ? null : <Line style={{ position: 'absolute', left: 0, right: 0, bottom: -S.md }} />}
       </View>
     </Press>
