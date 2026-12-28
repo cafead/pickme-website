@@ -1,5 +1,5 @@
 // Pictures of the iPad app in a browser: signs in once, opens the parts asked for, saves PNGs and reports errors.
-//   node tests/ipad/look.js <out folder> <part[/page[?json]]>... [--dark] [--size=1180x820] [--full] [--url=http://localhost:4000] [--do=<js file: module.exports = async (page, shot) => {}>]
+//   node tests/ipad/look.js <out folder> <part[/page[?json]]>... [--dark] [--scale=2] [--size=1180x820] [--full] [--url=http://localhost:4000] [--do=<js file: module.exports = async (page, shot) => {}>]
 const fs = require('fs');
 const { chromium } = require('playwright');
 
@@ -8,7 +8,7 @@ args.forEach((a) => { const m = a.match(/^--(\w+)(?:=(.*))?$/); if (m) opt[m[1]]
 const [out, ...parts] = rest; const [w, h] = String(opt.size || '1180x820').split('x').map(Number); const url = opt.url || 'http://localhost:4000';
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: opt.dark ? 'dark' : 'light', hasTouch: true });
+  const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: opt.dark ? 'dark' : 'light', hasTouch: true, deviceScaleFactor: Number(opt.scale) || 1 });
   const p = await c.newPage(); const bad = [];
   p.on('console', (m) => { if (m.type() === 'error') bad.push(m.text().slice(0, 300)); }); p.on('pageerror', (e) => bad.push(`PAGE ${String(e.stack).slice(0, 600)}`));
   p.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.request().method()} ${r.url().replace(url, '')}`); });
