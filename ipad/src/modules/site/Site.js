@@ -24,14 +24,14 @@ function useSeek() {
   };
   return { scroll, seek, y, onScroll: (e) => { y.current = e.nativeEvent.contentOffset.y; } };
 }
-function Bar({ draft }) {
+function Bar({ draft, see = '/', title = 'See the website' }) {
   const names = changedPanels().map((p) => p.name);
   const go = () => act(() => save(`iPad: ${names.join(', ') || 'website'}`), 'The website is saved');
   return (
     <>
       <IconBtn icon={I.Undo2} label="Undo" disabled={!draft.canUndo} onPress={undo} testID="undo" />
       <IconBtn icon={I.Redo2} label="Redo" disabled={!draft.canRedo} onPress={redo} testID="redo" />
-      <Btn icon={I.ExternalLink} title="See the website" onPress={() => seeSite('/')} />
+      {see === false ? null : <Btn icon={I.ExternalLink} title={title} label="See it on the website" onPress={() => seeSite(see)} />}
       <Btn kind="main" icon={I.Save} title="Save" onPress={go} busy={draft.saving} disabled={!draft.dirty} testID="save" />
     </>
   );
@@ -140,7 +140,7 @@ export function PanelPage({ params, push, back }) {
   if (!draft.c) return <Screen title="Edit website" back={back} live={draft.live}><Section><Load of={{ ...draft.live, data: null }} rows={6}>{() => null}</Load></Section></Screen>;
   const here = resolve(id, at, draft.c);
   return (
-    <Screen title={here ? here.title : panelOf(id).name} back={back} live={draft.live} actions={<Bar draft={draft} />} head={<Unsaved draft={draft} />} scrollRef={pane.scroll} onScroll={pane.onScroll}>
+    <Screen title={here ? here.title : panelOf(id).name} back={back} live={draft.live} actions={<Bar draft={draft} see={panelOf(id).see} title="See it" />} head={<Unsaved draft={draft} />} scrollRef={pane.scroll} onScroll={pane.onScroll}>
       <Seek.Provider value={pane.seek}><Panel id={id} at={at} focus={focus} c={draft.c} heading={false} open={(i, steps, f = '') => push('panel', { id: i, at: steps, focus: f })} up={back} /></Seek.Provider>
     </Screen>
   );
