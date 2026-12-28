@@ -25,10 +25,10 @@ export default function Paper({ push }) {
   const open = (l) => push('letter', { id: l.id });
   return (
     <Screen title="Print menu and letters" note="Paper for the cafe, printed from here or shared as a PDF" live={[live, web]} actions={<Btn kind="main" icon={I.Plus} title="Write a letter" busy={busy} onPress={write} testID="write" />}>
-      <Grid min={150}>
+      <Grid min={136}>
         <Door title="Print menu" text="The A4 paper menu, with the website's items and prices" onPress={() => push('menu')} testID="door-menu"><MenuLook web={web} /></Door>
         <Door title="Letters" text="Letters on the Pick Me letterhead, and signed scans" onPress={() => push('letters')} testID="door-letters"><LetterLook live={live} /></Door>
-        <Door title="Table QR codes" text="One for each table, so guests can order from their seat" onPress={() => push('tables')} testID="door-tables"><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Dim><Qr link={linkOf(BASE, 1)} size={140} /></Dim></View></Door>
+        <Door title="Table QR codes" text="One for each table, so guests can order from their seat" onPress={() => push('tables')} testID="door-tables"><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Dim><Qr link={linkOf(BASE, 1)} size={112} /></Dim></View></Door>
       </Grid>
       <Section title="Newest letters" action={letters.length > 5 ? 'All letters' : undefined} onAction={() => push('letters')} gap={0}>
         <Load of={live} rows={3}>
