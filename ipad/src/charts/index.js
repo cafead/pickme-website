@@ -23,7 +23,7 @@ export function Count({ value, format = rs, style, ...rest }) {
   const step = Math.max(1, Math.abs((value || 0) - shown) / 12);
   useAnimatedReaction(() => v.get(), (now, was) => { if (was === null || Math.floor(now / step) !== Math.floor(was / step) || now === value) scheduleOnRN(setShown, now); }, [value, step]);
   const C = useC();
-  return <Text accessibilityLabel={format(value)} style={thin(C, style)} {...rest}>{format(Math.round(shown))}</Text>;
+  return <Text accessibilityLabel={format(value)} style={thin(C, style)} {...rest}>{format(shown === value ? value : Math.round(shown))}</Text>;
 }
 
 // Sales through the day, adding up. today / before: 24 money totals by hour. `now` = the hour with its part (13.5), null for a day that is over.
@@ -153,7 +153,7 @@ const WAYS = ['Cash', 'Fonepay', 'Card', 'eSewa'];
 export function Split({ parts, format = rs, order }) {
   const C = useC();
   const list = parts.filter((p) => p.value > 0); const all = list.reduce((t, p) => t + p.value, 0);
-  const given = parts.map((p) => p.name); const names = order || (given.some((n) => WAYS.includes(n)) ? [...WAYS, ...given.filter((n) => !WAYS.includes(n))] : given); const color = (n) => C.series[names.indexOf(n)] || C.before;
+  const given = parts.map((p) => p.name); const names = order || (given.some((n) => WAYS.includes(n)) ? [...WAYS, ...given.filter((n) => !WAYS.includes(n))] : given); const color = (n) => (n === 'Fonepay' ? C.blue : C.series[names.indexOf(n)] || C.before); // online money is blue everywhere
   if (!all) return null;
   return (
     <View style={{ gap: S.md }}>

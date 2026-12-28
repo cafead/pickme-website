@@ -1,6 +1,6 @@
 // The app's own building blocks. Every screen is made of these, so the whole app looks and behaves as one (DESIGN.md).
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image as RNImage, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image as RNImage, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Image as Photo } from 'expo-image';
@@ -303,7 +303,7 @@ export function toast(text, tone = 'ok') { last = { text, tone, at: Date.now() }
 // At the top, so it never lies over the buttons she wants to press next; in a sheet under its title.
 export function ToastHost({ under = 0 }) {
   const C = useC();
-  const [m, setM] = useState(null);
+  const [m, setM] = useState(null); const { width } = useWindowDimensions();
   React.useEffect(() => {
     say = [...say, setM];
     return () => { const top = say[say.length - 1] === setM; say = say.filter((f) => f !== setM); if (top && last && Date.now() - last.at < LASTS[last.tone] - 800 && say.length) say[say.length - 1](last); };
@@ -312,7 +312,7 @@ export function ToastHost({ under = 0 }) {
   if (!m) return null;
   const Icon = m.tone === 'bad' ? I.TriangleAlert : I.CircleCheck;
   return (
-    <SafeAreaView edges={under ? [] : ['top']} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: under + S.md, alignItems: 'center' }}>
+    <SafeAreaView edges={under ? [] : ['top']} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: under + S.md, alignItems: !under && width >= 1000 ? 'flex-start' : 'center' }} /* beside a side column, whose title and sum stay readable */>
       <Animated.View key={m.at} entering={appear}>
         <Pressable onPress={() => { last = null; setM(null); }} accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, maxWidth: 520, marginHorizontal: S.lg, backgroundColor: C.dark ? C.edge : C.ink, borderRadius: R.md, paddingHorizontal: S.lg, paddingVertical: S.md }}>
           <Icon size={18} color={m.tone === 'bad' ? C.badOnInk : C.okOnInk} /><Words style={[T.small, { color: C.onInk, fontWeight: '500', flexShrink: 1 }]}>{m.text}</Words>

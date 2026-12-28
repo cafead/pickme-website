@@ -101,7 +101,7 @@ module.exports = function alerts(x) {
   // The orders as one login sees them: "hush" = this phone does not ring for it yet (the cafe phone has it first).
   function hush(rows, req) {
     const me = idOf(req);
-    lastSeen.set(me, Date.now());
+    if (!(req.session && req.session.dev)) lastSeen.set(me, Date.now()); // the owner's iPad is no open counter
     return rows.map((o) => (waiting(o) && o.ring.first !== me ? Object.assign({}, o, { hush: true }) : o));
   }
   async function tick() {

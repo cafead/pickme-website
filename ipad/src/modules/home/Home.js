@@ -15,7 +15,7 @@ import { NoteSheet, QuickTask, TaskRow } from '../notes/Notes';
 import { Needs } from './Needs';
 import { CALM, KIND, SLOW, STEP, lowOnes, openOrders, useNeeds, useSales } from './data';
 
-const hello = (h) => (h < 4 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
+const hello = (h) => (h < 4 ? 'Hello' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
 
 export default function Home() {
   const { width, slim } = useNav();
