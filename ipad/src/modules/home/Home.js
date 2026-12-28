@@ -32,19 +32,17 @@ export default function Home() {
       <Rise n={1}><Glance sales={sales} orders={orders} wide={wide} /></Rise>
       {wide ? (
         <Columns
-          left={<><Rise n={2}><LiveOrders live={needs.orders} list={orders} /></Rise><Rise n={4}><Days sales={sales} /></Rise></>}
-          right={<><Rise n={3}><Needs needs={needs} /></Rise><Rise n={5}><Tasks /></Rise></>} />
+          left={<><Rise n={2}><LiveOrders live={needs.orders} list={orders} /></Rise><Rise n={4}><Days sales={sales} /></Rise><Rise n={6}><Best sales={sales} /></Rise><Rise n={7}><Coming /></Rise></>}
+          right={<><Rise n={3}><Needs needs={needs} /></Rise><Rise n={5}><Tasks /></Rise><Rise n={6}><Stock live={needs.stock} /></Rise><Rise n={8}><Team /></Rise></>} />
       ) : (
         <>
           <Rise n={2}><Needs needs={needs} /></Rise>
           <Rise n={3}><LiveOrders live={needs.orders} list={orders} /></Rise>
           <Rise n={4}><Tasks /></Rise>
           <Rise n={5}><Days sales={sales} /></Rise>
+          <Rise n={6}><Best sales={sales} /></Rise><Rise n={6}><Stock live={needs.stock} /></Rise><Rise n={7}><Coming /></Rise><Rise n={8}><Team /></Rise>
         </>
       )}
-      <Columns
-        left={<><Rise n={6}><Best sales={sales} /></Rise><Rise n={7}><Coming /></Rise></>}
-        right={<><Rise n={6}><Stock live={needs.stock} /></Rise><Rise n={8}><Team /></Rise></>} />
       <Rise n={9}><Everything /></Rise>
     </Screen>
   );
@@ -155,7 +153,7 @@ function Days({ sales }) {
   const d = sales.month.data;
   const total = d ? Object.values(sales.days).slice(-7).reduce((s, x) => s + x.total, 0) : 0; const before = d ? Object.values(sales.days).slice(0, 7).reduce((s, x) => s + x.total, 0) : 0;
   return (
-    <Section title="Last 14 days" note={d ? `${rs(total)} in the last 7 days, ${rs(before)} in the 7 before` : ' '} gap={S.lg}>
+    <Section title="Last 14 days" note={d ? `${rs(total)} in 7 days with today so far, ${rs(before)} in the 7 before` : ' '} gap={S.lg}>
       <Load of={sales.month}>{(m) => <><DayBars days={sales.days} height={160} />{(m.byPayment || []).some((p) => p.total > 0) ? <><Line /><View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>How people paid</Txt><Split order={WAYS} parts={(m.byPayment || []).map((p) => ({ name: p.payment, value: p.total }))} /></View></> : null}</>}</Load>
     </Section>
   );
