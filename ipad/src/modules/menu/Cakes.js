@@ -47,7 +47,7 @@ function Body({ c, push }) {
           <Section title="Photo before a cake is chosen"><PhotoBox url={k.image} crops={c.crops} name="the cake page" onChange={(image) => put({ image })} onAdjust={() => push('photo', { url: k.image, name: 'Cake page', shape: 'tall' })} /></Section>
         </>)} />
       <NewCake c={c} open={fresh} onClose={() => setFresh(false)} onAdded={(id) => { setFresh(false); push('item', { id }); }} />
-      <Sheet open={Boolean(one)} onClose={() => setAt(null)} title={one ? one.x.name || 'Cake' : ''}>
+      <Sheet open={Boolean(one)} onClose={() => setAt(null)} title={one ? one.x.name || 'Cake' : ''} keeps>
         {one ? (
           <>
             <PhotoBox url={photos[one.x.id] || one.x.image} crops={c.crops} name={one.x.name} keep={!photos[one.x.id]} onChange={(url) => setPhoto(one.x.id, url)} onAdjust={() => { setAt(null); push('photo', { url: photos[one.x.id] || one.x.image, name: one.x.name, shape: 'tall' }); }} hint={photos[one.x.id] ? 'This photo is only for the cake page. Remove it to use the menu photo again.' : 'This is the photo from the menu. A new one here is only for the cake page.'} />
@@ -79,7 +79,7 @@ function Extra({ k, at, onClose }) {
   const set = (x, key) => edit((d) => Object.assign(d.cake[kind].find((y) => y.id === o.id), x), key && `${key}:${o.id}`);
   const drop = async () => { if (await ask(`Delete ${o.name || 'this one'}?`, 'You can undo it until you save. Hiding it keeps it for later.', 'Delete it')) { onClose(); edit((d) => { d.cake[kind] = d.cake[kind].filter((y) => y.id !== o.id); }); } };
   return (
-    <Sheet open onClose={onClose} title={choice ? 'Cake choice' : 'Add-on'}>
+    <Sheet open onClose={onClose} title={choice ? 'Cake choice' : 'Add-on'} keeps>
       <Field label="Name" value={o.name} onChangeText={(name) => set({ name }, 'oname')} autoFocus={!o.name} maxLength={60} testID="extra-name" />
       {choice ? <Field label="Small note under the name (optional)" value={o.note || ''} onChangeText={(note) => set({ note }, 'onote')} maxLength={160} /> : null}
       <NumField label={choice ? 'Extra price in rupees' : 'Price of one in rupees'} value={o.price} onChange={(price) => set({ price }, 'oprice')} hint={choice ? 'Leave it at 0 when it is free.' : 'Guests see it once it has a price.'} testID="extra-price" />

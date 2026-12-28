@@ -26,6 +26,12 @@ const FAULTS = {
   server: ["The cafe's server had a problem", 'It is not the internet. Wait a minute and try again.', I.TriangleAlert],
   memory: ['The iPad is short of memory', 'The 3D cafe closed again and again. Close other apps, then try again.', I.TriangleAlert],
 };
+// The browser copy of the app (for looking at it) shows the same page in an iframe.
+function BrowserFrame({ url, name, onState }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => { fetch(`${BASE}/api/auth/hand?next=/api/auth/me`, { headers: authHeader() }).then((r) => { if (r.ok) setSrc(url); else onState('out'); }).catch(() => onState('net')); }, [url, onState]);
+  return src ? React.createElement('iframe', { src, title: name, onLoad: () => onState('here'), style: { border: 0, width: '100%', height: '100%' } }) : <View style={{ flex: 1 }} />;
+}
 export function cafe(path, name) {
   return function Cafe() {
     const C = useC();
@@ -51,7 +57,7 @@ export function cafe(path, name) {
     if (!on) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
     return (
       <View style={{ flex: 1, backgroundColor: '#12100D' }}>
-        {Platform.OS === 'web' ? <View style={{ flex: 1 }} accessibilityLabel={name} /> : (
+        {Platform.OS === 'web' ? <BrowserFrame key={n} url={url} name={name} onState={setState} /> : (
           <WebView key={n} ref={web} source={{ uri: `${BASE}/api/auth/hand?next=${encodeURIComponent(url)}`, headers: authHeader() }} style={{ flex: 1, backgroundColor: '#12100D' }}
             originWhitelist={['https://*', 'http://*', 'about:*', 'blob:*']} onShouldStartLoadWithRequest={(r) => here(r.url) || r.url.startsWith('about:')}
             allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} mediaCapturePermissionGrantType="grantIfSameHostElseDeny" sharedCookiesEnabled bounces={false} scrollEnabled={false} contentInsetAdjustmentBehavior="never" allowsBackForwardNavigationGestures={false} webviewDebuggingEnabled={/^http:/.test(BASE)} testID={`web-${name}`}

@@ -42,7 +42,7 @@ export default function Gallery({ push, back }) {
               <Field label="Title (optional)" value={g.title || ''} onChangeText={(title) => put({ title }, 'gtitle')} maxLength={80} testID="gallery-title" />
               <Field label="Handwritten line (phone app only)" value={g.script || ''} onChangeText={(script) => put({ script }, 'gscript')} maxLength={80} />
             </Section>
-            <Sheet open={Boolean(one)} onClose={() => setAt(-1)} title={`Photo ${at + 1} of ${list.length}`}>
+            <Sheet open={Boolean(one)} onClose={() => setAt(-1)} title={`Photo ${at + 1} of ${list.length}`} keeps>
               {one ? (
                 <>
                   <PhotoBox url={one.image} crops={c.crops} name={one.caption || 'the gallery'} side={1800} keep onChange={(image) => set({ image })} onAdjust={() => { setAt(-1); push('photo', { url: one.image, name: one.caption, shape: 'tall' }); }} />

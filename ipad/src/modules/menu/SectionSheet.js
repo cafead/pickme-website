@@ -20,7 +20,7 @@ export default function SectionSheet({ c, open, onClose, onAdded, children }) {
   const n = (g.items || []).length;
   const drop = async () => { if (await ask(`Delete ${g.name || 'this section'}?`, n ? `The ${plural(n, 'item')} in it go too. You can undo it until you save, and after that the website's history still has them.` : 'The section is empty.', 'Delete the section')) { edit((d) => { d.menu.categories = cats(d).filter((x) => x.id !== g.id); }); onClose(); } };
   return (
-    <Sheet open onClose={onClose} title="Section">
+    <Sheet open onClose={onClose} title="Section" keeps>
       <Field label="Name" value={g.name} onChangeText={(v) => put({ name: v }, 'gname')} error={g.name.trim() ? '' : 'Give the section a name.'} maxLength={60} testID="section-name" />
       <Field label="Note above the items (optional)" value={g.note || ''} onChangeText={(v) => put({ note: v }, 'gnote')} maxLength={200} testID="section-note" />
       <Hours from={g.timeFrom} to={g.timeTo} what="these items" onChange={(x) => put(x)} />

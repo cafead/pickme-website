@@ -66,7 +66,7 @@ function SetSheet({ c, at, onClose }) {
   const put = (x, key) => edit((d) => Object.assign(setOf(d, g.id), x), key && `${key}:${g.id}`);
   const drop = async () => { if (await ask(`Delete the set ${g.name}?`, 'Its extras go with it. You can undo it until you save.', 'Delete the set')) { onClose(); edit((d) => { d.extras.groups = d.extras.groups.filter((y) => y.id !== g.id); }); } };
   return (
-    <Sheet open onClose={onClose} title="Set of extras">
+    <Sheet open onClose={onClose} title="Set of extras" keeps>
       <Field label="Name (only you see it)" value={g.name || ''} onChangeText={(name) => put({ name }, 'sname')} maxLength={60} testID="set-name" />
       <View style={{ gap: S.sm }}><Txt t="small" c="soft" style={{ fontWeight: '600' }}>Sections that get these extras</Txt><Chips many options={cats(c).map((x) => [x.id, x.name])} value={g.categories || []} onChange={(categories) => put({ categories })} /></View>
       <Toggle title="Switched on" value={g.show !== false} onChange={(show) => put({ show })} last />
@@ -83,7 +83,7 @@ function OptionSheet({ c, at, onClose }) {
   if (list) return <Items c={c} g={g} title={list === 'only' ? 'Only with these' : 'Never with these'} value={o[list]} onChange={(v) => put({ [list]: v })} onClose={() => setList('')} />;
   const rule = (k, name, none) => { const n = readRule(o[k]); return <MoveRow title={name} sub={n.length ? n.map((r) => (r.size ? `${r.name} (${r.size})` : r.name)).join(', ') : none} onPress={() => setList(k)} last={k === 'skip'} testID={`rule-${k}`} />; };
   return (
-    <Sheet open onClose={onClose} title="Extra">
+    <Sheet open onClose={onClose} title="Extra" keeps>
       <Field label="Name" value={o.name || ''} onChangeText={(name) => put({ name }, 'xname')} autoFocus={!o.name} maxLength={60} testID="option-name" />
       <NumField label="Extra price in rupees" value={o.price} onChange={(price) => put({ price }, 'xprice')} hint="Leave it at 0 when it is free." testID="option-price" />
       <Toggle title="Show it to guests" value={o.show !== false} onChange={(show) => put({ show })} last />
@@ -102,7 +102,7 @@ function Items({ c, g, title, value, onChange, onClose }) {
   const strays = now.filter((r) => !items.some((x) => low(x.name) === low(r.name)));
   const tick = (n, z, name, inner) => { const on = has(n, z) || (z && has(n, '')); return <Press still role="checkbox" state={{ checked: Boolean(on) }} label={z ? `${n}, ${z}` : n} disabled={Boolean(z && has(n, ''))} onPress={() => flip(n, z)} testID={`rule-item-${n}${z ? `-${z}` : ''}`} style={{ minHeight: inner ? 44 : 48, flexDirection: 'row', alignItems: 'center', gap: S.md, paddingLeft: inner ? S.xxl : 0 }}>{on ? <I.CircleCheck size={20} color={C.goldText} /> : <I.Circle size={20} color={C.faint} />}<Txt t={inner ? 'small' : 'body'} style={{ flex: 1 }}>{name}</Txt></Press>; };
   return (
-    <Sheet open onClose={onClose} title={title}>
+    <Sheet open onClose={onClose} title={title} keeps>
       <SearchBox value={q} onChange={setQ} placeholder="Search an item" />
       {strays.map((r) => <View key={`${r.name}${r.size}`} style={{ flexDirection: 'row', alignItems: 'center' }}><Txt style={{ flex: 1 }}>{r.name}{r.size ? ` (${r.size})` : ''}<Txt t="small" c="faint">, not in these sections</Txt></Txt><IconBtn icon={I.X} label={`Take off ${r.name}`} onPress={() => flip(r.name, r.size)} /></View>)}
       {items.length ? <View>{items.filter((x) => low(x.name).includes(low(q))).map((x) => { const sizes = (x.prices || []).filter((p) => p.label && !p.whole); return <View key={x.id} style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line }}>{tick(x.name, '', sizes.length > 1 ? `${x.name}, every size` : x.name)}{sizes.length > 1 ? sizes.map((p) => <React.Fragment key={p.label}>{tick(x.name, p.label, p.label, true)}</React.Fragment>) : null}</View>; })}</View> : <Empty icon={I.Utensils} title="No sections chosen for this set" text="Choose the sections in the set first." action="Go back" onAction={onClose} />}
