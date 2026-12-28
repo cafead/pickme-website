@@ -1,13 +1,14 @@
 # Tries the owner's iPad app (folder ipad/) on GitHub's Mac with Apple's iPad simulators BEFORE a version goes to Apple.
 # It builds the app for the simulator against a test cafe on the test machine (never the live site), signs in, opens the
 # lock with a pretended finger, opens every part of the list lying and standing, light and dark, writes a note, and opens
-# the 3D screens with a made-up 3D page. Pictures and logs go to the branch "owner-test-ios-shots-<runner>".
+# the 3D screens with a made-up 3D page. Pictures and logs are kept with the run (Artifacts, 14 days).
+# Starts for a push to owner-test-ios, or to a working branch when the commit message has [sim] in it.
 # It never publishes anything.
 name: Owner iPad app test (iPad simulators)
 
 on:
   push:
-    branches: [owner-test-ios]
+    branches: [owner-test-ios, 'claude/**']
   workflow_dispatch:
     inputs:
       only:
@@ -20,7 +21,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: owner-test-ios
@@ -28,6 +29,7 @@ concurrency:
 
 jobs:
   ipad:
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'owner-test-ios' || contains(github.event.head_commit.message, '[sim]')
     # GitHub sometimes has no free Apple-chip Mac, so an Intel Mac is asked for at the same time (as in staff-test-ios.yml).
     strategy:
       fail-fast: false
@@ -98,14 +100,15 @@ jobs:
           echo "iPads: [$SMALL] [$BIG]"
           export ONLY=$(printf '%s' "$MSG" | grep -oE '\[only:[0-9, ]+\]' | head -1 | sed -E 's/\[only:|\]| //g'); echo "only: ${ONLY:-all}"
           bash tests/ipad/run-ios.sh "$PWD/sim-owner/Owner.app" "$SMALL" ${BIG:+"$BIG"}
-      - name: Make the pictures smaller and put them on the branch owner-test-ios-shots
+      - name: Make the pictures smaller
         if: always()
         run: |
-          mkdir -p out && cd out && echo "${{ matrix.runner }}" > runner.txt
+          mkdir -p out && cd out && echo "${{ matrix.runner }}, run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
           tail -400 ../xcodebuild-owner.log > xcodebuild-tail.txt 2>/dev/null || true
           for f in */*.png; do [ -f "$f" ] && sips -Z 1100 "$f" > /dev/null 2>&1 || true; done
-          echo "Run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
-          git init -q -b owner-test-ios-shots
-          git config user.name "owner-test"; git config user.email "owner-test@users.noreply.github.com"
-          git add -A && git commit -q -m "Owner iPad app test pictures, run ${{ github.run_number }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:owner-test-ios-shots-${{ matrix.runner }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-ipad-${{ matrix.runner }}
+          path: out
+          retention-days: 14
