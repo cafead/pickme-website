@@ -77,6 +77,13 @@ const { start, ok, done } = require('./own-cafe');
   // "Another step" on a cancelled order whose money went back: refused for every page, and no figure moves.
   for (const how of ['refunded', 'credit']) { const z = await order({ pay: 'paid' }); await call('POST', `/api/desk/orders/${z.id}/cancel`, { reason: 'asked' }); await call('POST', `/api/desk/orders/${z.id}/refund`, { how, way: 'cash' }); const was = JSON.stringify(await get('/api/admin/summary')); for (const status of ['acknowledged', 'ready', 'done']) { const r2 = await call('PATCH', `/api/desk/orders/${z.id}`, { status }); const no = (r2.s === 409 && r2.d.error) || ''; ok(`${how}: stays cancelled (${status})`, /stays cancelled/.test(no)); } ok(`${how}: the website's figures stay`, JSON.stringify(await get('/api/admin/summary')) === was); }
   move(0, -T, 2 * T); await check('refused steps change nothing');
+  // A wrong tap on Cancel, taken back before any money went: the sale stays, nobody is asked for a refund, and a late press is refused.
+  o = await order({ pay: 'paid' }); b = await billOf(o, { payment: undefined }); move(T, 0, T);
+  await call('POST', `/api/desk/orders/${o.id}/cancel`, { reason: 'asked' }); ok('put back', (await call('PATCH', `/api/desk/orders/${o.id}`, { status: 'ready', from: 'cancelled' })).s === 200);
+  v = await orderNow(o.id); ok('the refund question is gone', v.status === 'ready' && v.paid && !v.refund); ok('a late refund is refused', (await call('POST', `/api/desk/orders/${o.id}/refund`, { how: 'refunded', way: 'cash' })).s === 409); await check('cancelled by mistake and put back');
+  await call('POST', `/api/desk/orders/${o.id}/cancel`, { reason: 'asked' }); ok('cancelled for real, the question is back', (await orderNow(o.id)).refund.need);
+  ok('and given back once', (await call('POST', `/api/desk/orders/${o.id}/refund`, { how: 'refunded', way: 'cash' })).s === 200); move(0, -T, 0); move(-T, 0, 0); await check('cancelled again and given back');
+  const shut = await call('POST', '/api/desk/bills', { lines: b.lines, orderId: o.id, payment: 'Cash', ref: `shut${Date.now()}` }); ok('no bill for an order whose money went back', shut.s === 409 && shut.d.code === 'refund'); await check('nothing counted for it');
 
   // Money given back by a staff login: the day's log and Watch say it, and say it rightly, with and without a bill.
   await call('POST', '/api/admin/staff', { name: 'Niruta Rai', username: 'niruta', password: 'pass1234', role: 'staff' });

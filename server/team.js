@@ -372,6 +372,7 @@ module.exports = function team(x) {
     const list = orders.get();
     const o = list.find((y) => y.id === req.params.id);
     if (!o || !o.refund || !o.refund.need) return already(res, o, o && o.refund && o.refund.how ? `${byWhom(o.refund)} has already done this: ${o.refund.how === 'credit' ? 'kept as Pick Me points' : 'the money was given back'}.` : 'This order needs no refund.');
+    if (o.status !== 'cancelled') return res.status(409).json({ error: `Order ${o.id} is not cancelled, so its money stays. Cancel the order first.`, code: 'open' });
     const how = req.body.how === 'credit' ? 'credit' : req.body.how === 'refunded' ? 'refunded' : '';
     if (!how) return bad(res, 'Choose Refunded or Kept as points.');
     if (how === 'credit' && !x.onCredit) return bad(res, 'Pick Me points are switched off.');

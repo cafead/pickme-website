@@ -41,7 +41,7 @@ export default function NewDelivery({ back, push }) {
   const menu = useMenu(); const orders = useOrders(); const riders = useLive('/api/driver/state', CALM);
   const set = (more) => setD((v) => ({ ...v, ...more }));
   useEffect(() => { AsyncStorage.getItem(KEEP).then((t) => { if (t) setD({ ...EMPTY, ...JSON.parse(t) }); }).catch(() => {}).finally(() => setReady(true)); }, []);
-  useEffect(() => { if (ready) AsyncStorage.setItem(KEEP, JSON.stringify(d)).catch(() => {}); }, [d, ready]);
+  useEffect(() => { if (ready) (JSON.stringify(d) === JSON.stringify(EMPTY) ? AsyncStorage.removeItem(KEEP) : AsyncStorage.setItem(KEEP, JSON.stringify(d))).catch(() => {}); }, [d, ready]);
 
   // A pin filled in from an earlier order: its way and fee are asked too.
   useEffect(() => { if (d.pin && !d.way) quote(d.pin).then((way) => setD((v) => (v.pin === d.pin ? { ...v, way } : v))).catch(() => {}); }, [d.pin, d.way]);

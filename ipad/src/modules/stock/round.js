@@ -8,7 +8,7 @@ const LONG = 12 * 36e5;
 export function useRound() {
   const [r, setR] = useState(null);
   useEffect(() => { AsyncStorage.getItem(KEY).then((t) => { const o = t && JSON.parse(t); setR(o && Date.now() - o.at < LONG ? o : { at: Date.now(), done: {} }); }).catch(() => setR({ at: Date.now(), done: {} })); }, []);
-  const keep = (fn) => setR((o) => { const n = fn(o); AsyncStorage.setItem(KEY, JSON.stringify(n)).catch(() => {}); return n; });
+  const keep = (fn) => setR((o) => { const n = fn(o); (Object.keys(n.done).length ? AsyncStorage.setItem(KEY, JSON.stringify(n)) : AsyncStorage.removeItem(KEY)).catch(() => {}); return n; });
   return {
     ready: Boolean(r), done: r ? r.done : {},
     mark: (key, left) => keep((o) => ({ ...o, done: { ...o.done, [key]: left } })),

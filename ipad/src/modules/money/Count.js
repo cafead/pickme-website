@@ -63,9 +63,9 @@ export default function CountSheet({ kind, onClose, onNext }) {
     done(); dropDraft(`count-${kind}`); reload();
     setEnd(evening ? { ...r.closed, diff: r.closed.diff, amount: r.closed.counted, against: r.closed.expected } : { amount: r.open.float, diff: r.open.carry ? r.open.carry.diff : 0, against: r.open.carry ? r.open.carry.expected : null });
   };
-  if (end) return <Sheet open onClose={close} title={evening ? 'The drawer is closed' : 'The drawer is open'}><Result end={end} evening={evening} onClose={close} onNext={(k) => { setEnd(null); onNext(k); }} /></Sheet>;
+  if (end) return <Sheet open keeps onClose={close} title={evening ? 'The drawer is closed' : 'The drawer is open'}><Result end={end} evening={evening} onClose={close} onNext={(k) => { setEnd(null); onNext(k); }} /></Sheet>;
   return (
-    <Sheet open={Boolean(kind)} onClose={close} title={evening ? 'Count the evening cash' : 'Count the morning cash'} action={evening ? 'Close the drawer' : 'Open'} onAction={save} actionOff={total === null} busy={busy}>
+    <Sheet open={Boolean(kind)} keeps onClose={close} title={evening ? 'Count the evening cash' : 'Count the morning cash'} action={evening ? 'Close the drawer' : 'Open'} onAction={save} actionOff={total === null} busy={busy}>
       <Total total={total} should={should} evening={evening} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
         <Seg value={v.how} onChange={(how) => put({ how })} options={[['notes', 'Count the notes'], ['total', 'Type the total']]} />

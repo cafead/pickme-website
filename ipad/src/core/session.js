@@ -45,7 +45,7 @@ setInterval(tellLeft, 30000);
 // iPadOS calls every iPad just "iPad", so the model stands behind its name.
 const device = () => { const [name, model] = [Device.deviceName || '', Device.modelName || '']; return !name ? model || 'iPad' : model && !name.includes(model) ? `${name}, ${model}` : name; };
 // Whose unsaved changes these are (drafts.js).
-const owner = (r, review) => `${review ? 'review ' : ''}${r.second ? `owner ${r.name}` : 'main'}`;
+const owner = (r, review) => `${review ? 'review ' : ''}${r.second ? `owner ${r.owner || r.name}` : 'main'}`;
 export function SessionProvider({ children }) {
   const [state, setState] = useState({ ready: false, in: false, name: '', second: false, why: '', turn: 0 });
   const out = useCallback(async (why) => {
@@ -59,7 +59,7 @@ export function SessionProvider({ children }) {
   // `turn` moves with every new sign-in, so what belongs to a sign-in (the notices) is set up again.
   const keep = useCallback(async (r, at = 0) => {
     if (r.token) { api.setToken(r.token); await secret.write(KEY, r.token); }
-    await secret.write(WHO, JSON.stringify({ name: r.name, second: r.second }));
+    await secret.write(WHO, JSON.stringify({ name: r.name, second: r.second, owner: r.owner }));
     setState({ ready: true, in: true, name: r.name, second: Boolean(r.second), why: '', turn: at });
   }, []);
   useEffect(() => {
@@ -81,7 +81,7 @@ export function SessionProvider({ children }) {
       try {
         const r = await api.post('/api/ipad/login', { username: review ? '' : username, password, device: device(), version: VERSION });
         if (review) await secret.write(WHERE, 'review');
-        await bringBack(owner(r, review));
+        await bringBack(owner(r, review)); // by login, not by name: a name can be changed
         await keep(r, Date.now());
       } catch (e) { api.goTo(false); throw e; }
     },

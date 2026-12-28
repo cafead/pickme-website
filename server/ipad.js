@@ -63,17 +63,17 @@ module.exports = function ipad(x) {
     d.rows = [row, ...d.rows.sort((a, b) => (seen(a) < seen(b) ? 1 : -1))].slice(0, 60);
     await devices.set(d);
     audit(found.owner ? `owner:${found.owner.username}` : 'owner', 'login', `iPad app, ${row.device}`);
-    res.json({ ok: true, token: issueFor(found.owner, row.id, YEARS10), name: row.name, second: Boolean(found.owner) });
+    res.json({ ok: true, token: issueFor(found.owner, row.id, YEARS10), name: row.name, second: Boolean(found.owner), owner: found.owner ? found.owner.id : '' });
   });
   // The app opens: the token is renewed, so it never runs out while the iPad is used.
   app.post('/api/admin/ipad/open', admin, json, async (req, res) => {
     const s = req.session; const b = req.body || {};
     const d = devices.get();
     const row = s.dev && d.rows.find((r) => r.id === s.dev);
-    if (!row) return res.json({ ok: true, name: s.owner ? s.owner.name : 'Arpana', second: Boolean(s.owner) });
+    if (!row) return res.json({ ok: true, name: s.owner ? s.owner.name : 'Arpana', second: Boolean(s.owner), owner: s.owner ? s.owner.id : '' });
     row.seen = now(); row.version = str(b.version, 20) || row.version; row.device = line(b.device, 60) || row.device;
     await devices.set(d);
-    res.json({ ok: true, token: issueFor(s.owner || null, row.id, YEARS10), name: row.name, second: Boolean(s.owner) });
+    res.json({ ok: true, token: issueFor(s.owner || null, row.id, YEARS10), name: row.name, second: Boolean(s.owner), owner: s.owner ? s.owner.id : '' });
   });
   app.get('/api/admin/ipad/devices', admin, (req, res) => res.json({ here: req.session.dev || '', rows: devices.get().rows.filter((r) => !r.outAt) }));
   app.post('/api/admin/ipad/devices/:id/out', admin, json, async (req, res) => {

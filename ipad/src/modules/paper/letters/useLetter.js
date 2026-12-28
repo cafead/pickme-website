@@ -18,12 +18,13 @@ export async function sendKept() {
   let n = 0;
   for (const k of keys) {
     const m = JSON.parse(await AsyncStorage.getItem(k)); const id = k.slice(KEEP.length);
-    try { const l = await put(pathOf(id), m); await AsyncStorage.removeItem(k); change(pathOf(id), () => l); n += 1; } catch (e) { if (e.offline) break; if (e.status === 404) await AsyncStorage.removeItem(k); }
+    try { const l = await put(pathOf(id), m); await AsyncStorage.removeItem(k); change(pathOf(id), () => l); n += 1; } catch (e) { if (e.offline) break; if (e.status === 404 && !(Date.parse(m.base) > Date.now() - 60 * 86400e3)) await AsyncStorage.removeItem(k); } // deleted meanwhile: kept while it can be brought back
   }
   if (n) refresh(LIST());
 }
 
-export function useLetter(id) {
+// The letter was deleted elsewhere while she wrote: onGone.again(l) makes a new one with her words, onGone.leave(new one or null) goes on.
+export function useLetter(id, onGone) {
   const live = useLive(pathOf(id), 0);
   const [l, setL] = useState(null);
   const [state, setState] = useState('saved'); // saved | waiting | offline | fault
@@ -34,6 +35,14 @@ export function useLetter(id) {
   const over = () => me.signIn !== signInNow();
   const keep = () => !over() && (none(me.mine) ? AsyncStorage.removeItem(KEEP + id) : AsyncStorage.setItem(KEEP + id, JSON.stringify({ ...me.mine, opts: me.mine.opts || undefined, base: me.base }))).catch(() => {});
 
+  const gone = useRef(onGone); gone.current = onGone;
+  const lost = async () => {
+    me.asking = true; setState('gone');
+    const again = await ask('This letter was deleted', 'It was deleted on another device while you were writing.', 'Make a new letter with these words', { bad: false, no: 'Throw them away' });
+    const made = again ? await gone.current.again(me.l) : null;
+    me.asking = false;
+    if (made || !again) { me.mine = { doc: {}, opts: null }; keep(); gone.current.leave(made); }
+  };
   const save = useCallback(async (force = false) => {
     clearTimeout(me.timer);
     if (me.busy) await me.busy;
@@ -53,10 +62,12 @@ export function useLetter(id) {
       } catch (e) {
         me.mine = { doc: { ...sent.doc, ...me.mine.doc }, opts: me.mine.opts || sent.opts };
         if (e.data && e.data.code === 'newer') me.asking = true;
-        else { if (me.on) setState(e.offline ? 'offline' : 'fault'); if (!e.offline && me.on) toast(e.message, 'bad'); if (e.status !== 404) me.timer = setTimeout(() => save(), 15000); }
+        else if (e.status === 404) { if (me.on) me.gone = true; }
+        else { if (me.on) setState(e.offline ? 'offline' : 'fault'); if (!e.offline && me.on) toast(e.message, 'bad'); me.timer = setTimeout(() => save(), 15000); }
       } finally { me.busy = null; keep(); }
     })();
     await me.busy;
+    if (me.gone) { me.gone = false; await lost(); return; }
     if (!me.asking) return;
     const mine = me.on && await ask('This letter was changed on another device', 'Keep what you wrote here, or show the other one? What you did not touch stays as it is there.', 'Keep mine', { bad: false, no: 'Show the other' });
     me.asking = false;

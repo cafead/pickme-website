@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken } from './api';
 
 const AWAY = 'away:';
-const DISK = [['paper:letter:', 'Letters'], ['draft:offer', 'Offers'], ['pm.recipe.', 'Profit']];
+const DISK = [['paper:letter:', 'Letters'], ['draft:offer', 'Offers'], ['pm.recipe.', 'Profit'], ['pm.orders.delivery', 'New delivery'], ['live:stock-round', 'Stock count']];
 const keepers = new Map();
 let signIns = 0;
 export const signInNow = () => signIns; // moves at every signing out: what began before must not be written or sent after

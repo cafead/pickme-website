@@ -2403,6 +2403,9 @@ function listRoutes(base, name, store, fields, guard) {
     }
     row.updatedAt = new Date().toISOString();
     row.updatedBy = who(req);
+    // Cancelled by mistake and put back before any money went back: the cafe keeps the money, so nobody is asked to return it.
+    const kept = name === 'orders' && before === 'cancelled' && row.status !== 'cancelled' && row.refund && row.refund.need;
+    if (kept) delete row.refund;
     if (Array.isArray(row.log) || name === 'orders' || name === 'bookings') {
       row.log = Array.isArray(row.log) ? row.log : [];
       for (const d of done) {
@@ -2410,6 +2413,7 @@ function listRoutes(base, name, store, fields, guard) {
         const what = k === 'paid' ? (v === 'true' ? 'Marked paid' : 'Marked not paid') : `Marked ${v}`;
         row.log.push({ at: row.updatedAt, by: who(req), what });
       }
+      if (kept) row.log.push({ at: row.updatedAt, by: who(req), what: 'Not cancelled any more: the money stays, no refund' });
     }
     if (name === 'orders' && done.includes('paid=true')) row.paidAt = row.updatedAt; // the day this sale belongs to
     if (name === 'orders' && done.includes('paid=false')) { delete row.paidAt; if (row.payment && row.payment.collected && row.payment.collected.atCounter) delete row.payment.collected; }

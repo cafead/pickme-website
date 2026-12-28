@@ -37,6 +37,8 @@ export function words({ action = '', ref = '' }) {
   const [, name, rest = ''] = m;
   ref = /^spin/.test(name) ? String(ref).replace(/\bSP[A-Z0-9]{14}\b|\bc_[0-9a-f]+/g, '').replace(/  +/g, ' ').trim() : ref; // the wheel's own numbers say nothing to a person
   const about = [ref, rest.replace(/^\((.*)\)$/s, '$1')].filter(Boolean).join(', ').replace(/^none$/, '');
+  const cash = name === 'cash-close' && /counted ([\d.]+), expected (-?[\d.]+)/.exec(`${ref} ${rest}`);
+  if (cash) return { text: `Counted the evening cash: ${rs(cash[1])}, should be ${rs(cash[2])}`, kind: 'money', bad: false };
   const known = W[name];
   if (!known) { const text = name.replace(/-/g, ' '); return { text: `${text.charAt(0).toUpperCase()}${text.slice(1)}${about ? `: ${about}` : ''}`, kind: /^(studio|walk|garden|letter)/.test(name) ? 'web' : 'other', bad: /deleted|removed/.test(name) }; }
   const [say, kind, bad] = known;

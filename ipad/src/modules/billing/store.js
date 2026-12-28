@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fresh, fromTab, phone10, totals } from './rules';
 import { get } from '../../core/api';
+import { keeper } from '../../core/drafts';
 import { askPaid } from '../bills/paidIn';
 
 const KEY = 'billing:open';
@@ -19,13 +20,13 @@ export const lastBill = () => state.last;
 // Something is going on that must not be disturbed (a payment, a save): the order does not follow other devices meanwhile.
 export const hands = { busy: false, paying: false };
 
+const worth = (b) => b.lines.length && !b.orderId && (b.dirty || !b.tabId);
+const ipad = keeper(KEY, 'Billing', { value: () => (worth(state.bill) ? state.bill : null), load: (b) => { set({ bill: fresh(b || undefined), points: null, last: [] }); lookPoints(); } });
 let keepSoon = 0;
 function keep() {
   clearTimeout(keepSoon);
   keepSoon = setTimeout(() => {
-    const b = state.bill;
-    const worth = b.lines.length && !b.orderId && (b.dirty || !b.tabId);
-    (worth ? AsyncStorage.setItem(KEY, JSON.stringify(b)) : AsyncStorage.removeItem(KEY)).catch(() => {});
+    ipad.write(worth(state.bill) ? state.bill : null);
   }, 300);
 }
 // The cafe's server keeps the items of an open order, not the discount, the points, a save that got no answer, or Fonepay

@@ -39,6 +39,8 @@ export async function copyLetter(l) {
   if (c) toast(`Copy made with number ${c.ref} and today's date`);
   return c;
 }
+// The words of a letter that is gone, in a new letter with the next number.
+export const againLetter = (l) => make(`again ${l.id}`, async () => ({ doc: { ...l.doc, ref: (await listNow()).nextRef }, opts: l.opts }));
 export async function deleteLetter(l) {
   if (!await ask(`Delete ${l.ref ? `letter ${l.ref}` : 'this letter'}?`, 'You can bring it back for 30 days, under Deleted letters.', 'Delete it')) return false;
   await del(pathOf(l.id));

@@ -7,7 +7,7 @@ import ItalicIcon from 'lucide-react-native/icons/italic';
 import UnderlineIcon from 'lucide-react-native/icons/underline';
 import ListIcon from 'lucide-react-native/icons/list';
 import { S, useC } from '../../../core/theme';
-import { useLive } from '../../../core/live';
+import { refresh, useLive } from '../../../core/live';
 import { act, Btn, Card, Empty, Field, IconBtn, Load, Pill, Press, Screen, Seg, Toggle, Txt, Icons as I } from '../../../ui';
 import { Bench } from '../page/Bench';
 import { Nudge } from '../page/controls';
@@ -16,7 +16,7 @@ import { printPaper, sharePaper } from '../page/print';
 import { FIRST, LIST, markWords, placeOf, placeText, toHtml, toText, todayLine } from './model';
 import { useLetterPage } from './letterHtml';
 import { useLetter } from './useLetter';
-import { AddScan, copyLetter, deleteLetter, heldBack } from './Actions';
+import { AddScan, againLetter, copyLetter, deleteLetter, heldBack } from './Actions';
 import { Marks } from './Marks';
 import { titleOf } from './Letters';
 import Scan from './Scan';
@@ -27,12 +27,15 @@ const LINES = new Set(['to', 'text', 'close', 'details', 'lhContact']);
 const START = new Set(['to', 'subject', 'text']); // the first words of a new letter are chosen at a touch, so typing replaces them
 const ENDING = [['close', 'Closing words'], ['sigLabel', 'Under the signature'], ['details', 'Name and job'], ['stampLabel', 'Under the stamp']];
 const HEAD = [['lhName', 'Name of the cafe'], ['lhTag', 'Line under the name'], ['lhContact', 'Address and numbers'], ['refLabel', 'Word before the number'], ['dateLabel', 'Word before the date'], ['subjectLabel', 'Word before the subject'], ['foot', 'Line at the bottom of the page']];
-const SAYS = { saved: 'Saved', waiting: 'Saving', offline: 'No internet. Your words are kept on this iPad and saved later.', fault: 'Not saved yet. The iPad tries again by itself.' };
+const SAYS = { saved: 'Saved', waiting: 'Saving', offline: 'No internet. Your words are kept on this iPad and saved later.', fault: 'Not saved yet. The iPad tries again by itself.', gone: 'This letter was deleted. Your words are kept on this iPad.' };
 
 // The page for any letter: a scan has no words to write, only its details.
 export default function Letter({ params, back, push }) {
   const list = useLive(LIST(), 60);
-  const { live, l, ...rest } = useLetter(params.id);
+  const { live, l, ...rest } = useLetter(params.id, {
+    again: (words) => act(() => againLetter(words), 'A new letter with your words'),
+    leave: (made) => { refresh(LIST()); back(); if (made) push('letter', { id: made.id }); },
+  });
   const known = l || live.data;
   if (known && known.kind === 'scan') return <Scan l={known} live={live} back={back} push={push} list={list.data} />;
   const assets = list.data ? list.data.assets : null;

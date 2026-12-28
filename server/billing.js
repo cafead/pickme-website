@@ -659,6 +659,9 @@ module.exports = function billing(x) {
     const twin = ref && all.bills.find((v) => v.ref === ref);
     if (twin) return res.json(twin);
     const orderId = str(b.orderId, 40);
+    // A cancelled order whose money went back (or became points) gets no bill: it would count as sold with no money behind it.
+    const shut = orderId ? orders.get().find((v) => v.id === orderId) : null;
+    if (shut && shut.status === 'cancelled' && shut.refund && !shut.refund.need) return res.status(409).json({ error: `Order ${shut.id} was cancelled and its money was ${shut.refund.how === 'credit' ? 'kept as Pick Me points' : 'given back'}, so it gets no bill.`, code: 'refund' });
     // Version 17: "Print the bill, pay later" for a delivery or pickup order. The bill is made and printed now and
     // waits for the payment: the rider at the door (cash or QR) or the counter ("Take payment") closes it.
     let later = null;
