@@ -3,9 +3,10 @@ import * as Picker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { upload } from '../../core/api';
 import { blobOf, choosePhoto, sendPhoto } from '../../core/photo';
+import { settled } from '../../core/layer';
 
 async function openLibrary(limit) {
-  const r = await Picker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, preferredAssetRepresentationMode: Picker.UIImagePickerPreferredAssetRepresentationMode.Compatible, ...(limit > 1 ? { allowsMultipleSelection: true, selectionLimit: limit, orderedSelection: true } : {}) });
+  await settled(); const r = await Picker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, preferredAssetRepresentationMode: Picker.UIImagePickerPreferredAssetRepresentationMode.Compatible, ...(limit > 1 ? { allowsMultipleSelection: true, selectionLimit: limit, orderedSelection: true } : {}) });
   return r.canceled ? [] : r.assets || [];
 }
 async function made(a, side, format, compress) {

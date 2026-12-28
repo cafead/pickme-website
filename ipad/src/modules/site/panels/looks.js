@@ -3,7 +3,8 @@ import { block, color, own, range, slide, yes } from '../f';
 import { BorderPick, FontPick, LookPick } from '../Picks';
 import Sizes, { changedSizes } from '../Sizes';
 import { ThemePreview } from '../previews';
-import { looksNow, switchXmas } from '../christmas';
+import { looksNow, panelXmas } from '../christmas';
+import { now } from '../draft';
 
 export default [
   { id: 'theme', name: 'Colours, fonts and sizes', icon: Palette, words: 'theme design style font colour color background button heading border corner animation spacing photo frame', say: (c) => `${c.theme.fontDisplay} and ${c.theme.fontBody}`, top: ThemePreview, blocks: [
@@ -14,7 +15,7 @@ export default [
     block('Movement', [yes('theme.blend', 'Photos melt into the background'), yes('theme.animations', 'Animations'), yes('theme.motion', 'Sections move while scrolling', { def: false, hint: 'And smooth scrolling on computers' })]),
   ] },
   { id: 'christmas', name: 'Christmas look', icon: Sparkles, words: 'xmas snow santa garland noel festive season sleigh elf', say: (c) => looksNow(c.christmas), note: 'For the website and the customers\' app, between its two days. Phones that ask for less motion get no snow.', blocks: [
-    block('', [yes('christmas.on', 'Christmas look', { def: false, now: switchXmas }), range('christmas.from', 'Days', { to: 'christmas.to' })]),
+    block('', [yes('christmas.on', 'Christmas look', { def: false, hint: 'With the days and the look chosen here', now: panelXmas(() => now('christmas')) }), range('christmas.from', 'Days', { to: 'christmas.to' })]),
     block('Which look', [own(LookPick, { k: 'christmas.look', l: 'Christmas look' })]),
     block('Decorations', [yes('christmas.snow', 'Falling snow'), yes('christmas.garland', 'Pine garland with lights under the top bar'), yes('christmas.frames', 'Gold frames and garlands on menu cards'), yes('christmas.sleigh', 'Santa\'s sleigh and moon over the big photo'), yes('christmas.elf', 'Little elf on the big photo', { hint: 'With Noel: the snowmen, reindeer and robin' })]),
   ] },

@@ -11,7 +11,7 @@ import { looksNow, switchXmas } from './christmas';
 import { DateBox, longDay } from './Dates';
 import { saveNow } from './draft';
 import { Quick } from './fields';
-import { way } from './f';
+import { delivery, way } from './f';
 import { eventState, inDays, reminders, spanText, stateOf } from './events';
 import { setAt } from './path';
 
@@ -83,8 +83,7 @@ export default function Start({ base: c, draft, open }) {
           </Section></Rise>
           <Rise n={1}><Section title="Ways to order" note="Saved at once">
             <View>
-              <Quick title="Delivery" note={draft.flags.deliveryOff && c.delivery.on !== false && c.ordering.delivery !== false ? 'Off for now: the rider is on leave' : 'Customers can ask for delivery'} value={c.delivery.on !== false && c.ordering.delivery !== false} said={way('delivery.on', 'Delivery').said}
-                change={(x, on) => (on ? setAt(setAt(x, 'delivery.on', true), 'ordering.delivery', true) : setAt(x, 'delivery.on', false))} />
+              <Quick title="Delivery" note={delivery.note(c, draft.flags) || 'Customers can ask for delivery'} value={delivery.value(c)} change={delivery.change} said={delivery.said} />
               {WAYS.slice(1).map(([k, name], i) => { const w = way(`ordering.${k}`, name); return <Quick key={k} title={name} value={c.ordering[k] !== false} change={w.change} said={w.said} last={i === 1} />; })}
             </View>
           </Section></Rise>

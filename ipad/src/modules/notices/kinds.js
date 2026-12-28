@@ -15,6 +15,7 @@ const KINDS = {
   cash: [I.Wallet, 'bad', 'money', () => ['money']], remind: [I.Wallet, 'warn', 'money', () => ['money']], handover: [I.HandCoins, 'gold', 'money', () => ['money']], fonepay: [I.QrCode, 'warn', 'money', (id) => ['money', 'fonepay', { ref: id }]],
   stock: [I.Package, 'warn', 'stock', () => ['stock', 'main', { tab: 'menu' }]], supply: [I.ShoppingBasket, 'warn', 'stock', () => ['stock', 'shopping']],
   approval: [I.Percent, 'bad', 'other', () => ['team']], update: [I.Phone, 'blue', 'other', () => ['team', 'phones']], test: [I.Bell, 'blue', 'other', () => ['team', 'ringing']],
+  booking: [I.CalendarDays, 'gold', 'other', (id) => ['bookings', 'booking', { id }]], message: [I.Mail, 'blue', 'other', (id) => ['bookings', 'message', { id }]], review: [I.Star, 'gold', 'other', () => ['bookings', 'main', { tab: 'reviews' }]],
   chat: [I.MessageCircle, 'blue', 'other', (id) => ['chats', 'main', { id }]], team: [I.Users, 'blue', 'other', () => ['chats', 'main', { room: 'team' }]], mention: [I.Users, 'blue', 'other', () => ['chats', 'main', { room: 'team' }]], dm: [I.MessageCircle, 'blue', 'other', (id) => ['chats', 'main', { dm: id }]],
 };
 // Notices made for the owner alone carry no kind of their own; a push says its page, in the list the title has to.
@@ -43,5 +44,7 @@ export function open(go, to) {
   const there = Boolean(mod.screens[page]);
   go(part, there ? page : 'main', { ...(there ? params : {}), at: Date.now() });
 }
+// "Owner" in the server's words is Arpana's sign-in; the second owner is written with his name. (8)
+const arpana = (t) => t.replace(/\b(by|from) Owner\b/g, '$1 Arpana').replace(/^((?:PM-[\w-]+: )?)Owner (?=called|started|wrote|gave|took)/, '$1Arpana ');
 // The server writes for the staff phones; here the app's own words are used.
-export const plain = (t) => String(t || '').replace(/ ?\((LESS|MORE) by Rs\.? ?([\d,.]+)\)/g, (w, k, n) => `, Rs ${n} ${k === 'LESS' ? 'less' : 'more'} than handed over`).replace(/acknowledged/gi, (w) => (w[0] === 'A' ? 'Received' : 'received')).replace(/\bdriver\b/g, 'rider').replace(/\bDriver\b/g, 'Rider').replace(/Rs\.? ?(?=\d)/g, 'Rs\u00a0').replace(/ · /g, ', ').replace(/\bNOT\b/g, 'not').replace(/\bSHORT\b/g, 'short').replace(/\bCANCELLED\b/g, 'cancelled').replace(/ — |—/g, ', ');
+export const plain = (t) => arpana(String(t || '')).replace(/ ?\((LESS|MORE) by Rs\.? ?([\d,.]+)\)/g, (w, k, n) => `, Rs ${n} ${k === 'LESS' ? 'less' : 'more'} than handed over`).replace(/acknowledged/gi, (w) => (w[0] === 'A' ? 'Received' : 'received')).replace(/\bdriver\b/g, 'rider').replace(/\bDriver\b/g, 'Rider').replace(/Rs\.? ?(?=\d)/g, 'Rs\u00a0').replace(/ · /g, ', ').replace(/\bNOT\b/g, 'not').replace(/\bSHORT\b/g, 'short').replace(/\bCANCELLED\b/g, 'cancelled').replace(/ — |—/g, ', ');

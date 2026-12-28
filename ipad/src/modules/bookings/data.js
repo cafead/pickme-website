@@ -1,5 +1,6 @@
 // What this part knows and does: table bookings, guest reviews and website messages. The rules are the website admin's own
 // (server/server.js): a booking has five steps, a review is on the website or not, a message is read or not.
+import { useEffect, useRef, useState } from 'react';
 import { del, patch, post } from '../../core/api';
 import { change, refresh, useLive } from '../../core/live';
 import { useContent } from '../../core/content';
@@ -11,6 +12,16 @@ export const BOOKINGS = '/api/desk/bookings', COMING = '/api/team/coming-up', RE
 export const useBookings = () => useLive(BOOKINGS, 15);
 export const useReviews = () => useLive(REVIEWS, 60);
 export const useMessages = () => useLive(MESSAGES, 30);
+// One of a list by its id. Opened from a notification the list on the iPad may be older than the entry: it is asked again
+// before the page says that it is gone.
+export function useOne(path, live, id) {
+  const [asked, setAsked] = useState(''); const had = useRef('');
+  const one = (live.data || []).find((x) => x.id === id);
+  if (one) had.current = id;
+  const look = Boolean(live.data) && !one && had.current !== id && asked !== id;
+  useEffect(() => { if (look) refresh(path).finally(() => setAsked(id)); }, [look, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { one, looking: look, unsure: !one && had.current !== id && live.offline };
+}
 
 /* ---------- table bookings ---------- */
 // The five steps of the server, in the words this app uses, with the colour each one has everywhere.

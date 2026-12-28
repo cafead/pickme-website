@@ -34,7 +34,7 @@
     if (body !== undefined) {
       if (type) { opt.headers['Content-Type'] = type; opt.body = body; } else { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     }
-    const r = await fetch(url, opt);
+    const r = await fetch(url, opt).catch(() => { const e = new Error('No connection. Check the internet and try again.'); e.offline = true; throw e; });
     const data = await r.json().catch(() => ({}));
     if (r.status === 401) { login('Please log in again.'); throw new Error('Please log in again.'); }
     if (!r.ok) { const e = new Error(data.error || `Something went wrong (${r.status}).`); e.status = r.status; e.data = data; throw e; }
@@ -3568,10 +3568,11 @@
           }
         }
       }
-      if (!asCopy || mine()) { meta.id = v.id; meta.store = 'designs'; meta.name = v.name; meta.at = v.updatedAt; }
+      const named = ((meta.name || '').trim() || 'Untitled') !== name; // another name was typed while this one was being saved
+      if (!asCopy || mine()) { meta.id = v.id; meta.store = 'designs'; if (!named) meta.name = v.name; meta.at = v.updatedAt; }
       if (mine()) {
-        if ($('#st-name').value !== v.name && !quiet) $('#st-name').value = v.name;
-        S.dirty = JSON.stringify(S.doc) + '\n' + ((S.meta.name || '').trim() || 'Untitled') !== sent + (body.name === name ? name : v.name); // a copy has a new name: that is no change
+        if (!named && $('#st-name').value !== v.name && !quiet) $('#st-name').value = v.name;
+        S.dirty = named || JSON.stringify(S.doc) + '\n' !== sent; // a copy gets a new name from here: that is no change
         $('#st-state').textContent = S.dirty ? 'Not saved' : (quiet ? 'Saved automatically' : 'Saved');
         if (S.meta.store === 'designs') history.replaceState(null, '', `#${v.id}`);
       }
@@ -3588,7 +3589,7 @@
     saving = job;
     try { await job; } catch (x) {
       if (mine()) $('#st-state').textContent = 'Not saved';
-      if (!quiet || x.status === 401) flash(x.message, true);
+      if (!quiet || x.status === 401) flash(x.offline ? `No connection. Your design is still here; press ${asCopy ? 'Save a copy' : 'Save'} again.` : x.message, true);
       else if (!mine()) flash(`"${name}" could not be saved before you left it. Open it from My designs to check your last changes.`, true);
       else autoFails += 1;
     } finally { if (saving === job) saving = null; }

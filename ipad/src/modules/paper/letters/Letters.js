@@ -13,7 +13,7 @@ import { FIRST, LIST, pathOf } from './model';
 import { useLetterPage } from './letterHtml';
 import { sendKept } from './useLetter';
 import { ScanView, printScan, shareScan } from './ScanView';
-import { AddScan, copyLetter, deleteLetter, endCut, newLetter, restoreLetter } from './Actions';
+import { AddScan, copyLetter, deleteLetter, heldBack, newLetter, restoreLetter } from './Actions';
 import { Marks } from './Marks';
 
 // The words a new letter starts with are not a subject yet.
@@ -86,7 +86,7 @@ function Beside({ l, assets, open, onGone, onScan, onNew }) {
   const full = useLive(written ? pathOf(l.id) : null, 0);
   const page = useLetterPage(full.data, written ? assets : null);
   const wait = written && !page.ready;
-  const out = (run) => act(async () => { if (!await endCut(fit)) await run(page.html(), page.name); });
+  const out = (run) => act(async () => { if (!await heldBack(full.data, fit)) await run(page.html(), page.name); });
   return (
     <View style={{ gap: S.md }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.sm }}>

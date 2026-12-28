@@ -43,8 +43,15 @@ function Notice({ n, isNew, last, onPress }) {
 function useFresh(data) {
   const active = useContext(Active);
   const [ids, setIds] = useState(() => new Set());
-  const busy = useRef(false);
-  useEffect(() => { if (!active) setIds(new Set()); }, [active]);
+  const busy = useRef(false); const top = useRef('');
+  useEffect(() => { if (!active) { setIds(new Set()); top.current = ''; } }, [active]);
+  // The list on the iPad may be a minute old when she opens the page: what the cafe adds to it now is new as well.
+  useEffect(() => {
+    if (!active || !data) return;
+    const added = top.current ? data.rows.filter((r) => r.at > top.current).map((r) => r.id) : [];
+    top.current = data.rows.reduce((t, r) => (r.at > t ? r.at : t), top.current || ' ');
+    if (added.length) setIds((s) => new Set([...s, ...added]));
+  }, [active, data]);
   useEffect(() => {
     if (!active || !data || !data.unread || busy.current) return;
     setIds((s) => new Set([...s, ...data.rows.filter((r) => r.unread).map((r) => r.id)]));

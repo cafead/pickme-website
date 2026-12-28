@@ -6,9 +6,10 @@ import { upload } from '../../../core/api';
 import { refresh } from '../../../core/live';
 import { blobOf, choosePhoto } from '../../../core/photo';
 import { LIST } from './model';
+import { settled } from '../../../core/layer';
 
 async function fromFiles(type) {
-  const r = await DocumentPicker.getDocumentAsync({ type, copyToCacheDirectory: true });
+  await settled(); const r = await DocumentPicker.getDocumentAsync({ type, copyToCacheDirectory: true });
   const a = !r.canceled && r.assets && r.assets[0];
   return a ? { uri: a.uri, name: a.name || 'letter', type: a.mimeType || 'application/octet-stream', size: a.size } : null;
 }
@@ -25,7 +26,7 @@ export async function sendScan(f, letter) {
 }
 // Signature and stamps keep their clear background, so photos are saved as PNG here (core/photo.js makes JPEG).
 async function pngFromPhotos() {
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+  await settled(); const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
   const a = !r.canceled && r.assets && r.assets[0];
   if (!a) return null;
   const m = ImageManipulator.manipulate(a.uri);

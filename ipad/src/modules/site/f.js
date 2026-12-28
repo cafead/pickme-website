@@ -29,6 +29,14 @@ export const block = (title, fields, note) => ({ title, fields, note });
 // A switch that also stands under Quick switches (Start.js): saved at once in both places, with the same words.
 export const way = (k, name) => ({ change: (c, on) => setAt(c, k, on), said: (on) => [`${name} ${on ? 'on' : 'off'}`, `${name} is ${on ? 'on' : 'off'}`] });
 
+// Delivery is on when both of its settings are: "Delivery is available" and delivery as a way to order. Every switch of it does the same.
+const say = way('', 'Delivery').said;
+export const delivery = {
+  value: (c) => c.delivery.on !== false && c.ordering.delivery !== false,
+  change: (c, on) => (on ? setAt(setAt(c, 'delivery.on', true), 'ordering.delivery', true) : setAt(c, 'delivery.on', false)),
+  said: (on) => say(on),
+  note: (c, flags) => (flags.deliveryOff && delivery.value(c) ? 'Off for now: the rider is on leave' : ''),
+};
 export const uid = (p) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 export const blocksOf = (d) => d.blocks || (d.fields ? [{ fields: d.fields }] : []);
 export const fieldsOf = (d) => blocksOf(d).flatMap((b) => b.fields);

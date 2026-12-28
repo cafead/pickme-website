@@ -15,6 +15,7 @@ const GROUPS = [
   ['Riders', 'Times, late riders, customers who cannot be reached', ['delivery', 'eta', 'unreach']],
   ['Table calls', 'Bring the bill, water, call staff', ['call']],
   ['Customers\' chats', '', ['chat']],
+  ['Bookings, messages and reviews', 'From the website and the customers\' app', ['booking', 'message', 'review']],
   ['Team chat', 'Private messages and messages with your name still come', ['team']],
   ['Low stock and shopping', '', ['stock', 'supply']],
   ['Cash reminders', 'Counting the drawer and the deposit', ['remind', 'cash']],
@@ -33,7 +34,7 @@ export default function PushCard({ folded }) {
   return (
     <Section title="Ring on this iPad" testID="push-off">
       {st.allowed === 'never' ? <Txt t="small" c="soft">Notifications work on the iPad itself, not here.</Txt> : <>
-        <Txt t="body" c="soft">With the app closed you still hear about new orders, a discount someone asks for, or cash handed to you. You choose which ones come.</Txt>
+        <Txt t="body" c="soft">With the app closed you still hear about new orders and bookings, a discount someone asks for, or cash handed to you. You choose which ones come.</Txt>
         {st.allowed === 'no' ? <>
           <Txt t="small" c="warn">The iPad does not allow it yet. Open its Settings and switch on Allow Notifications for Pick Me Owner.</Txt>
           <Btn icon={I.Settings} title="Open the iPad's Settings" onPress={() => act(iPadSettings)} style={{ alignSelf: 'flex-start' }} />

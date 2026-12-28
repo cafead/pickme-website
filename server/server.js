@@ -806,6 +806,8 @@ async function ownerEmail(subject, text, html) {
   } catch (e) { console.error('Owner email failed:', e.message); }
 }
 /* ---------- alerts (optional) ---------- */
+// 28 Dec 2026: a new booking, message or review also comes under the owners' bell and on their iPad. Staff phones stay as they were.
+function tellOwners(kind, id, title, body) { try { if (ALERTS) ALERTS.owner(title, String(body || '').slice(0, 300), { kind, id }); } catch (e) { console.error('Owner notice:', e.message); } }
 async function notify(subject, text) {
   const jobs = [];
   if (process.env.RESEND_API_KEY && process.env.NOTIFY_EMAIL) {
@@ -1242,6 +1244,7 @@ app.post('/api/reviews', limit('review', 20, 30 * 60e3), json, async (req, res) 
   const r = { id: newCode('RV'), name, text, rating, favorite: str(req.body.favorite, 100), source: 'site', approved: false, createdAt: new Date().toISOString() };
   await reviews.set([r, ...reviews.get()]);
   audit('public', 'review-sent', r.id);
+  tellOwners('review', r.id, `New review: ${name}, ${rating} of 5 stars`, text);
   notify(`New review from ${name} (${rating}/5)`, `${text}\n\nApprove it in the admin page to show it on the website.`);
   res.json({ ok: true });
 });
@@ -1256,6 +1259,7 @@ app.post('/api/messages', limit('message', 30, 30 * 60e3), json, async (req, res
   if (kind && !m.phone) return bad(res, 'Please enter your phone number so we can reach you.');
   await messages.set([m, ...messages.get()]);
   const what = kind === 'class' ? `Class enquiry${m.topic ? ` (${m.topic})` : ''}` : kind === 'job' ? `Job application${m.topic ? ` (${m.topic})` : ''}` : 'New message';
+  tellOwners('message', m.id, `${what} from ${m.name || 'a guest'}`, m.text);
   notify(`${what} from ${m.name || 'a guest'}`, `${m.phone}\n${m.text}`);
   res.json({ ok: true });
 });
@@ -1894,7 +1898,11 @@ app.post('/api/bookings', limit('booking', 30, 15 * 60e3), json, onceOnly(bookin
   };
   await bookings.set([booking, ...bookings.get()]);
   audit(own ? by : 'public', 'table-booked', booking.id);
-  if (!own) notify(`New table booking ${booking.id}`, bookingText(booking));
+  if (!own) {
+    const day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    tellOwners('booking', booking.id, `New table booking: ${name}, ${people} ${people === 1 ? 'person' : 'people'}`, [`${day.replace(',', '')}, ${t12(time)}`, booking.seating, booking.remarks].filter(Boolean).join('. '));
+    notify(`New table booking ${booking.id}`, bookingText(booking));
+  }
   res.json({ ok: true, id: booking.id, key: booking.key, text: bookingText(booking) });
 });
 

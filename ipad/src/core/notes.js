@@ -14,17 +14,19 @@ const ready = AsyncStorage.getItem(KEY).then((t) => { const o = t ? JSON.parse(t
 let busy = false;
 export async function sync() {
   await ready;
-  if (busy || !api.getToken()) return;
+  const me = api.getToken();
+  if (busy || !me) return;
   busy = true;
   try {
     const ids = st.dirty.slice();
     const sent = st.rows.filter((r) => ids.includes(r.id));
     const { rows } = await api.post('/api/admin/ipad/notes', { changes: sent });
+    if (api.getToken() !== me) return; // signed out meanwhile: these are not the notes of who is here now
     const was = new Map(sent.map((r) => [r.id, r.at]));
     const dirty = st.dirty.filter((id) => { const r = st.rows.find((x) => x.id === id); return r && was.get(id) !== r.at; }); // changed again meanwhile
     const mine = st.rows.filter((r) => dirty.includes(r.id));
     set({ rows: [...mine, ...rows.filter((r) => !dirty.includes(r.id))], dirty });
-  } catch (e) { /* sent later */ } finally { busy = false; }
+  } catch (e) { /* sent later */ } finally { busy = false; if (api.getToken() && api.getToken() !== me) sync(); }
 }
 let timer = null;
 const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 900); };

@@ -49,7 +49,15 @@ export async function deleteLetter(l) {
 export async function restoreLetter(l) { await post(`${pathOf(l.id)}/restore`); await refresh(LIST()); }
 
 // A letter that is still too long at the smallest size loses its end, often the signature: say so before the paper comes out.
-export const endCut = async (fit) => Boolean(fit && fit.over) && !await ask('The end of this letter does not fit on the page', 'The last lines, and perhaps the signature, would be missing. Shorten the letter first.', 'Go on anyway', { no: 'Shorten it' });
+const endCut = async (fit) => Boolean(fit && fit.over) && !await ask('The end of this letter does not fit on the page', 'The last lines, and perhaps the signature, would be missing. Shorten the letter first.', 'Go on anyway', { no: 'Shorten it' });
+
+// Before a letter leaves the iPad: words that are only there to show where to write must not go out by mistake.
+const STARTS = [['to', 'Company name', 'the address'], ['subject', 'Write the subject here', 'the subject'], ['text', 'Write the letter here.', 'the letter itself']];
+export async function heldBack(l, fit) {
+  const left = STARTS.filter(([k, words]) => String((l.doc || {})[k] || '').includes(words)).map((x) => x[2]);
+  if (left.length && !await ask('This letter is not finished', `It still has the starting words in ${left.join(' and ').replace(/ and (?=.* and )/, ', ')}.`, 'Go on anyway', { no: 'Finish it' })) return true;
+  return endCut(fit);
+}
 
 // Adding a scan: camera, photos or files.  letter = the written letter it is the signed copy of
 export function AddScan({ open, onClose, letter, onDone }) {

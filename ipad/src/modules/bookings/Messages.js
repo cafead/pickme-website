@@ -5,8 +5,8 @@ import { View } from 'react-native';
 import { R, S, useC } from '../../core/theme';
 import { ago, dayName, dayOf, plural, time } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { ask, Btn, Card, Chips, Columns, Empty, FilterGroup, Filters, Line, Load, Pill, Press, Screen, Section, Txt, Icons as I } from '../../ui';
-import { dropMessage, kindOf, setRead, useMessages } from './data';
+import { ask, Bones, Btn, Card, Chips, Columns, Empty, FilterGroup, Filters, Line, Load, Pill, Press, Screen, Section, Txt, Icons as I } from '../../ui';
+import { dropMessage, kindOf, MESSAGES, setRead, useMessages, useOne } from './data';
 import { Call, useStay, WriteSheet } from './bits';
 
 const TONE = { Question: 'plain', Class: 'gold', Job: 'blue' };
@@ -85,6 +85,6 @@ export default function Messages({ live, push }) {
 
 export function MessagePage({ params, back }) {
   const live = useMessages();
-  const m = (live.data || []).find((x) => x.id === params.id);
-  return <Screen narrow title="Message" back={back} live={live}><Load of={live}>{() => (m ? <MessageCard m={m} onGone={back} /> : <Card><Empty icon={I.Mail} title="This message is not in the list any more" text="Deleted messages can be brought back." action="See all messages" onAction={back} /></Card>)}</Load></Screen>;
+  const { one: m, looking, unsure } = useOne(MESSAGES, live, params.id);
+  return <Screen narrow title="Message" back={back} live={live}><Load of={live}>{() => (m ? <MessageCard m={m} onGone={back} /> : looking ? <Card><Bones rows={4} /></Card> : unsure ? <Card><Empty icon={I.WifiOff} title="The message could not be loaded" text="There is no internet." action="Try again" onAction={live.reload} /></Card> : <Card><Empty icon={I.Mail} title="This message is not in the list any more" text="Deleted messages can be brought back." action="See all messages" onAction={back} /></Card>)}</Load></Screen>;
 }

@@ -3,6 +3,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { View } from 'react-native';
 import { addDays, numOf } from '../../core/format';
 import { S, R, useC } from '../../core/theme';
+import { useContent } from '../../core/content';
 import { act, Chips, Field, Section, Toggle, Txt } from '../../ui';
 import { edit, editAll, saveNow } from './draft';
 import { DateBox, RangeBox, TimeBox } from './Dates';
@@ -55,9 +56,10 @@ const KIND = {
 };
 // `now` = { change(content, on), said(on) }: saved the moment it is pressed, as the same switch under Quick switches (Start.js).
 // Shows her choice while it is being sent, and goes back when it did not arrive.
-export function Quick({ title, note, value, change, said, last, f }) {
+export function Quick({ title, note, value, change, said, last, f, c }) {
+  const web = useContent(60);
   const [now, setNow] = useState(null);
-  if (f) { title = f.l; note = [f.hint, 'Saved at once'].filter(Boolean).join('. '); value = value === undefined ? f.def !== false : Boolean(value); ({ change, said } = f.now); }
+  if (f) { title = f.l; note = (f.now.note && f.now.note(c, web.data || {})) || f.hint; note = [note, 'Saved at once'].filter(Boolean).join('. '); value = f.now.value ? f.now.value(c) : value === undefined ? f.def !== false : Boolean(value); ({ change, said } = f.now); }
   const flip = async (on) => { setNow(on); const [name, words] = said(on); await act(() => saveNow((c) => change(c, on), `iPad: ${name}`), words); setNow(null); };
   return <Toggle title={title} note={note} value={now === null ? value : now} disabled={now !== null} onChange={flip} last={last} />;
 }

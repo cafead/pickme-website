@@ -5,8 +5,8 @@ import { View } from 'react-native';
 import { S } from '../../core/theme';
 import { bsLabel, dayName, dayOf, plural, time as clock, t12, today } from '../../core/format';
 import { done } from '../../core/haptic';
-import { ask, Btn, Card, Chips, Empty, Field, Line, Load, Pill, Row, Screen, Section, Txt, Icons as I } from '../../ui';
-import { byTime, didNotCome, dropBooking, fullDay, isForgotten, isLate, STEPS, setStep, stepOf, useBookingNotes, useBookings, whenOf, whenText, writeNote } from './data';
+import { ask, Bones, Btn, Card, Chips, Empty, Field, Line, Load, Pill, Row, Screen, Section, Txt, Icons as I } from '../../ui';
+import { BOOKINGS, byTime, didNotCome, dropBooking, fullDay, isForgotten, isLate, STEPS, setStep, stepOf, useBookingNotes, useBookings, useOne, whenOf, whenText, writeNote } from './data';
 import { useNames } from '../team/data';
 import { Call, Fact, WriteSheet } from './bits';
 import NewBooking from './NewBooking';
@@ -94,10 +94,10 @@ export function BookingCard({ b, onOpen, onGone }) {
 
 export function BookingPage({ params, back, push }) {
   const live = useBookings();
-  const b = (live.data || []).find((x) => x.id === params.id);
+  const { one: b, looking, unsure } = useOne(BOOKINGS, live, params.id);
   return (
     <Screen narrow title="Table booking" note={b && b.date === today() ? 'For today' : undefined} back={back} live={live}>
-      <Load of={live}>{() => (b ? <BookingCard b={b} onOpen={(x) => (x.id === b.id ? null : push('booking', { id: x.id }))} onGone={back} /> : <Card><Empty icon={I.CalendarDays} title="This booking is not in the list any more" text="It was changed or deleted. Deleted bookings can be brought back." action="See all bookings" onAction={back} /></Card>)}</Load>
+      <Load of={live}>{() => (b ? <BookingCard b={b} onOpen={(x) => (x.id === b.id ? null : push('booking', { id: x.id }))} onGone={back} /> : looking ? <Card><Bones rows={5} /></Card> : unsure ? <Card><Empty icon={I.WifiOff} title="The booking could not be loaded" text="There is no internet." action="Try again" onAction={live.reload} /></Card> : <Card><Empty icon={I.CalendarDays} title="This booking is not in the list any more" text="It was changed or deleted. Deleted bookings can be brought back." action="See all bookings" onAction={back} /></Card>)}</Load>
     </Screen>
   );
 }

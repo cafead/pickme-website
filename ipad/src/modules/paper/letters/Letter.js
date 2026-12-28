@@ -16,7 +16,7 @@ import { printPaper, sharePaper } from '../page/print';
 import { FIRST, LIST, markWords, placeOf, placeText, toHtml, toText, todayLine } from './model';
 import { useLetterPage } from './letterHtml';
 import { useLetter } from './useLetter';
-import { AddScan, copyLetter, deleteLetter, endCut } from './Actions';
+import { AddScan, copyLetter, deleteLetter, heldBack } from './Actions';
 import { Marks } from './Marks';
 import { titleOf } from './Letters';
 import Scan from './Scan';
@@ -81,7 +81,7 @@ function Editor({ l, live, assets, back, push, state, round, setPart, setOpt, sa
         {usual ? null : <Btn kind="quiet" small title="Back to its usual place" label={`${name}: back to its usual place`} onPress={() => setPart(k, '0,0,100')} style={{ alignSelf: 'flex-start' }} testID={`usual-${k}`} />}
       </View>);
   };
-  const out = (run) => act(async () => { save(); if (await endCut(fit)) return; await run(page.html(), page.name); });
+  const out = (run) => act(async () => { save(); if (await heldBack(l, fit)) return; await run(page.html(), page.name); });
   const none = assets && ((o.sig && !assets.signature) || (o.stamp && !assets.stamp && !assets.stampScan));
   const actions = <><IconBtn icon={I.Share} label="Share as a PDF" disabled={!page.ready} onPress={() => out(sharePaper)} testID="letter-share" /><Btn kind="main" icon={I.Printer} title="Print" disabled={!page.ready} onPress={() => out(printPaper)} testID="letter-print" /></>;
   return (

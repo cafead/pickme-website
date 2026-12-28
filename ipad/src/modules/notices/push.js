@@ -30,6 +30,7 @@ export async function look() {
   return allowed;
 }
 async function register() {
+  if (!project()) { set({ problem: 'Notifications while the app is closed are not set up in this version of the app. The list on this page works.' }); return; }
   try {
     const token = st.token || (await Notifications.getExpoPushTokenAsync({ projectId: project() })).data;
     await api.post('/api/push/register', { token, platform: 'ios', app: 'owner', mute: st.mute });
@@ -70,7 +71,7 @@ export function usePush(go) {
     const first = Notifications.getLastNotificationResponse();
     if (first) { tapped(first); Notifications.clearLastNotificationResponse(); }
     const a = Notifications.addNotificationResponseReceivedListener((r) => { tapped(r); Notifications.clearLastNotificationResponse(); });
-    const b = Notifications.addNotificationReceivedListener(() => refresh('/api/desk/notices', '/api/desk/orders', '/api/desk/approvals'));
+    const b = Notifications.addNotificationReceivedListener(() => refresh('/api/desk/notices', '/api/desk/orders', '/api/desk/approvals', '/api/desk/bookings', '/api/admin/messages', '/api/admin/reviews'));
     return () => {
       a.remove(); b.remove();
       // Signed out: this iPad must not ring for the cafe any more. Her choice is kept for the next sign-in.
