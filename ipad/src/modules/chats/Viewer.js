@@ -4,6 +4,7 @@ import { FlatList, Image, Modal, Platform, Pressable, ScrollView, View, useWindo
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { act, IconBtn, ToastHost, Txt, Icons as I } from '../../ui';
 import { S } from '../../core/theme';
+import { LockCover } from '../../core/lock';
 import { imageUrl } from '../../core/api';
 import { shareFromServer } from '../../core/out';
 
@@ -38,6 +39,7 @@ export default function Viewer({ pics, start = 0, onClose }) {
           {p && p.url ? <IconBtn icon={I.Share} label="Save or share this photo" color={WHITE} onPress={() => act(() => shareFromServer(p.url, `Pick Me photo.${p.url.split('.').pop()}`))} /> : null}
         </SafeAreaView>
         <ToastHost />
+        <LockCover />
       </View>
     </Modal>
   );

@@ -23,10 +23,11 @@ export default function Home() {
   const sales = useSales();
   const needs = useNeeds();
   const orders = openOrders(needs.orders.data);
+  const day = useLive('/api/admin/ipad/today', 3600);
   const wide = width >= 880;
   const line = needs.orders.data ? [sales.now.data ? `${plural(sales.now.data.orders, 'order')} so far today` : '', orders.length ? `${orders.length} still open` : 'nothing waiting in the kitchen', needs.list.length ? `${plural(needs.list.length, 'thing')} for you below` : ''].filter(Boolean).join(', ') : 'Getting the latest from the cafe';
   return (
-    <Screen title={`${hello(sales.hour)}, ${me.name.split(' ')[0]}`} note={`${weekday(sales.day)}, ${adLabel(sales.day)} (${bsLabel(sales.day)}). ${line}.`} live={[sales.now, needs.orders, needs.duties, needs.stock]} actions={<Bell />} testID="home">
+    <Screen title={`${hello(sales.hour)}, ${me.name.split(' ')[0]}`} note={`${weekday(sales.day)}, ${adLabel(sales.day)} (${bsLabel(sales.day)}). ${line}.`} live={[sales.now, needs.orders, needs.duties, needs.stock]} actions={<Bell />} wash={day.data && day.data.photo} testID="home">
       <Quote />
       <Rise n={1}><Glance sales={sales} orders={orders} wide={wide} /></Rise>
       <Columns

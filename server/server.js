@@ -909,6 +909,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 // billing page, which stays open for days in the staff app, hears about a new version.
 require('./watch')({ app, tell: (title, text) => { console.error(`Alert: ${title}. ${text}`); ownerEmail(`Pick Me Cafe: ${title}`, text).catch(() => {}); try { ALERTS.owner(title, text.split('\n\nThis was sent')[0].replace(/\n+/g, ' '), { page: 'security' }); } catch (e) { /* the email still goes */ } } });
 app.use('/api/desk', (req, res, next) => { res.set('X-PM-Build', BUILD); next(); });
+app.use('/api', require('./once')(readSession)); // a second press after a lost answer is not done twice (iPad app)
 require('./photos')({ app, DATA_DIR, UPLOADS });
 
 /* ---------- pages: what Google and link previews (WhatsApp, Facebook) read ---------- */
@@ -1938,6 +1939,8 @@ app.put('/api/admin/content', admin, json, async (req, res) => {
   if (current.school && Array.isArray(current.school.certificates) && !(c.school && Array.isArray(c.school.certificates))) {
     c.school = Object.assign({}, c.school || {}, { certificates: current.school.certificates });
   }
+  // /api/content answers `sms` as true or false (is SMS switched on), never the owner's texts: keep the stored ones then.
+  if (current.sms && (!c.sms || typeof c.sms !== 'object')) c.sms = current.sms;
   const next = fillDefaults(c, freshDefaults());
   delete next.soldOut;
   delete next.deliveryOff; delete next.tables; delete next.schoolHidden; delete next.ownerView;
@@ -2485,7 +2488,7 @@ FP = require('./fonepay')({
 LETTERS = require('./letters')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR });
 // Arpana's iPad app (28 Dec 2026), folder ipad/.
 IPAD = require('./ipad')({
-  app, Store, json, str, bad, admin, audit, who, limit, loginBlocked, loginFailed,
+  app, Store, json, str, bad, admin, audit, who, limit, loginBlocked, loginFailed, content: () => content.get(),
   // A second owner by login ID and password, the main owner by the password alone. { owner } (null = Arpana) or null.
   checkOwner: (username, password) => {
     const a = auth.get();

@@ -10,7 +10,7 @@ import { CormorantGaramond_600SemiBold } from '@expo-google-fonts/cormorant-gara
 import { CormorantGaramond_500Medium_Italic } from '@expo-google-fonts/cormorant-garamond/500Medium_Italic';
 import { SERIF, S, ThemeProvider, useC } from './src/core/theme';
 import { SessionProvider, useSession } from './src/core/session';
-import { useLock } from './src/core/lock';
+import { CoverProvider, useLock } from './src/core/lock';
 import { appear } from './src/core/motion';
 import { Guard, watch } from './src/core/crash';
 import { Btn, Card, Empty, Field, IconBtn, Txt, Icons as I } from './src/ui';
@@ -65,11 +65,12 @@ function Inside() {
   const lock = useLock(me.in);
   if (!me.ready) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   // Behind the lock nothing is drawn until the first opening; after that it stays as it was, only covered.
+  const cover = lock.locked || lock.covered ? <Cover lock={lock} /> : null;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar barStyle={C.dark ? 'light-content' : 'dark-content'} />
-      {!me.in ? <SignIn /> : <Behind locked={lock.locked}><Shell /></Behind>}
-      {lock.locked || lock.covered ? <Cover lock={lock} /> : null}
+      {!me.in ? <SignIn /> : <CoverProvider value={cover}><Behind locked={lock.locked}><Shell /></Behind></CoverProvider>}
+      {cover}
     </View>
   );
 }

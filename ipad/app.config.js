@@ -1,8 +1,9 @@
 // "Pick Me Owner": Arpana's own iPad app (owner, 28 Dec 2026). iPad only, an unlisted App Store app on her account.
 // Test builds (EXPO_PUBLIC_PM_SERVER, a plain http test server on the build machine) may use http; real builds never.
 const test = /^http:\/\//.test(process.env.EXPO_PUBLIC_PM_SERVER || '');
-module.exports = {
+module.exports = ({ config = {} } = {}) => ({
   expo: {
+    extra: { ...config.extra }, // the Expo project's id, from app.json
     name: 'Pick Me Owner',
     slug: 'pickmecafe-owner',
     owner: 'pick-me-cafe',
@@ -21,6 +22,7 @@ module.exports = {
       isTabletOnly: true,
       config: { usesNonExemptEncryption: false },
       infoPlist: {
+        NSPhotoLibraryAddUsageDescription: 'Save pictures and videos you made to your photos.',
         CADisableMinimumFrameDurationOnPhone: true,
         UIBackgroundModes: ['remote-notification'],
         UISupportedInterfaceOrientations: ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationPortraitUpsideDown', 'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'],
@@ -32,11 +34,11 @@ module.exports = {
       ['expo-splash-screen', { image: './assets/icon.png', imageWidth: 180, resizeMode: 'contain', backgroundColor: '#FFFFFF' }],
       ['expo-local-authentication', { faceIDPermission: 'Opens the app with your face, so nobody else can look at the cafe\'s figures.' }],
       ['expo-secure-store', { faceIDPermission: false }],
-      ['expo-image-picker', { photosPermission: 'Choose photos for the menu, the website and your posts.', cameraPermission: 'Take photos for the menu, the website and your posts.', microphonePermission: false }],
-      ['expo-audio', { microphonePermission: 'Talk together in the 3D cafe and record voice messages.' }],
+      ['expo-image-picker', { photosPermission: 'Choose photos for the menu, the website and your posts.', cameraPermission: 'Take photos for the menu, the website and your posts.' }],
+      ['expo-audio', { microphonePermission: 'Talk together in the 3D cafe and record voice messages.', enableBackgroundPlayback: false }],
       ['expo-notifications', { color: '#A87A1E' }],
       'expo-document-picker',
       'expo-font',
     ],
   },
-};
+});

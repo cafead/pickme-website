@@ -22,7 +22,9 @@ async function read() {
   const [box, drafts] = await Promise.all([BOX, DRAFTS].map((k) => AsyncStorage.getItem(k).then((v) => (v ? JSON.parse(v) : null)).catch(() => null)));
   put({ box: (box || []).map((i) => (i.state === 'sending' ? { ...i, state: 'waiting' } : i)), drafts: drafts || {} });
 }
-const use = (pick) => useSyncExternalStore((f) => { subs.add(f); ready().then(flush); return () => subs.delete(f); }, pick, pick);
+// One function for every drawing: a new one each time would subscribe, and send, again at every change.
+const listen = (f) => { subs.add(f); ready().then(() => { if (!timer) flush(); }); return () => subs.delete(f); };
+const use = (pick) => useSyncExternalStore(listen, pick, pick);
 export function useOutbox(key) { const box = use(() => state.box); return useMemo(() => box.filter((i) => i.key === key), [box, key]); }
 
 /* ---------- sending ---------- */
@@ -43,11 +45,11 @@ async function sendOne(item) {
     ...(i.voice ? { voice: { url: i.voice.url, dur: i.voice.dur, size: i.voice.size } } : {}),
   });
 }
-let busy = false; let timer = null;
+let busy = false; let timer = null; let pause = 6000;
 const later = (e) => e.offline || !e.status || e.status >= 500 || e.status === 429 || e.status === 401;
 async function flush() {
   if (busy || !getToken()) return;
-  busy = true; clearTimeout(timer);
+  busy = true; clearTimeout(timer); timer = null;
   const stuck = new Set(); // a chat whose first message waits: the next ones wait behind it, so the order stays
   for (let item = state.box.find((i) => i.state === 'waiting'); item; item = state.box.find((i) => i.state === 'waiting' && !stuck.has(i.key))) {
     alter(item.cid, { state: 'sending' });
@@ -56,9 +58,9 @@ async function flush() {
     }
   }
   busy = false;
-  if (stuck.size) timer = setTimeout(flush, 6000);
+  if (stuck.size) { pause = Math.min(60e3, pause * 1.6); timer = setTimeout(flush, pause); } else pause = 6000; // slower and slower, up to a minute
 }
-AppState.addEventListener('change', (s) => { if (s === 'active') flush(); });
+AppState.addEventListener('change', (s) => { if (s === 'active') { pause = 6000; flush(); } });
 // body: { text, pics, file, voice, loc, reply }
 export async function send(key, body) { await ready(); setBox([...state.box, { ...body, key, cid: newId('m').slice(0, 40), at: new Date().toISOString(), state: 'waiting' }]); flush(); }
 export function again(cid) { alter(cid, { state: 'waiting', error: '' }); flush(); }

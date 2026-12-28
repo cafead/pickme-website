@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { LockCover } from '../../core/lock';
 import { Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDecay, withSpring, withTiming } from 'react-native-reanimated';
@@ -18,7 +19,7 @@ const MOST = 5;
 export default function Viewer({ open, onClose, rows, at, onStep }) {
   return (
     <Modal visible={open} animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']}>
-      <GestureHandlerRootView style={{ flex: 1, backgroundColor: DARK }}>{open && rows[at] ? <Look r={rows[at]} rows={rows} at={at} onClose={onClose} onStep={onStep} /> : null}</GestureHandlerRootView>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: DARK }}>{open && rows[at] ? <Look r={rows[at]} rows={rows} at={at} onClose={onClose} onStep={onStep} /> : null}<LockCover /></GestureHandlerRootView>
     </Modal>
   );
 }

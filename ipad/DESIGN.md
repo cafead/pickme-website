@@ -19,6 +19,54 @@ A calm, expensive tool: white and gold, a serif only for a page's title and her 
 11. **Icons:** Lucide, from src/ui/icons.js; another one: `import X from 'lucide-react-native/icons/<name>'` in your own folder.
 12. **Forms:** a visible label on each box, the right keyboard, few boxes, the likely answer filled in, the fault under its own box, one clear button. Short jobs in a `Sheet`, long ones on a page. A half-written form is not lost by a tap beside it.
 
+## Dipendra's design guidelines (28 Dec 2026, word for word)
+They go before anything above where the two differ. Every page is checked against each one, with real screenshots, in the test rounds.
+
+1. Corner Radius and Shapes
+   1. Use different corner radii for components of different sizes
+   2. Adjust inner corner radii based on the outer corner radius and spacing
+   3. Don't make all buttons and tags pill-shaped
+   4. Keep the corner radius consistent for components of the same type
+
+2. Spacing and White Space
+   5. Prioritize the following pixel spacings: 4, 8, 12, 16, 24, 32, 48
+   6. Spacing within a group should be smaller than spacing between groups
+   7. Text must not sit flush against card edges
+   8. Avoid large areas of pointless white space
+
+3. Alignment and Layout
+   9. Strictly align headings, body text, icons, and buttons
+   10. Standardize icon size, stroke weight, and text spacing
+   11. Use indentation to distinguish menu levels
+   12. Don't make all content into cards of the same size
+
+4. Typography and Information Hierarchy
+   13. Every section needs a clear visual focal point
+   14. Avoid bolding all text at once
+   15. Secondary text should be de-emphasized but still clearly readable
+   16. Highlight key numbers and align numbers consistently
+
+5. Color and Decoration
+   17. Don't default to blue-purple gradients and glow effects
+   18. Don't give every icon a colored background
+   19. Reduce nested cards and redundant borders
+   20. Keep shadows soft and natural; avoid heavy shadows
+   21. Don't rely on color alone to distinguish different states
+
+6. Product Identity
+   22. Avoid cookie-cutter homepage design templates
+   23. Choose a design style based on the product's purpose
+   24. Use real content; don't make up data and features
+   25. Keep the brand, typography, and interaction style consistent
+
+Finally, before delivery, you must open a browser and take actual screenshots on a computer, tablet, and phone.
+
+Check each item for corner radius, spacing, alignment, visual focal points, decoration, information density, color, multi-screen adaptation and product identity.
+
+Fix any issues you find and take new screenshots to check again. Don't just check the code and tell me it's done.
+
+(In this app the screens are: iPad Air sideways 1180 x 820, upright 820 x 1180 and half a screen 590 x 820, light and dark. Made-up figures only in the test cafe.)
+
 ## Pieces (src/ui, all from `'../../ui'`)
 `Txt t="title|hero|figure|head|body|strong|small|tiny" c="ink|soft|faint|goldText|ok|bad|warn"`, `Press`, `Btn kind="main|plain|quiet|bad" small icon busy`, `IconBtn icon label`, `Card`, `Section title note action onAction right bleed`, `Line`, `Columns left right`, `Grid min`, `Rise n`, `Pill text tone`, `Badge n`, `Row icon|image title sub value right onPress last`, `Pic uri size round`, `Field` (all TextInput props), `SearchBox`, `Seg` (2 to 5 choices), `Chips` (filters, `many`), `Toggle`, `Stepper`, `Sheet open onClose title action onAction`, `ask`, `toast`, `act(run, 'Saved')`, `Empty`, `Bone`, `Bones`, `Load of={live}`, `Screen title note back actions live scroll wide`.
 Graphs: `Count`, `SalesCurve`, `Bars`, `DayBars`, `HourBars`, `Spark`, `Split`, `Level`, `Gauge`. Read the comments above each in the code.

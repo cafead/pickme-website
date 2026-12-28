@@ -63,7 +63,7 @@ function Member({ p, push, gone }) {
         <Head p={p}>{n && n.canRing ? <Pill text={n.working ? 'On duty' : 'Off duty'} tone={n.working ? 'ok' : 'plain'} icon={I.Bell} /> : null}</Head>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
           {p.phone ? <><Btn icon={I.Phone} title="Call" onPress={() => act(() => call(p.phone))} /><Btn icon={I.MessageCircle} title="WhatsApp" onPress={() => act(() => whatsapp(p.phone))} /></> : null}
-          <Btn icon={I.MessageSquarePlus} title="Private message" onPress={() => go('chats', 'main', { dm: p.id })} />
+          <Btn icon={I.MessageSquarePlus} title="Private message" onPress={() => go('chats', 'main', { room: `dm:${p.id}` })} />
         </View>
         <View>
           <Row title="Phone number" sub={p.phone || 'None saved yet'} right={<Btn small title={p.phone ? 'Change' : 'Add'} label={p.phone ? 'Change the phone number' : 'Add a phone number'} onPress={() => setSheet('phone')} testID="edit-phone" />} />

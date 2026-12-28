@@ -1,7 +1,12 @@
 // Touch ID each time the app opens (owner: "Yes, every time it opens"). The figures are covered as soon as the app is left.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Local from 'expo-local-authentication';
+
+// The cover must also lie over an open panel, which iPadOS draws above the whole app: kit's Sheet puts <LockCover /> in itself.
+const Cover = createContext(null);
+export const CoverProvider = Cover.Provider;
+export const LockCover = () => useContext(Cover);
 
 const AWAY = 20 * 1000; // back within 20 seconds (a photo, a call) needs no finger again
 export function useLock(on) {

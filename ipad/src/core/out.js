@@ -15,17 +15,18 @@ export const whatsapp = (phone, text = '') => openUrl(`https://wa.me/${nepal(pho
 export const maps = (lat, lng) => openUrl(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`);
 export const shareText = (message, url) => Share.share(url ? { message, url } : { message });
 
+const A4 = { width: 595, height: 842 }; // expo-print starts from US Letter
 // Paper: html is a whole page. AirPrint's own window opens; closing it is not a fault.
 export async function printHtml(html, landscape = false) {
-  try { await Print.printAsync({ html, orientation: landscape ? 'landscape' : 'portrait' }); } catch (e) { if (!/did not complete|cancel/i.test(String(e && e.message))) throw new Error('The iPad could not print this. Check that the printer is on and on the same Wi-Fi.'); }
+  try { await Print.printAsync({ html, ...(landscape ? { width: 842, height: 595 } : A4), orientation: landscape ? 'landscape' : 'portrait' }); } catch (e) { if (!/did not complete|cancel/i.test(String(e && e.message))) throw new Error('The iPad could not print this. Check that the printer is on and on the same Wi-Fi.'); }
 }
 const safe = (name) => String(name || 'Pick Me').replace(/[^\w .-]+/g, ' ').trim().slice(0, 80);
 export async function sharePdf(html, name, size) {
   if (web) return printHtml(html);
-  const made = await Print.printToFileAsync({ html, ...(size || {}) });
+  const made = await Print.printToFileAsync({ html, ...(size || A4) });
   const f = new File(Paths.cache, `${safe(name)}.pdf`);
   if (f.exists) f.delete();
-  new File(made.uri).move(f);
+  await new File(made.uri).move(f);
   return Sharing.shareAsync(f.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
 }
 // A text file (CSV, notes) made here.
@@ -33,7 +34,7 @@ export async function shareFile(text, name, mimeType = 'text/plain') {
   if (web) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mimeType })); a.download = name; a.click(); return undefined; }
   const f = new File(Paths.cache, safe(name));
   if (f.exists) f.delete();
-  f.create(); f.write(text);
+  await f.create(); await f.write(text);
   return Sharing.shareAsync(f.uri, { mimeType });
 }
 // A file kept on the cafe's server (a backup, a CSV, a scan): fetched with the iPad's sign-in, then iPadOS's share window.

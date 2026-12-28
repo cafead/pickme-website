@@ -6,7 +6,7 @@ import Animated, { useAnimatedProps, useAnimatedReaction, useReducedMotion, useS
 import { scheduleOnRN } from 'react-native-worklets';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Circle, Defs, Line as SLine, LinearGradient, Path, Stop } from 'react-native-svg';
-import { S, T, useC } from '../core/theme';
+import { S, T, thin, useC } from '../core/theme';
 import { OUT } from '../core/motion';
 import { adLabel, h12, num, rs, rsShort, weekday } from '../core/format';
 
@@ -22,7 +22,8 @@ export function Count({ value, format = rs, style, ...rest }) {
   useEffect(() => { v.set(reduced ? value : withTiming(value || 0, { duration: 700, easing: OUT })); if (reduced) setShown(value); }, [value, reduced, v]);
   const step = Math.max(1, Math.abs((value || 0) - shown) / 12);
   useAnimatedReaction(() => v.get(), (now, was) => { if (was === null || Math.floor(now / step) !== Math.floor(was / step) || now === value) scheduleOnRN(setShown, now); }, [value, step]);
-  return <Text accessibilityLabel={format(value)} style={style} {...rest}>{format(Math.round(shown))}</Text>;
+  const C = useC();
+  return <Text accessibilityLabel={format(value)} style={thin(C, style)} {...rest}>{format(Math.round(shown))}</Text>;
 }
 
 // Sales through the day, adding up. today / before: 24 money totals by hour. `now` = the hour with its part (13.5), null for a day that is over.

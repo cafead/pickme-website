@@ -25,7 +25,7 @@ const clean = (s) => String(s || '')
   .replace(/[A-Za-z0-9_-]{40,}(\.[A-Za-z0-9_-]{20,})?/g, '[hidden]');
 
 module.exports = function ipad(x) {
-  const { app, Store, json, str, bad, admin, audit, who, limit, checkOwner, issueFor, loginBlocked, loginFailed, notifyOwner, quote } = x;
+  const { app, Store, json, str, bad, admin, audit, who, limit, checkOwner, issueFor, loginBlocked, loginFailed, notifyOwner, quote, content } = x;
   const devices = new Store('ipad-devices.json', { rows: [] });
   const notes = new Store('ipad-notes.json', { rows: [] });
   const reports = new Store('ipad-reports.json', { rows: [] });
@@ -68,7 +68,12 @@ module.exports = function ipad(x) {
   });
 
   /* ---------- the homepage's kind line ---------- */
-  app.get('/api/admin/ipad/today', admin, (req, res) => res.json({ quote: quote() }));
+  // One of the cafe's own menu photos a day; its colour lies behind the heading of the dark homepage.
+  const photo = () => {
+    const all = (((content() || {}).menu || {}).categories || []).flatMap((g) => g.items || []).filter((x) => x.image && x.available !== false).map((x) => x.image);
+    return all.length ? all[Math.floor((Date.now() + 345 * 60e3) / 864e5) % all.length] : '';
+  };
+  app.get('/api/admin/ipad/today', admin, (req, res) => res.json({ quote: quote(), photo: photo() }));
 
   /* ---------- notes and tasks ---------- */
   const COLORS = ['gold', 'green', 'rose', 'blue', 'plain'];

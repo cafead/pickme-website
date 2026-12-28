@@ -22,11 +22,11 @@ function Num({ f, value, put }) {
   const typed = useRef(value);
   useEffect(() => { if (value !== typed.current) { typed.current = value; setT(String(value ?? '')); } }, [value]);
   const min = f.min ?? 0; const max = f.max ?? 1000000;
-  const n = Number(t);
+  const n = numOf(t);
   const bad = t.trim() === '' ? (f.empty ? '' : 'Type a number.') : !Number.isFinite(n) ? 'Only numbers here.' : n < min || n > max ? `Between ${min} and ${max.toLocaleString('en-IN')}.` : !f.step && !Number.isInteger(n) ? 'A whole number, please.' : '';
   const type = (x) => {
     setT(x);
-    const v = Number(x);
+    const v = numOf(x);
     if (x.trim() === '') { if (f.empty) { typed.current = ''; put(''); } return; }
     if (Number.isFinite(v) && v >= min && v <= max && (f.step || Number.isInteger(v))) { typed.current = v; put(v); }
   };

@@ -10,18 +10,25 @@ const LIGHT = {
   ink: '#211A13', soft: '#5E5448', faint: '#7D7264',
   gold: '#A87A1E', goldText: '#80590F', goldSoft: '#F7EED9', onGold: '#FFFFFF', goldFill: '#8E6512',
   ok: '#22724A', okSoft: '#E4F3EA', bad: '#B23A26', badSoft: '#FBE9E4', warn: '#8F5B08', warnSoft: '#FBEFD6', blue: '#2B5FA8', blueSoft: '#E6EEF9',
-  shade: 'rgba(33,26,19,0.38)',
+  shade: 'rgba(33,26,19,0.38)', edge: '#EAE4D8', photo: 1,
   series: ['#A87A1E', '#128463', '#7A5AA6', '#C2583B'], before: '#B9B0A2', grid: '#EFEAE0',
 };
+// The dark version follows the post Dipendra chose for it (28 Dec 2026, "9 ways to make your dark mode look less generic"), kept in
+// gold: black with a dark green tint; what is closer is lighter (page, card, and UP for a panel over the page); the side list
+// darker than the page; soft green and red; words at about 90% white and one step thinner (`thin`); photos a little dimmer (`photo`);
+// a light upper edge on cards (`edge`); and on the homepage the colour of the day's photo behind the heading (kit's Screen, `wash`).
 const DARK = {
   dark: true,
-  bg: '#12100D', card: '#1D1915', side: '#181410', sunk: '#28231D', line: '#332D25',
-  ink: '#F4EDE1', soft: '#C2B7A6', faint: '#9C907F',
-  gold: '#D0A24A', goldText: '#E3BE72', goldSoft: '#33291A', onGold: '#1A140B', goldFill: '#D0A24A',
-  ok: '#6CC596', okSoft: '#1B3226', bad: '#EE8069', badSoft: '#3E211A', warn: '#E8B25A', warnSoft: '#3A2D16', blue: '#8DB4F0', blueSoft: '#1D2A40',
-  shade: 'rgba(0,0,0,0.6)',
-  series: ['#B98A2A', '#3A9C80', '#9374C9', '#D06A4A'], before: '#6F6658', grid: '#2A251E',
+  bg: '#0C1512', card: '#14201B', side: '#08100D', sunk: '#1D2B25', line: '#25342D', edge: '#35473F',
+  ink: '#E6E8E3', soft: '#B1BAB2', faint: '#8A968E',
+  gold: '#CDA557', goldText: '#DDBD7C', goldSoft: '#2C2A19', onGold: '#17150C', goldFill: '#CDA557',
+  ok: '#86BF9F', okSoft: '#1A3428', bad: '#DD9382', badSoft: '#3A2520', warn: '#DDB26C', warnSoft: '#342C19', blue: '#9BB9DA', blueSoft: '#1B2C39',
+  shade: 'rgba(3,8,6,0.62)', photo: 0.88,
+  series: ['#B98A2A', '#3A9C80', '#9374C9', '#D06A4A'], before: '#64716A', grid: '#1E2B25',
 };
+// A panel over the page (kit's Sheet) wears these: the same colours, one step nearer to the light.
+const UP = { ...DARK, bg: '#17241F', card: '#1F2E28', sunk: '#293A33', line: '#32443C', edge: '#43584E', grid: '#293A33', goldSoft: '#38341F', okSoft: '#22402F', badSoft: '#472D26', warnSoft: '#41361F', blueSoft: '#243745' };
+
 // 4 pt steps (IBM Carbon, Microsoft Fluent). Name them, never type them.
 export const S = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 };
 export const R = { sm: 8, md: 12, lg: 18, pill: 999 };
@@ -50,6 +57,19 @@ export function ThemeProvider({ children }) {
     return { C: dark ? DARK : LIGHT, look, setLook: (v) => { setLook(v); AsyncStorage.setItem(KEY, v).catch(() => {}); } };
   }, [look, system]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+// What stands over the page: lighter in the dark version, unchanged in the white one.
+export function Raised({ children }) {
+  const was = useContext(Ctx);
+  const value = useMemo(() => (was.C.dark ? { ...was, C: UP } : was), [was]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+// Light words on a dark ground look bolder than they are, so the dark version takes the next thinner weight.
+const THINNER = { 700: '600', 600: '500', bold: '600' };
+export function thin(C, style) {
+  if (!C.dark) return style;
+  const f = StyleSheet.flatten(style) || {};
+  return THINNER[f.fontWeight] ? [style, { fontWeight: THINNER[f.fontWeight] }] : style;
 }
 export const useLook = () => useContext(Ctx);
 export const useC = () => useContext(Ctx).C;
