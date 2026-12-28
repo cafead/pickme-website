@@ -41,7 +41,7 @@ module.exports = function cafe(x) {
   const day = (iso) => new Date(ms(iso) + NP_OFFSET).toISOString().slice(0, 10);
   const money = (n) => Math.round(Number(n) * 100) / 100;
   const nameOf = (req) => String((req.session && req.session.name) || 'Owner');
-  const rs = (n) => `Rs. ${money(n).toLocaleString('en-IN')}`;
+  const rs = (n) => { const v = money(n); return `Rs. ${v.toLocaleString('en-IN', Number.isInteger(v) ? {} : { minimumFractionDigits: 2 })}`; }; // half rupees with both paisa
 
   /* ---------- who did what ---------- */
   async function deskLog(row) {
@@ -256,12 +256,12 @@ module.exports = function cafe(x) {
     }
     const amount = money(req.body.amount);
     if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type the right amount.');
-    row.edits = [...(row.edits || []), { at: now(), by: who(req), was: row.amount, reason }];
+    const ref = req.body.ref !== undefined ? str(req.body.ref, 40) : row.ref || ''; const wasRef = row.ref || '';
+    row.edits = [...(row.edits || []), { at: now(), by: who(req), was: row.amount, ...(ref !== wasRef ? { wasRef } : {}), reason }];
     const was = row.amount;
-    row.amount = amount;
-    if (req.body.ref !== undefined) row.ref = str(req.body.ref, 40);
+    Object.assign(row, { amount, ref });
     await deposits.set(d);
-    await deskLog({ kind: 'deposit', by: who(req), name: nameOf(req), text: `Deposit changed from ${rs(was)} to ${rs(amount)}: ${reason}`, amount });
+    await deskLog({ kind: 'deposit', by: who(req), name: nameOf(req), text: `Deposit changed${was === amount ? '' : ` from ${rs(was)} to ${rs(amount)}`}${ref !== wasRef ? `${was === amount ? '' : ','} receipt ${ref || 'taken off'}` : ''}: ${reason}`, amount });
     audit(who(req), 'deposit-changed', `${row.id} ${was} -> ${amount}`);
     res.json({ deposit: depView(row) });
   });
@@ -308,6 +308,7 @@ module.exports = function cafe(x) {
       row.void = { at: now(), by: who(req), reason };
       await expenses.set(d);
       await deskLog({ kind: 'expense', by: who(req), name: nameOf(req), text: `Expense "${row.what}" of ${rs(row.amount)} (${row.name}) removed: ${reason}`, amount: row.amount });
+      if (app.locals.expenseChanged) await app.locals.expenseChanged(row, reason); // a supplier bill that wrote it follows
       return res.json({ expense: expView(row) });
     }
     const amount = money(req.body.amount);
@@ -321,6 +322,7 @@ module.exports = function cafe(x) {
     await expenses.set(d);
     const changes = [was !== amount && `${rs(was)} to ${rs(amount)}`, what !== old.what && `now "${what}"`, method !== old.method && `now paid ${method}`].filter(Boolean).join(', ');
     await deskLog({ kind: 'expense', by: who(req), name: nameOf(req), text: `Expense "${old.what}" changed: ${changes || 'nothing'}: ${reason}`, amount });
+    if (app.locals.expenseChanged) await app.locals.expenseChanged(row, reason);
     res.json({ expense: expView(row) });
   });
 
@@ -436,11 +438,11 @@ module.exports = function cafe(x) {
       return res.json({ handover: handView(row) });
     }
     const amount = money(req.body.amount);
-    if (!(amount > 0 && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type the right amount.');
     // got: true = only what she really received is corrected (the iPad); the amount written at the counter stays beside it.
     const onlyGot = req.body.got === true && row.got;
+    if (!((amount > 0 || (onlyGot && amount === 0)) && amount <= 1e7) || !Number.isFinite(amount)) return bad(res, 'Type the right amount.');
     const was = onlyGot ? row.got.amount : row.amount;
-    row.edits = [...(row.edits || []), { at: now(), by: nameOf(req), was, reason }];
+    row.edits = [...(row.edits || []), { at: now(), by: nameOf(req), was, ...(onlyGot ? { got: true } : {}), reason }];
     if (!onlyGot) row.amount = amount;
     if (row.got) row.got.amount = amount;
     await handovers.set(d);
@@ -546,7 +548,8 @@ module.exports = function cafe(x) {
       orders: { count: online.length, done: online.filter((o) => o.status === 'done').length, cancelled: online.filter((o) => o.status === 'cancelled').length, total: money(online.filter((o) => o.status !== 'cancelled').reduce((n, o) => n + o.total, 0)) },
       log: log.get().rows.filter((r) => day(r.at) === d).reverse(),
       stock,
-      cash: cash.get().sessions.filter((s) => day(s.openedAt) === d).map(view),
+      // A drawer still open since an earlier day: that day's page counts only up to its midnight, not today's bills.
+      cash: cash.get().sessions.filter((s) => day(s.openedAt) === d).map((s) => (!s.closedAt && d < day(now()) ? Object.assign({}, s, expected(s, new Date(Date.parse(`${d}T23:59:59.999+05:45`)).toISOString())) : view(s))),
       deposits: depOfDay(d).map(depView),
       expenses: expOfDay(d).map(expView),
       handovers: handOfDay(d).map(handView),

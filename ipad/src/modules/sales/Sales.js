@@ -97,7 +97,7 @@ function Sold({ d, period, beside }) {
         <View style={{ flexGrow: 1, flexBasis: 260 }}>
           <Txt t="small" c="soft">{one ? 'Sold' : `Sold in ${d.days} days, about ${rs(now.total / Math.max(1, Object.keys(now.days).length))} on a day with sales`}</Txt>
           <Txt t="hero" accessibilityLabel={rs(now.total)}><Count value={now.total} /></Txt>
-          {was.orders ? <Change now={now.total} was={was.total} than={`${rs(was.total)} ${one ? `on ${weekday(was.from)}, ${adLabel(was.from)}` : `from ${spanText(was.from, was.to)}`}${d.cut ? ', counted up to this hour' : ''}`} /> : d.cut ? <Txt t="small" c="faint">{one ? `By this time on ${weekday(was.from)}, ${adLabel(was.from)}, nothing was sold yet` : 'By this time nothing was sold yet in the days before'}</Txt> : <Txt t="small" c="faint">No sales {one ? `on ${weekday(was.from)}, ${adLabel(was.from)}` : 'in the days before'} to compare with</Txt>}
+          {was.orders ? <Change now={now.total} was={was.total} than={`${rs(was.total)} ${one ? `on ${weekday(was.from)}, ${adLabel(was.from)}` : `from ${spanText(was.from, was.to)}`}${d.cut ? ', counted up to this hour' : ''}`} /> : d.cut && one ? <Txt t="small" c="faint">By this time on {weekday(was.from)}, {adLabel(was.from)}, nothing was sold yet</Txt> : <Txt t="small" c="faint">No sales {one ? `on ${weekday(was.from)}, ${adLabel(was.from)}` : 'in the days before'} to compare with</Txt>}
         </View>
         <Seg small style={END} value={view} onChange={(v) => { setView(v); setDay(''); }} options={[['line', one ? 'Adding up' : 'Line'], ['bars', one ? 'By hour' : 'Bars'], ['list', 'List']]} />
       </View>
