@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { S, useC } from '../../core/theme';
-import { adLabel, dayName, num, plural, rs, time, weekday } from '../../core/format';
+import { adLabel, dayName, num, plural, exact, rs, time, weekday } from '../../core/format';
 import { Btn, Card, Empty, Level, Press, Row, Section, Txt, Icons as I } from '../../ui';
 import { WideBars } from '../sales/pieces';
 import { KINDS, kindOf } from './kinds';
@@ -28,7 +28,7 @@ function EntryRow({ r, on, onPress, last }) {
         <Txt t="small" c="soft" numberOfLines={2}>{r.text}</Txt>
         <Txt t="tiny" c={warm ? 'warn' : 'faint'}>{[r.isNew ? 'New' : r.seen ? 'Seen' : '', r.name, time(r.at)].filter(Boolean).join(', ')}{r.seen && r.seen.note ? `. "${r.seen.note}"` : ''}</Txt>
       </View>
-      {r.amount ? <Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{rs(r.amount)}</Txt> : null}
+      {r.amount ? <Txt t="strong" style={{ fontVariant: ['tabular-nums'] }}>{exact(r.amount)}</Txt> : null}
     </Press>
   );
 }
