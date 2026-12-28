@@ -24,7 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: owner-test-ios
+  # a push that does not start a test gets a group of its own: it must not stop a test that is running
+  group: owner-test-ios-${{ (github.event_name != 'push' || github.ref == 'refs/heads/owner-test-ios' || contains(github.event.head_commit.message, '[sim]')) && 'run' || github.run_id }}
   cancel-in-progress: true
 
 jobs:

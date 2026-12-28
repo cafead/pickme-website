@@ -60,6 +60,7 @@ for NAME in "$@"; do
   flow 05-parts-lying.yaml 1800
   flow 06-parts-standing.yaml 1800
   flow 07-3d.yaml 900
+  echo "--- the end of each flow's own log"; for f in "$OUT"/log-*.txt; do echo "[$(basename "$f")]"; grep -E 'FAILED|WARNED|Assert|No visible' "$f" | head -12; done
   # what the app itself reported as broken while the test went through it
   node "$HERE/sim-helper.js" faults "$CAFE" test-pass-123 > "$OUT/faults-the-app-reported.txt" 2>&1
   [ -s "$OUT/faults-the-app-reported.txt" ] && { echo "The app reported faults:"; head -20 "$OUT/faults-the-app-reported.txt"; }
