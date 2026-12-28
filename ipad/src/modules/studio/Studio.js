@@ -10,7 +10,7 @@ import { Txt, ask, toast } from '../../ui';
 import { Editor, WIDE, room } from './Editor';
 import { Engine } from './Engine';
 import { Home } from './Home';
-import { Naming } from './Naming';
+import { Naming, Newer } from './Naming';
 import { LIB } from './files';
 import { call, tap, useLink } from './link';
 
@@ -56,6 +56,7 @@ export default function Studio({ params }) {
       {open && state && !wait ? <Editor state={state} sizes={lists && lists.sizes} width={width} height={height} tool={tool} setTool={setTool} onBack={back} bars={bars} onBars={setBars} /> : null}
       {open && (!state || wait) ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: S.md }}><ActivityIndicator color={C.gold} /><Txt c="soft">Opening the design</Txt></View> : null}
       <Naming />
+      <Newer />
     </View>
   );
 }

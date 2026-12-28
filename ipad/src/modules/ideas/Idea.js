@@ -6,10 +6,11 @@ import { change, refresh } from '../../core/live';
 import { adLabel, bsLabel, dayOf } from '../../core/format';
 import { openUrl, whatsapp } from '../../core/out';
 import { done } from '../../core/haptic';
+import { useNotes } from '../../core/notes';
 import { useNav } from '../../nav/context';
 import { Btn, Columns, Empty, IconBtn, Icons, Load, Pill, Row, Screen, Section, Txt, act, ask, toast } from '../../ui';
 import { EFFORT, KINDS, hostOf } from './kinds';
-import { PATH, asText, costOf, mark, toTask, useIdeas, usePhotoOf } from './data';
+import { PATH, asText, costOf, mark, taskId, toTask, useIdeas, usePhotoOf } from './data';
 import { Heart } from './IdeaCard';
 import { Places } from './Look';
 import OwnSheet from './OwnSheet';
@@ -24,11 +25,13 @@ export default function Idea({ params, back }) {
   const live = useIdeas();
   const { go } = useNav();
   const photoOf = usePhotoOf();
+  const { tasks } = useNotes();
   const [edit, setEdit] = useState(false);
   const d = live.data;
   const r = d && [...d.rows, ...d.own].find((q) => q.id === params.id);
   if (!r) return <Screen title="Idea" back={back} live={live}><Load of={live}>{() => <Empty icon={Icons.Lightbulb} title="This idea is no longer kept" action="Back to the ideas" onAction={back} />}</Load></Screen>;
   const mine = r.kind === 'own';
+  const task = tasks.some((t) => t.id === taskId(r));
   const photo = photoOf(r);
   const about = [r.title, r.line || r.text].filter(Boolean).join('. ');
   const drop = async () => {
@@ -59,12 +62,13 @@ export default function Idea({ params, back }) {
   const side = (
     <>
       <Section gap={S.sm}>
-        <Btn kind="main" icon={Icons.NotebookPen} title="Make it a task" onPress={() => { const t = toTask(r); done(); toast(t.due ? `In your tasks, for ${adLabel(t.due)}` : 'In your tasks'); }} testID="idea-task" />
+        {task ? <Btn icon={Icons.Check} title="It is in your tasks" onPress={() => go('notes')} testID="idea-tasks" /> : <Btn kind="main" icon={Icons.NotebookPen} title="Make it a task" onPress={() => { const t = toTask(r); done(); toast(t.due ? `In your tasks, for ${adLabel(t.due)}` : 'In your tasks'); }} testID="idea-task" />}
         <Btn icon={Icons.MessageSquarePlus} title="Ask Claude about it" onPress={() => go('ask', 'main', { text: `I like this idea for the cafe: ${/[.!?]$/.test(about) ? about : `${about}.`} How should I start, and what do I need?`, at: Date.now() })} testID="idea-ask" />
         <Btn icon={Icons.WandSparkles} title="Make a picture of it" onPress={() => go('photos', 'main', { words: about.slice(0, 400), at: Date.now() })} testID="idea-picture" />
         <Btn icon={Icons.Send} title="Send by WhatsApp" onPress={() => act(() => whatsapp('', asText(r)))} testID="idea-send" />
         <Btn icon={r.tried ? Icons.CircleCheck : Icons.Circle} title={r.tried ? `Tried on ${adLabel(dayOf(r.tried))}` : 'I have tried it'} onPress={() => { mark(r, 'tried', !r.tried); }} testID="idea-tried" />
-        {mine ? null : <Btn kind="quiet" title="Not for me" onPress={() => { mark(r, 'hidden', true); toast('Claude will not suggest this again'); back(); }} testID="idea-hide" />}
+        {mine ? null : r.hidden ? <Btn kind="quiet" icon={Icons.Undo2} title="Show it again" onPress={() => { mark(r, 'hidden', false); toast('It is back with your ideas'); }} testID="idea-unhide" />
+          : <Btn kind="quiet" title="Not for me" onPress={() => { mark(r, 'hidden', true); toast('Hidden. You find it again under Hidden.'); back(); }} testID="idea-hide" />}
       </Section>
       <Section title="See more like it"><Places words={r.search || r.title || (r.text || '').slice(0, 60)} /></Section>
       {mine ? null : <Section title="Where it comes from" gap={0}>{r.sources.length ? r.sources.map((s, i) => <Row key={s.url} icon={Icons.Link} title={s.title || hostOf(s.url)} sub={hostOf(s.url)} last={i === r.sources.length - 1} onPress={() => act(() => openUrl(s.url))} />) : <Txt t="small" c="soft" style={{ paddingTop: S.sm }}>Claude's own thought. No page was found for it.</Txt>}</Section>}

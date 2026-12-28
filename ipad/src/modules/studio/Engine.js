@@ -21,6 +21,7 @@ on('ready', start);
 on('out', start);
 on('flash', ({ text, bad }) => { if (text) toast(text, bad ? 'bad' : 'ok'); });
 on('prompt', (d, id) => put('asking', { ...d, id }));
+on('newer', (d, id) => put('newer', { ...d, id }));
 on('confirm', async ({ text }, id) => { const [head, ...more] = text.split('? '); answer(id, await ask(more.length ? `${head}?` : text, more.join('? '), 'Delete')); });
 on('piece', async (d, id) => { try { answer(id, await piece(d)); } catch (e) { answer(id, { error: 'The iPad could not keep the file. It may be short of storage.' }); } });
 on('fault', ({ text }) => { if (__DEV__) console.warn(text); report(new Error(text), 'studio, drawing page'); }); // eslint-disable-line no-console

@@ -8,7 +8,8 @@ import { del } from '../../core/api';
 import { Btn, Empty, IconBtn, Load, Press, Seg, Txt, act, ask, toast, Icons as I } from '../../ui';
 import { LIB, addToLibrary, fromCamera, fromFiles, fromPhotos } from './files';
 import { Thumb } from './Thumb';
-import { tap, useLink } from './link';
+import { call, tap, useLink } from './link';
+import { useFor, usePictures } from '../photos/data';
 
 const mins = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 // Sends the chosen files one after the other and says how far it is.
@@ -63,7 +64,11 @@ export function Photos({ onUse }) {
   const [tidy, setTidy] = useState(false);
   const [show, setShow] = useState(60);
   const [w, setW] = useState(0);
-  const list = useMemo(() => (live.data ? (kind === 'site' ? live.data.site : live.data.media.filter((m) => m.kind === kind)) : []), [live.data, kind]);
+  const maker = usePictures();
+  const made = maker.data ? maker.data.rows : [];
+  // A picture from the photo maker is private until it is used: the server puts it with the website's pictures first.
+  const useMade = (r) => act(async () => { const url = await useFor(r.id, 'studio'); await call('added', { id: `made-${r.id}`, kind: 'image', name: r.words || 'Picture', url, thumb: url }); await call('media', `made-${r.id}`); if (onUse) onUse(); });
+  const list = useMemo(() => (kind === 'made' ? made.map((r) => ({ id: r.id, kind: 'image', name: r.words, url: r.url, thumb: r.small, row: r })) : live.data ? (kind === 'site' ? live.data.site : live.data.media.filter((m) => m.kind === kind)) : []), [live.data, kind, made]);
   const cols = Math.max(3, Math.floor((w + S.sm) / (96 + S.sm))), each = Math.floor((w - S.sm * (cols - 1)) / cols);
   const nextShot = async (made) => { for (const m of made) if (state && state.reel && state.mode === '') await tap('media', m.id); };
   return (
@@ -77,13 +82,13 @@ export function Photos({ onUse }) {
       </View>
       <Adding now={now} />
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Seg small options={[['image', 'Photos'], ['video', 'Videos'], ['site', 'Website']]} style={{ flexShrink: 1 }} value={kind} onChange={(v) => { setKind(v); setTidy(false); setShow(60); }} />
+        <Seg small options={[['image', 'Photos'], ['video', 'Videos'], ['site', 'Website'], ...(made.length ? [['made', 'Made']] : [])]} style={{ flexShrink: 1 }} value={kind} onChange={(v) => { setKind(v); setTidy(false); setShow(60); }} />
         <View style={{ flex: 1 }} />
-        {kind !== 'site' && list.length ? <IconBtn icon={tidy ? I.Check : I.Trash2} size={18} on={tidy} label={tidy ? 'Done deleting' : 'Choose files to delete'} onPress={() => setTidy(!tidy)} testID="tidy" /> : null}
+        {kind !== 'site' && kind !== 'made' && list.length ? <IconBtn icon={tidy ? I.Check : I.Trash2} size={18} on={tidy} label={tidy ? 'Done deleting' : 'Choose files to delete'} onPress={() => setTidy(!tidy)} testID="tidy" /> : null}
       </View>
       <Load of={live} rows={3}>{() => (list.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-          {w ? list.slice(0, show).map((m) => <Tile key={m.id} m={{ kind: 'image', ...m }} width={each} tidy={tidy && kind !== 'site'} onTap={() => { tap('media', m.id); if (onUse) onUse(); }} />) : null}
+          {w ? list.slice(0, show).map((m) => <Tile key={m.id} m={{ kind: 'image', ...m }} width={each} tidy={tidy && kind !== 'site' && kind !== 'made'} onTap={() => { if (m.row) { useMade(m.row); return; } tap('media', m.id); if (onUse) onUse(); }} />) : null}
           {list.length > show ? <Btn title={`Show more (${list.length - show})`} onPress={() => { setShow(show + 120); }} style={{ width: '100%' }} /> : null}
         </View>
       ) : <Empty icon={kind === 'video' ? I.Video : I.Image} title={kind === 'site' ? 'No photos on the website yet' : kind === 'video' ? 'No videos yet' : 'No photos yet'} text={kind === 'site' ? 'Photos of the menu, cakes and events show here.' : 'Add some with the buttons above.'} />)}</Load>

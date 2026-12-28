@@ -40,9 +40,10 @@ export function usePhotoOf() {
   return (r) => r.photo || (r.near && (items.find((i) => i.name === r.near) || {}).image) || '';
 }
 export const costOf = (r) => { const [a, b] = r.cost || [0, 0]; if (!b) return 'costs nothing'; return a && a !== b ? `${rs(a)} to ${rs(b).slice(3)}` : rs(b); };
+export const taskId = (r) => `idea-${r.id}`.slice(0, 40); // one idea, one task
 export function toTask(r) {
   const until = r.date ? addDays(r.date, -3) : ''; // three days to get ready for a festival
-  return saveNote({ kind: 'task', title: `Try: ${r.title || 'my idea'}`, text: [r.line || r.text, r.buy && r.buy.length ? `To buy: ${r.buy.join(', ')}` : '', r.link || ''].filter(Boolean).join('\n'), items: (r.steps || []).map((text, i) => ({ id: String(i + 1), text, done: false })), due: until > today() ? until : '' });
+  return saveNote({ id: taskId(r), deleted: false, kind: 'task', title: `Try: ${r.title || 'my idea'}`, text: [r.line || r.text, r.buy && r.buy.length ? `To buy: ${r.buy.join(', ')}` : '', r.link || ''].filter(Boolean).join('\n'), items: (r.steps || []).map((text, i) => ({ id: String(i + 1), text, done: false })), due: until > today() ? until : '' });
 }
 export function asText(r) {
   const link = r.link || (r.sources && r.sources[0] && r.sources[0].url) || '';

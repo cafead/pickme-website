@@ -5,7 +5,7 @@ import { post } from '../../core/api';
 import { change, refresh } from '../../core/live';
 import { adLabel, dayOf } from '../../core/format';
 import { useNav } from '../../nav/context';
-import { Bone, Btn, Chips, Empty, Grid, Icons, Load, Rise, Row, Screen, Section, Toggle, Txt, act, ask } from '../../ui';
+import { Bone, Btn, Chips, Empty, Grid, Icons, Load, Notice, Rise, Row, Screen, Section, Toggle, Txt, act, ask } from '../../ui';
 import { FILTERS } from './kinds';
 import { PATH, useIdeas, useOpened, usePhotoOf } from './data';
 import IdeaCard, { Cover } from './IdeaCard';
@@ -16,6 +16,7 @@ const usd = (n) => `$${Number(n || 0).toFixed(2)}`;
 const PICK = { heart: (r) => r.heart, tried: (r) => r.tried, own: (r) => r.kind === 'own' };
 const NONE = {
   heart: ['Nothing loved yet', 'Press the heart on an idea and it stays here.'],
+  hidden: ['Nothing hidden', 'Ideas you marked "Not for me" are kept here.'],
   tried: ['Nothing tried yet', 'When you have tried an idea, mark it. Claude then suggests things that go with it.'],
   own: ['None of your own yet', 'Saw something on Instagram or TikTok? Copy its link and keep it here.'],
 };
@@ -48,30 +49,31 @@ export default function Ideas({ push }) {
     await act(async () => { const now = await post(`${PATH}/fresh`); change(PATH, () => now); refresh(PATH); });
   };
   return (
-    <Screen title="New ideas" note="What cafes do now, made to fit Pick Me" live={live} actions={<><Btn icon={Icons.Plus} title="My own idea" onPress={() => setOwn(true)} testID="idea-own" /><Btn kind="main" icon={Icons.Sparkles} title="Find new ideas" disabled={!live.data || !live.data.on || Boolean(live.data.making)} onPress={fresh} testID="idea-fresh" /></>}>
+    <Screen title="New ideas" note="What cafes do now, made to fit Pick Me" live={live} actions={<><Btn icon={Icons.Plus} title="My own idea" onPress={() => setOwn(true)} testID="idea-own" />{live.data && !live.data.on ? null : <Btn kind="main" icon={Icons.Sparkles} title="Find new ideas" disabled={!live.data || Boolean(live.data.making)} onPress={fresh} testID="idea-fresh" />}</>}>
       <Load of={live} rows={5}>{(d) => {
-        const all = [...d.own, ...d.rows].filter((r) => !r.hidden);
+        const every = [...d.own, ...d.rows]; const all = every.filter((r) => !r.hidden); const away = every.filter((r) => r.hidden);
         const count = (k) => all.filter(PICK[k]).length;
         const isNew = (r) => r.kind !== 'own' && r.at > seen.current;
         const card = (r) => <IdeaCard key={r.id} r={r} photo={photoOf(r)} isNew={isNew(r)} onPress={() => open(r)} />;
-        const list = pick === 'all' ? all.filter((r) => r.kind !== 'own') : all.filter(PICK[pick] || ((r) => r.kind === pick));
+        const list = pick === 'hidden' ? away : pick === 'all' ? all.filter((r) => r.kind !== 'own') : all.filter(PICK[pick] || ((r) => r.kind === pick));
         const newest = d.sets[0] && d.sets[0].id;
         const now = list.filter((r) => r.set === newest); const old = list.filter((r) => r.set !== newest);
         const cover = pick === 'all' && now[0];
         return (
           <>
-            <Chips options={[...FILTERS, ['heart', count('heart') ? `Loved ${count('heart')}` : 'Loved'], ['tried', count('tried') ? `Tried ${count('tried')}` : 'Tried'], ['own', count('own') ? `Mine ${count('own')}` : 'Mine']]} value={pick} onChange={setPick} />
+            <Chips options={[...FILTERS, ['heart', count('heart') ? `Loved ${count('heart')}` : 'Loved'], ['tried', count('tried') ? `Tried ${count('tried')}` : 'Tried'], ['own', count('own') ? `Mine ${count('own')}` : 'Mine'], ...(away.length ? [['hidden', `Hidden ${away.length}`]] : [])]} value={pick} onChange={setPick} />
+            {d.on ? null : <Notice title="Claude is not switched on yet" text="Dipendra has to switch it on. Then Claude finds new ideas here. You can already keep your own." />}
             {d.making ? <Looking /> : null}
             {d.error && !d.making ? <Row icon={Icons.TriangleAlert} tone="warn" title="The last search did not work" sub={d.error} last /> : null}
             {!list.length && d.making ? <Grid min={260}>{[1, 2, 3].map((k) => <Bone key={k} h={220} r={R.lg} />)}</Grid> : null}
             {!list.length && !d.making ? (NONE[pick]
               ? <Empty icon={pick === 'heart' ? Icons.Heart : pick === 'tried' ? Icons.CircleCheck : Icons.Lightbulb} title={NONE[pick][0]} text={NONE[pick][1]} action={pick === 'own' ? 'Add my own idea' : 'Show all ideas'} onAction={() => (pick === 'own' ? setOwn(true) : setPick('all'))} />
-              : <Empty icon={Icons.Lightbulb} title={d.rows.length ? 'No ideas of this kind now' : 'Your ideas will be here'} text={d.on ? 'Press Find new ideas and Claude looks for drinks, food, design, posts and festivals that fit Pick Me.' : 'Claude finds them, and Claude is not switched on yet. You can already keep your own ideas and search on Instagram and TikTok below.'} action={d.on ? undefined : 'Add my own idea'} onAction={() => setOwn(true)} />) : null}
+              : <Empty icon={Icons.Lightbulb} title={d.rows.length ? 'No ideas of this kind now' : 'Your ideas will be here'} text={d.on ? 'Press Find new ideas and Claude looks for drinks, food, design, posts and festivals that fit Pick Me.' : 'Keep your own, or look on Instagram and TikTok below.'} action={d.on ? undefined : 'Add my own idea'} onAction={() => setOwn(true)} />) : null}
             {cover ? <Cover r={cover} photo={photoOf(cover)} wide={width >= 700} isNew={isNew(cover)} onPress={() => open(cover)} /> : null}
             {pick === 'all' ? <Pages n={n} rows={now.slice(1)} draw={card} /> : <Pages n={n} rows={list} draw={card} />}
             {pick === 'all' && old.length ? <><Txt t="head" accessibilityRole="header" style={{ marginTop: S.lg }}>Earlier ideas</Txt><Pages n={n} rows={old} draw={card} /></> : null}
             <Grid min={340}>
-              <Section title="Look yourself" note="Write what you want to see and choose where"><Look /></Section>
+              <Section title="Look yourself"><Look /></Section>
               <Section title="About this page" gap={0}>
                 <Toggle title="New ideas every week" note={d.sets[0] ? `Last on ${adLabel(dayOf(d.sets[0].at))}, it cost ${usd(d.sets[0].usd)}` : 'Paid from the Claude credit'} value={d.weekly} onChange={(on) => { change(PATH, (q) => ({ ...q, weekly: on })); act(() => post(`${PATH}/weekly`, { on })).then(() => refresh(PATH)); }} />
                 <Row icon={Icons.Link} title="Connections" sub="Google, TikTok and WhatsApp" onPress={() => push('connect')} last testID="idea-connect" />

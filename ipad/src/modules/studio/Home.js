@@ -6,7 +6,7 @@ import { ago, plural } from '../../core/format';
 import { change, refresh, useLive } from '../../core/live';
 import { BASE, authHeader, del, get, post, upload } from '../../core/api';
 import { shareFromServer } from '../../core/out';
-import { Bone, Chips, Empty, IconBtn, Load, Pill, Press, Row, Screen, SearchBox, Section, Seg, Sheet, Txt, act, ask, toast, Icons as I } from '../../ui';
+import { Bone, Chips, Dim, Empty, Field, IconBtn, Load, Pill, Press, Row, Screen, SearchBox, Section, Seg, Sheet, Txt, act, ask, toast, Icons as I } from '../../ui';
 import { LIB, fromFiles, sendFile, textOf } from './files';
 import { FromPicture } from './FromPicture';
 import { Thumb } from './Thumb';
@@ -38,12 +38,11 @@ function Tiles({ children, min = 168 }) {
   return <View onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.lg }}>{w ? React.Children.map(children, (c) => <View style={{ width: each }}>{c}</View>) : null}</View>;
 }
 function Tile({ uri, name, sub, reel, ar = 0.8, onPress, onMore, testID }) {
-  const C = useC();
   return (
     <View>
       <Press onPress={onPress} label={`Open ${name}`} testID={testID} style={{ gap: S.sm }}>
-        <Thumb uri={uri} icon={reel ? I.Video : I.Image} fit="contain" style={{ width: '100%', aspectRatio: Math.max(0.8, Math.min(1.2, ar)), borderRadius: R.md, borderWidth: 1, borderColor: C.line }} />
-        <View style={{ paddingRight: onMore ? 40 : 0 }}><Txt t="small" numberOfLines={1} style={{ fontWeight: '600' }}>{name}</Txt><Txt t="tiny" c="faint" numberOfLines={1}>{sub}</Txt></View>
+        <Dim style={{ borderRadius: R.md }}><Thumb uri={uri} icon={reel ? I.Video : I.Image} fit="contain" style={{ width: '100%', aspectRatio: Math.max(0.8, Math.min(1.2, ar)), borderRadius: 0 }} /></Dim>
+        <View style={{ paddingRight: onMore ? 40 : 0 }}><Txt t="small" numberOfLines={2} style={{ fontWeight: '600' }}>{name}</Txt><Txt t="tiny" c="faint" numberOfLines={1}>{sub}</Txt></View>
       </Press>
       {reel ? <Pill text="Reel" icon={I.Play} style={{ position: 'absolute', left: S.sm, top: S.sm }} /> : null}
       {onMore ? <IconBtn icon={I.Ellipsis} label={`More for ${name}`} onPress={onMore} style={{ position: 'absolute', right: -6, bottom: -4 }} /> : null}
@@ -58,6 +57,7 @@ export function Home({ start }) {
   const [cat, setCat] = useState('All');
   const [find, setFind] = useState('');
   const [more, setMore] = useState(null); // a design or template whose menu is open
+  const [naming, setNaming] = useState(null); // { store, id, name } while a design gets another name
   const [tools, setTools] = useState(false);
   const [picture, setPicture] = useState(false);
   const d = live.data;
@@ -75,6 +75,13 @@ export function Home({ start }) {
     setMore(null);
     await act(async () => { const v = await get(`${LIB}/${x.store}/${x.id}`); const made = await post(`${LIB}/designs`, { name: `${v.name} (copy)`, kind: v.kind, cat: v.cat, from: v.from, doc: v.doc }); if (x.thumb) await copyThumb(x.thumb, `${LIB}/designs/${made.id}/thumb`).catch(() => {}); }, 'A copy is in My designs.');
     refresh(LIB); tap('reload');
+  };
+  const rename = async () => {
+    const x = naming, name = x.now.trim();
+    const done = await act(async () => { const v = await get(`${LIB}/${x.store}/${x.id}`); await post(`${LIB}/${x.store}`, { id: v.id, name, kind: v.kind, cat: v.cat, from: v.from, doc: v.doc, base: v.updatedAt }); }, 'The name is changed.');
+    if (!done) return;
+    setNaming(null);
+    change(LIB, (v) => ({ ...v, [x.store]: v[x.store].map((y) => (y.id === x.id ? { ...y, name } : y)) })); refresh(LIB); tap('reload');
   };
   const file = async () => {
     try { const [f] = await fromFiles(['application/json', 'text/plain'], false); if (!f) return; setTools(false); const text = await textOf(f); start('design', text, f.name.replace(/\.json$/i, '')); } catch (e) { toast(e.message, 'bad'); }
@@ -119,7 +126,10 @@ export function Home({ start }) {
         }}</Load>
       )}
       <Sheet open={Boolean(more)} onClose={() => setMore(null)} title={more ? more.name : ''}>
-        {more ? <View><Row icon={I.Pencil} title="Open it" onPress={() => { const m = more; setMore(null); start('open', m.store, m.id); }} /><Row icon={I.Copy} title={more.store === 'designs' ? 'Make a copy' : 'Make a design from it'} onPress={() => { if (more.store === 'designs') copy(more); else { const m = more; setMore(null); start('open', m.store, m.id); } }} /><Row icon={I.Trash2} tone="bad" title="Delete it" onPress={() => remove(more)} last testID="delete-design" /></View> : null}
+        {more ? <View><Row icon={I.Pencil} title="Open it" onPress={() => { const m = more; setMore(null); start('open', m.store, m.id); }} /><Row icon={I.Type} title="Rename" onPress={() => { const m = more; setMore(null); setTimeout(() => setNaming({ ...m, now: m.name }), 350); }} testID="rename" /><Row icon={I.Copy} title={more.store === 'designs' ? 'Make a copy' : 'Make a design from it'} onPress={() => { if (more.store === 'designs') copy(more); else { const m = more; setMore(null); start('open', m.store, m.id); } }} /><Row icon={I.Trash2} tone="bad" title="Delete it" onPress={() => remove(more)} last testID="delete-design" /></View> : null}
+      </Sheet>
+      <Sheet open={Boolean(naming)} onClose={() => setNaming(null)} title="Give it another name" action="Save the name" onAction={rename} actionOff={!naming || !naming.now.trim() || naming.now.trim() === naming.name}>
+        <Field label="Name" value={naming ? naming.now : ''} onChangeText={(v) => setNaming({ ...naming, now: v })} maxLength={120} autoFocus testID="rename-box" />
       </Sheet>
       <Sheet open={tools} onClose={() => setTools(false)} title="Files, backup and more">
         <View>

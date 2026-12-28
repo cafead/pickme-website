@@ -7,7 +7,7 @@ import { S, R, useC } from '../../core/theme';
 import { appear } from '../../core/motion';
 import { authHeader, imageUrl } from '../../core/api';
 import { num, rs } from '../../core/format';
-import { saveNote } from '../../core/notes';
+import { saveNote, useNotes } from '../../core/notes';
 import { shareText } from '../../core/out';
 import { Bars, Btn, Card, IconBtn, Split, toast, Txt, Icons as I } from '../../ui';
 import Words, { plain } from './Words';
@@ -18,7 +18,7 @@ export const Question = memo(function Question({ m }) {
   return (
     <View style={{ alignSelf: 'flex-end', maxWidth: '84%', alignItems: 'flex-end', gap: S.sm }}>
       {m.photo ? <Photo url={m.photo} /> : null}
-      {m.text ? <View style={{ backgroundColor: C.goldSoft, borderRadius: R.lg, borderBottomRightRadius: S.xs, paddingHorizontal: S.lg, paddingVertical: S.md }}><Txt selectable>{m.text}</Txt></View> : null}
+      {m.text ? <View style={{ maxWidth: '100%', backgroundColor: C.goldSoft, borderRadius: R.lg, borderBottomRightRadius: S.xs, paddingHorizontal: S.lg, paddingVertical: S.md }}><Txt selectable>{m.text}</Txt></View> : null}
     </View>
   );
 });
@@ -62,12 +62,19 @@ function Graph({ g }) {
   );
 }
 
+// An answer is kept once: its note has the answer's own id, so a second tap cannot make another one.
+function Keep({ id, title, words }) {
+  const own = `answer-${id}`.slice(0, 40);
+  const kept = useNotes().rows.some((r) => r.id === own);
+  const keep = () => { if (!kept) saveNote({ id: own, kind: 'note', title: title.slice(0, 120), text: words, deleted: false }); toast(kept ? 'It is in Notes and tasks already' : 'Saved in Notes and tasks'); };
+  return <IconBtn icon={kept ? I.Check : I.NotebookPen} size={18} on={kept} label={kept ? 'Saved in Notes and tasks' : 'Save the answer as a note'} onPress={keep} testID="answer-note" />;
+}
+
 export const Answer = memo(function Answer({ m, chat, title, last, offline, onAgain }) {
   const C = useC();
   if (m.state === 'working') return <Working m={m} />;
   const failed = m.state === 'failed';
   const words = plain(m.text);
-  const keep = () => { saveNote({ kind: 'note', title: title.slice(0, 120), text: words }); toast('Saved in Notes and tasks'); };
   return (
     <View style={{ gap: S.lg }}>
       {m.text ? <Words text={m.text} /> : null}
@@ -75,7 +82,7 @@ export const Answer = memo(function Answer({ m, chat, title, last, offline, onAg
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}>
           {failed ? <I.TriangleAlert size={18} color={C.warn} /> : null}
           <Txt c="soft" style={{ flexShrink: 1 }}>{failed ? m.error : 'You stopped this answer.'}</Txt>
-          {last && !['off', 'limit'].includes(m.code) ? <Btn small icon={I.RefreshCw} title="Ask again" disabled={offline} onPress={() => onAgain(m.think)} testID="ask-again" /> : null}
+          {last && !['off', 'limit', 'refused'].includes(m.code) ? <Btn small icon={I.RefreshCw} title="Ask again" disabled={offline} onPress={() => onAgain(m.think)} testID="ask-again" /> : null}
         </View>
       ) : null}
       {(m.graphs || []).map((g, i) => <Graph key={i} g={g} />)}
@@ -84,7 +91,7 @@ export const Answer = memo(function Answer({ m, chat, title, last, offline, onAg
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginLeft: -S.md, marginTop: -S.sm }}>
           <IconBtn icon={I.Copy} size={18} label="Copy the answer" onPress={async () => { await Clipboard.setStringAsync(words); toast('Copied'); }} testID="answer-copy" />
           <IconBtn icon={I.Share} size={18} label="Share the answer" onPress={() => { shareText(words).catch(() => {}); }} testID="answer-share" />
-          <IconBtn icon={I.NotebookPen} size={18} label="Save the answer as a note" onPress={keep} testID="answer-note" />
+          <Keep id={m.id} title={title} words={words} />
           {last && !m.think && !(m.cards || []).some((k) => k.state === 'yes') ? <Btn kind="quiet" small icon={I.Lightbulb} title="Think harder about this" disabled={offline} onPress={() => onAgain(true)} testID="answer-harder" /> : null}
           {m.steps.length ? <Txt t="tiny" c="faint" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180, marginLeft: S.sm }} numberOfLines={2}>{m.steps.join(' · ')}</Txt> : null}
         </View>

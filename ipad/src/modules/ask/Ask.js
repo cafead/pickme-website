@@ -1,9 +1,10 @@
 // Ask Claude. Landscape: conversations at the left, the open one at the right. Portrait and half a screen: one at a time.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { S, useC } from '../../core/theme';
 import { useOffline } from '../../core/live';
-import { act, ask, Btn, Card, Empty, Field, IconBtn, Screen, Section, Sheet, toast, Icons as I } from '../../ui';
+import { newId } from '../../core/format';
+import { act, ask, Btn, Field, IconBtn, Notice, Screen, Section, Sheet, toast, Icons as I } from '../../ui';
 import { useNav } from '../../nav/context';
 import { deleteChat, renameChat, sendQuestion, useChat, useChats } from './data';
 import Box from './Box';
@@ -24,24 +25,34 @@ export default function Ask({ params }) {
 
   const claude = live.data && live.data.claude;
   const off = offline ? 'No internet connection. Earlier answers can still be read.'
-    : claude && !claude.on ? 'Claude is not switched on yet. It needs the key on the cafe\'s server.'
+    : claude && !claude.on ? 'Claude is not switched on yet. Dipendra has to switch it on.'
       : claude && claude.usd >= claude.limit ? `This month's Claude limit of $${claude.limit} is used up. It starts again on the 1st.` : '';
   const open = useChat(id);
   const row = id ? open.data : null;
   const fresh = () => { setId(''); setFill(null); };
-  const quick = async (text) => { try { setId((await sendQuestion({ text, think: false })).id); } catch (e) { toast(e.message, 'bad'); } };
+  // One tap, one question: a second tap while it is on its way does nothing, and the same question sent again after a lost
+  // answer keeps its id, so the server asks it once.
+  const [asking, setAsking] = useState(false);
+  const sent = useRef({ on: false, text: '', once: '' });
+  const quick = async (text) => {
+    const q = sent.current;
+    if (q.on) return;
+    if (q.text !== text) Object.assign(q, { text, once: newId('q') });
+    q.on = true; setAsking(true);
+    try { setId((await sendQuestion({ text, think: false, once: q.once })).id); q.text = ''; } catch (e) { toast(e.message, 'bad'); } finally { q.on = false; setAsking(false); }
+  };
   const remove = async () => { if (await ask('Delete this conversation?', 'The questions and answers go for good. Changes you said yes to stay as they are.', 'Delete')) { if (await act(() => deleteChat(id), 'Deleted')) fresh(); } };
 
   const pane = (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={20}>
       {id ? <Chat key={id} id={id} live={open} offline={offline} /> : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: S.lg, gap: S.xl, width: '100%', maxWidth: 760, alignSelf: 'center' }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          {claude && !claude.on ? <Card><Empty icon={I.Sparkles} title="Claude is not switched on yet" text="It needs a key on the cafe's server (ANTHROPIC_API_KEY in Railway). Everything else in the app works without it." /></Card> : null}
-          <Start onAsk={quick} onFill={(text) => setFill({ text })} off={Boolean(off)} />
+          {claude && !claude.on ? <Notice title="Claude is not switched on yet" text="Dipendra has to switch it on. Everything else in the app works without it." /> : null}
+          <Start onAsk={quick} onFill={(text) => setFill({ text })} off={Boolean(off) || asking} />
           {two ? null : <Section title="Earlier conversations"><List live={live} onOpen={setId} /><Use claude={claude} /></Section>}
         </ScrollView>
       )}
-      <View style={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: S.lg, paddingTop: S.sm }}><Box key={id || 'new'} id={id} busy={Boolean(row && row.busy)} off={off} start={id ? null : fill} onSent={(c) => { setFill(null); setId(c.id); }} /></View>
+      <View style={{ width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: S.lg, paddingTop: S.sm }}><Box key={id || 'new'} id={id} busy={Boolean(row && row.busy)} off={off} said={!id && Boolean(claude && !claude.on)} start={id ? null : fill} onSent={(c) => { setFill(null); setId(c.id); }} /></View>
     </KeyboardAvoidingView>
   );
   const title = !id ? 'Ask Claude' : !row ? ' ' : row.title.length > 46 ? `${row.title.slice(0, 44).trim()}…` : row.title;

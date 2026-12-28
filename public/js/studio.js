@@ -269,7 +269,12 @@
     const doc = reel
       ? { v: 1, kind: 'reel', w: 1080, h: 1920, theme: S.kit.theme || 'ivory', bg: '@dark', fx: 'none', clips: [], layers: [], audio: null }
       : { v: 1, kind: 'photo', w: size.w, h: size.h, theme: S.kit.theme || 'ivory', bg: '@bg', fx: 'none', layers: [] };
-    setDoc(doc, { name: `${reel ? 'Reel' : size.name} · ${today()}` });
+    // Short, and with a number when there is one of that name already: "Post · 28 Dec", "Post 2 · 28 Dec".
+    const kind = reel ? 'Reel' : { post45: 'Post', square: 'Square post', story: 'Story', wide: 'Wide picture', fbcover: 'Facebook cover', a5: 'Flyer', a4: 'Poster', story4k: 'Story 4K' }[size.id] || size.name;
+    const taken = new Set(S.data.designs.map((d) => d.name));
+    let name = `${kind} · ${today()}`;
+    for (let n = 2; taken.has(name); n += 1) name = `${kind} ${n} · ${today()}`;
+    setDoc(doc, { name });
   }
   async function openSaved(store, id, copy) {
     if (!leaveOk()) return;
@@ -277,7 +282,7 @@
       const d = await api('GET', `/api/admin/studio/${store}/${id}`);
       const doc = d.doc;
       if (store === 'templates' || copy) setDoc(doc, { name: copy ? `${d.name} (copy)` : `${d.name} · ${today()}`, from: d.id });
-      else setDoc(doc, { id: d.id, name: d.name, from: d.from, cat: d.cat });
+      else setDoc(doc, { id: d.id, name: d.name, from: d.from, cat: d.cat, at: d.updatedAt });
     } catch (x) { flash(x.message, true); }
   }
 
@@ -708,6 +713,15 @@
   }
 
   /* ---------- adding things ---------- */
+  // A new text goes under the texts that are already in the middle, not on top of them.
+  function lower(l) {
+    if (l.type !== 'text') return;
+    const tall = (m) => m.h || (m.size || 60) * 1.4, gap = Math.round(S.doc.h * 0.015);
+    let y = l.y;
+    const hit = () => S.doc.layers.find((m) => m.type === 'text' && !m.hidden && (m.clip || '') === (l.clip || '') && m.x < l.x + l.w && l.x < m.x + m.w && m.y < y + tall(l) && y < m.y + tall(m));
+    for (let m = hit(), n = 0; m && n < 40; m = hit(), n += 1) y = Math.round(m.y + tall(m) + gap);
+    if (y + tall(l) <= S.doc.h) l.y = y;
+  }
   function addLayer(l, o) {
     snap();
     l = Object.assign(clone(l), { id: uid() });
@@ -735,6 +749,7 @@
       l.anim = l.anim || 'fade';
     }
     if (l.type === 'text' && S.doc.look) applyLook(l);
+    if (!o || (o.center !== false && !o.keepY)) lower(l);
     S.doc.layers.push(l);
     S.sel = l.id;
     sheet('props');
@@ -1692,6 +1707,7 @@
     if (clipId) l.clip = clipId;
     l.anim = l.anim || 'fade';
     if (S.doc.look) applyLook(l);
+    lower(l);
     S.doc.layers.push(l);
     S.sel = l.id; S.sels = []; S.clip = -1;
     changed({ props: true, layers: true, timeline: true });
@@ -1838,7 +1854,7 @@
     const money = (v) => '$' + Number(v || 0).toFixed(2);
     return [
       H2('Ask Claude'),
-      h('p', { class: 'st-note' }, "Say what to change in the open design. Claude changes this design only, and one Undo takes it all back. Each request uses your Anthropic credit, and the design's words and layout are sent to Anthropic (designs hold no customer details)."),
+      h('p', { class: 'st-note' }, "Say what to change in the open design. Claude changes this design only, and one Undo takes it all back. Each request costs a little from the cafe's Claude credit. The design's words and layout are sent to Claude (designs hold no customer details)."),
       box,
       h('label', { class: 'st-check' }, h('input', { type: 'checkbox', checked: askS.see ? true : null, onchange: (e) => { askS.see = e.target.checked; } }), h('span', {}, 'Let Claude see the picture')),
       send,
@@ -2115,7 +2131,7 @@
     const sizes = TP.SIZES.filter((z) => ['post45', 'square', 'story'].includes(z.id));
     return [
       H2('Make a template from a picture'),
-      on ? null : h('p', { class: 'st-note' }, 'This is free, but it needs a free Google Gemini key on the website server first (a Google AI Studio key with no billing, so Google cannot charge it). Claude can show you how.'),
+      on ? null : h('p', { class: 'st-note' }, "Not switched on yet. It is free, but Dipendra has to add a free key from Google on the website's server once."),
       h('div', { class: 'st-chips' }, sizes.map((z) => h('button', { class: 'st-chip' + (picSize === z.id ? ' is-on' : ''), onclick: () => { picSize = z.id; renderPanel(); } }, z.name))),
       h('div', { class: 'st-upload' }, inp, btn), msg,
     ];
@@ -3505,6 +3521,20 @@
   // Saves the open design to My designs. Auto-save calls this too (quiet: no messages, thumbnail at most every 30 s).
   // What was sent is remembered, so a change made while the save is on its way still counts as not saved.
   let saving = null, thumbAt = 0;
+  const DEV = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`; // this open page
+  // The same design was saved on another device after this page opened it: the owner says which one stays.
+  function askNewer(name) {
+    return new Promise((ok) => {
+      const m = $('#st-modal');
+      const pick = (v) => () => { m.hidden = true; m.replaceChildren(); ok(v); };
+      m.hidden = false;
+      m.replaceChildren(h('div', { class: 'st-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Changed on another device' },
+        h('h3', {}, 'Changed on another device'), h('p', {}, `"${name}" was changed on another device while it was open here. What do you want to keep?`),
+        h('button', { class: 'st-btn st-btn--main st-wide', onclick: pick('copy') }, 'Keep both: save mine as a copy'),
+        h('button', { class: 'st-btn st-wide', onclick: pick('mine') }, 'Keep mine only'),
+        h('button', { class: 'st-btn st-wide', onclick: pick('other') }, 'Show the other one, drop my changes')));
+    });
+  }
   async function saveDesign(asCopy, quiet) {
     if (endCompare) endCompare();
     if (saving) { await saving.catch(() => {}); if (quiet && !S.dirty) return; }
@@ -3514,8 +3544,22 @@
     const mine = () => S.meta === meta;
     $('#st-state').textContent = 'Saving…';
     const job = (async () => {
-      const v = await api('POST', '/api/admin/studio/designs', { id: asCopy ? undefined : meta.id || undefined, name: asCopy ? `${name} (copy)` : name, kind: doc.kind, cat: meta.cat || '', from: meta.from, doc });
-      if (!asCopy || mine()) { meta.id = v.id; meta.store = 'designs'; meta.name = v.name; }
+      const body = { id: asCopy ? undefined : meta.id || undefined, name: asCopy ? `${name} (copy)` : name, kind: doc.kind, cat: meta.cat || '', from: meta.from, doc, base: meta.at || undefined, dev: DEV };
+      let v = null;
+      while (!v) {
+        try { v = await api('POST', '/api/admin/studio/designs', body); } catch (x) {
+          if (!x.data || x.data.code !== 'newer') throw x;
+          const keep = mine() ? await askNewer(name) : 'copy'; // already left: nothing is lost, and nothing is asked
+          if (keep === 'mine') body.base = x.data.updatedAt;
+          else if (keep === 'copy') { delete body.id; body.name = `${name.slice(0, 105)} (my changes)`; flash(`Your changes are kept as "${body.name}".`); } else {
+            const d = await api('GET', `/api/admin/studio/designs/${meta.id}`);
+            setDoc(d.doc, { id: d.id, name: d.name, from: d.from, cat: d.cat, at: d.updatedAt });
+            flash('This is the design from the other device.');
+            return;
+          }
+        }
+      }
+      if (!asCopy || mine()) { meta.id = v.id; meta.store = 'designs'; meta.name = v.name; meta.at = v.updatedAt; }
       if (mine()) {
         if ($('#st-name').value !== v.name && !quiet) $('#st-name').value = v.name;
         S.dirty = JSON.stringify(S.doc) + '\n' + ((S.meta.name || '').trim() || 'Untitled') !== sent;

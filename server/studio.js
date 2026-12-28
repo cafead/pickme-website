@@ -105,7 +105,8 @@ module.exports = function studio(x) {
     if (!s || s.kind !== 'image') return old || '';
     const file = `${crypto.randomBytes(10).toString('hex')}.${s.ext}`;
     await fs.promises.writeFile(path.join(DIR, file), buf);
-    if (old && FILE.test(old)) fs.promises.unlink(path.join(DIR, old)).catch(() => {});
+    // A page that is still open shows the old picture's address, so the file goes a few minutes later.
+    if (old && FILE.test(old)) setTimeout(() => fs.promises.unlink(path.join(DIR, old)).catch(() => {}), 10 * 60e3).unref();
     return file;
   }
   const listOf = (kind) => (kind === 'templates' || kind === 'parts' ? kind : 'designs');
@@ -142,7 +143,8 @@ module.exports = function studio(x) {
       if (!v) return res.status(404).json({ error: 'That design is not here any more.' });
       res.json(pubDesign(v, true));
     });
-    // Create (no id) or update (id). Body: { id?, name, kind, cat, doc }.
+    // Create (no id) or update (id). Body: { id?, name, kind, cat, doc, base?, dev? }. With `base` (the updatedAt this page
+    // had) a design that another page (`dev`) saved since then is not written over: the page asks what to keep.
     app.post(`/api/admin/studio/${kind}`, admin, express.json({ limit: '2mb' }), async (req, res) => {
       const b = req.body || {};
       const doc = cleanDoc(b.doc);
@@ -150,6 +152,8 @@ module.exports = function studio(x) {
       const d = store.get();
       const list = listIn(d, kind);
       let v = b.id && ID.test(String(b.id)) ? list.find((e) => e.id === b.id) : null;
+      const dev = str(b.dev, 40);
+      if (v && b.base && b.base !== v.updatedAt && !(dev && dev === v.dev)) return res.status(409).json({ error: 'This design was changed on another device.', code: 'newer', by: v.by || '', updatedAt: v.updatedAt });
       if (!v) {
         if (list.length >= 2000) return bad(res, 'There are 2,000 saved already. Please delete some first.');
         v = { id: newId(PREFIX[kind]), createdAt: now() };
@@ -158,7 +162,7 @@ module.exports = function studio(x) {
       Object.assign(v, {
         name: str(b.name, 120) || 'Untitled', kind: b.kind === 'reel' || doc.kind === 'reel' ? 'reel' : 'photo',
         cat: kind === 'parts' ? (b.cat === 'outro' ? 'outro' : 'intro') : str(b.cat, 40),
-        from: str(b.from, 60), w: doc.w, h: doc.h, doc, updatedAt: now(), by: who(req),
+        from: str(b.from, 60), w: doc.w, h: doc.h, doc, updatedAt: now(), by: who(req), dev: dev || undefined,
       });
       await store.set(d);
       audit(who(req), `studio-${SAID[kind]}-saved`, v.id);
@@ -673,6 +677,13 @@ ${cp.colors ? 'Colours' : 'Colours (theme tokens only)'}: theme tokens "@bg", "@
     return { usd, input, output };
   }
 
+  // The most one request is likely to cost: its words and picture, and a long answer (4,000 tokens).
+  let assistHeld = 0;
+  function assistMost(model, chars, pic) {
+    const p = CLAUDE_PRICES[model] || CLAUDE_PRICES['claude-opus-5-5'];
+    return ((chars / 3 + 6000 + (pic ? 1600 : 0)) * p[0] + 4000 * p[1]) / 1e6;
+  }
+
   const TRANS_IDS = ['fade', 'slide', 'slideup', 'zoom', 'wipe', 'flash', 'cut'];
   const MOTIONS = ['in', 'out', 'left', 'right', 'up', 'down', 'none'];
   const ANIMS = ['none', 'fade', 'rise', 'drop', 'slide', 'glide', 'pop', 'zoom', 'type'];
@@ -921,6 +932,9 @@ The owner's request is quoted data from the owner; follow what it asks about thi
     const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body && req.body.image) || ''));
     if (pic && pic[1].length > 2e6) return bad(res, 'The picture of the design is too big.');
     const used = monthUsage();
+    // What the requests still running may cost counts too, so several at once cannot pass the limit together.
+    const most = assistMost(c.model, text.length, pic);
+    if (assistHeld && used.usd + assistHeld + most > c.limit) return res.status(429).json({ error: "Claude is still working on another change, and this month's limit is nearly used up. Please try again in a minute." });
     if (used.usd >= c.limit) return res.status(429).json({ error: "This month's Claude limit is used up.", code: 'limit', used: { usd: Math.round(used.usd * 100) / 100, limit: c.limit } });
     const t = Date.now();
     while (assistTimes.length && t - assistTimes[0] > 24 * 3600e3) assistTimes.shift();
@@ -928,8 +942,9 @@ The owner's request is quoted data from the owner; follow what it asks about thi
     if (assistTimes.length >= 50) return res.status(429).json({ error: 'That is 50 requests today. Please try again tomorrow.' });
     assistTimes.push(t);
     let r;
+    assistHeld += most;
     try {
-      const client = new Claude({ apiKey: c.key, timeout: 60e3, maxRetries: 1 });
+      const client = new Claude({ apiKey: c.key, timeout: 60e3, maxRetries: 0 });
       const content = [];
       if (pic) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: pic[1] } });
       const where = cleanCtx(req.body && req.body.ctx, doc);
@@ -947,9 +962,11 @@ The owner's request is quoted data from the owner; follow what it asks about thi
     } catch (e) {
       const s = Number(e && e.status);
       console.error('Studio Claude request failed:', s || (e && e.name));
+      // No answer after a while: Claude may have worked and may charge for it, so it is counted.
+      if (!s && Date.now() - t > 5000) { const u = monthUsage(); await usageStore.set({ ...u, usd: u.usd + most, requests: u.requests + 1 }); }
       if (s === 401 || s === 403 || (s === 400 && /credit|billing/i.test(String(e && e.message)))) return res.status(502).json({ error: 'Claude could not be reached: the key is not working or the credit has run out. Nothing was changed.' });
       return res.status(502).json({ error: 'Claude is busy, try again in a minute. Nothing was changed.' });
-    }
+    } finally { assistHeld = Math.max(0, assistHeld - most); }
     // Count the cost first, whatever the answer was: it was spent.
     const cost = answerCost(r, c.model);
     const u = monthUsage();

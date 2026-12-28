@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { S } from '../../core/theme';
 import { useNav } from '../../nav/context';
-import { Columns, Load, Screen } from '../../ui';
+import { Columns, Load, Screen, ask } from '../../ui';
 import { START } from './choices';
 import { usePictures } from './data';
 import Composer from './Composer';
@@ -17,10 +17,18 @@ export default function Photos({ params, push }) {
   const top = useRef(null);
   const { width } = useNav();
   const up = () => { if (top.current && top.current.scrollTo) top.current.scrollTo({ y: 0, animated: true }); };
+  const latest = useRef(START);
+  latest.current = draft;
   const put = (next) => setDraft((was) => { const now = { ...was, ...next }; AsyncStorage.setItem(KEY, JSON.stringify(now)).catch(() => {}); return now; });
-  useEffect(() => { AsyncStorage.getItem(KEY).then((t) => { if (t) setDraft((was) => ({ ...was, ...JSON.parse(t) })); }).catch(() => {}).finally(() => { if (params.words || params.change) take(); }); }, []);
-  function take() {
-    const { words = '', change = '', startUrl = '', shape } = params;
+  useEffect(() => { AsyncStorage.getItem(KEY).then((t) => { const was = { ...START, ...(t ? JSON.parse(t) : {}) }; if (t) setDraft(was); return was; }).catch(() => START).then((was) => { if (params.words || params.change) take(was); }); }, []);
+  // Words she has written and not used yet are not replaced without asking.
+  async function take(was = latest.current) {
+    const { change = '', startUrl = '', shape } = params; let { words = '' } = params;
+    const own = (was.words || '').trim();
+    if (own && own !== words.trim() && own !== (was.made || '').trim() && !(await ask('Use the new words?', `Your own words in the box would go: "${own.slice(0, 90)}${own.length > 90 ? '…' : ''}"`, 'Use the new words', { no: 'Keep my words' }))) {
+      if (!change) return;
+      words = was.words;
+    }
     put({ words, what: '', change, startUrl, start: '', ...(shape ? { shape } : {}) });
     up();
   }

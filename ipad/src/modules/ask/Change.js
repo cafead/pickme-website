@@ -13,9 +13,16 @@ import { answerCard } from './data';
 
 const YES = { propose_note: 'Yes, write it down', propose_shopping: 'Yes, add it', propose_closed_notice: 'Yes, do it' };
 const DONE = { propose_note: 'Written down', propose_shopping: 'On the shopping list' };
-const PLACE = { offer: ['offers', 'Open Offers'], review: ['bookings', 'Open reviews'], message: ['bookings', 'Open messages'], chat: ['chats', 'Open Chats'] };
+// Where a draft belongs. An offer goes there with its words; the others have no place for given words, so they are copied.
+const PLACE = {
+  offer: ['Open it in Offers', (go, c) => go('offers', 'compose', { from: { title: c.subject || '', body: c.after }, at: Date.now() })],
+  review: ['Copy and open reviews', (go) => go('bookings', 'main', { tab: 'reviews', at: Date.now() })],
+  message: ['Copy and open messages', (go) => go('bookings', 'main', { tab: 'messages', at: Date.now() })],
+  chat: ['Copy and open Chats', (go) => go('chats')],
+};
 
 export default function Change({ chat, card, offline }) {
+  const C = useC();
   const [busy, setBusy] = useState('');
   const press = async (what) => {
     setBusy(what);
@@ -30,6 +37,7 @@ export default function Change({ chat, card, offline }) {
         {state ? <Pill text={state[0]} tone={state[1]} icon={card.state === 'yes' ? I.Check : undefined} /> : <Pill text="Waiting for you" tone="warn" />}
       </View>
       <BeforeAfter before={card.before} after={card.after} changed={card.state === 'yes'} off={card.state === 'no' || card.state === 'undone'} />
+      {card.warn && card.state === 'open' ? <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}><I.TriangleAlert size={18} color={C.warn} /><Txt t="small" c="warn" style={{ flex: 1, fontWeight: '600' }}>{card.warn}</Txt></View> : null}
       {card.fault ? <Txt t="small" c="bad" accessibilityLiveRegion="polite">{card.fault}</Txt> : null}
       {card.state === 'open' ? (
         <View style={{ flexDirection: 'row', gap: S.sm }}>
@@ -50,14 +58,15 @@ function BeforeAfter({ before, after, changed, off }) {
   if (before.length < 26 && after.length < 26 && !/\n/.test(before + after)) {
     return (
       <View accessible accessibilityLabel={off ? `Still ${before}` : `${before}, then ${after}`} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}>
-        <Txt t="figure" c={off ? 'ink' : 'faint'} style={off ? undefined : { fontWeight: '500' }}>{before}</Txt><ArrowRight size={20} color={C.faint} /><Txt t="figure" c={off ? 'faint' : 'ink'} style={cut}>{after}</Txt>
+        <Txt t="figure" c={off ? 'ink' : 'faint'} style={off ? undefined : { fontWeight: '500' }}>{before}</Txt>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexShrink: 1 }}><ArrowRight size={20} color={C.faint} /><Txt t="figure" c={off ? 'faint' : 'ink'} style={[{ flexShrink: 1 }, cut]}>{after}</Txt></View>
       </View>
     );
   }
   return (
     <View style={{ gap: S.sm }}>
       <View style={[box, { borderWidth: StyleSheet.hairlineWidth, borderColor: C.line }]}><Txt t="tiny" c="faint">{changed ? 'Before' : 'Now'}</Txt><Txt t="small" c="soft">{before}</Txt></View>
-      <View style={[box, { backgroundColor: off ? C.sunk : C.goldSoft }]}><Txt t="tiny" c={off ? 'faint' : 'goldText'} style={{ fontWeight: '600' }}>{changed ? 'Now' : 'After your yes'}</Txt><Txt c={off ? 'faint' : 'ink'} style={cut}>{after}</Txt></View>
+      <View style={[box, { backgroundColor: off ? C.sunk : C.goldSoft }]}><Txt t="tiny" c={off ? 'faint' : 'goldText'} style={{ fontWeight: '600' }}>{changed ? 'Now' : off ? 'Not used' : 'After your yes'}</Txt><Txt c={off ? 'faint' : 'ink'} style={cut}>{after}</Txt></View>
     </View>
   );
 }
@@ -66,7 +75,8 @@ function Draft({ card }) {
   const C = useC();
   const { go } = useNav();
   const words = card.subject ? `${card.subject}\n${card.after}` : card.after;
-  const [part, name] = PLACE[card.draft] || [];
+  const [name, show] = PLACE[card.draft] || [];
+  const open = async () => { if (card.draft !== 'offer') { await Clipboard.setStringAsync(words); toast('Copied. Paste it there.'); } show(go, card); };
   return (
     <Card style={{ gap: S.md }} testID="card-draft">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><Txt t="strong" style={{ flex: 1 }}>{card.title}</Txt><Pill text="Draft, not sent" tone="blue" /></View>
@@ -75,7 +85,7 @@ function Draft({ card }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
         <Btn icon={I.Copy} title="Copy" onPress={async () => { await Clipboard.setStringAsync(words); toast('Copied'); }} testID="draft-copy" />
         <Btn icon={I.Share} title="Share" onPress={() => { shareText(words).catch(() => {}); }} />
-        {part ? <Btn kind="quiet" title={name} onPress={() => go(part)} /> : null}
+        {name ? <Btn kind="quiet" title={name} onPress={open} testID="draft-open" /> : null}
       </View>
     </Card>
   );

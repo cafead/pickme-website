@@ -40,7 +40,7 @@ export default function Composer({ d, draft, put, onMade }) {
   });
   const go = async () => {
     setStop('');
-    try { await make(draft); done(); setBefore(null); toast(draft.many > 1 ? 'The pictures are being made' : 'The picture is being made'); onMade(); } catch (e) { setStop(e.message); }
+    try { await make(draft); put({ made: draft.words }); done(); setBefore(null); toast(draft.many > 1 ? 'The pictures are being made' : 'The picture is being made'); onMade(); } catch (e) { setStop(e.message); }
   };
 
   return (
@@ -61,18 +61,17 @@ export default function Composer({ d, draft, put, onMade }) {
           <IconBtn icon={Icons.X} label="Start without the photo" onPress={() => put({ start: '', startUrl: '', change: '' })} />
         </View>
       ) : null}
-      <Part title="Style"><Chips options={STYLE} value={draft.style} onChange={(style) => put({ style })} /></Part>
       <Part title="For"><Shapes value={draft.shape} onChange={(shape) => put({ shape })} /></Part>
       <View style={{ gap: S.lg }}>
-        <Press still onPress={() => setMore(!more)} label={more ? 'Close background and season' : 'Background and season'} state={{ expanded: more }} testID="photo-more" style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 44 }}>
-          <View style={{ flex: 1 }}><Txt t="strong">Background and season</Txt>{!more && (draft.background || draft.season) ? <Txt t="small" c="goldText">{[nameOf(BACKGROUND, draft.background), nameOf(SEASON, draft.season)].filter(Boolean).join(', ')}</Txt> : null}</View>
+        <Press still onPress={() => setMore(!more)} label={more ? 'Close the other choices' : 'More choices: style, background, season, quality, how many'} state={{ expanded: more }} testID="photo-more" style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 44 }}>
+          <View style={{ flex: 1 }}><Txt t="strong">More choices</Txt>{!more ? <Txt t="small" c="goldText">{[nameOf(STYLE, draft.style), nameOf(BACKGROUND, draft.background), nameOf(SEASON, draft.season), nameOf(QUALITY, draft.quality), draft.many > 1 ? `${draft.many} pictures` : '1 picture'].filter(Boolean).join(', ')}</Txt> : null}</View>
           {more ? <Icons.ChevronUp size={20} color={C.faint} /> : <Icons.ChevronDown size={20} color={C.faint} />}
         </Press>
-        {more ? <><Part title="Background"><Chips options={BACKGROUND} value={draft.background} onChange={one('background')} /></Part><Part title="Season or festival"><Chips options={SEASON} value={draft.season} onChange={one('season')} /></Part></> : null}
-      </View>
+        {more ? <><Part title="Style"><Chips options={STYLE} value={draft.style} onChange={(style) => put({ style })} /></Part><Part title="Background"><Chips options={BACKGROUND} value={draft.background} onChange={one('background')} /></Part><Part title="Season or festival"><Chips options={SEASON} value={draft.season} onChange={one('season')} /></Part>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S.md, justifyContent: 'space-between' }}>
         <Seg options={QUALITY} value={draft.quality} onChange={(quality) => put({ quality })} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.xs }}><Txt t="small" c="soft">Pictures</Txt><Stepper value={draft.many} min={1} max={4} label="pictures" onChange={(many) => put({ many })} /></View>
+      </View></> : null}
       </View>
       <View style={{ gap: S.sm }}>
         {stop ? <Txt t="small" c="bad" accessibilityLiveRegion="polite" testID="photo-stop">{stop}</Txt> : null}

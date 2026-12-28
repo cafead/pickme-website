@@ -26,6 +26,9 @@ swap('const n = window.prompt(`Name for this ${role}', 'const n = await PM.promp
 swap("const n = window.prompt('Name for this template", "const n = await PM.prompt('Name for this template");
 swap('if (!window.confirm(`Delete “${m.name', 'if (!await PM.confirm(`Delete “${m.name');
 swap('if (!window.confirm(`Delete “${d.name}”?', 'if (!await PM.confirm(`Delete “${d.name}”?');
+swap("  function askNewer(name) {\n", "  function askNewer(name) {\n    if (PM) return PM.ask('newer', { name });\n");
+swap("out.push(sec('Photo', [", "out.push(sec('Frame and border', [");
+swap("viewSteps() ? null : num('Start the song at (s)'", "PM ? null : num('Start the song at (s)'"); // the slider under it does the same
 swap("return window.confirm('Leave this design without saving it?');", 'return true; // the app has waited for the save');
 // One layout: the app decides where things go.
 swap("const phone = () => window.matchMedia('(max-width: 960px)').matches;", 'const phone = () => false;');

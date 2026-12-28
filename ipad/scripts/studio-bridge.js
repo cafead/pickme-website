@@ -148,7 +148,7 @@
   function panelParts() { return isReel() ? partShelves() : [h('p', {}, 'Intros, outros and frames are for reels.')]; }
   function panelMusic() {
     const mine = S.data.media.filter((m) => m.kind === 'audio');
-    return [h('div', {}, musicCtl()), musicWindow(), H2('Your music'), mine.length ? h('div', { class: 'st-tiles' }, mine.map((m) => mediaTile(m, true))) : h('p', { class: 'st-hint' }, 'No music kept yet. Use music you have the right to use.'), musicLibrary()];
+    return [h('div', {}, musicCtl()), musicWindow(), H2('Your music'), mine.length ? h('div', { class: 'st-tiles' }, mine.map((m) => mediaTile(m, true))) : h('p', { class: 'st-hint' }, 'No music kept yet.'), musicLibrary()];
   }
 
   /* ---------- fingers: two to zoom and move the page, two taps to type ---------- */
@@ -257,6 +257,8 @@
         const tpl = (kind === 'reel' ? TP.REELS : TP.PHOTO).find((t) => t.id === id);
         const doc = fillSlots(docFrom(tpl, kind), pool()), c = document.createElement('canvas'), k = width / doc.w;
         c.width = Math.round(width); c.height = Math.round(doc.h * k);
+        // White words need a darker ground than an empty page while the photos are missing.
+        for (const q of doc.clips || []) if (q.type === 'image' && !await R.loadImage(resolve(q.src)).catch(() => null)) { q.type = 'color'; q.fill = '@dark'; delete q.src; }
         await R.preload(doc, { resolve, kit: S.kit });
         R.renderDoc(c.getContext('2d'), doc, { scale: k, preview: false, resolve, kit: S.kit, t: kind === 'reel' ? 1.6 : undefined, still: true });
         PM.emit('thumb', { id, url: canvasUrl(c), ar: doc.w / doc.h });

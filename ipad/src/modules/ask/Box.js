@@ -11,7 +11,8 @@ import { sendQuestion, stopAnswer } from './data';
 
 const kept = new Map(); // half-written questions, by conversation ('' = a new one)
 
-export default function Box({ id = '', busy, off, start, onSent }) {
+// `said`: the page above has said already why nothing can be asked now.
+export default function Box({ id = '', busy, off, said, start, onSent }) {
   const C = useC();
   const [v, setV] = useState(kept.get(id) || { text: '', photo: null, think: false });
   const [on, setOn] = useState(false);
@@ -28,7 +29,12 @@ export default function Box({ id = '', busy, off, start, onSent }) {
     const mark = `${v.text}|${v.photo ? v.photo.uri : ''}|${v.think}`;
     if (!once.current || once.current.mark !== mark) once.current = { mark, id: newId('q') };
     try {
-      const c = await sendQuestion({ id, text: v.text.trim(), photo: v.photo, think: v.think, once: once.current.id });
+      const q = { text: v.text.trim(), photo: v.photo, think: v.think };
+      const c = await sendQuestion({ ...q, id, once: once.current.id }).catch((e) => {
+        if (!id || e.status !== 404) throw e; // deleted on another device: the same words start a new conversation
+        toast('That conversation was deleted on another device. This is a new one.');
+        return sendQuestion({ ...q, once: `${once.current.id}n` });
+      });
       once.current = null; put({ text: '', photo: null, think: false });
       if (onSent) onSent(c);
     } catch (e) { toast(e.message, 'bad'); } finally { setGoing(false); }
@@ -36,7 +42,7 @@ export default function Box({ id = '', busy, off, start, onSent }) {
   const photo = async (camera) => { try { const p = await choosePhoto({ camera, side: 1400, quality: 0.8 }); if (p) put({ photo: p }); } catch (e) { toast(e.message, 'bad'); } };
   return (
     <View style={{ gap: S.xs }}>
-      {off ? <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', paddingHorizontal: S.xs }}><I.TriangleAlert size={16} color={C.warn} /><Txt t="small" c="warn" style={{ flex: 1 }}>{off}</Txt></View> : null}
+      {off && !said ? <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', paddingHorizontal: S.xs }}><I.TriangleAlert size={16} color={C.warn} /><Txt t="small" c="warn" style={{ flex: 1 }}>{off}</Txt></View> : null}
       <View style={{ backgroundColor: C.card, borderRadius: R.lg, borderWidth: 1.5, borderColor: on ? C.gold : C.line, padding: S.sm }}>
         {v.photo ? (
           <View style={{ width: 96, margin: S.xs }}>

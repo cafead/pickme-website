@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { S } from '../../core/theme';
-import { Btn, Chips, Empty, Field, Section, Sheet, Toggle, Txt, toast, Icons as I } from '../../ui';
+import { Btn, Chips, Field, Notice, Section, Sheet, Toggle, Txt, toast, Icons as I } from '../../ui';
 import { fromPhotos } from './files';
 import { Thumb } from './Thumb';
 import { call, useLink } from './link';
@@ -34,7 +34,7 @@ export function FromPicture({ open, onClose, can, onMade }) {
   };
   return (
     <Sheet open={open} onClose={onClose} title="Template from a picture" action={can ? 'Make it' : undefined} onAction={make} actionOff={!pic} busy={busy}>
-      {!can ? <Empty icon={I.Key} title="Not switched on yet" text="This is free, but it needs a free Google Gemini key on the cafe's server first (one without billing, so Google cannot charge it). Claude can show you how." /> : (
+      {!can ? <Notice title="Not switched on yet" text="It is free. Dipendra has to switch it on." /> : (
         <>
           <Txt t="small" c="soft">Choose a picture of a design you like. The studio copies its layout, and you put in your own photos and words. The picture is sent to Google to be read.</Txt>
           {pic ? <Thumb uri={pic.uri} fit="contain" style={{ height: 240, width: '100%' }} label="The picture you chose" /> : null}
