@@ -48,7 +48,7 @@ export default function PaySheet({ pay, onClose, onOrder }) {
         <Fact name="QR made">{at(pay.createdAt)}{madeBy(pay.by)}</Fact>
         {pay.paidAt ? <Fact name="Paid">{at(pay.paidAt)}</Fact> : <Fact name="Good until">{at(pay.expiresAt)}</Fact>}
         {pay.manual ? <Fact name="Marked by">{`${pay.manual.by}: ${pay.manual.reason}`}</Fact> : null}
-        {pay.usedFor ? <Fact name="Used for">{pay.usedFor.billNo || pay.usedFor.no || 'a bill'}</Fact> : null}
+        {pay.usedFor ? <Fact name="Used for">{/order/.test(pay.usedFor.kind) ? `Order ${pay.usedFor.id}` : 'A bill at the counter'}</Fact> : null}
         <Fact name="Our number">{pay.ref}</Fact>
         {pay.trace ? <Fact name="Fonepay's number">{pay.trace}</Fact> : null}
       </Card>
