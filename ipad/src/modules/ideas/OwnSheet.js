@@ -10,11 +10,14 @@ import { hostOf } from './kinds';
 import { keepOwn } from './data';
 
 const EMPTY = { title: '', text: '', link: '', photo: '' };
+const left = {}; // closed without "Keep it": the words wait here until she opens the same sheet again
 // Something she saw or thought of: a few words, a link from Instagram or TikTok, a photo. `row` = the one being changed.
 export default function OwnSheet({ open, row, onClose }) {
   const [f, setF] = useState(EMPTY);
   const [fault, setFault] = useState('');
-  useEffect(() => { if (open) { setF(row ? { ...EMPTY, ...row } : EMPTY); setFault(''); } }, [open]);
+  const key = row ? row.id : 'new';
+  useEffect(() => { if (open) { setF(left[key] || { ...EMPTY, ...row }); setFault(''); } }, [open]);
+  const leave = () => { if (['title', 'text', 'link', 'photo'].some((k) => f[k] !== ((row && row[k]) || ''))) left[key] = f; else delete left[key]; onClose(false); };
   const put = (v) => { setFault(''); setF((was) => ({ ...was, ...v })); };
   const linked = (text) => {
     const u = (/https?:\/\/\S+/.exec(text) || [])[0]; // Instagram and TikTok copy a sentence with the link in it
@@ -28,10 +31,10 @@ export default function OwnSheet({ open, row, onClose }) {
     if (link && !hostOf(link)) { setFault('This is not a link. It starts with https://'); return; }
     if (![f.title.trim(), f.text.trim(), link, f.photo].some(Boolean)) { toast('Write a few words, paste a link or add a photo', 'bad'); return; }
     const a = await act(() => keepOwn({ id: row ? row.id : newId('own'), title: f.title.trim() || (link && !f.text.trim() ? `Seen on ${hostOf(link)}` : ''), text: f.text.trim(), link, photo: f.photo }));
-    if (a) { toast(a.sent ? 'Kept in Mine' : 'Kept. It is sent when the internet is back'); onClose(true); }
+    if (a) { delete left[key]; toast(a.sent ? 'Kept in Mine' : 'Kept. It is sent when the internet is back'); onClose(true); }
   };
   return (
-    <Sheet open={open} onClose={() => onClose(false)} title={row ? 'Change my idea' : 'My own idea'} action="Keep it" onAction={save}>
+    <Sheet open={open} onClose={leave} title={row ? 'Change my idea' : 'My own idea'} action="Keep it" onAction={save}>
       <Field label="Link" value={f.link} onChangeText={linked} autoCapitalize="none" autoCorrect={false} keyboardType="url" error={fault} hint="From Instagram, TikTok, anywhere" right={<Btn kind="quiet" small title="Paste" onPress={paste} testID="own-paste" />} testID="own-link" />
       <Field label="Name" value={f.title} onChangeText={(title) => put({ title })} maxLength={90} placeholder="Pink cup wall" testID="own-title" />
       <Field label="What I like about it" value={f.text} onChangeText={(text) => put({ text })} multiline maxLength={2000} testID="own-text" />

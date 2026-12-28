@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { S, R, useC } from '../../core/theme';
-import { post } from '../../core/api';
+import { request } from '../../core/api';
 import { choosePhoto, sendPhoto } from '../../core/photo';
 import { done } from '../../core/haptic';
 import { Btn, Chips, Field, IconBtn, Icons, Press, Section, Seg, Stepper, Txt, act, toast } from '../../ui';
@@ -28,7 +28,7 @@ export default function Composer({ d, draft, put, onMade }) {
   const better = async () => {
     setFault('');
     try {
-      const { text } = await post(`${PATH}/words`, { words: draft.words, choices: draft });
+      const { text } = await request(`${PATH}/words`, { method: 'POST', body: { words: draft.words, choices: draft }, timeout: 60000 });
       setBefore(draft.words); put({ words: text });
     } catch (e) { setFault(e.message); }
   };

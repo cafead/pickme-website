@@ -42,6 +42,7 @@ export default function Idea({ params, back }) {
       {r.line || r.text || r.why ? <Section gap={S.md}>{r.line || r.text ? <Txt style={{ fontSize: 18, lineHeight: 26 }}>{r.line || r.text}</Txt> : null}{r.why ? <View style={{ gap: S.xs }}><Txt t="head">Why now</Txt><Txt c="soft">{r.why}</Txt></View> : null}</Section> : null}
       {r.link ? <Section title="Where I saw it"><Row icon={Icons.Link} title={hostOf(r.link)} sub="Opens in its own app or in Safari" onPress={() => act(() => openUrl(r.link))} last testID="idea-link" /></Section> : null}
       {r.steps && r.steps.length ? <Section title="How to do it at Pick Me"><Steps list={r.steps} /></Section> : null}
+      {mine && !photo && !r.text && !r.link ? <Section><Empty icon={Icons.Lightbulb} title="Only the name is kept so far" text="Add what you like about it, a link or a photo, so you still know it later." action="Add to it" onAction={() => setEdit(true)} /></Section> : null}
       {mine ? null : (
         <Section title="What it takes">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.xl }}>
@@ -59,7 +60,7 @@ export default function Idea({ params, back }) {
     <>
       <Section gap={S.sm}>
         <Btn kind="main" icon={Icons.NotebookPen} title="Make it a task" onPress={() => { const t = toTask(r); done(); toast(t.due ? `In your tasks, for ${adLabel(t.due)}` : 'In your tasks'); }} testID="idea-task" />
-        <Btn icon={Icons.MessageSquarePlus} title="Ask Claude about it" onPress={() => go('ask', 'main', { ask: `I like this idea for the cafe: ${about} How should I start, and what do I need?`, at: Date.now() })} testID="idea-ask" />
+        <Btn icon={Icons.MessageSquarePlus} title="Ask Claude about it" onPress={() => go('ask', 'main', { text: `I like this idea for the cafe: ${/[.!?]$/.test(about) ? about : `${about}.`} How should I start, and what do I need?`, at: Date.now() })} testID="idea-ask" />
         <Btn icon={Icons.WandSparkles} title="Make a picture of it" onPress={() => go('photos', 'main', { words: about.slice(0, 400), at: Date.now() })} testID="idea-picture" />
         <Btn icon={Icons.Send} title="Send by WhatsApp" onPress={() => act(() => whatsapp('', asText(r)))} testID="idea-send" />
         <Btn icon={r.tried ? Icons.CircleCheck : Icons.Circle} title={r.tried ? `Tried on ${adLabel(dayOf(r.tried))}` : 'I have tried it'} onPress={() => { mark(r, 'tried', !r.tried); }} testID="idea-tried" />
