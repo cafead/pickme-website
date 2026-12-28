@@ -49,7 +49,7 @@ export default [
     ] })]),
     block('The section', [part('events', 'Show the events section'), text('events.title', 'Title', { half: true }), hand('events.script'), slide('events.seconds', 'Each slide stays', { min: 3, max: 20, unit: 'seconds' }), slide('events.photoStart', 'Where the photo starts', { min: 0, max: 70, say: (v) => (v ? `${v}% from the left` : 'Fills the whole box'), hint: 'On computers only' })]),
   ] },
-  { id: 'calendar', name: 'Event calendar', icon: CalendarPlus, words: 'reminders festival dashain tihar valentine holiday days special days', say: (c) => `${(c.eventTemplates || []).length} days a year`, note: 'Days that sell themed cakes. The first page reminds you before each one. "Make the event" starts it with the right words and days.', blocks: [
+  { id: 'calendar', name: 'Event calendar', icon: CalendarPlus, see: false, words: 'reminders festival dashain tihar valentine holiday days special days', say: (c) => `${(c.eventTemplates || []).length} days a year`, note: 'Days that sell themed cakes. The first page reminds you before each one. "Make the event" starts it with the right words and days.', blocks: [
     block('Coming up', [own(Calendar)]),
     block('Every day in the calendar', [list('eventTemplates', '', { add: 'Add a day', title: (t) => t.name, sub: (t) => (RULES.find(([v]) => v === t.rule) || [])[1], blank: () => ({ key: uid('day'), name: 'New day', rule: 'fixed', md: '01-01', dates: '', usual: '', remind: 14, before: 7, tag: '', title: '', text: '', message: '' }), blocks: [
       block('The day', [text('name', 'Name'), pick('rule', 'Its date', { options: RULES }),

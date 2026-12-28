@@ -17,14 +17,14 @@ export const moveIn = (path, from, to) => editAll((c) => setAt(c, path, move(get
 function Entry({ f, item, c, path, i, n, drag, setDrag, heights, open }) {
   const C = useC();
   const live = useRef({}); live.current = { i, n, path };
-  const height = () => heights.current[live.current.i] || 60;
+  const last = useRef(i);
   const grip = useMemo(() => {
-    const spot = (dy) => { let to = live.current.i; let left = dy; const step = Math.sign(dy); while (step && to + step >= 0 && to + step < live.current.n) { const h = heights.current[to + step] || 60; if (Math.abs(left) < h / 2) break; left -= step * h; to += step; } return to; };
-    let last = 0;
+    const spot = (dy) => { let to = live.current.i; let left = dy; const step = Math.sign(dy); while (step && to + step >= 0 && to + step < live.current.n) { const h = heights.current[to + step] || 60; if (left * step <= h / 2) break; left -= step * h; to += step; } return to; };
+    // `last` is a ref: the three steps of a gesture are compiled apart from each other, so they cannot share a plain variable.
     return Gesture.Pan().runOnJS(true).minDistance(0)
-      .onStart(() => { last = live.current.i; tick(); setDrag({ from: last, to: last, dy: 0 }); })
-      .onUpdate((e) => { const to = spot(e.translationY); if (to !== last) { last = to; tick(); } setDrag({ from: live.current.i, to, dy: e.translationY }); })
-      .onFinalize(() => { const from = live.current.i; setDrag(null); if (last !== from) moveIn(live.current.path, from, last); });
+      .onStart(() => { last.current = live.current.i; tick(); setDrag({ from: last.current, to: last.current, dy: 0 }); })
+      .onUpdate((e) => { const to = spot(e.translationY); if (to !== last.current) { last.current = to; tick(); } setDrag({ from: live.current.i, to, dy: e.translationY }); })
+      .onFinalize(() => { const from = live.current.i; setDrag(null); if (last.current !== from) moveIn(live.current.path, from, last.current); });
   }, []);
   const mine = drag && drag.from === i;
   const h = drag ? heights.current[drag.from] || 60 : 0;

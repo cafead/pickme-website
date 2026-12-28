@@ -28,6 +28,7 @@ export function AlbumPhotos({ item, at }) {
           {photos.map((p) => (
             <View key={p.image}>
               <Pic uri={p.image} size={120} style={{ width: '100%', height: 120 }} />
+              <View style={{ position: 'absolute', right: 8, top: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: C.card, opacity: 0.9, pointerEvents: 'none' }} />
               <IconBtn icon={I.X} label="Take this photo out" size={16} color={C.ink} onPress={() => edit(path, now(path).filter((x) => x !== p))} style={{ position: 'absolute', right: 0, top: 0 }} />
             </View>
           ))}

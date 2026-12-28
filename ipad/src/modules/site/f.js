@@ -1,7 +1,7 @@
 // The small words the panels are written with (panels/*.js). One line is one box on the screen:
 //   text('hero.title', 'Big title', { hint: '…', half: true })
 // k = the spot in the website's content, l = its label. Extras: hint, half (two beside each other), words (more words the search
-// finds it by), when(item, content), see (a page of the website that shows it).
+// finds it by), when(item, content), see (a page of the website that shows it; false = none does).
 const make = (type) => (k, l, x) => ({ k, l, type, ...x });
 export const text = make('text');
 export const area = make('area');

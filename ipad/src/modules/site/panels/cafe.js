@@ -29,7 +29,7 @@ export default [
     block('Round buttons', [yes('socialBar.show', 'Round buttons in the bottom corner'), yes('socialBar.whatsapp', 'With the WhatsApp button')]),
   ] },
   { id: 'footer', name: 'Footer', icon: Minus, see: '/#visit', words: 'bottom closing line', say: (c) => c.footer.line, fields: [text('footer.line', 'Closing line'), text('footer.note', 'Small note', { hint: 'Empty: not shown' })] },
-  { id: 'seo', name: 'Google and shared links', icon: Search, words: 'seo search results title description link preview whatsapp facebook position latitude longitude', say: (c) => c.seo.title, top: GooglePreview, note: 'Hours, address, phone and menu prices go to Google by themselves. Google can take a few days to show a change.', blocks: [
+  { id: 'seo', name: 'Google and shared links', icon: Search, see: false, words: 'seo search results title description link preview whatsapp facebook position latitude longitude', say: (c) => c.seo.title, top: GooglePreview, note: 'Hours, address, phone and menu prices go to Google by themselves. Google can take a few days to show a change.', blocks: [
     block('In Google', [text('seo.title', 'Title', { say: long(60) }), area('seo.description', 'Description', { say: long(150) })]),
     block('In shared links', [photo('seo.image', 'Photo', { ratio: 1.9, max: 1400, hint: 'Empty: the big photo of the first page' })]),
     block('Where the cafe is', [text('seo.city', 'Town', { half: true }), text('seo.region', 'Province', { half: true }), num('seo.lat', 'Latitude', { half: true, step: 0.000001, min: -90, max: 90 }), num('seo.lng', 'Longitude', { half: true, step: 0.000001, min: -180, max: 180 }), own(SpotOnMap, { k: 'seo' })]),

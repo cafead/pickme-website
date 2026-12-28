@@ -76,7 +76,7 @@ function List({ c, at, open, plain }) {
 function Found({ q, c, open, go, clear }) {
   const list = find(q, c);
   if (!list.length) return <Empty icon={I.Search} title="Nothing found" text="Try another word, like hours, photo, delivery or Christmas." action="Clear the search" onAction={clear} style={{ paddingVertical: S.xl }} />;
-  return <View>{list.map((x, i) => <Row key={x.key} icon={x.part ? I.ArrowUpRight : x.icon} tone={x.part ? 'blue' : undefined} title={x.title} sub={x.sub} onPress={() => (x.part ? go(x.part) : open(x.id, x.at, x.focus))} last={i === list.length - 1} testID={`found-${i}`} />)}</View>;
+  return <View>{list.map((x, i) => <Row key={x.key} icon={x.part ? I.ArrowUpRight : x.icon} tone={x.part ? 'blue' : undefined} title={x.title} sub={x.sub} onPress={() => (x.part ? go(x.part) : open(x.id, x.at, x.focus, true))} last={i === list.length - 1} testID={`found-${i}`} />)}</View>;
 }
 
 export default function Site({ params, push }) {
@@ -90,11 +90,11 @@ export default function Site({ params, push }) {
   const pane = useSeek();
   const memo = useRef(new Map()); // where each page of the pane was scrolled to
   useReminder(draft.dirty);
-  const open = (id, steps = [], focus = '') => {
+  const open = (id, steps = [], focus = '', top = false) => {
     if (!wide) { push('panel', { id, at: steps, focus }); return; }
     if (!at.at.length) memo.current.set(at.id, pane.y.current);
     setAt({ id, at: steps, focus });
-    if (!focus) setTimeout(() => pane.scroll.current && pane.scroll.current.scrollTo({ y: steps.length || !memo.current.has(id) ? 0 : memo.current.get(id), animated: false }), 0);
+    if (!focus) setTimeout(() => pane.scroll.current && pane.scroll.current.scrollTo({ y: top || steps.length || !memo.current.has(id) ? 0 : memo.current.get(id), animated: false }), 0);
   };
   // Another part of the app can open a panel here: go('site', 'main', { panel: 'delivery' })
   useEffect(() => { if (params.panel && panelOf(params.panel)) open(params.panel, params.at || [], params.focus); }, [params.panel, params.stamp]);

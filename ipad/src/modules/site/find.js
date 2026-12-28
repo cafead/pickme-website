@@ -27,7 +27,8 @@ const hit = (t, text) => { const s = ` ${String(text || '').toLowerCase()}`; con
 function score(words, parts) { // parts: [[text, weight], …]
   let sum = 0; let met = 0;
   for (const w of words) { const best = Math.max(0, ...parts.map(([t, n]) => hit(w, t) * n)); if (best) met += 1; sum += best; }
-  return met >= Math.ceil(words.length * 0.6) ? sum * (met / words.length) : 0;
+  const own = parts.some(([t, n, far]) => !far && n && words.some((w) => hit(w, t))); // not only by the panel it stands in
+  return own && met >= Math.ceil(words.length * 0.6) ? sum * (met / words.length) : 0;
 }
 const plain = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 600) : '');
 
@@ -46,11 +47,11 @@ export function find(q, c) {
         const path = join(at, f.k);
         const label = f.l || b.title;
         const value = f.type === 'text' || f.type === 'area' || f.type === 'link' ? plain(getAt(c, path)) : '';
-        if (label) out.push({ key: `${p.id}/${base.map((x) => x.s).join('/')}/${path || f.l}`, title: label, sub: [...trail, b.title && b.title !== label ? b.title : ''].filter(Boolean).join(' › '), icon: p.icon, id: p.id, at: base, focus: here, s: score(words, [[label, 3], [b.title, 1.5], [f.hint, 0.8], [value, 1.2], [`${trail.join(' ')} ${p.words}`, 1]]) - deep });
+        if (label) out.push({ key: `${p.id}/${base.map((x) => x.s).join('/')}/${path || f.l}`, title: label, sub: [...trail, b.title && b.title !== label ? b.title : ''].filter(Boolean).join(' › '), icon: p.icon, id: p.id, at: base, focus: here, s: score(words, [[label, 3], [b.title, 1.5], [f.hint, 0.8], [value, 1.2], [`${trail.join(' ')} ${p.words}`, 1, true]]) - deep });
         if (f.type === 'list') (getAt(c, path) || []).forEach((x, i, l) => {
           const step = [...base, { k: f.k, s: segment(l, i) }];
           const t = titleOf(f, x, c);
-          out.push({ key: `${p.id}/${step.map((y) => y.s).join('/')}/${f.k}`, title: t, sub: [...trail, label].filter(Boolean).join(' › '), icon: p.icon, id: p.id, at: step, s: score(words, [[t, 2.6], [`${trail.join(' ')} ${p.words}`, 1]]) - deep });
+          out.push({ key: `${p.id}/${step.map((y) => y.s).join('/')}/${f.k}`, title: t, sub: [...trail, label].filter(Boolean).join(' › '), icon: p.icon, id: p.id, at: step, s: score(words, [[t, 2.6], [`${trail.join(' ')} ${p.words}`, 1, true]]) - deep });
           if (step.length < 2) walk(f, [...trail, t], step, join(path, segment(l, i)), '', deep + 0.2);
         });
       }

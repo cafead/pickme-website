@@ -50,7 +50,7 @@ export default function Panel({ id, at, focus, c, open, up, heading = true }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           {deep && heading ? <IconBtn icon={I.ChevronLeft} size={24} label={`Back to ${trail[trail.length - 2]}`} onPress={up} testID="up" style={{ marginLeft: -12 }} /> : null}
           <View style={{ flex: 1 }}>{deep ? <Txt t="small" c="faint" numberOfLines={1}>{trail.slice(0, -1).join(' › ')}</Txt> : null}{heading ? <Txt t="head" accessibilityRole="header" numberOfLines={2} style={{ fontSize: 20, lineHeight: 26 }}>{title}</Txt> : null}</View>
-          {heading ? <Btn small kind="quiet" icon={I.ExternalLink} title="See it" label={`See ${p.name} on the website`} onPress={() => seeSite(p.see)} /> : null}
+          {heading && p.see !== false ? <Btn small kind="quiet" icon={I.ExternalLink} title="See it" label={`See ${p.name} on the website`} onPress={() => seeSite(p.see)} /> : null}
         </View>
       ) : null}
       {!deep && def.note ? <Txt t="small" c="soft">{def.note}</Txt> : null}
