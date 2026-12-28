@@ -3,7 +3,7 @@
   'use strict';
   const { FONTS, esc, rs, shrink, SIZES } = window.PM;
   const root = document.getElementById('admin');
-  const A = { view: 'edit', content: null, saved: '', me: {}, orders: [], bookings: [], reviews: [], messages: [], staff: [], log: [], history: [], bin: [], tables: 10, day: '', dayBy: 'placed', dayOrders: [], orderFilter: 'all', seed: null, open: new WeakSet(), timer: null, poll: null, inline: false, layout: false, mobile: 'edit' };
+  const A = { view: 'edit', content: null, saved: '', me: {}, orders: [], bookings: [], reviews: [], messages: [], counts: { orders: 0, bookings: 0, reviews: 0, messages: 0, ipad: 0 }, repShow: { status: 'open', kind: 'all' }, repDraft: {}, staff: [], log: [], history: [], bin: [], tables: 10, day: '', dayBy: 'placed', dayOrders: [], orderFilter: 'all', seed: null, open: new WeakSet(), timer: null, poll: null, inline: false, layout: false, mobile: 'edit' };
 
   /* ---------- helpers ---------- */
   function h(tag, attrs, ...kids) {
@@ -53,6 +53,7 @@
   const f = (k, l, type, extra) => Object.assign({ k, l, type: type || 'text' }, extra || {});
   const svgEl = (markup) => { const t = document.createElement('template'); t.innerHTML = markup.trim(); return t.content.firstChild; };
   const TRASH = () => svgEl('<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>');
+  const TABLET = () => svgEl('<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>');
   // Sections that can live on their own page, on the home page, or both.
   const PAGEABLE = { menu: '/menu', cake: '/cake', gallery: '/gallery', moments: '/gallery' };
   const fontOptions = (kind) => Object.keys(FONTS[kind]).map((n) => [n, n]);
@@ -1114,9 +1115,47 @@
     if (!other.length) return '';
     return `<p class="pk-waiting">${other.length} pending order${other.length === 1 ? ' is' : 's are'} on other days. <button type="button" class="pk-btn pk-btn--main" data-showtodo="1">Show every order still to do</button></p>`;
   }
+  // 28 Dec 2026: what the owners ask of their iPad app, and the faults it reports by itself (server/ipad.js).
+  const REP_STATUS = { new: 'Waiting', planned: 'Planned', done: 'Done', no: 'Not possible' };
+  const REP_KIND = { feature: 'Wish', bug: 'Fault, told by an owner', crash: 'Fault, found by the app' };
+  const REP_PILL = { new: 'pending', planned: 'acknowledged', done: 'done', no: 'unpaid' };
+  const repIs = (r, status) => status === 'all' || (status === 'open' ? ['new', 'planned'].includes(r.status) : r.status === status);
+  function reportCard(r) {
+    const d = A.repDraft[r.id] || r; // typed but not saved yet: stays while the filters are changed
+    const auto = r.kind === 'crash';
+    const by = String(r.by || '').replace(/^owner:/, '');
+    const facts = [r.where && `In: ${esc(r.where)}`, r.version && `App version ${esc(r.version)}`, auto && r.count > 1 ? `First ${when(r.at)}, last ${when(r.last || r.at)}` : ''].filter(Boolean).join(' · ');
+    return `<article class="pk-card${r.status === 'new' ? ' is-new' : ''}">
+      <header><strong>${REP_KIND[r.kind] || 'Fault'}</strong><span>${when(auto ? r.last || r.at : r.at)}${auto ? '' : ` · ${esc(!by || by === 'owner' ? 'Arpana' : by[0].toUpperCase() + by.slice(1))}`}</span><span class="pk-step pk-step--${REP_PILL[r.status] || 'pending'}">${REP_STATUS[r.status] || 'Waiting'}</span>${auto ? `<b>${r.count > 1 ? `${r.count} times` : 'Once'}</b>` : ''}</header>
+      <p class="pk-rep-text">${esc(r.text)}</p>
+      ${facts ? `<p class="pk-rep-facts">${facts}</p>` : ''}
+      ${r.stack ? `<details class="pk-log-mini"><summary>Technical details, for Claude</summary><pre class="pk-rep-stack">${esc(r.stack)}</pre></details>` : ''}
+      <form class="pk-form" data-rep="${esc(r.id)}">
+        <label>Answer (shown in the iPad app, under Ask for a feature)<textarea name="answer" rows="2" maxlength="600">${esc(d.answer || '')}</textarea></label>
+        <footer><label>Status <select name="status">${Object.entries(REP_STATUS).map(([k, l]) => `<option value="${k}"${k === d.status ? ' selected' : ''}>${l}</option>`).join('')}</select></label><button class="pk-btn" type="submit">Save</button></footer>
+      </form></article>`;
+  }
+  function reportsPage() {
+    const all = A.reports || [];
+    const F = A.repShow;
+    const ofKind = all.filter((r) => F.kind === 'all' || r.kind === F.kind);
+    const chip = (key, k, label, n) => `<button type="button" class="pk-chip${F[key] === k ? ' is-on' : ''}" aria-pressed="${F[key] === k}" data-rep-${key}="${k}">${label}${n === undefined ? '' : ` (${n})`}</button>`;
+    const list = ofKind.filter((r) => repIs(r, F.status));
+    const told = list.filter((r) => r.kind !== 'crash');
+    const found = list.filter((r) => r.kind === 'crash').sort((a, b) => (b.count || 1) - (a.count || 1));
+    const group = (title, rows) => (rows.length ? `<h3 class="pk-home-sub">${title}</h3>${rows.map(reportCard).join('')}` : '');
+    return `<h2>iPad app: wishes and faults</h2>
+      <p class="pk-note">What you ask for in the iPad app, and faults the app reports by itself. The same fault is one line with a count. A fault marked Done that happens again goes back to Waiting. The iPads that are signed in are under <button type="button" class="pk-textlink" data-ipads="1">Staff and security</button>.</p>
+      ${all.length ? `<div class="pk-chips" role="group" aria-label="Status">${[['open', 'Still open'], ...Object.entries(REP_STATUS), ['all', 'All']].map(([k, l]) => chip('status', k, l, ofKind.filter((r) => repIs(r, k)).length)).join('')}</div>
+      <div class="pk-chips" role="group" aria-label="Kind">${[['all', 'Wishes and faults'], ['feature', 'Wishes'], ['bug', 'Told by an owner'], ['crash', 'Found by the app']].map(([k, l]) => chip('kind', k, l)).join('')}</div>` : ''}
+      ${list.length ? group('Asked for and told', told) + group('Found by the app, most often first', found)
+        : all.length ? '<div class="pk-empty"><p>Nothing here with these filters.</p><p><button type="button" class="pk-btn" data-rep-status="all" data-rep-kind="all">Show everything</button></p></div>'
+          : '<p class="pk-empty">Nothing yet. In the iPad app, open "Ask for a feature" to send the first wish.</p>'}`;
+  }
   function listView(kind) {
     const box = h('div', { class: 'pk-page' });
-    if (kind === 'orders') {
+    if (kind === 'ipad') box.innerHTML = reportsPage();
+    else if (kind === 'orders') {
       const day = A.day || BS.todayAD();
       const bs = BS.toBS(day);
       const list = A.dayOrders.filter((o) => A.orderFilter === 'all' || (A.orderFilter === 'unpaid' ? !o.paid && o.status !== 'cancelled' : o.status === A.orderFilter));
@@ -1388,6 +1427,12 @@
             <footer><button class="pk-btn" type="submit">Add staff login</button></footer>
           </form>
         </div>
+        <div class="pk-card" id="pk-ipads">
+          <header><strong>iPads signed in</strong></header>
+          <p class="pk-note">The owner's iPad app stays signed in for good. If an iPad is lost or sold, sign it out here: it then shows nothing of the cafe until someone signs in on it again.</p>
+          ${(A.ipads || []).length ? `<ul class="pk-staff">${A.ipads.map((d) => `<li><span><b>${esc(d.device)}</b> · ${esc(d.name)} · last opened ${when(d.seen || d.at)} · signed in ${when(d.at)}${d.version ? ` · app ${esc(d.version)}` : ''}</span>
+            <button type="button" class="pk-btn pk-btn--quiet" data-ipadout="${esc(d.id)}" data-name="${esc(d.device)}">Sign out</button></li>`).join('')}</ul>` : `<p class="pk-empty">${A.ipads ? 'No iPad is signed in.' : 'The list could not be loaded. Open this page again.'}</p>`}
+        </div>
         <div class="pk-card">
           <header><strong>Fonepay checkout key</strong></header>
           <p class="pk-note">For Fonepay Dynamic QR on the website and apps (Nabil Bank). The key pair is made on the server; only the <b>public</b> key is shown here. Copy it and email it to the bank. The private key never leaves the server.</p>
@@ -1411,8 +1456,8 @@
     const [o, b, r, m] = await Promise.all([api('GET', '/api/desk/orders'), api('GET', '/api/desk/bookings'), api('GET', '/api/admin/reviews'), api('GET', '/api/admin/messages')]);
     A.orders = o; A.bookings = b; A.reviews = r; A.messages = m;
     const count = { orders: o.filter((x) => x.status === 'pending').length, bookings: b.filter((x) => x.status === 'pending').length, reviews: r.filter((x) => !x.approved).length, messages: m.filter((x) => !x.read).length };
+    A.counts = Object.assign({}, A.counts, count);
     for (const [k, n] of Object.entries(count)) {
-      A.counts = count;
       document.querySelectorAll(`[data-count="${k}"]`).forEach((el) => { el.textContent = n; el.hidden = !n; });
     }
   }
@@ -1431,8 +1476,14 @@
   async function loadSecurity() {
     [A.staff, A.owners, A.me] = await Promise.all([api('GET', '/api/admin/staff'), api('GET', '/api/admin/owners').catch(() => []), api('GET', '/api/auth/me').catch(() => ({}))]);
     A.second = Boolean(A.me && A.me.second);
+    A.ipads = await api('GET', '/api/admin/ipad/devices').then((d) => d.rows, () => null);
     A.fonepay = await api('GET', '/api/admin/fonepay-key').catch(() => null);
     A.fpPays = ((await api('GET', '/api/admin/fonepay/payments').catch(() => null)) || {}).rows || [];
+  }
+  async function loadReports() {
+    A.reports = (await api('GET', '/api/admin/ipad/reports')).rows;
+    A.counts.ipad = A.reports.filter((r) => r.status === 'new').length;
+    document.querySelectorAll('[data-count="ipad"]').forEach((el) => { el.textContent = A.counts.ipad; el.hidden = !A.counts.ipad; });
   }
   async function loadHistory() {
     [A.history, A.bin, A.log, A.auto] = await Promise.all([api('GET', '/api/admin/history'), api('GET', '/api/admin/bin'), api('GET', '/api/admin/audit'), api('GET', '/api/admin/auto-backups').catch(() => null)]);
@@ -1459,14 +1510,15 @@
     ['/admin/letters', '✒️', 'Letters', 'Write on the letterhead, signed and stamped; keep scans'],
     ['/admin/walk/', '🚶', '3D cafe and garden', 'Walk through the cafe and garden in 3D (private)'],
     ['/admin/new-cafe/', '🕯️', 'New cafe in 3D', 'The cave-style cafe planned in the city (private)'],
-    ['security', '👥', 'Staff and security', 'Staff logins, riders, your password'],
+    ['ipad', TABLET, 'iPad app: wishes and faults', 'What you asked for, faults it found, your answers'],
+    ['security', '👥', 'Staff and security', 'Staff logins, riders, iPads signed in, your password'],
     ['history', '🗂️', 'History and backup', 'Older versions, backups, activity log'],
   ];
   const TITLE = Object.fromEntries(TILES.concat(OWNER_TILES).map((t) => [t[0], t[2]]));
   function homeView() {
     const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kathmandu' }));
     const tile = ([view, icon, title, text]) => {
-      const inner = [h('span', { class: 'pk-tile-icon', 'aria-hidden': 'true' }, icon), h('strong', {}, title, !view.startsWith('/') && A.counts && A.counts[view] !== undefined && h('span', { class: 'pk-count', 'data-count': view, hidden: !A.counts[view] }, String(A.counts[view] || 0))), h('span', { class: 'pk-tile-text' }, text)];
+      const inner = [h('span', { class: 'pk-tile-icon', 'aria-hidden': 'true' }, typeof icon === 'function' ? icon() : icon), h('strong', {}, title, !view.startsWith('/') && A.counts && A.counts[view] !== undefined && h('span', { class: 'pk-count', 'data-count': view, hidden: !A.counts[view] }, String(A.counts[view] || 0))), h('span', { class: 'pk-tile-text' }, text)];
       return view.startsWith('/') ? h('a', { class: 'pk-tile', href: view }, ...inner) : h('button', { type: 'button', class: 'pk-tile', onclick: () => { const b = document.querySelector(`.pk-tabs [data-view="${view}"]`); if (b) b.click(); } }, ...inner);
     };
     return h('div', { class: 'pk-home' },
@@ -1604,6 +1656,7 @@
     } catch (e) { /* only a nicety */ }
   }
   function show(view, force) {
+    const moved = A.view !== view;
     A.view = view;
     document.querySelectorAll('.pk-tabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.view === view));
     const body = document.getElementById('pk-body');
@@ -1617,6 +1670,7 @@
     if (view === 'edit') { if (!body.querySelector('.pk-split')) body.replaceChildren(editView()); return; }
     const busy = !force && body.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (!busy || !body.querySelector('.pk-page')) body.replaceChildren(listView(view));
+    if (moved) body.scrollTop = 0; // a page opened from low on the dashboard starts at its top
   }
   async function reload(view) {
     if (view === 'security') await loadSecurity();
@@ -1625,6 +1679,7 @@
     else if (view === 'customers') await loadCustomers();
     else if (view === 'sales') await loadSales();
     else if (view === 'referrals') A.refs = await api('GET', '/api/admin/referrals');
+    else if (view === 'ipad') await loadReports();
     else if (view === 'spin') A.spin = await api('GET', '/api/admin/spin');
     else if (view === 'offers') { [A.offers, A.asks] = await Promise.all([api('GET', '/api/admin/offers'), api('GET', '/api/admin/review-asks')]); }
     else if (view !== 'tables') await loadLists();
@@ -1636,7 +1691,7 @@
       if (view !== 'edit' && A.view === 'edit' && status() && !window.confirm('You have unsaved changes to the website. Leave the editor anyway? They are lost if you leave.')) return;
       if (view === 'edit') return show('edit', true);
       try { await reload(view); } catch (e) { flash(e.message, true); }
-    } }, label, !/edit|security|history|tables|customers|sales|offers|referrals|spin/.test(view) && h('span', { class: 'pk-count', 'data-count': view, hidden: true }, '0'));
+    } }, label, !/edit|security|history|tables|customers|sales|offers|referrals|spin|ipad/.test(view) && h('span', { class: 'pk-count', 'data-count': view, hidden: true }, '0'));
     root.replaceChildren(
       h('header', { class: 'pk-top' },
         h('button', { type: 'button', class: 'pk-btn pk-btn--quiet pk-back', onclick: () => {
@@ -1645,7 +1700,7 @@
           show('home');
         } }, '‹ Dashboard'),
         h('strong', { class: 'pk-name', id: 'pk-where' }, 'Pick Me Cafe admin'),
-        h('nav', { class: 'pk-tabs', hidden: true, 'aria-label': 'Admin sections' }, tab('edit', 'Edit website'), tab('orders', 'Orders'), tab('bookings', 'Bookings'), tab('reviews', 'Reviews'), tab('messages', 'Messages'), tab('customers', 'Customers and points'), tab('sales', 'Sales'), tab('offers', 'Offers'), tab('referrals', 'Referrals'), tab('spin', 'Spin the wheel'), tab('tables', 'Table QR'), tab('history', 'History and backup'), tab('security', 'Security'),
+        h('nav', { class: 'pk-tabs', hidden: true, 'aria-label': 'Admin sections' }, tab('edit', 'Edit website'), tab('orders', 'Orders'), tab('bookings', 'Bookings'), tab('reviews', 'Reviews'), tab('messages', 'Messages'), tab('customers', 'Customers and points'), tab('sales', 'Sales'), tab('offers', 'Offers'), tab('referrals', 'Referrals'), tab('spin', 'Spin the wheel'), tab('tables', 'Table QR'), tab('history', 'History and backup'), tab('ipad', 'iPad app'), tab('security', 'Security'),
           h('a', { class: 'pk-tablink', href: '/admin/print-menu', onclick: (e) => { if (A.view === 'edit' && status() && !window.confirm('You have unsaved changes to the website. Leave the editor anyway? They are lost if you leave.')) e.preventDefault(); } }, 'Print menu')),
         h('span', { class: 'pk-right' },
           h('span', { id: 'pk-status', class: 'pk-status pk-only-edit' }, 'All changes saved'),
@@ -1691,6 +1746,8 @@
 
   const formData = (form) => Object.fromEntries(new FormData(form).entries());
   root.addEventListener('input', (e) => {
+    const rep = e.target.closest('form[data-rep]');
+    if (rep) { A.repDraft[rep.dataset.rep] = formData(rep); return; }
     if (e.target.id !== 'pk-cust-q') return;
     A.custQ = e.target.value;
     clearTimeout(A.custT);
@@ -1727,6 +1784,15 @@
       if (quickPaid) { await api('PATCH', `/api/desk/orders/${quickPaid.dataset.id}`, { paid: quickPaid.dataset.quickpaid === 'true' }); await reload(A.view); flash('Updated.'); return; }
       if (dayBtn) { e.preventDefault(); const n = Number(dayBtn.dataset.day); A.day = n === 0 ? BS.todayAD() : addDays(A.day || BS.todayAD(), n); await reload('orders'); return; }
       if (ofilter) { A.orderFilter = ofilter.dataset.ofilter; show('orders', true); return; }
+      const rf = e.target.closest('[data-rep-status], [data-rep-kind]');
+      if (rf) { if (rf.dataset.repStatus) A.repShow.status = rf.dataset.repStatus; if (rf.dataset.repKind) A.repShow.kind = rf.dataset.repKind; show('ipad', true); return; }
+      if (e.target.closest('[data-ipads]')) { await reload('security'); const b = document.getElementById('pk-ipads'); if (b) b.scrollIntoView({ block: 'start' }); return; }
+      const ipad = e.target.closest('[data-ipadout]');
+      if (ipad) {
+        if (!window.confirm(`Sign out "${ipad.dataset.name}"?\n\nIt shows nothing of the cafe any more until someone signs in on it again. Notes written on it without internet and not sent yet are lost.`)) return;
+        try { await api('POST', `/api/admin/ipad/devices/${encodeURIComponent(ipad.dataset.ipadout)}/out`, {}); flash('That iPad is signed out.'); } finally { await reload('security'); }
+        return;
+      }
       if (e.target.closest('[data-showtodo]')) { A.dayBy = 'todo'; await reload('orders'); return; }
       if (version) {
         if (status() && !window.confirm('You have unsaved changes. Open this older version anyway? Your unsaved changes are lost.')) return;
@@ -1830,6 +1896,18 @@
     } catch (err) { flash(err.message, true); }
   });
   root.addEventListener('submit', async (e) => {
+    const rep = e.target.dataset.rep;
+    if (rep) {
+      e.preventDefault();
+      try {
+        const saved = formData(e.target);
+        await api('PATCH', `/api/admin/ipad/reports/${encodeURIComponent(rep)}`, saved);
+        delete A.repDraft[rep];
+        await reload('ipad');
+        flash(`Saved: ${REP_STATUS[saved.status]}.`);
+      } catch (err) { flash(err.message, true); }
+      return;
+    }
     const id = e.target.id;
     if (!/^pk-(newrev|pass-form|owner-form|staff-form|tables-form|restore-form|day-form|points-form|sales-form|spin-form)$/.test(id)) return;
     e.preventDefault();
@@ -1925,10 +2003,11 @@
     else show(hash === 'edit' || ed ? 'edit' : 'home');
     drawReminders();
     loadLists().catch(() => {});
+    if (A.view !== 'ipad') loadReports().catch(() => {});
     api('GET', '/api/admin/seed').then((r) => { if (r.file) { A.seed = r; drawReminders(); } }).catch(() => {});
     clearInterval(A.poll);
     A.poll = setInterval(async () => {
-      try { await loadLists(); if (A.view === 'orders') await loadDay(); if (!/home|edit|security|history|tables|offers|referrals|spin/.test(A.view)) show(A.view); } catch (e) { /* shown at next action */ }
+      try { await loadLists(); if (A.view === 'orders') await loadDay(); if (!/home|edit|security|history|tables|offers|referrals|spin|ipad/.test(A.view)) show(A.view); } catch (e) { /* shown at next action */ }
     }, 30000);
   }
   boot();
