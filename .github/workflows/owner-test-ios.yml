@@ -25,17 +25,21 @@ permissions:
 
 concurrency:
   # a push that does not start a test gets a group of its own: it must not stop a test that is running
-  group: owner-test-ios-${{ (github.event_name != 'push' || github.ref == 'refs/heads/owner-test-ios' || contains(github.event.head_commit.message, '[sim]')) && 'run' || github.run_id }}
+  group: owner-test-ipads-${{ (github.event_name != 'push' || github.ref == 'refs/heads/owner-test-ios' || contains(github.event.head_commit.message, '[sim]')) && 'run' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   ipad:
     if: github.event_name == 'workflow_dispatch' || github.ref_name == 'owner-test-ios' || contains(github.event.head_commit.message, '[sim]')
-    # GitHub sometimes has no free Apple-chip Mac, so an Intel Mac is asked for at the same time (as in staff-test-ios.yml).
+    # Several iPads side by side, each with its own part of the test (owner, 29 Dec 2026). GitHub gives at most 5 Macs at the
+    # same time; for a public repository they cost nothing. Apple-chip Macs build the app in 16 minutes, Intel ones in 49;
+    # GitHub sometimes has no Apple-chip Mac free ("not acquired"): then change `runner` to macos-26-intel.
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-26-intel]
+        runner: [macos-26]
+        flows: ['07,04', '05', '06', '02,03,08']
+    name: iPad ${{ matrix.flows }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 340
     steps:
@@ -102,12 +106,13 @@ jobs:
           [ "$ONE" = "true" ] && BIG=""
           [ "$BIG" = "$SMALL" ] && BIG=""
           echo "iPads: [$SMALL] [$BIG]"
-          export ONLY=$(printf '%s' "$MSG" | grep -oE '\[only:[0-9, ]+\]' | head -1 | sed -E 's/\[only:|\]| //g'); echo "only: ${ONLY:-all}"
+          export ONLY=$(printf '%s' "$MSG" | grep -oE '\[only:[0-9, ]+\]' | head -1 | sed -E 's/\[only:|\]| //g')
+          export ONLY=${ONLY:-${{ matrix.flows }}}; echo "only: $ONLY"
           bash tests/ipad/run-ios.sh "$PWD/sim-owner/Owner.app" "$SMALL" ${BIG:+"$BIG"}
       - name: Make the pictures smaller
         if: always()
         run: |
-          mkdir -p out && cd out && echo "${{ matrix.runner }}, run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
+          mkdir -p out && cd out && echo "${{ matrix.runner }}, flows ${{ matrix.flows }}, run ${{ github.run_number }} of commit ${{ github.sha }}" > README.txt
           tail -400 ../xcodebuild-owner.log > xcodebuild-tail.txt 2>/dev/null || true
           for f in */*.png; do [ -f "$f" ] && sips -Z 1100 "$f" > /dev/null 2>&1 || true; done
       # The pictures of the made-up cafe once more, small, as text in this step's log (tests/ipad/sim-pictures.sh takes them out)
@@ -122,6 +127,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: owner-ipad-${{ matrix.runner }}
+          name: owner-ipad-${{ matrix.runner }}-${{ strategy.job-index }}
           path: out
           retention-days: 14
