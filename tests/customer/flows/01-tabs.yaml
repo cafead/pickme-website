@@ -36,9 +36,31 @@ appId: np.com.pickmecafe.app
 - tapOn: "Cakes"
 - waitForAnimationToEnd
 - takeScreenshot: a07-cakes
-- tapOn: "Book"
+# 29 Dec 2026: Messages took Book's place in the bottom bar; Book a table is a sheet opened from Home
+- tapOn: "Messages"
 - waitForAnimationToEnd
-- takeScreenshot: a08-book
+- assertVisible: ".*Cafe usually replies.*"
+- takeScreenshot: a08-messages
+- tapOn:
+    id: "chat-general"
+- extendedWaitUntil:
+    visible:
+      id: "chat-input"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: a08b-general-chat
+- tapOn: "Close.*"
+- waitForAnimationToEnd
+- tapOn: "Home"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Book a table"
+    direction: UP
+- tapOn: "Book a table"
+- waitForAnimationToEnd
+- takeScreenshot: a08c-book-sheet
+- tapOn: "Close"
+- waitForAnimationToEnd
 - tapOn: "Orders"
 - waitForAnimationToEnd
 - takeScreenshot: a09-orders-empty

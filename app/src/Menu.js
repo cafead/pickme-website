@@ -2,10 +2,10 @@ import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TextInput, StyleSheet, RefreshControl, Platform } from 'react-native';
 import { useFrame } from './frame';
 import { Pressable } from './press';
-import { C, SERIF } from './theme';
+import { C, S, R, T } from './theme';
 import { useApp } from './store';
-import { menuGroups, hoursOf, servedNow, hoursText, extrasFor, rs } from './logic';
-import { Photo, Script, Title, Small, Body, Sheet, Button, Chip } from './ui';
+import { menuGroups, hoursOf, servedNow, hoursText, extrasFor, offText, vegFilterOn, isVeg, rs } from './logic';
+import { Photo, Title, Small, Body, Sheet, Button, Chip, Icon, Tag, Stepper } from './ui';
 
 // Version 16: the pages are a native pager on phones (smooth, follows the finger); the web preview keeps a paging list.
 const PagerView = Platform.OS === 'web' ? null : require('react-native-pager-view').default; // eslint-disable-line global-require
@@ -14,7 +14,7 @@ const MARK = { veg: 'Veg', nonveg: 'Non-veg', eggless: 'Eggless', sugarfree: 'Su
 
 // One page per menu group, swiped sideways; the group chip follows the finger (it changes once the next page is half in
 // view). Pages are drawn when they are next to the one in view, and kept once seen, so a swipe never waits.
-// While searching, every match shows on one list. "♥ Favourites" comes first when the guest has hearted something.
+// While searching, every match shows on one list. "Favourites" comes first when the guest has hearted something.
 export default function Menu({ go, pickItem }) {
   const { content: c, refresh, favourites, toggleFav } = useApp();
   const base = useMemo(() => menuGroups(c), [c]);
@@ -22,10 +22,15 @@ export default function Menu({ go, pickItem }) {
     if (!favourites || !favourites.length) return base;
     const all = base.flatMap((g) => g.items.map((it) => ({ it, g })));
     const items = favourites.map((id) => all.find((x) => x.it.id === id)).filter(Boolean);
-    return items.length ? [{ id: 'favs', name: '♥ Favourites', items: items.map((x) => x.it), from: Object.fromEntries(items.map((x) => [x.it.id, x.g])) }, ...base] : base;
+    return items.length ? [{ id: 'favs', name: 'Favourites', fav: true, items: items.map((x) => x.it), from: Object.fromEntries(items.map((x) => [x.it.id, x.g])) }, ...base] : base;
   }, [base, favourites]);
   const { width } = useFrame();
   const [q, setQ] = useState('');
+  // Veg only: the website's filter and rule. The groups stay where they are; a group with nothing left says so.
+  const canVeg = useMemo(() => vegFilterOn(c), [c]);
+  const [vegOn, setVeg] = useState(false);
+  const veg = canVeg && vegOn;
+  const shown = (list) => (veg ? list.filter(isVeg) : list);
   const [busy, setBusy] = useState(false);
   const pages = useRef(null);
   const bar = useRef(null);
@@ -64,7 +69,7 @@ export default function Menu({ go, pickItem }) {
   }
   const term = q.trim().toLowerCase();
   const found = term
-    ? base.map((g) => ({ ...g, items: g.items.filter((it) => `${it.name} ${it.desc || ''}`.toLowerCase().includes(term)) })).filter((g) => g.items.length)
+    ? base.map((g) => ({ ...g, items: shown(g.items).filter((it) => `${it.name} ${it.desc || ''}`.toLowerCase().includes(term)) })).filter((g) => g.items.length)
     : [];
   const onPick = useCallback((it, gid, p) => pickItem(it, gid, p), [pickItem]);
   const onCake = useCallback((id) => go('cake', id), [go]);
@@ -72,9 +77,10 @@ export default function Menu({ go, pickItem }) {
   const pull = <RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false); }} colors={[C.gold]} />;
   const groupView = (g) => (
     <View key={g.id}>
-      {term ? <Text style={st.group}>{g.special ? '✦ ' : ''}{g.name}</Text> : null}
-      {g.note ? <Small style={{ marginBottom: 8 }}>{g.note}</Small> : null}
-      {g.items.map((it) => { const og = (g.from && g.from[it.id]) || g; return <Item key={it.id} it={it} g={og} fav={favSet.has(it.id)} onFav={toggleFav} onPick={onPick} onCake={onCake} />; })}
+      {term ? <Text style={st.group} accessibilityRole="header">{g.name}</Text> : null}
+      {g.note ? <Small style={{ marginBottom: S.m }}>{g.note}</Small> : null}
+      {!shown(g.items).length ? <Body style={{ marginTop: S.xl, textAlign: 'center', color: C.muted }}>Nothing here matches the filter.</Body> : null}
+      {shown(g.items).map((it) => { const og = (g.from && g.from[it.id]) || g; return <Item key={it.id} it={it} g={og} fav={favSet.has(it.id)} onFav={toggleFav} onPick={onPick} onCake={onCake} />; })}
     </View>
   );
   const page = (g, i) => (
@@ -89,23 +95,29 @@ export default function Menu({ go, pickItem }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 6 }}>
-        <Script>{(c.menu || {}).script || 'Freshly made'}</Script>
+      <View style={{ paddingHorizontal: S.l, paddingTop: S.s }}>
         <Title>{(c.menu || {}).title || 'Our Menu'}</Title>
-        <TextInput value={q} onChangeText={setQ} placeholder="Search the menu (latte, cheesecake…)" placeholderTextColor="#B3A593" style={st.search} testID="menu-search" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.s, marginTop: S.m, marginBottom: S.m }}>
+          <View style={st.search}>
+            <Icon name="search" color={C.muted} />
+            <TextInput value={q} onChangeText={setQ} placeholder="Search the menu" placeholderTextColor={C.muted} style={st.searchBox} testID="menu-search" accessibilityLabel="Search the menu" />
+            {q ? <Pressable onPress={() => setQ('')} style={st.clear} accessibilityRole="button" accessibilityLabel="Clear the search"><Icon name="x" color={C.muted} /></Pressable> : null}
+          </View>
+          {canVeg ? <Chip pill icon="leaf" text="Veg only" on={veg} onPress={() => setVeg((v) => !v)} testID="menu-veg" /> : null}
+        </View>
       </View>
       {term ? (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {found.map(groupView)}
-          {!found.length ? <Body style={{ marginTop: 30, textAlign: 'center' }}>Nothing matches “{q}”.</Body> : null}
+          {!found.length ? <Body style={{ marginTop: 30, textAlign: 'center' }}>Nothing matches “{q}”{veg ? ' with Veg only on' : ''}.</Body> : null}
         </ScrollView>
       ) : (
         <>
-          <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 10 }}
+          <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: S.l, gap: S.s, paddingBottom: S.m }}
             onLayout={(e) => { barW.current = e.nativeEvent.layout.width; }}>
             {groups.map((g, i) => (
               <View key={g.id} onLayout={(e) => { const l = e.nativeEvent.layout; chipAt.current[g.id] = { x: l.x, w: l.width }; }}>
-                <Chip text={(g.special ? '✦ ' : '') + g.name} on={at === i} onPress={() => choose(i)} />
+                <Chip pill icon={g.fav ? 'heart' : undefined} text={g.name} on={at === i} onPress={() => choose(i)} />
               </View>
             ))}
           </ScrollView>
@@ -134,28 +146,34 @@ const Item = memo(function Item({ it, g, fav, onFav, onPick, onCake }) {
   const off = it.available === false;
   const prices = (it.prices || []).filter((p) => Number(p.price) > 0);
   return (
-    <View style={[st.item, (off || later) && { opacity: 0.6 }]}>
-      <View style={st.ring}><Photo uri={it.image} style={st.pic} round noel="top" /></View>
-      <Pressable onPress={() => onFav(it.id)} style={st.heart} hitSlop={8} accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={`${fav ? 'Remove from' : 'Add to'} favourites: ${it.name}`}>
-        <Text style={[st.heartText, fav && { color: '#C4434B' }]}>{fav ? '♥' : '♡'}</Text>
-      </Pressable>
-      <View style={{ flex: 1, paddingVertical: 10, paddingRight: 14 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-          <Text style={st.name}>{it.name}</Text>
-          {it.badge ? <Text style={st.badge}>{it.badge}</Text> : null}
+    <View style={st.item}>
+      <View style={[st.ring, (off || later) && { opacity: 0.55 }]}><Photo uri={it.image} style={st.pic} round noel="top" /></View>
+      <View style={{ flex: 1 }}>
+        <View style={{ paddingTop: S.m, paddingRight: 44 }}>
+          <Text style={T.head}>{it.name}</Text>
+          {it.badge ? <View style={{ marginTop: S.xs }}><Tag text={it.badge} /></View> : null}
         </View>
-        {it.desc ? <Text style={st.desc} numberOfLines={2}>{it.desc}</Text> : null}
-        {(it.tags || []).length ? <Text style={st.marks}>{it.tags.map((t) => MARK[t]).filter(Boolean).join(' · ')}</Text> : null}
-        {off ? <Text style={st.off}>Not available today</Text> : later ? <Text style={st.off}>{hoursText(hrs)}</Text> : null}
-        <View style={st.prices}>
-          {prices.map((p) => (
-            <Pressable key={p.label || 'one'} disabled={off} onPress={() => (p.whole ? onCake(it.id) : onPick(it, g.id, p))}
-              style={({ pressed }) => [st.price, p.whole && st.whole, pressed && { opacity: 0.8 }]} accessibilityRole="button"
-              accessibilityLabel={`${p.whole ? 'Pre-order' : 'Add'} ${it.name} ${p.label || ''} ${rs(p.price)}`}>
-              <Text style={[st.priceText, p.whole && { color: '#fff' }]}>{p.label ? `${p.label} ` : ''}{rs(p.price)}{p.whole ? '  🛒' : '  +'}</Text>
-            </Pressable>
-          ))}
+        <View style={{ paddingRight: S.m, paddingBottom: S.m, paddingTop: 2 }}>
+          {it.desc ? <Small numberOfLines={2}>{it.desc}</Small> : null}
+          {(it.tags || []).length ? <Small>{it.tags.map((t) => MARK[t]).filter(Boolean).join(' · ')}</Small> : null}
+          {off ? <Text style={st.off}>{offText(it)}</Text> : later ? <Text style={st.off}>{hoursText(hrs)}</Text> : null}
+          <View style={st.prices}>
+            {prices.map((p) => (
+              <Pressable key={p.label || 'one'} disabled={off} onPress={() => (p.whole ? onCake(it.id) : onPick(it, g.id, p))}
+                style={({ pressed }) => [st.price, prices.length > 1 && st.half, p.whole && st.whole, off && { opacity: 0.45 }, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityState={{ disabled: off }}
+                accessibilityLabel={`${p.whole ? 'Pre-order' : 'Add'} ${it.name} ${p.label || ''} ${rs(p.price)}`}>
+                <View style={{ flexShrink: 1 }}>
+                  {p.label || p.whole ? <Text style={[st.size, p.whole && { color: '#F7EEDB' }]}>{p.whole ? `Pre-order${p.label ? ` ${p.label}` : ''}` : p.label}</Text> : null}
+                  <Text style={[T.price, { lineHeight: 20 }, p.whole && { color: '#fff' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{rs(p.price)}</Text>
+                </View>
+                {off ? null : <Icon name={p.whole ? 'cake' : 'plus'} color={p.whole ? '#fff' : C.goldDark} />}
+              </Pressable>
+            ))}
+          </View>
         </View>
+        <Pressable onPress={() => onFav(it.id)} style={st.heart} accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={`${fav ? 'Remove from' : 'Add to'} favourites: ${it.name}`}>
+          <Icon name={fav ? 'heart-fill' : 'heart'} color={fav ? '#B23B42' : C.muted} />
+        </Pressable>
       </View>
     </View>
   );
@@ -182,9 +200,10 @@ export function ItemSheet({ pick, onClose, onAdded }) {
   };
   return (
     <Sheet open={Boolean(pick)} onClose={onClose} title={it.name}
-      footer={<Button title={`Add to order · ${rs(unit * qty)}`} onPress={add} disabled={!price} />}>
-      <Photo uri={it.image} style={{ width: '100%', height: 190, borderRadius: 20, marginBottom: 12 }} />
-      {it.desc ? <Body style={{ marginBottom: 12 }}>{it.desc}</Body> : null}
+      footer={<Button title={`Add to order · ${rs(unit * qty)}`} onPress={add} disabled={!price || it.available === false} />}>
+      <Photo uri={it.image} style={{ width: '100%', height: 190, borderRadius: R.m, marginBottom: S.m }} />
+      {it.available === false ? <Text style={[st.off, { marginBottom: S.s }]}>{offText(it)}</Text> : null}
+      {it.desc ? <Body style={{ marginBottom: S.m }}>{it.desc}</Body> : null}
       {prices.length > 1 ? (
         <>
           <Text style={st.h}>Size</Text>
@@ -203,32 +222,27 @@ export function ItemSheet({ pick, onClose, onAdded }) {
         </>
       ) : null}
       <Text style={st.h}>How many</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-        <Chip text="−" onPress={() => setQty((n) => Math.max(1, n - 1))} style={{ width: 52 }} />
-        <Text style={{ fontSize: 20, color: C.brown, minWidth: 28, textAlign: 'center' }}>{qty}</Text>
-        <Chip text="+" onPress={() => setQty((n) => Math.min(50, n + 1))} style={{ width: 52 }} />
-      </View>
+      <Stepper n={qty} min={1} onLess={() => setQty((n) => Math.max(1, n - 1))} onMore={() => setQty((n) => Math.min(50, n + 1))} />
     </Sheet>
   );
 }
 
 const st = StyleSheet.create({
-  search: { borderWidth: 1, borderColor: C.line, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, fontSize: 15, color: C.ink, marginTop: 10, marginBottom: 12 },
-  group: { fontFamily: SERIF, color: C.brown, fontSize: 21, marginBottom: 8 },
-  item: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 60, borderWidth: 1, borderColor: C.line, marginBottom: 10, minHeight: 104 },
-  ring: { width: 104, height: 104, borderRadius: 52, padding: 3, backgroundColor: C.gold, marginRight: 12 },
-  pic: { width: 98, height: 98 },
-  name: { color: C.brown, fontSize: 16, fontWeight: '600', flexShrink: 1 },
-  badge: { fontSize: 10, color: C.goldDark, borderWidth: 1, borderColor: C.gold, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, textTransform: 'uppercase', letterSpacing: 0.8 },
-  desc: { color: C.muted, fontSize: 13, marginTop: 2 },
-  marks: { color: C.ok, fontSize: 11, marginTop: 3 },
-  off: { color: C.bad, fontSize: 12, marginTop: 3 },
-  prices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  price: { borderWidth: 1, borderColor: C.gold, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  whole: { backgroundColor: C.gold },
-  priceText: { color: C.goldDark, fontSize: 13, fontWeight: '600' },
-  h: { color: C.muted, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 14, marginBottom: 8 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  heart: { position: 'absolute', left: 74, bottom: 2, width: 30, height: 30, borderRadius: 15, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
-  heartText: { fontSize: 16, color: C.muted, marginTop: -1 },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.s, minHeight: 44, borderWidth: 1, borderColor: '#D9CCB4', backgroundColor: '#fff', borderRadius: R.s, paddingLeft: S.m },
+  searchBox: { flex: 1, minWidth: 0, minHeight: 44, paddingVertical: 0, fontSize: 15, color: C.ink },
+  clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  group: { ...T.section, marginTop: S.s, marginBottom: S.m },
+  item: { flexDirection: 'row', backgroundColor: C.card, borderRadius: R.l, borderWidth: 1, borderColor: C.line, marginBottom: S.m },
+  // The gold ring round the photo is the cafe's own look (the website's menu has it too).
+  ring: { width: 72, height: 72, borderRadius: 36, padding: 2, backgroundColor: C.gold, margin: S.m },
+  pic: { width: 68, height: 68 },
+  heart: { position: 'absolute', top: 0, right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  off: { color: C.bad, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  prices: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s, marginTop: S.s },
+  price: { flexGrow: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: S.xs, borderWidth: 1, borderColor: '#D9C79B', borderRadius: R.s, paddingLeft: 10, paddingRight: S.s, paddingVertical: 5 },
+  half: { flexBasis: '45%' },
+  size: { color: C.muted, fontSize: 12, lineHeight: 16 },
+  whole: { backgroundColor: C.goldDark, borderColor: C.goldDark },
+  h: { ...T.label, marginTop: S.l, marginBottom: S.s },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s },
 });

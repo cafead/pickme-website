@@ -6,11 +6,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Pressable, vibeOn, setVibe } from './press';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { C, SERIF } from './theme';
+import { C, SERIF, S, R, T, NUM } from './theme';
+import { openPage } from './web';
 import { useApp } from './store';
 import * as api from './api';
-import { rs } from './logic';
-import { Title, Body, Small, Button, Chip, Field, Card, Note, Sheet } from './ui';
+import { rs, schoolOn, jobsOn } from './logic';
+import { Title, Body, Small, Button, Chip, Field, Card, Note, Sheet, Icon, Row, Rows } from './ui';
 import { askPermission } from './notify';
 import { bioKind, bioSaved, bioOn, bioOff, bioUse, bioUpdate } from './bio';
 import ReferSheet from './Refer';
@@ -40,7 +41,7 @@ export default function Account({ go, openChat }) {
       if (!t) return;
       api.setTokens({ cust: t });
       const r = await api.getMe(device); // throws when offline
-      if (!r || !r.me) { // the kept sign-in ended (password changed on another phone, or 180 days passed)
+      if (!r || !r.me) { // the kept sign-in ended (password changed on another phone, or a very old one: tokens last 10 years)
         api.setTokens({ cust: '' });
         await bioOff(); setBio({ ...bio, saved: false });
         setErr('Quick sign-in has ended. Please sign in with your password, then switch it on again.');
@@ -50,31 +51,30 @@ export default function Account({ go, openChat }) {
     } catch (e) { setErr(e.message || 'Quick sign-in did not work. Please sign in with your password.'); }
   };
   // Guests: the same rows as an account, in the owner's order, without the ones that need an account.
-  const guestRows = meRows(content, false).map((r) => {
+  const guestRows = withMore(meRows(content, false).map((r) => {
     const t = r.label;
-    if (r.id === 'orders') return <Row key={r.id} icon="🧾" title={t} onPress={() => go('orders')} />;
-    if (r.id === 'points') return cfg && cfg.points ? <Row key={r.id} icon="🎁" title={t} onPress={() => setOpen('gpoints')} /> : null;
-    if (r.id === 'addresses') return <Row key={r.id} icon="📍" title={t} onPress={() => setOpen('addresses')} />;
-    if (r.id === 'help') return <Row key={r.id} icon="💬" title={t} onPress={() => openChat(null)} />;
-    if (r.id === 'faq') return faqOn(content) ? <Row key={r.id} icon="❓" title={t} onPress={() => setOpen('faq')} /> : null;
-    if (r.id === 'settings') return <Row key={r.id} icon="⚙️" title={t} onPress={() => setOpen('settings')} />;
-    if (r.id === 'privacy') return <Row key={r.id} icon="📄" title={t} onPress={() => Linking.openURL(`${api.BASE}/privacy`)} />;
+    if (r.id === 'orders') return <Row key={r.id} icon="receipt-text" title={t} onPress={() => go('orders')} />;
+    if (r.id === 'points') return cfg && cfg.points ? <Row key={r.id} icon="gift" title={t} onPress={() => setOpen('gpoints')} /> : null;
+    if (r.id === 'addresses') return <Row key={r.id} icon="map-pin" title={t} onPress={() => setOpen('addresses')} />;
+    if (r.id === 'help') return <Row key={r.id} icon="message-circle" title={t} onPress={() => openChat(null)} />;
+    if (r.id === 'faq') return faqOn(content) ? <Row key={r.id} icon="circle-question-mark" title={t} onPress={() => setOpen('faq')} /> : null;
+    if (r.id === 'settings') return <Row key={r.id} icon="settings" title={t} onPress={() => setOpen('settings')} />;
+    if (r.id === 'privacy') return <Row key={r.id} icon="file-text" title={t} onPress={() => Linking.openURL(`${api.BASE}/privacy`)} />;
     return null;
-  }).filter(Boolean);
+  }).filter(Boolean), content, go);
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <Title style={{ marginBottom: 12 }}>Me</Title>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: S.l, paddingTop: S.s, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <Title style={{ marginBottom: S.l }}>Me</Title>
       {on && me ? <SignedIn go={go} openChat={openChat} refresh={refreshAccount} bio={bio} setBio={setBio} open={open} setOpen={setOpen} /> : null}
       {on && !me ? (
-        <Card style={{ marginBottom: 14 }}>
-          <Text style={s.h}>Your account</Text>
+        <Card style={{ marginBottom: S.l }}>
           <Body>An account is optional. With one, your orders, addresses and points follow you to every phone and the website.</Body>
-          {bio.saved && bio.kind ? <Button icon={bio.kind === 'Face ID' ? '🙂' : '👆'} title={`Sign in with ${bioName()}`} style={{ marginTop: 12 }} onPress={quick} /> : null}
-          <Button kind={bio.saved ? 'soft' : 'main'} title="Sign in or create an account" style={{ marginTop: 10 }} onPress={() => setOpen('signin')} />
+          {bio.saved && bio.kind ? <Button icon={bio.kind === 'Face ID' ? 'scan-face' : 'fingerprint'} title={`Sign in with ${bioName()}`} style={{ marginTop: 12 }} onPress={quick} /> : null}
+          <Button kind={bio.saved ? 'soft' : 'main'} title="Sign in or create an account" style={{ marginTop: S.l }} onPress={() => setOpen('signin')} />
           {err ? <View style={{ marginTop: 10 }}><Note kind="bad">{err}</Note></View> : null}
         </Card>
       ) : null}
-      {!me ? <View style={s.list}>{guestRows.map((el, i) => (i === guestRows.length - 1 ? React.cloneElement(el, { last: true }) : el))}</View> : null}
+      {!me ? <Rows>{guestRows}</Rows> : null}
       <Sheet open={open === 'signin'} onClose={close} title="Sign in"><SignedOut onDone={close} /></Sheet>
       <Sheet open={open === 'gpoints'} onClose={close} title={(cfg && cfg.loyalty && cfg.loyalty.title) || 'Pick Me points'}><GuestPoints /></Sheet>
       <Sheet open={open === 'addresses' && !me} onClose={close} title="Delivery addresses"><Addresses /></Sheet>
@@ -83,6 +83,18 @@ export default function Account({ go, openChat }) {
       {!me ? <Sheet open={open === 'settings'} onClose={close} title="App settings"><AppSettings onUpdates={() => setOpen('updates')} /></Sheet> : null}
     </ScrollView>
   );
+}
+
+// Rows that are not in the owner's list in admin: Book a table right under the orders (it left the bottom bar for
+// Messages, 29 Dec 2026), and the school and job pages at the end, only while the website shows them to everyone.
+function withMore(rows, content, go) {
+  const at = rows.findIndex((el) => el.key === 'orders') + 1;
+  const book = <Row key="book" icon="calendar-days" title="Book a table" onPress={() => go('book')} />;
+  return [
+    ...rows.slice(0, at), book, ...rows.slice(at),
+    ...(schoolOn(content) ? [<Row key="school" icon="graduation-cap" title={(content.school || {}).title || 'Barista School'} onPress={() => openPage('/school')} />] : []),
+    ...(schoolOn(content) && jobsOn(content) ? [<Row key="jobs" icon="briefcase-business" title={(content.jobs || {}).title || 'Work at Pick Me'} onPress={() => openPage('/school')} />] : []),
+  ];
 }
 
 /* ---------- next build (owner, 5 Dec 2026; built 7 Dec) ---------- */
@@ -147,7 +159,7 @@ function PointsPage({ onAction }) {
     <>
       {p && (p.balance || hist.length) ? (
         <View style={s.ptsTop}>
-          <Text style={[s.big, { fontVariant: ['tabular-nums'] }]} accessibilityLabel={`${p.balance} points`}>{p.balance} <Text style={{ fontSize: 16 }}>points</Text></Text>
+          <Text style={[s.big, NUM]} accessibilityLabel={`${p.balance} points`}>{p.balance} <Text style={{ fontSize: 16 }}>points</Text></Text>
           <Small>Worth {rs(p.balance * (Number(L.rupeesPerPoint) || 1))} off.{p.next && p.balance ? ` ${p.next.amount} of them end on ${fmtDate(p.next.exp)}.` : ''}</Small>
           {!account.canSpend ? <Small style={{ marginTop: 8 }}>Show this screen at the counter once, so staff confirm your phone number. Then you can use points straight away in the app.</Small> : null}
         </View>
@@ -175,7 +187,7 @@ function PointsPage({ onAction }) {
       ) : null}
       <View style={{ marginTop: 16 }}>
         <Text style={s.h}>How points work</Text>
-        {pointsRules(content, cfg).map((r, i) => <View key={i} style={s.rule}><Text style={s.ruleDot}>✦</Text><Body style={{ flex: 1 }}>{r}</Body></View>)}
+        {pointsRules(content, cfg).map((r, i) => <View key={i} style={s.rule}><Body style={s.ruleNo}>{i + 1}.</Body><Body style={{ flex: 1 }}>{r}</Body></View>)}
       </View>
     </>
   );
@@ -192,19 +204,20 @@ function Faq({ onChat }) {
         <Pressable key={q.id || i} onPress={() => setOpenId(openId === (q.id || i) ? '' : (q.id || i))} accessibilityRole="button" accessibilityLabel={q.q} accessibilityHint={openId === (q.id || i) ? 'Hides the answer' : 'Shows the answer'} accessibilityState={{ expanded: openId === (q.id || i) }} style={[s.faq, i === list.length - 1 && { borderBottomWidth: 0 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Text style={[s.rowText, { flex: 1 }]}>{q.q}</Text>
-            <Text style={s.chev}>{openId === (q.id || i) ? '−' : '+'}</Text>
+            <Icon name={openId === (q.id || i) ? 'chevron-up' : 'chevron-down'} color={C.muted} />
           </View>
           {openId === (q.id || i) ? <Body style={{ marginTop: 8 }}>{q.a}</Body> : null}
         </Pressable>
       ))}
       {!list.length ? <View><Text style={s.emptyH}>No questions here yet</Text><Small>Ask us anything in the chat and the cafe answers during opening hours.</Small></View> : null}
-      {onChat ? <Button kind="soft" icon="💬" title="Ask us in the chat" style={{ marginTop: 14 }} onPress={onChat} /> : null}
+      {onChat ? <Button kind="soft" icon="message-circle" title="Ask us in the chat" style={{ marginTop: 14 }} onPress={onChat} /> : null}
     </>
   );
 }
 
 // App settings (owner's list): Christmas look (while the cafe has one on), vibration, offers and news, order updates, check for updates, text size.
 function AppSettings({ onUpdates }) {
+  const web = Platform.OS === 'web';
   const { updates, setUpdates } = useApp();
   const flipUpdates = async (v) => {
     if (v && !(await askPermission())) { Alert.alert('Notifications are off', 'Please allow notifications for Pick Me Cafe in the phone settings first.'); return; }
@@ -217,13 +230,13 @@ function AppSettings({ onUpdates }) {
     Alert.alert('Text size', Platform.OS === 'ios' ? 'The app uses your iPhone\'s text size. Change it in Settings > Display & Brightness > Text Size.' : 'The app uses your phone\'s text size. Change it in the phone\'s Settings > Display > Font size.');
   };
   return (
-    <View style={[s.list, { marginTop: 2 }]}>
+    <View style={s.list}>
       <XmasRow />
       <VibeRow />
       <OffersRow />
-      {Platform.OS !== 'web' ? <Row icon="🔔" title="Order updates" sub="When your order is received, ready or on the way" right={<Switch accessibilityLabel="Order updates" value={updates} onValueChange={flipUpdates} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} /> : null}
-      <Row icon="🔠" title="Text size" sub="Follows your phone's text size" onPress={textSize} />
-      <Row icon="⬇️" title="Check for updates" onPress={onUpdates} last />
+      {!web ? <Row icon="bell" title="Order updates" sub="When your order is received, ready or on the way" right={<Switch accessibilityLabel="Order updates" value={updates} onValueChange={flipUpdates} trackColor={{ true: C.goldDark, false: '#CFC4B2' }} thumbColor="#fff" />} /> : null}
+      <Row icon="a-large-small" title="Text size" sub="Follows your phone's text size" onPress={textSize} />
+      <Row icon="download" title="Check for updates" onPress={onUpdates} last />
     </View>
   );
 }
@@ -253,7 +266,7 @@ function Security({ bio, setBio, onDone }) {
   const back = (
     <>
       <Link title="‹ Back" onPress={() => { setPage(''); setErr(''); }} style={{ marginBottom: 2 }} />
-      <Text style={[s.rowText, { fontSize: 18, fontWeight: '700', marginBottom: 10 }]} accessibilityRole="header">{PAGE[page]}</Text>
+      <Text style={[s.rowText, { fontSize: 18, lineHeight: 24, marginBottom: S.m }]} accessibilityRole="header">{PAGE[page]}</Text>
     </>
   );
   if (page === 'password') return <>{back}<Password onDone={() => setPage('')} /></>;
@@ -263,11 +276,11 @@ function Security({ bio, setBio, onDone }) {
   return (
     <>
       <View style={s.list}>
-        <Row icon="🔒" title={me.hasPassword ? 'Change password' : 'Set a password'} sub={me.hasPassword ? 'Asks for your current password' : 'You signed in with Google or Apple'} onPress={() => setPage('password')} />
-        {cfg && (cfg.email || cfg.sms) ? <Row icon="🔑" title="Forgot password" sub={cfg.sms ? 'Get a code by email or SMS' : 'Get a code by email'} onPress={() => setPage('forgot')} /> : null}
-        {phoneTodo ? <Row icon="📱" title="Confirm my phone number" sub={`${me.phone} · a code by SMS`} onPress={() => setPage('phone')} /> : null}
-        {bio.kind ? <Row icon={Platform.OS === 'ios' ? '🙂' : '👆'} title={bioTitle()} sub={`Sign in with ${bioName()} on this phone`} right={<Switch accessibilityLabel={bioTitle()} value={bio.saved} onValueChange={toggleBio} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} /> : null}
-        <Row icon="🗑" title="Delete account" danger sub="Deletes your login, details and points for good" onPress={remove} last />
+        <Row icon="lock-keyhole" title={me.hasPassword ? 'Change password' : 'Set a password'} sub={me.hasPassword ? 'Asks for your current password' : 'You signed in with Google or Apple'} onPress={() => setPage('password')} />
+        {cfg && (cfg.email || cfg.sms) ? <Row icon="key-round" title="Forgot password" sub={cfg.sms ? 'Get a code by email or SMS' : 'Get a code by email'} onPress={() => setPage('forgot')} /> : null}
+        {phoneTodo ? <Row icon="smartphone" title="Confirm my phone number" sub={`${me.phone} · a code by SMS`} onPress={() => setPage('phone')} /> : null}
+        {bio.kind ? <Row icon={Platform.OS === 'ios' ? 'scan-face' : 'fingerprint'} title={bioTitle()} sub={`Sign in with ${bioName()} on this phone`} right={<Switch accessibilityLabel={bioTitle()} value={bio.saved} onValueChange={toggleBio} trackColor={{ true: C.goldDark, false: '#CFC4B2' }} thumbColor="#fff" />} /> : null}
+        <Row icon="trash-2" title="Delete account" danger sub="Deletes your login, details and points for good" onPress={remove} last />
       </View>
       {err ? <View style={{ marginTop: 10 }}><Note kind="bad">{err}</Note></View> : null}
     </>
@@ -314,21 +327,6 @@ function Link({ title, onPress, style }) {
       <Text style={[s.link, { marginTop: 0 }, style]}>{title}</Text>
     </Pressable>
   );
-}
-
-// One line of the Me menu.
-function Row({ icon, title, sub, onPress, right, danger, last }) {
-  const inner = (
-    <View style={[s.row, last && { borderBottomWidth: 0 }]}>
-      <Text style={s.rowIcon} accessibilityElementsHidden importantForAccessibility="no">{icon}</Text>
-      <View style={{ flex: 1 }}>
-        <Text style={[s.rowText, danger && { color: C.bad }]}>{title}</Text>
-        {sub ? <Small>{sub}</Small> : null}
-      </View>
-      {right !== undefined ? right : <Text style={s.chev}>›</Text>}
-    </View>
-  );
-  return onPress ? <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title}>{inner}</Pressable> : inner;
 }
 
 /* ---------- not signed in ---------- */
@@ -510,7 +508,7 @@ function OtherSignIn({ onDone, setErr }) {
         <AppleAuthentication.AppleAuthenticationButton
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
           buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-          cornerRadius={999}
+          cornerRadius={8}
           style={{ height: 48 }}
           onPress={appleIn}
         />
@@ -529,7 +527,7 @@ function GoogleButton({ ids, onDone, setErr }) {
       if (t) api.googleSignIn(t).then(onDone).catch((e) => setErr(e.message));
     } else if (res.type === 'error') setErr('Google sign-in did not work. Please try again.');
   }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <Button kind="line" icon="G" title="Sign in with Google" disabled={!req} onPress={() => prompt()} />;
+  return <Button kind="line" title="Sign in with Google" disabled={!req} onPress={() => prompt()} />;
 }
 
 /* ---------- signed in: a header card and a short menu; each line opens its own sheet ---------- */
@@ -580,37 +578,36 @@ function SignedIn({ go, openChat, refresh, bio, setBio, open, setOpen }) {
       <Pressable onPress={() => setOpen('details')} style={s.head} accessibilityRole="button" accessibilityLabel={`My details: ${me.name || ''}`}>
         <Pressable onPress={photoMenu} accessibilityRole="button" accessibilityLabel={me.photo ? 'Change profile photo' : 'Add a profile photo'}>
           <View style={s.avatar}>{me.photo ? <Image source={{ uri: api.imageUrl(me.photo) }} style={s.avatarPic} /> : <Text style={s.avatarText}>{initial}</Text>}</View>
-          <View style={s.cam}><Text style={{ fontSize: 12 }}>{photoBusy ? '…' : '📷'}</Text></View>
+          <View style={s.cam}>{photoBusy ? <Text style={{ fontSize: 12 }}>…</Text> : <Icon name="camera" size={14} color={C.goldDark} />}</View>
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={s.headName} numberOfLines={1}>{me.name || me.username || 'My account'}</Text>
-          <Small>{me.phone ? `📞 ${me.phone}` : me.email || 'Add your phone number'}</Small>
-          {cfg && cfg.points && p ? <View style={s.pill}><Text style={s.pillText}>✦ {p.balance} points</Text></View> : null}
+          <Small>{me.phone ? me.phone : me.email || 'Add your phone number'}</Small>
+          {cfg && cfg.points && p ? <Text style={s.points}>{p.balance} points</Text> : null}
         </View>
-        <Text style={s.chev}>›</Text>
+        <Icon name="chevron-right" color={C.muted} />
       </Pressable>
 
-      <View style={s.list}>
+      <Rows>
         {(() => {
           // The rows in the owner's order (admin: "App: order of the Me page"); Sign out stays at the bottom.
-          const list = meRows(content, true).map((r) => {
+          return withMore(meRows(content, true).map((r) => {
             const t = r.label;
-            if (r.id === 'orders') return <Row key={r.id} icon="🧾" title={t} onPress={() => go('orders')} />;
-            if (r.id === 'points') return cfg && cfg.points ? <Row key={r.id} icon="🎁" title={t} sub={p ? `${p.balance} points · ${rs(p.balance * (Number(L.rupeesPerPoint) || 1))} off` : null} onPress={() => setOpen('points')} /> : null;
-            if (r.id === 'addresses') return <Row key={r.id} icon="📍" title={t} onPress={() => setOpen('addresses')} />;
-            if (r.id === 'refer') return refOn ? <Row key={r.id} icon="🤝" title={t} sub={`Friends get ${rs((content && content.referral && content.referral.welcome) || 100)} off, you get points`} onPress={() => setOpen('refer')} /> : null;
-            if (r.id === 'help') return <Row key={r.id} icon="💬" title={t} onPress={() => openChat(null)} />;
-            if (r.id === 'faq') return faqOn(content) ? <Row key={r.id} icon="❓" title={t} onPress={() => setOpen('faq')} /> : null;
-            if (r.id === 'security') return <Row key={r.id} icon="🔒" title={t} sub="Password, quick sign-in, delete account" onPress={() => setOpen('security')} />;
-            if (r.id === 'settings') return <Row key={r.id} icon="⚙️" title={t} onPress={() => setOpen('settings')} />;
-            if (r.id === 'privacy') return <Row key={r.id} icon="📄" title={t} onPress={() => Linking.openURL(`${api.BASE}/privacy`)} />;
+            if (r.id === 'orders') return <Row key={r.id} icon="receipt-text" title={t} onPress={() => go('orders')} />;
+            if (r.id === 'points') return cfg && cfg.points ? <Row key={r.id} icon="gift" title={t} sub={p ? `${p.balance} points · ${rs(p.balance * (Number(L.rupeesPerPoint) || 1))} off` : null} onPress={() => setOpen('points')} /> : null;
+            if (r.id === 'addresses') return <Row key={r.id} icon="map-pin" title={t} onPress={() => setOpen('addresses')} />;
+            if (r.id === 'refer') return refOn ? <Row key={r.id} icon="users-round" title={t} sub={`Friends get ${rs((content && content.referral && content.referral.welcome) || 100)} off, you get points`} onPress={() => setOpen('refer')} /> : null;
+            if (r.id === 'help') return <Row key={r.id} icon="message-circle" title={t} onPress={() => openChat(null)} />;
+            if (r.id === 'faq') return faqOn(content) ? <Row key={r.id} icon="circle-question-mark" title={t} onPress={() => setOpen('faq')} /> : null;
+            if (r.id === 'security') return <Row key={r.id} icon="lock-keyhole" title={t} sub="Password, quick sign-in, delete account" onPress={() => setOpen('security')} />;
+            if (r.id === 'settings') return <Row key={r.id} icon="settings" title={t} onPress={() => setOpen('settings')} />;
+            if (r.id === 'privacy') return <Row key={r.id} icon="file-text" title={t} onPress={() => Linking.openURL(`${api.BASE}/privacy`)} />;
             return null;
-          }).filter(Boolean);
-          return list.map((el, i) => (i === list.length - 1 ? React.cloneElement(el, { last: true }) : el));
+          }).filter(Boolean), content, go);
         })()}
-      </View>
+      </Rows>
       {err ? <View style={{ marginTop: 10 }}><Note kind="bad">{err}</Note></View> : null}
-      <Pressable onPress={out} style={s.logout} accessibilityRole="button"><Text style={{ fontSize: 18 }}>↪</Text><Text style={s.logoutText}>Sign out</Text></Pressable>
+      <Pressable onPress={out} style={s.logout} accessibilityRole="button"><Icon name="log-out" color={C.bad} /><Text style={s.logoutText}>Sign out</Text></Pressable>
 
       <Sheet open={open === 'details'} onClose={close} title="My details"><Details refresh={refresh} /></Sheet>
       <Sheet open={open === 'points'} onClose={close} title={L.title || 'Pick Me points'}><PointsPage onAction={(to) => { if (to === 'menu') { close(); go('menu'); } else setOpen(to); }} /></Sheet>
@@ -726,7 +723,7 @@ function Addresses() {
         <Field label="Or your own name for it" value={edit.label} onChangeText={(v) => setEdit({ ...edit, label: v })} maxLength={40} />
         {pinOn ? (
           <View style={{ marginBottom: 12 }}>
-            <Button kind="soft" icon="📍" title={Number.isFinite(edit.lat) ? 'Pinned on the map · change' : 'Pin it on the map'} onPress={() => setMap(true)} />
+            <Button kind="soft" icon="map-pin" title={Number.isFinite(edit.lat) ? 'Pinned on the map · change' : 'Pin it on the map'} onPress={() => setMap(true)} />
             {Number.isFinite(edit.lat) ? <Link title="Remove the pin" onPress={() => setEdit({ ...edit, lat: undefined, lng: undefined })} /> : <Small style={{ marginTop: 6 }}>The pin takes the rider to your door.</Small>}
           </View>
         ) : null}
@@ -747,15 +744,15 @@ function Addresses() {
       {addresses.map((a, i) => (
         <View key={a.id} style={s.addr}>
           <View style={{ flex: 1 }}>
-            <Text style={s.rowText}>{a.label || `Address ${i + 1}`}{i === 0 ? '  ·  used first' : ''}</Text>
+            <Text style={s.rowText}>{a.label || `Address ${i + 1}`}{i === 0 ? ' · used first' : ''}</Text>
             <Small>{a.text}</Small>
-            {Number.isFinite(a.lat) ? <Small style={{ color: C.goldDark }}>📍 Pinned on the map</Small> : null}
+            {Number.isFinite(a.lat) ? <Small style={{ color: C.goldDark }}>Pinned on the map</Small> : null}
           </View>
-          <Pressable onPress={() => setEdit({ ...a, label: a.label || '' })} style={s.mini} accessibilityLabel="Change this address"><Text style={s.miniText}>Edit</Text></Pressable>
-          <Pressable onPress={() => del(a)} style={s.mini} accessibilityLabel="Delete this address"><Text style={[s.miniText, { color: C.bad }]}>Delete</Text></Pressable>
+          <Pressable onPress={() => setEdit({ ...a, label: a.label || '' })} style={s.mini} accessibilityRole="button" accessibilityLabel={`Edit ${a.label || `address ${i + 1}`}`}><Text style={s.miniText}>Edit</Text></Pressable>
+          <Pressable onPress={() => del(a)} style={s.mini} accessibilityRole="button" accessibilityLabel={`Delete ${a.label || `address ${i + 1}`}`}><Text style={[s.miniText, { color: C.bad }]}>Delete</Text></Pressable>
         </View>
       ))}
-      {addresses.length < 10 ? <Button kind={addresses.length ? 'soft' : 'main'} icon="＋" title="Add an address" onPress={() => setEdit({ id: Math.random().toString(36).slice(2, 10), label: addresses.length ? '' : 'Home', text: '' })} style={{ marginTop: 6 }} /> : null}
+      {addresses.length < 10 ? <Button kind={addresses.length ? 'soft' : 'main'} icon="plus" title="Add an address" onPress={() => setEdit({ id: Math.random().toString(36).slice(2, 10), label: addresses.length ? '' : 'Home', text: '' })} style={{ marginTop: 6 }} /> : null}
       {err ? <View style={{ marginTop: 10 }}><Note kind="bad">{err}</Note></View> : null}
     </>
   );
@@ -778,7 +775,7 @@ function GuestPoints() {
       {err ? <View style={{ marginTop: 10 }}><Note kind="bad">{err}</Note></View> : null}
       <View style={{ marginTop: 16 }}>
         <Text style={s.h}>How points work</Text>
-        {pointsRules(content, cfg).map((x, i) => <View key={i} style={s.rule}><Text style={s.ruleDot}>✦</Text><Body style={{ flex: 1 }}>{x}</Body></View>)}
+        {pointsRules(content, cfg).map((x, i) => <View key={i} style={s.rule}><Body style={s.ruleNo}>{i + 1}.</Body><Body style={{ flex: 1 }}>{x}</Body></View>)}
       </View>
     </View>
   );
@@ -789,7 +786,7 @@ function OffersRow() {
   const { offers, setOffers } = useApp();
   if (Platform.OS === 'web') return null;
   const flip = async (v) => { if (v && !(await askPermission())) { Alert.alert('Notifications are off', 'Please allow notifications for Pick Me Cafe in the phone settings first.'); return; } setOffers(v); };
-  return <Row icon="📣" title="Offers and news" sub="At most 2 a week" right={<Switch accessibilityLabel="Offers and news" value={offers} onValueChange={flip} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} />;
+  return <Row icon="megaphone" title="Offers and news" sub="At most 2 a week" right={<Switch accessibilityLabel="Offers and news" value={offers} onValueChange={flip} trackColor={{ true: C.goldDark, false: '#CFC4B2' }} thumbColor="#fff" />} />;
 }
 
 // The Christmas look for this phone only (14 Dec 2026, owner: customers can turn it off in their own app). Shown while
@@ -798,49 +795,45 @@ function XmasRow() {
   const { content } = useApp();
   const on = useXmasMine();
   if (!xmasLook(content)) return null;
-  return <Row icon="🎄" title="Christmas look" sub="Snow, the garland and Santa's sleigh" right={<Switch accessibilityLabel="Christmas look" testID="xmas-switch" value={on} onValueChange={setXmasMine} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} />;
+  return <Row icon="snowflake" title="Christmas look" sub="Snow, the garland and Santa's sleigh" right={<Switch accessibilityLabel="Christmas look" testID="xmas-switch" value={on} onValueChange={setXmasMine} trackColor={{ true: C.goldDark, false: '#CFC4B2' }} thumbColor="#fff" />} />;
 }
 
 // Vibration on every tap, for the whole app (kept on this phone).
 function VibeRow() {
   const [on, setOn] = useState(vibeOn());
   if (Platform.OS === 'web') return null;
-  return <Row icon="📳" title="Vibration" sub="A short buzz on every tap" right={<Switch accessibilityLabel="Vibration" value={on} onValueChange={(v) => { setOn(v); setVibe(v); }} trackColor={{ true: C.gold, false: '#CFC4B2' }} thumbColor="#fff" />} />;
+  return <Row icon="vibrate" title="Vibration" sub="A short buzz on every tap" right={<Switch accessibilityLabel="Vibration" value={on} onValueChange={(v) => { setOn(v); setVibe(v); }} trackColor={{ true: C.goldDark, false: '#CFC4B2' }} thumbColor="#fff" />} />;
 }
 
 const s = StyleSheet.create({
-  list: { backgroundColor: C.card, borderRadius: 22, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 15, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: C.line },
-  rowIcon: { fontSize: 20, width: 28, textAlign: 'center' },
-  rowText: { color: C.brown, fontSize: 16, fontWeight: '600' },
-  chev: { color: C.muted, fontSize: 26, marginTop: -2 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.card, borderRadius: 22, borderWidth: 1, borderColor: C.line, padding: 16, marginBottom: 14 },
-  avatar: { width: 66, height: 66, borderRadius: 33, backgroundColor: C.goldSoft, borderWidth: 2, borderColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+  list: { backgroundColor: C.card, borderRadius: R.l, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
+  rowText: { color: C.brown, fontSize: 16, lineHeight: 22, fontWeight: '500' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: S.l, backgroundColor: C.card, borderRadius: R.l, borderWidth: 1, borderColor: C.line, padding: S.l, marginBottom: S.l },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: SERIF, fontSize: 28, color: C.goldDark },
-  avatarPic: { width: 62, height: 62, borderRadius: 31 },
-  cam: { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
-  headName: { fontFamily: SERIF, color: C.brown, fontSize: 22 },
-  pill: { alignSelf: 'flex-start', backgroundColor: C.gold, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, marginTop: 8 },
-  pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  logout: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.badSoft, borderRadius: 18, paddingVertical: 16, paddingHorizontal: 18, marginTop: 14 },
-  logoutText: { color: C.bad, fontSize: 16, fontWeight: '700' },
-  addr: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
-  mini: { paddingHorizontal: 10, paddingVertical: 8 },
-  miniText: { color: C.goldDark, fontWeight: '700' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  link: { color: C.goldDark, fontWeight: '600', marginTop: 10 },
-  switch: { flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.06)', borderRadius: 999, padding: 4, marginBottom: 16 },
-  swBtn: { flex: 1, minHeight: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  swOn: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
-  swT: { color: C.muted, fontWeight: '700', fontSize: 15 },
-  h: { color: C.muted, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 8 },
-  big: { fontFamily: SERIF, fontSize: 34, color: C.brown },
-  ptsTop: { backgroundColor: C.goldSoft, borderRadius: 18, borderCurve: 'continuous', padding: 16 },
-  histRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
-  histWhat: { color: C.brown, fontSize: 15, fontWeight: '600' },
-  histN: { fontSize: 16, fontWeight: '800', minWidth: 54, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  emptyH: { color: C.brown, fontSize: 17, fontWeight: '700', marginBottom: 4 },
-  rule: { flexDirection: 'row', gap: 10, marginBottom: 8, alignItems: 'flex-start' },
-  ruleDot: { color: C.gold, fontSize: 14, marginTop: 3 },
-  faq: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line },
+  avatarPic: { width: 64, height: 64, borderRadius: 32 },
+  cam: { position: 'absolute', right: -4, bottom: -4, width: 26, height: 26, borderRadius: 13, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  headName: { fontFamily: SERIF, color: C.brown, fontSize: 22, lineHeight: 28 },
+  points: { color: C.goldDark, fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: S.xs, ...NUM },
+  logout: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: S.l, paddingHorizontal: S.l, marginTop: S.s },
+  logoutText: { color: C.bad, fontSize: 16, lineHeight: 22, fontWeight: '500' },
+  addr: { flexDirection: 'row', alignItems: 'center', gap: S.xs, paddingVertical: S.s, borderBottomWidth: 1, borderBottomColor: C.line },
+  mini: { minWidth: 44, minHeight: 44, paddingHorizontal: S.s, alignItems: 'center', justifyContent: 'center' },
+  miniText: { color: C.goldDark, fontSize: 15, fontWeight: '600' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s },
+  link: { color: C.goldDark, fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: 10 },
+  switch: { flexDirection: 'row', backgroundColor: '#EDE5D8', borderRadius: R.m, padding: 4, marginBottom: S.l },
+  swBtn: { flex: 1, minHeight: 44, borderRadius: R.s, alignItems: 'center', justifyContent: 'center' },
+  swOn: { backgroundColor: '#fff' },
+  swT: { color: C.muted, fontWeight: '600', fontSize: 15 },
+  h: { ...T.label, marginBottom: S.s },
+  big: { fontFamily: SERIF, fontSize: 34, lineHeight: 42, color: C.brown },
+  ptsTop: { backgroundColor: C.goldSoft, borderRadius: R.l, padding: S.l },
+  histRow: { flexDirection: 'row', alignItems: 'center', gap: S.m, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
+  histWhat: { color: C.brown, fontSize: 15, lineHeight: 20, fontWeight: '500' },
+  histN: { fontSize: 15, fontWeight: '600', minWidth: 54, textAlign: 'right', ...NUM },
+  emptyH: { ...T.head, marginBottom: S.xs },
+  rule: { flexDirection: 'row', gap: S.xs, marginBottom: S.s },
+  ruleNo: { width: 20, color: C.muted, ...NUM },
+  faq: { minHeight: 48, justifyContent: 'center', paddingVertical: S.m, borderBottomWidth: 1, borderBottomColor: C.line },
 });

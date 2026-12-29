@@ -2,7 +2,7 @@
 // who referred me, and a code typed after sign-up (until the first order).
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Share, Platform } from 'react-native';
-import { C, SERIF } from './theme';
+import { C, S, R as RAD, T } from './theme';
 import { Small, Button, Field, Note } from './ui';
 import { rs } from './logic';
 import * as api from './api';
@@ -62,10 +62,10 @@ export default function ReferSheet() {
 }
 
 const s = StyleSheet.create({
-  code: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 14, padding: 10, paddingLeft: 18, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.gold, backgroundColor: C.card },
+  code: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: S.l, padding: S.s, paddingLeft: S.l, borderRadius: RAD.l, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
   codeText: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 24, fontWeight: '700', letterSpacing: 3, color: C.brown },
-  left: { fontFamily: SERIF, fontSize: 17, color: C.brown, marginTop: 12 },
-  h: { color: C.muted, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 22, marginBottom: 8 },
+  left: { ...T.body, marginTop: S.m },
+  h: { ...T.label, marginTop: S.xl, marginBottom: S.s },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
   name: { color: C.brown, fontWeight: '600', flexShrink: 1 },
   date: { color: C.muted, fontWeight: '400', fontSize: 13 },

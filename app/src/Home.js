@@ -2,20 +2,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, Image, Linking, RefreshControl, StyleSheet } from 'react-native';
 import { useFrame } from './frame';
 import { Pressable } from './press';
-import { C, SERIF, shadow } from './theme';
+import { C, SERIF, S, R, T, NUM } from './theme';
 import { useApp } from './store';
-import { eventSlides, openState, menuGroups, extrasFor, rs } from './logic';
-import { Photo, Button, Script, Title, Body, Small, Sheet, Note } from './ui';
+import { eventSlides, openState, menuGroups, extrasFor, heroGreet, offText, schoolOn, jobsOn, rs } from './logic';
+import { Photo, Button, Body, Small, Sheet, Note, Icon, Row, Rows, Tag } from './ui';
+import { openPage } from './web';
+import { wheelName, xmasLook } from './Xmas';
 import { CafeSpinSheet, useWheel, wheelDiscountOn } from './Spin';
 
 const LOGO = require('../assets/logo.png');
 
-export default function Home({ go, openEvent, orderUsual }) {
+const Section = ({ children }) => <Text style={st_.section} accessibilityRole="header">{children}</Text>;
+
+export default function Home({ go, openEvent, orderUsual, pickRef }) {
   const { content: c, refresh } = useApp();
   const [busy, setBusy] = useState(false);
   const st = openState(c);
   const b = c.brand || {};
   const h = c.hero || {};
+  const greet = heroGreet(c);
   const reload = async () => { setBusy(true); await refresh(); setBusy(false); };
 
   return (
@@ -26,26 +31,31 @@ export default function Home({ go, openEvent, orderUsual }) {
           <Text style={st_.brand}>PICK ME CAFE</Text>
           <Text style={st_.tag}>{b.tagline || 'Coffee • Cakes • Icecream'}</Text>
         </View>
-        <View style={[st_.open, { backgroundColor: st.open ? C.okSoft : C.badSoft }]}>
-          <Text style={{ color: st.open ? C.ok : C.bad, fontSize: 12, fontWeight: '600' }}>{st.open ? 'Open now' : 'Closed'}</Text>
-        </View>
+        <Tag text={st.open ? 'Open now' : 'Closed'} color={st.open ? C.ok : C.bad} soft={st.open ? C.okSoft : C.badSoft} />
       </View>
 
       {st.notice ? <View style={{ paddingHorizontal: 16 }}><Note kind="bad">{st.notice}{st.text ? `\n${st.text}` : ''}</Note></View> : null}
 
       <View style={st_.hero}>
         <Photo uri={h.image} style={StyleSheet.absoluteFill} />
-        <View style={{ padding: 20 }}>
-          <Text style={st_.heroScript}>{h.script || 'Welcome to'}</Text>
-          <Text style={st_.heroTitle}>{h.title || 'Pick Me Cafe'}</Text>
-          {h.tagline ? <Text style={st_.heroLine}>{h.tagline}</Text> : null}
+        {/* The New Year greeting takes the top of the photo while it is on; the cafe's name steps back to one line. */}
+        {greet ? (
+          <View style={st_.greet} accessible accessibilityLabel={`${greet.line || ''} ${greet.big || ''}`.trim()} testID="hero-greet">
+            {greet.line ? <Text style={st_.greetLine}>{greet.line}</Text> : null}
+            {greet.big ? <Text style={st_.greetBig} numberOfLines={1} adjustsFontSizeToFit>{greet.big}</Text> : null}
+          </View>
+        ) : null}
+        <View style={{ padding: S.l }}>
+          {!greet ? <Text style={st_.heroScript}>{h.script || 'Welcome to'}</Text> : null}
+          <Text style={[st_.heroTitle, greet && { fontSize: 20, lineHeight: 26 }]}>{h.title || 'Pick Me Cafe'}</Text>
+          {h.tagline && !greet ? <Text style={st_.heroLine}>{h.tagline}</Text> : null}
         </View>
       </View>
 
       <View style={st_.actions}>
-        <Action icon="☕" text="Menu" onPress={() => go('menu')} />
-        <Action icon="🎂" text="Order a cake" onPress={() => go('cake')} />
-        <Action icon="🪑" text="Book a table" onPress={() => go('book')} />
+        <Action icon="coffee" text="See the menu" onPress={() => go('menu')} />
+        <Action icon="cake" text="Order a cake" onPress={() => go('cake')} />
+        <Action icon="calendar-days" text="Book a table" onPress={() => go('book')} last />
       </View>
 
       <CafeSpin go={go} />
@@ -54,38 +64,34 @@ export default function Home({ go, openEvent, orderUsual }) {
 
       <Events go={go} openEvent={openEvent} />
 
-      <Favourites go={go} />
+      <Favourites go={go} pickRef={pickRef} />
 
-      <View style={{ paddingHorizontal: 16, marginTop: 26 }}>
-        <Script>Visit us</Script>
-        <Title style={{ marginBottom: 10 }}>Pick Me Cafe</Title>
+      <School />
+
+      <View style={st_.block}>
+        <Section>Visit us</Section>
         <Body>{b.address}</Body>
-        <Small style={{ marginTop: 4 }}>{b.hoursText}</Small>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-          <Button kind="soft" title="Call" icon="📞" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${b.phone}`)} />
-          <Button kind="soft" title="WhatsApp" icon="💬" style={{ flex: 1 }} onPress={() => Linking.openURL(`https://wa.me/${b.whatsapp || ''}`)} />
+        <Small style={{ marginTop: S.xs }}>{b.hoursText}</Small>
+        <View style={{ flexDirection: 'row', gap: S.s, marginTop: S.l }}>
+          <Button kind="soft" title="Call" icon="phone" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${b.phone}`)} />
+          <Button kind="soft" title="WhatsApp" icon="message-circle" style={{ flex: 1 }} onPress={() => Linking.openURL(`https://wa.me/${b.whatsapp || ''}`)} />
         </View>
-        {(c.visit || {}).mapLink ? <Button kind="line" title="Open in Google Maps" style={{ marginTop: 10 }} onPress={() => Linking.openURL(c.visit.mapLink)} /> : null}
+        {(c.visit || {}).mapLink ? <Button kind="line" title="Open in Google Maps" icon="map-pin" style={{ marginTop: S.s }} onPress={() => Linking.openURL(c.visit.mapLink)} /> : null}
       </View>
     </ScrollView>
   );
 }
 
-// Santa's wheel at the cafe (15 Dec 2026, rules "discount"): spin before paying and show the screen at the counter.
+// The wheel at the cafe (15 Dec 2026, rules "discount"): spin before paying and show the screen at the counter.
 function CafeSpin({ go }) {
-  const { device } = useApp();
+  const { device, content } = useApp();
   const [open, setOpen] = useState(false);
-  const [w] = useWheel(device, open);
+  const [w] = useWheel(device, open, true); // `true`: when the wheel was off a short while ago, the server is not asked again
   if (!wheelDiscountOn(w)) return null;
   return (
-    <View style={{ paddingHorizontal: 16 }}>
-      <Pressable onPress={() => setOpen(true)} testID="cafe-spin-open" accessibilityRole="button" accessibilityLabel="Spin at the cafe" style={({ pressed }) => [st_.spin, shadow, pressed && { opacity: 0.85 }]}>
-        <Text style={{ fontSize: 30 }}>🎡</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={st_.spinT}>Spin at the cafe</Text>
-          <Text style={st_.spinS}>Santa's magical wheel: every spin wins a discount on your bill. Spin before you pay.</Text>
-        </View>
-      </Pressable>
+    <View>
+      <Offer icon="ferris-wheel" title="Spin at the cafe" text={`${wheelName(content)}: every spin wins a discount.`}
+        onPress={() => setOpen(true)} testID="cafe-spin-open" label="Spin at the cafe" festive={Boolean(xmasLook(content))} />
       <CafeSpinSheet open={open} onClose={() => setOpen(false)} go={go} />
     </View>
   );
@@ -126,23 +132,48 @@ function Usual({ orderUsual }) {
   const total = u.lines.reduce((s, l) => s + l.price * l.qty, 0);
   const text = u.lines.map((l) => `${l.qty > 1 ? `${l.qty} × ` : ''}${l.name}${l.label ? ` (${l.label})` : ''}`).join(', ');
   return (
-    <Pressable onPress={() => orderUsual(u.lines)} style={({ pressed }) => [st_.usual, shadow, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`Order my usual: ${text}, ${rs(total)}`}>
-      <Text style={{ fontSize: 26 }}>↻</Text>
+    <Offer icon="rotate-ccw" title="Order my usual" text={text} price={rs(total)} onPress={() => orderUsual(u.lines)} label={`Order my usual: ${text}, ${rs(total)}`} />
+  );
+}
+
+// One thing to do now: an icon, what it is, and the price or an arrow.
+function Offer({ icon, title, text, price, onPress, label, testID, festive }) {
+  return (
+    <Pressable onPress={onPress} testID={testID} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [st_.offer, festive && { borderColor: C.gold }, pressed && { backgroundColor: C.goldSoft }]}>
+      <Icon name={icon} color={festive ? '#7E1219' : C.goldDark} />
       <View style={{ flex: 1 }}>
-        <Text style={st_.usualT}>Order my usual</Text>
-        <Text style={st_.usualS} numberOfLines={2}>{text}</Text>
+        <Text style={T.head}>{title}</Text>
+        <Small numberOfLines={2}>{text}</Small>
       </View>
-      <Text style={st_.usualP}>{rs(total)}</Text>
+      {price ? <Text style={T.price}>{price}</Text> : <Icon name="chevron-right" color={C.muted} />}
     </Pressable>
   );
 }
 
-const Action = ({ icon, text, onPress }) => (
-  <Pressable onPress={onPress} style={({ pressed }) => [st_.action, pressed && { opacity: 0.8 }]} accessibilityRole="button">
-    <Text style={{ fontSize: 24 }}>{icon}</Text>
-    <Text style={st_.actionText}>{text}</Text>
+// The three ways to start: one strip, split by hairlines (not three boxes).
+const Action = ({ icon, text, onPress, last }) => (
+  <Pressable onPress={onPress} style={({ pressed }) => [st_.action, last && { borderRightWidth: 0 }, pressed && { backgroundColor: C.goldSoft }]} accessibilityRole="button" accessibilityLabel={text}>
+    <Icon name={icon} color={C.goldDark} />
+    <Text style={st_.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{text}</Text>
   </Pressable>
 );
+
+// Barista School and Work at Pick Me: the website's own pages, opened inside the app. The job form is on the school page.
+function School() {
+  const { content: c } = useApp();
+  if (!schoolOn(c)) return null;
+  const k = c.school || {};
+  const j = c.jobs || {};
+  return (
+    <View style={st_.block}>
+      <Section>Learn and work with us</Section>
+      <Rows>
+        <Row icon="graduation-cap" title={k.title || 'Barista School'} sub="Barista, mocktail and waiter classes, with a certificate" onPress={() => openPage('/school')} testID="home-school" />
+        {jobsOn(c) ? <Row icon="briefcase-business" title={j.title || 'Work at Pick Me'} sub={j.hiring === false ? 'Leave your name for later' : 'Tell us about yourself'} onPress={() => openPage('/school')} testID="home-jobs" /> : null}
+      </Rows>
+    </View>
+  );
+}
 
 // "Happening at Pick Me": every photo of every event that is on, one slide each.
 // It moves on its own; a finger held on it pauses it; a quick tap opens the event.
@@ -171,11 +202,8 @@ function Events({ openEvent }) {
 
   if (!slides.length || (c.sections || []).some((x) => x.id === 'events' && x.show === false)) return null;
   return (
-    <View style={{ marginTop: 26 }}>
-      <View style={{ paddingHorizontal: 16 }}>
-        <Script>{(c.events || {}).script || 'What is on'}</Script>
-        <Title style={{ marginBottom: 12 }}>{(c.events || {}).title || 'Happening at Pick Me'}</Title>
-      </View>
+    <View style={{ marginTop: S.xxl }}>
+      <View style={{ paddingHorizontal: S.l }}><Section>{(c.events || {}).title || 'Happening at Pick Me'}</Section></View>
       <ScrollView
         ref={ref}
         horizontal
@@ -191,13 +219,10 @@ function Events({ openEvent }) {
           <Pressable key={sl.key} onPress={() => openEvent(sl.e)} style={[st_.slide, { width: w }]} accessibilityRole="button" accessibilityLabel={sl.heading}>
             <Photo uri={sl.image} style={st_.slidePic} noel />
             <View style={st_.slideText}>
-              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }}>
-                {sl.e.tag ? <Text style={st_.pill}>{sl.e.tag}</Text> : null}
-                <Text style={[st_.pill, { backgroundColor: C.goldSoft, color: C.brown }]}>{sl.left} day{sl.left === 1 ? '' : 's'} left</Text>
-              </View>
+              <Small>{sl.e.tag ? `${sl.e.tag} · ` : ''}{sl.left} day{sl.left === 1 ? '' : 's'} left</Small>
               <Text style={st_.slideHead}>{sl.heading}</Text>
               {sl.text ? <Text style={[st_.slideBody]} numberOfLines={3}>{sl.text}</Text> : null}
-              <Text style={st_.slideLink}>{sl.e.button || 'See the specials'} →</Text>
+              <View style={st_.slideLink}><Text style={st_.slideLinkText}>{sl.e.button || 'See the specials'}</Text><Icon name="arrow-right" color={C.goldDark} /></View>
             </View>
           </Pressable>
         ))}
@@ -212,7 +237,7 @@ function Events({ openEvent }) {
 }
 
 // A few dishes to start with: the house favourites on the website, or the first items of the menu.
-function Favourites({ go }) {
+function Favourites({ go, pickRef }) {
   const { content: c } = useApp();
   const groups = menuGroups(c).filter((g) => !g.special);
   const picks = [];
@@ -223,17 +248,14 @@ function Favourites({ go }) {
   }
   if (!picks.length) return null;
   return (
-    <View style={{ marginTop: 26 }}>
-      <View style={{ paddingHorizontal: 16 }}>
-        <Script>From our menu</Script>
-        <Title style={{ marginBottom: 12 }}>Guest favourites</Title>
-      </View>
+    <View style={{ marginTop: S.xxl }}>
+      <View style={{ paddingHorizontal: S.l }}><Section>Guest favourites</Section></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
         {picks.map((it) => {
           const p = (it.prices || []).find((x) => Number(x.price) > 0);
           return (
-            <Pressable key={it.id} onPress={() => go('menu')} style={st_.fav} accessibilityRole="button">
-              <Photo uri={it.image} style={st_.favPic} round />
+            <Pressable key={it.id} onPress={() => { if (!(pickRef && pickRef.current && pickRef.current(it.id))) go('menu'); }} style={({ pressed }) => [st_.fav, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`${it.name}${p ? `, ${rs(p.price)}` : ''}`}>
+              <Photo uri={it.image} style={st_.favPic} />
               <Text style={st_.favName} numberOfLines={2}>{it.name}</Text>
               {p ? <Text style={st_.favPrice}>{rs(p.price)}</Text> : null}
             </Pressable>
@@ -252,15 +274,15 @@ export function EventSheet({ event, onClose, onAdd }) {
   const photos = (event.photos || []).filter((p) => p && p.image);
   return (
     <Sheet open={Boolean(event)} onClose={onClose} title={event.title}>
-      {event.tag ? <Text style={[st_.pill, { alignSelf: 'flex-start', marginBottom: 10 }]}>{event.tag}</Text> : null}
+      {event.tag ? <View style={{ marginBottom: S.s }}><Tag text={event.tag} /></View> : null}
       {event.text ? <Body style={{ marginBottom: 12 }}>{event.text}</Body> : null}
       {event.message ? <Note>{event.message}</Note> : null}
       {photos.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 10, paddingBottom: 6, paddingHorizontal: 20 }}>
           {photos.map((p, n) => (
             <View key={n} style={{ width: 230 }}>
-              <Photo uri={p.image} style={{ width: 230, height: 160, borderRadius: 16 }} />
-              {p.caption ? <Text style={[st_.favName, { textAlign: 'left', marginTop: 6 }]}>{p.caption}</Text> : null}
+              <Photo uri={p.image} style={{ width: 230, height: 160, borderRadius: R.m }} />
+              {p.caption ? <Text style={[T.head, { marginTop: S.s }]}>{p.caption}</Text> : null}
               {p.text ? <Small>{p.text}</Small> : null}
             </View>
           ))}
@@ -268,18 +290,20 @@ export function EventSheet({ event, onClose, onAdd }) {
       ) : null}
       {items.length ? (
         <View style={{ marginTop: 16 }}>
-          <Script>{event.menuTitle || 'Specials'}</Script>
+          <Section>{event.menuTitle || 'Specials'}</Section>
           {items.map((it) => (
             <View key={it.id} style={st_.evItem}>
               <Photo uri={it.image} style={{ width: 56, height: 56 }} round />
               <View style={{ flex: 1, marginHorizontal: 12 }}>
-                <Text style={st_.favName2}>{it.name}</Text>
+                <Text style={T.head}>{it.name}</Text>
                 {it.desc ? <Small>{it.desc}</Small> : null}
+                {it.available === false ? <Small style={{ color: C.bad }}>{offText(it)}</Small> : null}
               </View>
               <View style={{ gap: 6 }}>
                 {(it.prices || []).filter((p) => Number(p.price) > 0).map((p) => (
-                  <Pressable key={p.label} disabled={it.available === false} onPress={() => onAdd(it, 'event-' + event.id, p)} style={[st_.priceBtn, it.available === false && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel={`Add ${it.name} ${p.label || ''}`}>
-                    <Text style={st_.priceText}>{p.label ? `${p.label} · ` : ''}{rs(p.price)}  +</Text>
+                  <Pressable key={p.label} disabled={it.available === false} onPress={() => onAdd(it, 'event-' + event.id, p)} style={[st_.priceBtn, it.available === false && { opacity: 0.4 }]} accessibilityRole="button" accessibilityState={{ disabled: it.available === false }} accessibilityLabel={`Add ${it.name} ${p.label || ''} ${rs(p.price)}`}>
+                    <Text style={st_.priceText}>{p.label ? `${p.label}  ` : ''}{rs(p.price)}</Text>
+                    {it.available === false ? null : <Icon name="plus" color="#fff" />}
                   </Pressable>
                 ))}
               </View>
@@ -292,43 +316,41 @@ export function EventSheet({ event, onClose, onAdd }) {
   );
 }
 
+const glyphShade = { textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10 }; // no shade on the photo itself (owner, 29 Nov 2026)
 const st_ = StyleSheet.create({
-  spin: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, backgroundColor: '#7E1219', borderWidth: 2, borderColor: '#C9A24A' },
-  spinT: { color: '#FFE9A8', fontSize: 18, fontWeight: '800' },
-  spinS: { color: '#F3E3B5', fontSize: 13, lineHeight: 18, marginTop: 2 },
-  usual: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 14, padding: 14, borderRadius: 22, backgroundColor: C.brown },
-  usualT: { color: '#fff', fontFamily: SERIF, fontSize: 18 },
-  usualS: { color: '#EADFCB', fontSize: 13, marginTop: 2 },
-  usualP: { color: C.gold, fontWeight: '700', fontSize: 15 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14 },
-  logo: { width: 48, height: 48, resizeMode: 'contain' },
-  brand: { fontFamily: SERIF, fontSize: 22, letterSpacing: 3, color: C.brown },
-  tag: { fontFamily: SERIF, fontStyle: 'italic', color: C.gold, fontSize: 14 },
-  open: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  hero: { marginHorizontal: 16, height: 230, borderRadius: 26, overflow: 'hidden', justifyContent: 'flex-end', ...shadow, backgroundColor: C.goldSoft },
-  // A light shade on the photo and a darker band behind the words, so they read on any photo.
-  heroScript: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10, fontFamily: SERIF, fontStyle: 'italic', color: '#F3E6C6', fontSize: 18 },
-  heroTitle: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10, fontFamily: SERIF, color: '#fff', fontSize: 34, letterSpacing: 1 },
-  heroLine: { textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10, color: '#F7EEDB', fontSize: 15, marginTop: 4 },
-  actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 16 },
-  action: { flex: 1, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.line, alignItems: 'center', paddingVertical: 16, gap: 6 },
-  actionText: { color: C.brown, fontSize: 14, fontWeight: '600' },
-  slide: { backgroundColor: C.card, borderRadius: 24, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
-  slidePic: { width: '100%', height: 210 },
-  slideText: { padding: 16 },
-  pill: { backgroundColor: C.gold, color: '#fff', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
-  slideHead: { fontFamily: SERIF, color: C.brown, fontSize: 22 },
-  slideBody: { color: C.ink, fontSize: 14, lineHeight: 20, marginTop: 4 },
-  slideLink: { color: C.goldDark, fontWeight: '700', marginTop: 10 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#DCCFB6' },
-  dotOn: { backgroundColor: C.gold, width: 20 },
-  fav: { width: 132, backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.line, alignItems: 'center', padding: 12 },
-  favPic: { width: 92, height: 92, borderWidth: 3, borderColor: C.goldSoft },
-  favName: { color: C.brown, fontSize: 14, fontWeight: '600', textAlign: 'center', marginTop: 8 },
-  favName2: { color: C.brown, fontSize: 15, fontWeight: '600' },
-  favPrice: { color: C.goldDark, fontSize: 13, marginTop: 2 },
-  evItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
-  priceBtn: { backgroundColor: C.gold, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  priceText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  section: { ...T.section, marginBottom: S.m },
+  block: { paddingHorizontal: S.l, marginTop: S.xxl },
+  head: { flexDirection: 'row', alignItems: 'center', gap: S.m, paddingHorizontal: S.l, paddingTop: S.s, paddingBottom: S.m },
+  logo: { width: 44, height: 44, resizeMode: 'contain' },
+  brand: { fontFamily: SERIF, fontSize: 20, lineHeight: 25, letterSpacing: 2, color: C.brown },
+  tag: T.small,
+  hero: { marginHorizontal: S.l, height: 224, borderRadius: R.l, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: C.goldSoft },
+  heroScript: { ...glyphShade, fontFamily: SERIF, fontStyle: 'italic', color: '#F3E6C6', fontSize: 17, lineHeight: 23 },
+  heroTitle: { ...glyphShade, fontFamily: SERIF, color: '#fff', fontSize: 32, lineHeight: 39 },
+  heroLine: { ...glyphShade, color: '#F7EEDB', fontSize: 15, lineHeight: 21, marginTop: S.xs },
+  greet: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: S.l, paddingHorizontal: S.l },
+  greetLine: { ...glyphShade, fontFamily: SERIF, fontStyle: 'italic', color: '#F3E6C6', fontSize: 24, lineHeight: 31, textAlign: 'center' },
+  greetBig: { ...glyphShade, fontFamily: SERIF, color: '#fff', fontSize: 64, lineHeight: 72, letterSpacing: 2, textAlign: 'center' },
+  actions: { flexDirection: 'row', marginHorizontal: S.l, marginTop: S.m, backgroundColor: C.card, borderRadius: R.l, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
+  action: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 76, paddingHorizontal: S.xs, gap: S.s, borderRightWidth: 1, borderRightColor: C.line },
+  actionText: { color: C.brown, fontSize: 14, lineHeight: 19, fontWeight: '500' },
+  offer: { flexDirection: 'row', alignItems: 'center', gap: S.l, marginHorizontal: S.l, marginTop: S.m, minHeight: 72, paddingVertical: S.m, paddingHorizontal: S.l, borderRadius: R.l, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  slide: { backgroundColor: C.card, borderRadius: R.l, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
+  slidePic: { width: '100%', height: 200 },
+  slideText: { padding: S.l },
+  slideHead: { fontFamily: SERIF, color: C.brown, fontSize: 20, lineHeight: 26, marginTop: 2 },
+  slideBody: { ...T.body, marginTop: S.xs },
+  slideLink: { flexDirection: 'row', alignItems: 'center', gap: S.s, marginTop: S.m },
+  slideLinkText: { color: C.goldDark, fontWeight: '600', fontSize: 15 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: S.m },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D3C5A8' },
+  dotOn: { backgroundColor: C.goldDark, width: 18 },
+  // Two lines are kept for every name, so the prices stand on one line across the row.
+  fav: { width: 140 },
+  favPic: { width: 140, height: 140, borderRadius: R.m },
+  favName: { color: C.brown, fontSize: 15, lineHeight: 20, height: 40, fontWeight: '500', marginTop: S.s },
+  favPrice: { ...T.price, color: C.muted, fontWeight: '400', marginTop: 2 },
+  evItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: S.m, borderBottomWidth: 1, borderBottomColor: C.line },
+  priceBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: S.s, backgroundColor: C.goldDark, borderRadius: R.s, paddingHorizontal: S.m },
+  priceText: { color: '#fff', fontSize: 14, fontWeight: '600', ...NUM },
 });

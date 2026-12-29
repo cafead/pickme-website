@@ -198,6 +198,6 @@ export function UpdatePrompt() {
 
 const s = StyleSheet.create({
   t: { color: C.brown, fontWeight: '600', marginBottom: 8 },
-  track: { height: 10, borderRadius: 5, backgroundColor: C.line, overflow: 'hidden' },
-  fill: { height: 10, borderRadius: 5, backgroundColor: C.gold },
+  track: { height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: C.goldDark },
 });

@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import { C } from './theme';
+import { View, Text, StyleSheet } from 'react-native';
+import { S, R, T } from './theme';
 import { useApp } from './store';
 import { placeBooking } from './api';
 import { askPermission } from './notify';
-import { Script, Title, Body, Button, Chip, Field, DatePick, TimePick, Note, Small, Photo } from './ui';
+import { Body, Button, Chip, Field, DatePick, TimePick, Note, Small, Photo, Sheet, Stepper } from './ui';
 
-export default function Book({ openOrder }) {
+// Book a table: a sheet (29 Dec 2026; it was a tab), opened from Home, Orders and Me.
+export default function BookSheet({ open, onClose, openOrder }) {
+  const { content: c } = useApp();
+  return <Sheet open={open} onClose={onClose} title={((c && c.booking) || {}).title || 'Book a table'}>{open ? <Book openOrder={openOrder} /> : null}</Sheet>;
+}
+
+function Book({ openOrder }) {
   const { content: c, profile, setProfile, addOrder } = useApp();
   const k = c.booking || {};
   const max = Number(k.maxPeople) || 30;
@@ -40,11 +46,9 @@ export default function Book({ openOrder }) {
   };
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <Script>{k.script || 'Save your seat'}</Script>
-      <Title>{k.title || 'Book a table'}</Title>
-      {k.text ? <Body style={{ marginTop: 6, marginBottom: 12 }}>{k.text}</Body> : null}
-      {k.image ? <Photo uri={k.image} style={{ width: '100%', height: 160, borderRadius: 20, marginBottom: 6 }} /> : null}
+    <View>
+      {k.text ? <Body style={{ marginBottom: S.m }}>{k.text}</Body> : null}
+      {k.image ? <Photo uri={k.image} style={{ width: '100%', height: 150, borderRadius: R.m }} /> : null}
 
       <Text style={st.h}>Day</Text>
       <DatePick value={day && day.ad} onChange={(d) => { setDay(d); setTime(''); }} days={30} />
@@ -54,11 +58,7 @@ export default function Book({ openOrder }) {
       <TimePick content={c} date={day && day.ad} lead={0} value={time} onChange={setTime} />
 
       <Text style={st.h}>People</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-        <Chip text="−" onPress={() => setPeople((n) => Math.max(1, n - 1))} style={{ width: 52 }} />
-        <Text style={{ fontSize: 20, color: C.brown, minWidth: 28, textAlign: 'center' }}>{people}</Text>
-        <Chip text="+" onPress={() => setPeople((n) => Math.min(max, n + 1))} style={{ width: 52 }} />
-      </View>
+      <Stepper n={people} min={1} less="One less person" more="One more person" onLess={() => setPeople((n) => Math.max(1, n - 1))} onMore={() => setPeople((n) => Math.min(max, n + 1))} />
 
       {seats.length ? (
         <>
@@ -67,18 +67,18 @@ export default function Book({ openOrder }) {
         </>
       ) : null}
 
-      <View style={{ marginTop: 18 }}>
+      <View style={{ marginTop: S.xl }}>
         <Field label="Your name" value={name} onChangeText={setName} placeholder="Optional" maxLength={80} />
         <Field label="Phone" value={phone} onChangeText={setPhone} placeholder="98XXXXXXXX" keyboardType="phone-pad" maxLength={20} />
         <Field label="Anything we should know" value={remarks} onChangeText={setRemarks} placeholder="Birthday, decoration, a quiet corner…" multiline maxLength={600} />
       </View>
       {err ? <Note kind="bad">{err}</Note> : null}
       <Button title={busy ? 'Sending…' : (k.button || 'Request booking')} onPress={send} disabled={busy} />
-    </ScrollView>
+    </View>
   );
 }
 
 const st = StyleSheet.create({
-  h: { color: C.muted, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 18, marginBottom: 8 },
+  h: { ...T.label, marginTop: S.xl, marginBottom: S.s },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

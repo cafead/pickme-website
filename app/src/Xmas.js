@@ -36,6 +36,8 @@ function nepalDay() {
 }
 
 // The look the cafe shows now, or null (the customer's own switch is not counted here).
+// The wheel's name: Santa's only while the cafe's Christmas look is on (29 Dec 2026).
+export const wheelName = (content) => (xmasLook(content) ? "Santa's magical wheel" : 'Pick Me wheel');
 export function xmasLook(content) {
   // the web preview (/app-preview, for trying the app in a browser) takes ?xmas=<look> or ?xmas=off, like the website
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {

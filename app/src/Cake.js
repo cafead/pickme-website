@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { Pressable } from './press';
-import { C, SERIF, shadow } from './theme';
+import { C, S, R, T } from './theme';
 import { useApp } from './store';
 import { wholeCakes, cakeOptions, cakeAddons, cakePhoto, pounds, rs } from './logic';
-import { Photo, Script, Title, Body, Small, Button, Chip, Field, Note } from './ui';
+import { Photo, Title, Body, Small, Button, Chip, Note, Rows, Stepper } from './ui';
 
 // Pick a cake, a size and choices, then go to checkout (date, time and the name on the cake are asked there).
 export default function Cake({ preselect, startCheckout }) {
@@ -32,22 +32,21 @@ export default function Cake({ preselect, startCheckout }) {
   const notice = Math.max(Number(k.noticeHours) || 0, ...choices.filter((o) => opts.includes(o.id)).map((o) => Number(o.notice) || 0));
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 150 }}>
-      <Script>{k.script || 'For your celebration'}</Script>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 150 }}>
       <Title>{k.title || 'Order a cake'}</Title>
       {k.text ? <Body style={{ marginTop: 6 }}>{k.text}</Body> : null}
 
-      <View style={[st.big, shadow]}>
+      <View style={st.big}>
         <Photo uri={cakePhoto(c, cake.item)} style={{ width: '100%', height: 230 }} noel />
         {/* The cake's name is on the chooser below (owner, 29 Nov 2026); only its description stays here. */}
-        {cake.item.desc ? <View style={{ padding: 14 }}><Small>{cake.item.desc}</Small></View> : null}
+        {cake.item.desc ? <View style={{ padding: S.l }}><Small>{cake.item.desc}</Small></View> : null}
       </View>
 
       <Text style={st.h}>Choose the cake</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
         {cakes.map((x) => (
           <Pressable key={x.item.id} onPress={() => setId(x.item.id)} style={[st.pick, x.item.id === cake.item.id && st.pickOn]} accessibilityRole="button" accessibilityState={{ selected: x.item.id === cake.item.id }}>
-            <Photo uri={cakePhoto(c, x.item)} style={{ width: 70, height: 70 }} round />
+            <Photo uri={cakePhoto(c, x.item)} style={{ width: 72, height: 72 }} round />
             <Text style={st.pickName} numberOfLines={2}>{x.item.name}</Text>
           </Pressable>
         ))}
@@ -73,24 +72,13 @@ export default function Cake({ preselect, startCheckout }) {
       {addons.length ? (
         <>
           <Text style={st.h}>Add to the cake</Text>
-          {addons.map((o) => {
-            const n = adds[o.id] || 0;
-            const set = (v) => setAdds((a) => ({ ...a, [o.id]: Math.max(0, Math.min(20, v)) }));
-            return (
-              <View key={o.id} style={st.add}>
-                <View style={{ flex: 1 }}><Text style={st.addName}>{o.name}</Text><Small>{rs(o.price)} each</Small></View>
-                <View style={st.step}>
-                  <Pressable onPress={() => set(n - 1)} style={st.stepBtn} accessibilityLabel={`One less ${o.name}`}><Text style={st.stepText}>−</Text></Pressable>
-                  <Text style={st.stepNum}>{n}</Text>
-                  <Pressable onPress={() => set(n + 1)} style={st.stepBtn} accessibilityLabel={`One more ${o.name}`}><Text style={st.stepText}>+</Text></Pressable>
-                </View>
-              </View>
-            );
-          })}
+          <Rows>
+            {addons.map((o) => <AddOn key={o.id} o={o} n={adds[o.id] || 0} set={(v) => setAdds((a) => ({ ...a, [o.id]: Math.max(0, Math.min(20, v)) }))} />)}
+          </Rows>
         </>
       ) : null}
 
-      <View style={{ marginTop: 14 }}><Note>Please order at least {notice} hours before you need it. You choose the date, time and the name to write on the cake at the next step.</Note></View>
+      <View style={{ marginTop: S.xl }}><Note>Please order at least {notice} hours before you need it. You choose the date, time and the name to write on the cake at the next step.</Note></View>
       <Button title={`Continue · ${rs(unit)}`} onPress={() => startCheckout({
         itemId: cake.item.id, label: sz.label || '', name: cake.item.name, image: cakePhoto(c, cake.item), price: unit,
         extras: opts, addons: chosenAdds.length ? Object.fromEntries(chosenAdds.map((o) => [o.id, adds[o.id]])) : undefined,
@@ -100,18 +88,19 @@ export default function Cake({ preselect, startCheckout }) {
   );
 }
 
+const AddOn = ({ o, n, set, last }) => (
+  <View style={[st.add, last && { borderBottomWidth: 0 }]}>
+    <View style={{ flex: 1 }}><Text style={T.head}>{o.name}</Text><Small>{rs(o.price)} each</Small></View>
+    <Stepper n={n} onLess={() => set(n - 1)} onMore={() => set(n + 1)} less={`One less ${o.name}`} more={`One more ${o.name}`} />
+  </View>
+);
+
 const st = StyleSheet.create({
-  big: { backgroundColor: C.card, borderRadius: 24, overflow: 'hidden', marginTop: 14, borderWidth: 1, borderColor: C.line },
-  cakeName: { fontFamily: SERIF, color: C.brown, fontSize: 22 },
-  h: { color: C.muted, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 18, marginBottom: 8 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pick: { width: 104, alignItems: 'center', padding: 10, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
-  pickOn: { borderColor: C.gold, backgroundColor: C.goldSoft },
-  add: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 14, marginBottom: 8 },
-  addName: { color: C.brown, fontSize: 15, fontWeight: '600' },
-  step: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.line, borderRadius: 999, backgroundColor: '#fff' },
-  stepBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  stepText: { fontSize: 20, color: C.brown },
-  stepNum: { minWidth: 22, textAlign: 'center', color: C.brown, fontWeight: '700' },
-  pickName: { color: C.brown, fontSize: 12, fontWeight: '600', textAlign: 'center', marginTop: 6 },
+  big: { backgroundColor: C.card, borderRadius: R.l, overflow: 'hidden', marginTop: S.l, borderWidth: 1, borderColor: C.line },
+  h: { ...T.label, marginTop: S.xl, marginBottom: S.s },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s },
+  pick: { width: 112, alignItems: 'center', paddingVertical: S.m, paddingHorizontal: S.s, borderRadius: R.m, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  pickOn: { borderColor: C.goldDark, backgroundColor: C.goldSoft },
+  pickName: { color: C.brown, fontSize: 13, lineHeight: 18, height: 36, fontWeight: '500', textAlign: 'center', marginTop: S.s },
+  add: { flexDirection: 'row', alignItems: 'center', gap: S.m, paddingVertical: S.s, paddingLeft: S.l, paddingRight: S.s, borderBottomWidth: 1, borderBottomColor: C.line },
 });

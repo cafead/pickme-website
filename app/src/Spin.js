@@ -1,15 +1,16 @@
 // Cashback wheel (14 Dec 2026, owner): after paying for an app order, the customer spins once for cashback.
 // The SERVER picks the result (server/spin.js); this wheel only turns to land on it. Slice sizes come from the
 // server's odds, so the wheel itself is honest (50% cashback is a thin glowing gold sliver: 1 in 100; Try again is
-// the biggest). The owner asked for no odds text on the screen: it is framed as Santa's magical wheel. JavaScript only (plain Views and Animated), so it goes over the air.
+// the biggest). The owner asked for no odds text on the screen: it is framed as the cafe's own wheel ("Santa's magical wheel" only while the Christmas look is on, wheelName in Xmas.js). JavaScript only (plain Views and Animated), so it goes over the air.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, Platform, AccessibilityInfo, useWindowDimensions } from 'react-native';
 import { Pressable, tap } from './press';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { C, SERIF, shadow } from './theme';
 import { useApp } from './store';
-import { Small, Body, Sheet } from './ui';
+import { Small, Body, Sheet, Icon } from './ui';
 import { spinView, spinGo, spinState, spinNow, spinUsed } from './api';
-import { xmasLook } from './Xmas';
+import { xmasLook, wheelName } from './Xmas';
 
 let Haptics = null;
 if (Platform.OS !== 'web') { try { Haptics = require('expo-haptics'); } catch (e) { Haptics = null; } } // eslint-disable-line global-require
@@ -200,7 +201,8 @@ export function SpinCard({ o }) {
     if (o.status === 'cancelled') return null;
     return (
       <View style={[s.card, s.waitCard]}>
-        <Text style={s.waitText}>🎡 Once your payment is confirmed, you can spin Santa's magical wheel here for up to 50% cashback.</Text>
+        <Icon name="ferris-wheel" color={C.goldDark} />
+        <Text style={s.waitText}>Once your payment is confirmed, you can spin {theWheel(content)} here for up to 50% cashback.</Text>
       </View>
     );
   }
@@ -235,21 +237,21 @@ export function SpinCard({ o }) {
   const ready = v.state === 'ready' && spinTo == null;
   return (
     <View style={[s.card, look && look.id !== 'frost' && { backgroundColor: '#FFFBF2', borderColor: pal.rim }]}>
-      <Text style={s.kicker}>✦ Santa's magical wheel ✦</Text>
+      <Text style={s.kicker}>{wheelName(content)}</Text>
       <Text style={s.title}>{ready ? 'Spin for cashback' : spinning ? 'Good luck…' : 'Your spin'}</Text>
-      {ready ? <Body style={{ textAlign: 'center', marginTop: 4 }}>Santa left a magical wheel for you. Your payment is confirmed, so spin once for up to 50% back as Pick Me points.</Body> : null}
+      {ready ? <Body style={{ textAlign: 'center', marginTop: 4 }}>{xmasLook(content) ? 'Santa left a magical wheel for you. ' : ''}Your payment is confirmed, so spin once for up to 50% back as Pick Me points.</Body> : null}
       {(ready || spinTo != null) ? (
         <View style={{ width: d, alignSelf: 'center', marginTop: 12 }}>
           <Wheel d={d} slices={slices} pal={pal} spinTo={spinTo} onDone={done} still={still} />
-          <Pressable onPress={go} disabled={!ready || busy} accessibilityRole="button" accessibilityLabel="Spin Santa's magical wheel" testID="spin-go"
+          <Pressable onPress={go} disabled={!ready || busy} accessibilityRole="button" accessibilityLabel={`Spin ${theWheel(content)}`} testID="spin-go"
             style={({ pressed }) => [s.hub, { top: 14 + d / 2 - 34, left: d / 2 - 34, backgroundColor: pal.hub, borderColor: pal.rim }, pressed && { transform: [{ scale: 0.95 }] }]}>
-            <Text style={[s.hubText, { color: pal.hubInk }]}>{busy ? '…' : ready ? 'SPIN' : '★'}</Text>
+            <Text style={[s.hubText, { color: pal.hubInk }]}>{busy ? '…' : ready ? 'SPIN' : ''}</Text>
           </Pressable>
         </View>
       ) : null}
       {ready ? (
-        <Pressable onPress={go} disabled={busy} accessibilityRole="button" style={({ pressed }) => [s.spinBtn, { backgroundColor: pal.hub }, pressed && { opacity: 0.85 }]}>
-          <Text style={[s.spinBtnText, { color: pal.hubInk }]}>{busy ? 'One moment…' : 'Spin now'}</Text>
+        <Pressable onPress={go} disabled={busy} accessibilityRole="button" style={({ pressed }) => [s.spinBtn, { backgroundColor: look ? pal.hub : C.goldDark }, pressed && { opacity: 0.85 }]}>
+          <Text style={[s.spinBtnText, { color: look ? pal.hubInk : '#fff' }]}>{busy ? 'One moment…' : 'Spin now'}</Text>
         </Pressable>
       ) : null}
       {shown && r ? <Result r={r} /> : null}
@@ -276,8 +278,7 @@ function Result({ r }) {
       : r.amount ? `The cafe gives you Rs ${r.amount} back. Please ask at the counter.` : 'Your order was too small for cashback this time.';
   return (
     <Animated.View style={[s.result, style]}>
-      <Text style={s.confetti}>✦ ✧ ✦</Text>
-      <Text style={s.resultBig}>You won {r.percent}% cashback</Text>
+            <Text style={s.resultBig}>You won {r.percent}% cashback</Text>
       {r.amount ? <Text style={s.resultRs}>Rs {r.amount}</Text> : null}
       <Body style={{ textAlign: 'center' }}>{line}</Body>
     </Animated.View>
@@ -297,16 +298,31 @@ const leftOf = (until, now) => Math.max(0, (Date.parse(until) || 0) - now);
 const mmss = (ms) => `${Math.floor(ms / 60000)}:${two(Math.floor(ms / 1000) % 60)}`;
 
 // The rules the server runs now, for this phone. null while loading or when the server is not reachable.
-export function useWheel(device, again) {
+// `quiet` (Home): the content does not say whether the wheel is on, so an "off" answer is kept for 6 hours and Home does
+// not ask again until then. Checkout and the wheel's own sheet always ask.
+const OFF_FOR = 6 * 3600e3;
+let offAt = null; // when the server last said the wheel is off (null: not read from the phone yet)
+export function useWheel(device, again, quiet) {
   const [w, setW] = useState(null);
   useEffect(() => {
     let live = true;
     if (!device) return undefined;
-    spinState(device).then((x) => { if (live) setW(x); }).catch(() => {});
+    (async () => {
+      if (quiet) {
+        if (offAt == null) offAt = Number(await AsyncStorage.getItem('pm.wheelOff').catch(() => 0)) || 0;
+        if (Date.now() - offAt < OFF_FOR) return;
+      }
+      const x = await spinState(device);
+      const was = offAt; offAt = x && x.on ? 0 : Date.now();
+      if (Boolean(was) !== Boolean(offAt) || offAt) AsyncStorage.setItem('pm.wheelOff', String(offAt)).catch(() => {});
+      if (live) setW(x);
+    })().catch(() => {});
     return () => { live = false; };
-  }, [device, again]);
+  }, [device, again, quiet]);
   return [w, setW];
 }
+// "the Pick Me wheel" / "Santa's magical wheel" inside a sentence.
+const theWheel = (content) => (xmasLook(content) ? wheelName(content) : `the ${wheelName(content)}`);
 export const wheelDiscountOn = (w) => Boolean(w && w.on && w.rules === 'discount');
 
 // The wheel that every spin wins. onSpin asks the server and gives back the spin; onLanded runs once it stops.
@@ -343,14 +359,14 @@ function DiscountWheel({ odds, size, onSpin, onLanded, testID }) {
     <View>
       <View style={{ width: d, alignSelf: 'center', marginTop: 8 }}>
         <Wheel d={d} slices={slices} pal={pal} spinTo={spinTo} onDone={done} still={still} />
-        <Pressable onPress={go} disabled={!ready || busy} accessibilityRole="button" accessibilityLabel="Spin Santa's magical wheel" testID={testID}
+        <Pressable onPress={go} disabled={!ready || busy} accessibilityRole="button" accessibilityLabel={`Spin ${theWheel(content)}`} testID={testID}
           style={({ pressed }) => [s.hub, { top: 14 + d / 2 - 34, left: d / 2 - 34, backgroundColor: pal.hub, borderColor: pal.rim }, pressed && { transform: [{ scale: 0.95 }] }]}>
-          <Text style={[s.hubText, { color: pal.hubInk }]}>{busy ? '…' : ready ? 'SPIN' : '★'}</Text>
+          <Text style={[s.hubText, { color: pal.hubInk }]}>{busy ? '…' : ready ? 'SPIN' : ''}</Text>
         </Pressable>
       </View>
       {ready ? (
-        <Pressable onPress={go} disabled={busy} accessibilityRole="button" testID={testID ? `${testID}-btn` : undefined} style={({ pressed }) => [s.spinBtn, { backgroundColor: pal.hub }, pressed && { opacity: 0.85 }]}>
-          <Text style={[s.spinBtnText, { color: pal.hubInk }]}>{busy ? 'One moment…' : 'Spin now'}</Text>
+        <Pressable onPress={go} disabled={busy} accessibilityRole="button" testID={testID ? `${testID}-btn` : undefined} style={({ pressed }) => [s.spinBtn, { backgroundColor: look ? pal.hub : C.goldDark }, pressed && { opacity: 0.85 }]}>
+          <Text style={[s.spinBtnText, { color: look ? pal.hubInk : '#fff' }]}>{busy ? 'One moment…' : 'Spin now'}</Text>
         </Pressable>
       ) : null}
       {err ? <Text style={s.err}>{err}</Text> : null}
@@ -360,7 +376,7 @@ function DiscountWheel({ odds, size, onSpin, onLanded, testID }) {
 
 // At checkout, before paying: one spin, its % comes off this order (the server works it out again).
 export function CheckoutSpin({ w, spin, onSpin }) {
-  const { device } = useApp();
+  const { device, content } = useApp();
   const { width } = useWindowDimensions();
   const [opened, setOpened] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -370,15 +386,15 @@ export function CheckoutSpin({ w, spin, onSpin }) {
   if (spin) {
     return (
       <View style={[s.won, { marginTop: 10 }]} testID="spin-won">
-        <Text style={s.wonBig}>🎁 {spin.percent}% off this order</Text>
-        <Small>From Santa's magical wheel · use it by {clock(spin.until)}</Small>
+        <Text style={s.wonBig}>{spin.percent}% off this order</Text>
+        <Small>From {theWheel(content)} · use it by {clock(spin.until)}</Small>
       </View>
     );
   }
   const d = Math.min(260, Math.max(210, width - 120));
   return (
     <View style={[s.card, { marginTop: 10 }]}>
-      <Text style={s.kicker}>✦ Santa's magical wheel ✦</Text>
+      <Text style={s.kicker}>{wheelName(content)}</Text>
       <Text style={[s.title, { fontSize: 22 }]}>Spin before you pay</Text>
       <Body style={{ textAlign: 'center', marginTop: 4 }}>Every spin wins: 5%, 10% or even 50% off this order.</Body>
       {opened ? (
@@ -386,8 +402,8 @@ export function CheckoutSpin({ w, spin, onSpin }) {
           onSpin={async () => { const r = await spinNow(device, 'checkout'); return r.spin; }}
           onLanded={(sp) => onSpin(sp)} />
       ) : (
-        <Pressable onPress={() => { tap(); setOpened(true); }} accessibilityRole="button" testID="spin2-open" style={({ pressed }) => [s.spinBtn, { backgroundColor: C.brown }, pressed && { opacity: 0.85 }]}>
-          <Text style={[s.spinBtnText, { color: '#F3E3B5' }]}>🎡 Spin the wheel</Text>
+        <Pressable onPress={() => { tap(); setOpened(true); }} accessibilityRole="button" testID="spin2-open" style={({ pressed }) => [s.spinBtn, { backgroundColor: C.goldDark }, pressed && { opacity: 0.85 }]}>
+          <Text style={[s.spinBtnText, { color: '#fff' }]}>Spin the wheel</Text>
         </Pressable>
       )}
     </View>
@@ -397,7 +413,7 @@ export function CheckoutSpin({ w, spin, onSpin }) {
 // "Spin at the cafe": the screen the customer shows at the counter. No code: a big %, their name, today's date and
 // a clock that ticks every second (so an old screenshot gives itself away). Staff enter the % in Billing, then tap Used.
 export function CafeSpinSheet({ open, onClose, go }) {
-  const { device, custToken, account } = useApp();
+  const { device, custToken, account, content } = useApp();
   const { width } = useWindowDimensions();
   const [again, setAgain] = useState(0);
   const [w, setW] = useWheel(open ? device : '', again);
@@ -423,13 +439,13 @@ export function CafeSpinSheet({ open, onClose, go }) {
   };
   let body = null;
   if (!w) body = <Body style={{ textAlign: 'center', paddingVertical: 30 }}>One moment…</Body>;
-  else if (!wheelDiscountOn(w)) body = <Body style={{ textAlign: 'center', paddingVertical: 30 }}>Santa's wheel is resting right now. Please come back soon.</Body>;
+  else if (!wheelDiscountOn(w)) body = <Body style={{ textAlign: 'center', paddingVertical: 30 }}>The wheel is resting right now. Please come back soon.</Body>;
   else if (!custToken || !w.signedIn) {
     body = (
       <View style={{ paddingVertical: 20, gap: 12 }}>
         <Body style={{ textAlign: 'center' }}>Please sign in first, so the wheel knows it is you. It takes a minute.</Body>
-        <Pressable onPress={() => { onClose(); go('me'); }} accessibilityRole="button" style={({ pressed }) => [s.spinBtn, { backgroundColor: C.brown }, pressed && { opacity: 0.85 }]}>
-          <Text style={[s.spinBtnText, { color: '#F3E3B5' }]}>Sign in</Text>
+        <Pressable onPress={() => { onClose(); go('me'); }} accessibilityRole="button" style={({ pressed }) => [s.spinBtn, { backgroundColor: C.goldDark }, pressed && { opacity: 0.85 }]}>
+          <Text style={[s.spinBtnText, { color: '#fff' }]}>Sign in</Text>
         </Pressable>
       </View>
     );
@@ -439,14 +455,14 @@ export function CafeSpinSheet({ open, onClose, go }) {
         <Text style={[s.passPct, { color: C.muted }]}>{spin.percent}%</Text>
         <Text style={s.passName}>{name}</Text>
         <Small style={{ textAlign: 'center' }}>Used {spin.used.kind === 'cafe' ? 'at the cafe' : 'on an app order'} at {clock(spin.used.at)} · {dateOf(spin.used.at)}</Small>
-        <Body style={{ textAlign: 'center', marginTop: 8 }}>Thank you! Santa's wheel is back tomorrow.</Body>
+        <Body style={{ textAlign: 'center', marginTop: 8 }}>Thank you! The wheel is back tomorrow.</Body>
       </View>
     );
   } else if (spin && left > 0) {
     body = (
       <View>
         <View style={s.pass} testID="cafe-pass">
-          <Text style={s.kicker}>✦ Santa's magical wheel ✦</Text>
+          <Text style={s.kicker}>{wheelName(content)}</Text>
           <Text style={s.passPct}>{spin.percent}%</Text>
           <Text style={s.passOff}>OFF</Text>
           <Text style={s.passName}>{name}</Text>
@@ -455,14 +471,14 @@ export function CafeSpinSheet({ open, onClose, go }) {
           <Text style={s.passLeft}>Good for 30 minutes · {mmss(left)} left</Text>
         </View>
         <Body style={{ textAlign: 'center', marginTop: 12 }}>Show this screen at the counter before you pay.</Body>
-        <Pressable onPress={used} disabled={busy} accessibilityRole="button" testID="cafe-used-btn" style={({ pressed }) => [s.staffBtn, sure && { backgroundColor: C.brown }, pressed && { opacity: 0.85 }]}>
+        <Pressable onPress={used} disabled={busy} accessibilityRole="button" testID="cafe-used-btn" style={({ pressed }) => [s.staffBtn, sure && { backgroundColor: C.goldDark }, pressed && { opacity: 0.85 }]}>
           <Text style={[s.staffText, sure && { color: '#F3E3B5' }]}>{busy ? 'One moment…' : sure ? `Yes, ${spin.percent}% is on the bill. Mark it used` : `Staff: tap when ${spin.percent}% is entered in Billing`}</Text>
         </Pressable>
         {sure ? <Small style={{ textAlign: 'center', marginTop: 6 }}>Tap once more to confirm. A used spin can't be used again.</Small> : null}
       </View>
     );
   } else if (w.cafeToday) {
-    body = <Body style={{ textAlign: 'center', paddingVertical: 30 }}>You've used today's cafe spin. Santa's wheel is back tomorrow.</Body>;
+    body = <Body style={{ textAlign: 'center', paddingVertical: 30 }}>You've used today's cafe spin. The wheel is back tomorrow.</Body>;
   } else {
     const d = Math.min(300, Math.max(220, width - 96));
     body = (
@@ -483,10 +499,10 @@ export function CafeSpinSheet({ open, onClose, go }) {
 }
 
 const s = StyleSheet.create({
-  card: { marginTop: 14, borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 16, backgroundColor: C.card, alignItems: 'stretch' },
-  waitCard: { paddingVertical: 12, backgroundColor: C.goldSoft, borderColor: C.goldSoft },
-  waitText: { color: C.brown, fontSize: 14, lineHeight: 20 },
-  kicker: { textAlign: 'center', color: C.goldDark, fontSize: 12, letterSpacing: 2, fontWeight: '700' },
+  card: { marginTop: 14, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 16, backgroundColor: C.card, alignItems: 'stretch' },
+  waitCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, backgroundColor: C.goldSoft, borderColor: C.goldSoft },
+  waitText: { flex: 1, color: C.brown, fontSize: 14, lineHeight: 20 },
+  kicker: { textAlign: 'center', color: C.goldDark, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   title: { textAlign: 'center', fontFamily: SERIF, fontSize: 26, color: C.ink, marginTop: 2 },
   hub: { position: 'absolute', width: 68, height: 68, borderRadius: 34, borderWidth: 4, alignItems: 'center', justifyContent: 'center', ...shadow },
   hubText: { fontWeight: '900', fontSize: 16, letterSpacing: 1 },
@@ -494,16 +510,15 @@ const s = StyleSheet.create({
   pointerDot: { position: 'absolute', top: 2, width: 10, height: 10, borderRadius: 5 },
   jackpot: { position: 'absolute', top: -2, width: 34, height: 16, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center', shadowColor: '#FFD34D', shadowOpacity: 0.95, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 6 },
   glow: { position: 'absolute', top: 0, width: 8, borderRadius: 4, backgroundColor: '#FFE9A8', shadowColor: '#FFD34D', shadowOpacity: 1, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
-  spinBtn: { marginTop: 14, borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
-  spinBtnText: { fontSize: 16, fontWeight: '800', letterSpacing: 0.5 },
-  result: { marginTop: 14, alignItems: 'center', gap: 4, padding: 14, borderRadius: 16, backgroundColor: C.goldSoft },
-  confetti: { color: C.gold, fontSize: 18, letterSpacing: 6 },
+  spinBtn: { marginTop: 16, borderRadius: 8, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
+  spinBtnText: { fontSize: 16, fontWeight: '600' },
+  result: { marginTop: 14, alignItems: 'center', gap: 4, padding: 14, borderRadius: 14, backgroundColor: C.goldSoft },
   resultBig: { fontFamily: SERIF, fontSize: 24, color: C.ink, textAlign: 'center' },
   resultRs: { fontSize: 30, fontWeight: '800', color: C.goldDark },
   err: { color: C.bad, textAlign: 'center', marginTop: 10 },
-  won: { borderRadius: 16, padding: 12, backgroundColor: C.goldSoft, borderWidth: 1, borderColor: C.gold, gap: 2 },
-  wonBig: { fontSize: 17, fontWeight: '800', color: C.ink },
-  pass: { marginTop: 8, borderRadius: 24, borderWidth: 2, borderColor: C.gold, backgroundColor: '#FFFBF2', paddingVertical: 20, paddingHorizontal: 16, alignItems: 'center' },
+  won: { borderRadius: 14, padding: 16, backgroundColor: C.goldSoft, borderWidth: 1, borderColor: C.gold, gap: 2 },
+  wonBig: { fontSize: 17, lineHeight: 23, fontWeight: '700', color: C.ink },
+  pass: { marginTop: 8, borderRadius: 14, borderWidth: 2, borderColor: C.gold, backgroundColor: '#FFFBF2', paddingVertical: 20, paddingHorizontal: 16, alignItems: 'center' },
   passUsed: { borderColor: C.line, backgroundColor: C.card, opacity: 0.8 },
   passPct: { fontSize: 96, lineHeight: 104, fontWeight: '900', color: '#7E1219', marginTop: 6 },
   passOff: { fontSize: 22, fontWeight: '900', letterSpacing: 6, color: '#7E1219', marginTop: -6 },
@@ -511,6 +526,6 @@ const s = StyleSheet.create({
   passDate: { fontSize: 16, color: C.brown, marginTop: 4, fontWeight: '600' },
   passClock: { fontSize: 34, fontWeight: '800', color: C.ink, marginTop: 6, fontVariant: ['tabular-nums'] },
   passLeft: { fontSize: 14, color: C.goldDark, fontWeight: '700', marginTop: 6 },
-  staffBtn: { marginTop: 14, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center', borderWidth: 1, borderColor: C.brown },
+  staffBtn: { marginTop: 16, borderRadius: 8, minHeight: 48, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center', borderWidth: 1, borderColor: C.brown },
   staffText: { fontSize: 15, fontWeight: '700', color: C.brown, textAlign: 'center' },
 });

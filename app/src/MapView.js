@@ -74,7 +74,7 @@ export function MapPicker({ open, onClose, onPick, content, start }) {
     <Sheet open={open} onClose={onClose} title="Where should we bring it?"
       footer={<View style={{ gap: 8 }}>
         {pin && pin.out ? <Note kind="bad">That spot is {pin.km} km from us. We deliver inside Hetauda only{area.radiusKm ? ` (about ${area.radiusKm} km)` : ''}.</Note> : null}
-        {pin && !pin.out && pin.road ? <Small style={{ textAlign: 'center' }}>🛵 {pin.km} km by road{pin.min ? ` · about ${pin.min} min` : ''}{Number.isFinite(Number(pin.fee)) ? ` · delivery ${rs(pin.fee)}` : ''}</Small> : null}
+        {pin && !pin.out && pin.road ? <Small style={{ textAlign: 'center' }}>{pin.km} km by road{pin.min ? ` · about ${pin.min} min` : ''}{Number.isFinite(Number(pin.fee)) ? ` · delivery ${rs(pin.fee)}` : ''}</Small> : null}
         {err ? <Note kind="bad">{err}</Note> : null}
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button kind="soft" title={finding ? 'Finding you…' : 'Use my location'} style={{ flex: 1 }} onPress={findMe} disabled={finding} />

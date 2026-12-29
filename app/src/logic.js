@@ -33,6 +33,45 @@ export function eventSlides(c) {
   });
 }
 
+// "Sold out today" (staff mark it at the counter; content.soldOut holds the ids): the item cannot be ordered today,
+// the same as on the website (markSoldOut in public/js/app.js).
+export function markSoldOut(c) {
+  const ids = new Set(c.soldOut || []);
+  const mark = (it) => {
+    if (it.soldOut && !ids.has(it.id)) { delete it.soldOut; delete it.available; }
+    if (ids.has(it.id) && it.available !== false) { it.available = false; it.soldOut = true; }
+  };
+  for (const g of (c.menu || {}).categories || []) (g.items || []).forEach(mark);
+  for (const e of (c.events || {}).items || []) (e.menu || []).forEach(mark);
+  return c;
+}
+export const offText = (it) => (it.soldOut ? 'Sold out today' : 'Not available today');
+// Why a line of the order can no longer be ordered ('' when it can): checked again each time the menu is fetched.
+export function lineOff(c, line) {
+  const it = menuGroups(c).flatMap((g) => g.items).find((x) => x.id === line.itemId);
+  if (!it) return 'No longer on the menu';
+  return it.available === false ? offText(it) : '';
+}
+
+// Veg marks: "Veg only" is offered when the menu marks its food and the owner has not switched the filter off.
+export function vegFilterOn(c) {
+  const k = (c.menu || {}).marks || {};
+  return k.show !== false && k.filter !== false && menuGroups(c).some((g) => g.items.some((it) => (it.tags || []).some((t) => t === 'veg' || t === 'nonveg')));
+}
+export const isVeg = (it) => !(it.tags || []).includes('nonveg'); // the website's own rule
+
+// The New Year greeting on the home photo (Admin > Edit website > Top of page), gone by itself after its last day.
+export function heroGreet(c) {
+  const g = (c.hero || {}).greet || {};
+  if (!g.show || !(g.line || g.big)) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(g.until || '') && BS.todayAD() > g.until) return null;
+  return g;
+}
+
+// Barista School and Work at Pick Me: only while the public website shows them (the server hides both until they are live).
+export const schoolOn = (c) => Boolean(c.school && c.school.live && c.school.show !== false && !c.schoolHidden && !(c.sections || []).some((x) => x.id === 'school' && x.show === false));
+export const jobsOn = (c) => Boolean(schoolOn(c) && c.jobs && c.jobs.show !== false && (c.jobs.title || c.jobs.text || c.jobs.closedText));
+
 // Menu groups: specials of events that are on come first, then the menu.
 export function menuGroups(c) {
   const out = [];
