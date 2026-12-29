@@ -78,6 +78,9 @@ module.exports = function billing(x) {
     guestPhoto: true,  // dine-in table bills offer "add a guest photo" under the bill (the photo is never stored)
     thanks: 'Thank you for giving us an opportunity to serve you!', // printed under the guest photo
   }, setup.get());
+  // 29 Dec 2026 (owner: at checkout staff must get the QR "with amount already loaded", not the original one): the
+  // switch goes on once on the live site; Billing > Set-up can switch it off again.
+  if (process.env.FONEPAY_USERNAME && !setup.get().fonepayQrOn29) Promise.resolve(setup.set(Object.assign({}, setup.get(), { fonepayQr: true, fonepayQrOn29: new Date().toISOString() }))).catch((e) => console.error('Bill set-up:', e.message));
   const stockName = (k) => {
     const [id, label] = String(k).split('|');
     for (const g of (content.get().menu.categories || [])) for (const it of g.items || []) if (it.id === id) return it.name + (label ? ` (${label})` : '');

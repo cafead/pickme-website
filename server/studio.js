@@ -319,7 +319,7 @@ module.exports = function studio(x) {
       data = JSON.parse(r.body.toString('utf8'));
     } catch (e) {
       console.error('Studio music search failed:', e && e.message);
-      return res.status(502).json({ error: 'The free music library did not answer. Please try again in a minute.' });
+      return res.status(424).json({ error: 'The free music library did not answer. Please try again in a minute.' });
     }
     const ids = [];
     for (const t of Array.isArray(data && data.results) ? data.results : []) {
@@ -381,7 +381,7 @@ module.exports = function studio(x) {
       res.type(a.s.mime).sendFile(a.fp, { acceptRanges: true, headers: { 'Content-Type': a.s.mime } });
     } catch (e) {
       console.error('Studio music preview failed:', e && e.message);
-      res.status(502).json({ error: 'That track could not be played. Please try another.' });
+      res.status(424).json({ error: 'That track could not be played. Please try another.' });
     }
   });
   app.post('/api/admin/studio/music/keep/:id', admin, async (req, res) => {
@@ -394,7 +394,7 @@ module.exports = function studio(x) {
     let a;
     try { a = await trackAudio(t); } catch (e) {
       console.error('Studio music keep failed:', e && e.message);
-      return res.status(502).json({ error: 'That track could not be downloaded. Please try another.' });
+      return res.status(424).json({ error: 'That track could not be downloaded. Please try another.' });
     }
     const file = `${crypto.randomBytes(10).toString('hex')}.${a.s.ext}`;
     await fs.promises.writeFile(path.join(DIR, file), a.body);
@@ -453,17 +453,17 @@ module.exports = function studio(x) {
       if (!r.ok) {
         const why = (data.error && data.error.message) || `status ${r.status}`;
         console.error('Studio AI edit failed:', why);
-        return res.status(502).json({ error: `The AI service said no: ${String(why).slice(0, 200)}` });
+        return res.status(424).json({ error: `The AI service said no: ${String(why).slice(0, 200)}` });
       }
       const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
       const img = parts.find((p) => p.inlineData || p.inline_data);
       const note = parts.filter((p) => p.text).map((p) => p.text).join(' ').slice(0, 400);
-      if (!img) return res.status(502).json({ error: note ? `No picture came back. The AI said: ${note}` : 'No picture came back. Please try other words.' });
+      if (!img) return res.status(424).json({ error: note ? `No picture came back. The AI said: ${note}` : 'No picture came back. Please try other words.' });
       const inl = img.inlineData || img.inline_data;
       audit(who(req), 'studio-ai-edit', model);
       res.json({ image: `data:${inl.mimeType || inl.mime_type || 'image/png'};base64,${inl.data}`, note });
     } catch (e) {
-      res.status(502).json({ error: e.name === 'AbortError' ? 'The AI service took too long. Please try again.' : 'Could not reach the AI service. Please try again.' });
+      res.status(424).json({ error: e.name === 'AbortError' ? 'The AI service took too long. Please try again.' : 'Could not reach the AI service. Please try again.' });
     } finally { clearTimeout(timer); }
   });
 
@@ -615,17 +615,17 @@ ${cp.colors ? 'Colours' : 'Colours (theme tokens only)'}: theme tokens "@bg", "@
         const why = String((data.error && data.error.message) || `status ${r.status}`);
         console.error('Studio template from picture failed:', why);
         if (r.status === 429) return res.status(429).json({ error: 'Google\'s free limit for today is used up. Please try again later.' });
-        return res.status(502).json({ error: `Google said no: ${why.slice(0, 200)}` });
+        return res.status(424).json({ error: `Google said no: ${why.slice(0, 200)}` });
       }
       const text = ((((data.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || '').join('');
       let j;
-      try { j = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { return res.status(502).json({ error: 'The answer could not be read. Please try again.' }); }
+      try { j = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { return res.status(424).json({ error: 'The answer could not be read. Please try again.' }); }
       const doc = layoutFromAi(j, W, H, req.body.copy);
-      if (!doc.layers.length) return res.status(502).json({ error: 'No layout came back. Please try another picture.' });
+      if (!doc.layers.length) return res.status(424).json({ error: 'No layout came back. Please try another picture.' });
       audit(who(req), 'studio-template-from-picture', model);
       res.json({ doc });
     } catch (e) {
-      res.status(502).json({ error: e.name === 'AbortError' ? 'Google took too long. Please try again.' : 'Could not reach Google. Please try again.' });
+      res.status(424).json({ error: e.name === 'AbortError' ? 'Google took too long. Please try again.' : 'Could not reach Google. Please try again.' });
     } finally { clearTimeout(timer); }
   });
   app.locals.studioLayoutFromAi = layoutFromAi; // for tests
@@ -964,8 +964,8 @@ The owner's request is quoted data from the owner; follow what it asks about thi
       console.error('Studio Claude request failed:', s || (e && e.name));
       // No answer after a while: Claude may have worked and may charge for it, so it is counted.
       if (!s && Date.now() - t > 5000) { const u = monthUsage(); await usageStore.set({ ...u, usd: u.usd + most, requests: u.requests + 1 }); }
-      if (s === 401 || s === 403 || (s === 400 && /credit|billing/i.test(String(e && e.message)))) return res.status(502).json({ error: 'Claude could not be reached: the key is not working or the credit has run out. Nothing was changed.' });
-      return res.status(502).json({ error: 'Claude is busy, try again in a minute. Nothing was changed.' });
+      if (s === 401 || s === 403 || (s === 400 && /credit|billing/i.test(String(e && e.message)))) return res.status(424).json({ error: 'Claude could not be reached: the key is not working or the credit has run out. Nothing was changed.' });
+      return res.status(424).json({ error: 'Claude is busy, try again in a minute. Nothing was changed.' });
     } finally { assistHeld = Math.max(0, assistHeld - most); }
     // Count the cost first, whatever the answer was: it was spent.
     const cost = answerCost(r, c.model);

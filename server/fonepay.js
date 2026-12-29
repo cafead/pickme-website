@@ -88,7 +88,8 @@ module.exports = function fonepay(x) {
         if (r.status === 401 && again) { tok = null; again = false; continue; }
         return r;
       } catch (e) {
-        if (e.fonepay || !again) throw e;
+        // No answer for 8 seconds: a second try would only make the customer wait 16.
+        if (e.fonepay || !again || e.name === 'AbortError') throw e;
         again = false;
       }
     }
@@ -106,6 +107,44 @@ module.exports = function fonepay(x) {
     return r.out || {};
   }
   let bankCache = { at: 0, rows: [] };
+
+  /* ---------- is Fonepay answering? (29 Dec 2026) ----------
+   * From 24 Dec 2026 Fonepay's address stopped answering this server (the connection itself never opened). Customers
+   * waited 16 seconds for an error. Now the server checks by itself: every 10 minutes while all is well, every 2
+   * minutes while it is not. While Fonepay does not answer, "QR with the amount" is not offered (`available`): the
+   * website and the app then show the cafe's printed Fonepay QR, and the counter goes to it at once. It comes back by
+   * itself. After 10 minutes without an answer the owner is told once, and once more when it works again. */
+  const health = { up: null, at: 0, downAt: 0, error: '', told: false, refused: false };
+  const answered = () => {
+    if (health.up === false) console.log('Fonepay answers again');
+    if (health.told && x.ownerNote) x.ownerNote('Fonepay works again', 'The QR with the amount is offered again to customers and at the counter.', { kind: 'fonepay', id: 'health' });
+    Object.assign(health, { up: true, at: Date.now(), downAt: 0, error: '', told: false, refused: false });
+  };
+  const silent = (e) => {
+    if (health.up !== false) { health.downAt = Date.now(); console.error(`Fonepay does not answer: ${e.message}`); }
+    Object.assign(health, { up: false, at: Date.now(), error: String(e.message).slice(0, 160), refused: Boolean(e.fonepay) });
+    if (!health.told && Date.now() - health.downAt > 10 * 60e3) {
+      health.told = true;
+      if (x.ownerNote) x.ownerNote('Fonepay is not answering', `The QR with the amount cannot be made right now (${health.error}). Customers and staff see the printed Fonepay QR instead. The website keeps trying by itself.`, { kind: 'fonepay', id: 'health' });
+    }
+  };
+  const isUp = () => health.up !== false;
+  let probing = false;
+  async function probe() {
+    if (!ready() || probing) return;
+    // A refused login (wrong password) is tried again only every 30 minutes, so that the account is not locked.
+    const every = isUp() ? 10 * 60e3 : health.refused ? 30 * 60e3 : Number(process.env.FONEPAY_RETRY_MS) || 2 * 60e3; // the variable is for tests
+    if (health.at && Date.now() - health.at < every) return;
+    probing = true;
+    try {
+      const token = await login();
+      const r = await raw('GET', '/banks/list', undefined, { Authorization: token, paymentMode: 'INTENT' });
+      if (r.status === 401) tok = null;
+      if (r.status >= 500) throw new Error(`Fonepay answered ${r.status}`);
+      answered();
+    } catch (e) { silent(e); } finally { probing = false; }
+  }
+  if (process.env.TEAM_CLOCK !== 'off') { setTimeout(() => probe(), 2e3).unref(); setInterval(() => probe(), Math.min(20e3, Number(process.env.FONEPAY_RETRY_MS) || 20e3)).unref(); }
   async function banks(mobile) {
     if (Date.now() - bankCache.at < 6 * 3600e3 && bankCache.rows.length) return bankCache.rows;
     // The full list for everyone (9 Dec 2026: with the customer's mobile number Fonepay answered an empty list, so the
@@ -136,8 +175,15 @@ module.exports = function fonepay(x) {
     if (!ready()) { const e = new Error('Fonepay is not set up yet. Use the printed QR.'); e.code = 'off'; throw e; }
     const a = money(amount);
     if (!(a >= 1 && a <= 9999999)) { const e = new Error('The amount must be between Rs 1 and Rs 9,999,999.'); e.code = 'amount'; throw e; }
+    // Known to be silent: say so at once instead of making the customer wait.
+    if (!isUp()) { const e = new Error(`Fonepay is not answering (${health.error})`); e.code = 'down'; throw e; }
     const ref = newRef();
-    const made = await makeQr(a, billId || orderId || ref, ref);
+    let made;
+    try { made = await makeQr(a, billId || orderId || ref, ref); answered(); } catch (e) {
+      // A connection that does not open (not a refusal of this one QR) means Fonepay is silent for everyone.
+      if (!e.fonepay) silent(e);
+      throw e;
+    }
     const p = { ref, prn: made.prn, for: purpose, orderId: orderId || '', billId: billId || '', amount: a, qr: made.qr, status: 'waiting', createdAt: now(), expiresAt: new Date(Date.now() + QR_MS).toISOString(), by: by || '', note: note || '', checks: 0, lookAt: Date.now() };
     await save(p);
     audit(by || 'public', 'fonepay-qr', `${ref} ${purpose} Rs ${a}${orderId ? ` ${orderId}` : ''}`);
@@ -235,12 +281,14 @@ module.exports = function fonepay(x) {
     return { p };
   }
 
-  /* ---------- routes ---------- */
+  /* ---------- routes ----------
+   * "Fonepay is not answering" goes out as 424, never 502: Cloudflare replaces every 502 and 504 of ours with its own
+   * page, so the app could only say "Something went wrong (502)". */
   const desk = allow('admin', 'staff');
   const rider = allow('driver', 'admin');
   const counterOn = () => ready() && x.counterOn();
   const customerOn = (req) => ready() && x.customerOn(req);
-  app.get('/api/pay/fonepay/available', (req, res) => res.json({ customers: customerOn(req), counter: counterOn(), setUp: ready() }));
+  app.get('/api/pay/fonepay/available', (req, res) => res.json({ customers: customerOn(req) && isUp(), counter: counterOn() && isUp(), setUp: ready(), up: isUp() }));
   /* Customers. An order paid with Fonepay is NOT an order until Fonepay confirms the money: the checkout's order is
    * kept as a draft inside its payment record, nobody's phone rings, no stock is taken. Paid -> x.commit(draft, {paid})
    * makes it a real, already-paid order (it then rings like any new order). Not paid in 10 minutes -> the customer can
@@ -304,7 +352,7 @@ module.exports = function fonepay(x) {
       const p = await startDraft(old.draft);
       p.lookAt = Date.now(); p.after = old.ref; await save(p);
       res.json(await withBanks(p, old.draft.phone));
-    } catch (e) { console.error(`Fonepay again ${old.orderId}: ${e.message}`); res.status(502).json({ error: 'Fonepay is not answering right now. Choose "Pay at the counter instead" or try again in a minute.', code: 'fonepay' }); }
+    } catch (e) { console.error(`Fonepay again ${old.orderId}: ${e.message}`); res.status(424).json({ error: 'Fonepay is not answering right now. Choose another way to pay, or try again in a minute.', code: 'fonepay' }); }
   });
   app.post('/api/pay/fonepay/instead', limit('fpstart', 300, 15 * 60e3), json, async (req, res) => {
     const p = find(str(req.body && req.body.ref, 40));
@@ -359,7 +407,7 @@ module.exports = function fonepay(x) {
     try {
       const p = await start({ amount: b.amount, purpose, billId: str(b.billId, 40) || 'COUNTER', orderId: str(b.orderId, 40), by: who(req), note: str(b.note, 80) });
       res.json(view(p));
-    } catch (e) { if (e.code === 'amount') return bad(res, e.message); console.error(`Fonepay start (counter): ${e.message}`); res.status(502).json({ error: 'Fonepay is not answering. Use the printed QR this time.', code: 'fonepay' }); }
+    } catch (e) { if (e.code === 'amount') return bad(res, e.message); console.error(`Fonepay start (counter): ${e.message}`); res.status(424).json({ error: 'Fonepay is not answering. Use the printed QR this time.', code: 'fonepay' }); }
   });
   // The rider at the door: a QR for his own delivery's amount.
   app.post('/api/driver/orders/:id/fonepay', rider, json, async (req, res) => {
@@ -371,7 +419,7 @@ module.exports = function fonepay(x) {
     try {
       const p = await start({ amount: x.dueOf(o), purpose: 'rider', orderId: o.id, billId: o.billNo || o.id, by: who(req) });
       res.json(view(p));
-    } catch (e) { console.error(`Fonepay start (rider ${o.id}): ${e.message}`); res.status(502).json({ error: 'Fonepay is not answering. Show the printed QR this time.', code: 'fonepay' }); }
+    } catch (e) { console.error(`Fonepay start (rider ${o.id}): ${e.message}`); res.status(424).json({ error: 'Fonepay is not answering. Show the printed QR this time.', code: 'fonepay' }); }
   });
   // Staff close the QR: nothing is saved; if the customer pays anyway, the clock still catches it (owner told).
   app.post('/api/desk/fonepay/:ref/cancel', allow('admin', 'staff', 'driver'), json, async (req, res) => {
@@ -383,7 +431,7 @@ module.exports = function fonepay(x) {
   // Owner: is the connection working? (logs in and fetches the bank list)
   app.get('/api/admin/fonepay/test', allow('admin'), async (req, res) => {
     if (!ready()) return res.json({ ok: false, error: `Not set up: ${['FONEPAY_USERNAME', 'FONEPAY_PASSWORD', 'FONEPAY_TERMINAL_ID'].filter((k) => !process.env[k]).join(', ') || 'the Fonepay key'} missing on the server.` });
-    try { tok = null; const list = await banks(''); res.json({ ok: true, banks: list.length, names: list.slice(0, 60).map((b) => b.name), apps: list.slice(0, 60) }); } catch (e) { res.json({ ok: false, error: e.message }); }
+    try { tok = null; const list = await banks(''); answered(); res.json({ ok: true, banks: list.length, names: list.slice(0, 60).map((b) => b.name), apps: list.slice(0, 60) }); } catch (e) { res.json({ ok: false, error: e.message }); }
   });
   app.get('/api/admin/fonepay/payments', allow('admin'), (req, res) => {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.day || '')) ? String(req.query.day) : '';
