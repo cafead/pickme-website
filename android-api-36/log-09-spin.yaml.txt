@@ -1,0 +1,38 @@
+Running on test
+ > Flow 09-spin
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Continue as a guest
+Assert that "Me" is visible... COMPLETED
+Tap on "Me"... COMPLETED
+Wait for animation to end... COMPLETED
+Run flow when "Sign in or create an account" is visible...
+  Tap on "Sign in or create an account"... COMPLETED
+  Wait for animation to end... COMPLETED
+  Tap on id: f-login-id-email-or-phone... COMPLETED
+  Input text sita... COMPLETED
+  Scrolling DOWN until id: f-password is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+  Tap on id: f-password... COMPLETED
+  Input text pass1234... COMPLETED
+  Scrolling DOWN until id: b-sign-in is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+  Tap on id: b-sign-in... COMPLETED
+  Assert that "(My details: )?.*Sita.*" is visible... COMPLETED
+Run flow when "Sign in or create an account" is visible... COMPLETED
+Tap on "Orders"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that ".*Spin to win.*" is visible... COMPLETED
+Take screenshot i01-orders-spin-pill... COMPLETED
+Tap on ".*Spin to win.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until id: spin-go is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot i02-wheel-ready... COMPLETED
+Tap on id: spin-go... COMPLETED
+Take screenshot i03-wheel-turning... COMPLETED
+Assert that "(You won .*cashback|Not this time)" is visible... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot i04-wheel-result... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot i05-result-scrolled... COMPLETED
