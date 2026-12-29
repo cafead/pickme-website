@@ -1,0 +1,41 @@
+# The owner's iPad app and Apple, without a Mac's Terminal (tools/send-owner-ipad.command stays as the second way).
+# First line of the commit starts with:
+#   [ipad-status]        only looks: how the last sendings went, and whether Expo holds the key for sending
+#   [ipad-send] <id>     sends that build (its number at Expo) to TestFlight. ONLY after the owner's yes for that version.
+# Nothing here asks for App Store review or releases anything.
+name: Owner iPad to TestFlight
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: read
+concurrency:
+  group: owner-ipad-send-${{ startsWith(github.event.head_commit.message, '[ipad-s') && 'run' || github.run_id }}
+jobs:
+  apple:
+    if: startsWith(github.event.head_commit.message, '[ipad-send]') || startsWith(github.event.head_commit.message, '[ipad-status]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ipad
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_NO_TELEMETRY: 1
+      EAS_NO_VCS: 1
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Send to TestFlight
+        if: startsWith(github.event.head_commit.message, '[ipad-send]')
+        run: |
+          ID=$(printf '%s' "$MSG" | head -1 | grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' | head -1)
+          [ -n "$ID" ] || { echo "::error::No build number in the first line."; exit 1; }
+          npm ci
+          npx --yes eas-cli@28.5.0 submit -p ios --profile production --id "$ID" --non-interactive --wait
+      - name: How it stands
+        if: always()
+        run: node scripts/apple-status.js
