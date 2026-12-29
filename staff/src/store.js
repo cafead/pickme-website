@@ -13,7 +13,7 @@ import * as prefs from './prefs';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
-const EMPTY = { team: { msgs: [], unread: 0, dms: { rows: [], unread: 0 } }, duties: { deposit: { today: 0, count: 0 }, unread: 0 }, bills: [], approvals: [], tabs: [], tables: 5, orders: [], bookings: [], calls: [], drivers: [], rides: {}, riderSt: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
+const EMPTY = { team: { msgs: [], unread: 0, dms: { rows: [], unread: 0 } }, duties: { deposit: { today: 0, count: 0 }, unread: 0 }, billSum: {}, approvals: [], tabs: [], tables: 5, orders: [], bookings: [], calls: [], drivers: [], rides: {}, riderSt: {}, chats: { unread: 0, rows: [] }, cash: { total: 0, rows: [] }, mine: { active: [], done: [], me: {} }, state: {} };
 
 export function Provider({ children }) {
   const [ready, setReady] = useState(false);
@@ -78,7 +78,7 @@ export function Provider({ children }) {
         dmRing(team, ids);
         if (seen.current) {
           const fresh = mine.active.filter((o) => !seen.current.has(o.id));
-          if (fresh.length && workRef.current) ring(`New delivery ${fresh[0].id}`, `${fresh[0].address || 'See the map'} · ${rs(fresh[0].total)}. Say when you can be at the cafe.`);
+          if (fresh.length && workRef.current) ring(`New delivery ${fresh[0].id}`, `${fresh[0].address || 'See the map'} · ${rs(fresh[0].due != null ? fresh[0].due : fresh[0].total)}. Say when you can be at the cafe.`);
           else if (lastT && ids.has(`team-${lastT.id}`) && !seen.current.has(`team-${lastT.id}`)) ring(`Team · ${String(lastT.name).split(' ')[0]}`, lineOf(lastT), 'chat');
         }
         seen.current = ids;
@@ -87,7 +87,7 @@ export function Provider({ children }) {
         const [tabs, setup, orders, bookings, calls, drivers, rides, chats, cash, state, riderSt, duties, billDay] = await Promise.all([api.tabs().catch(() => []), api.billSetup().catch(() => ({})), api.orders(), api.bookings(), api.calls().catch(() => []), api.drivers().catch(() => []), api.rides().catch(() => ({})), api.chats().catch(() => ({ unread: 0, rows: [] })), api.driverCash().catch(() => ({ total: 0, rows: [] })), api.driverState().catch(() => ({})), api.riderStatus().catch(() => ({})), api.duties().catch(() => EMPTY.duties), api.bills().catch(() => ({ bills: [] }))]);
         const team = await api.teamChat().catch(() => EMPTY.team);
         const lastT = team.msgs[team.msgs.length - 1];
-        next = { ...EMPTY, team, duties, bills: billDay.bills || [], approvals: asks.filter((a) => a.status === 'waiting'), tabs, tables: Number(setup.tables) || 5, orders, bookings, calls, drivers, rides, riderSt, chats, cash, state };
+        next = { ...EMPTY, team, duties, billSum: billDay.summary || {}, approvals: asks.filter((a) => a.status === 'waiting'), tabs, tables: Number(setup.tables) || 5, orders, bookings, calls, drivers, rides, riderSt, chats, cash, state };
         // Version 18: an order the cafe phone has first ("hush") does not ring here yet; it counts as new when the wait is over.
         const ids = new Set([...orders.filter((o) => o.status === 'pending' && !o.hush).map((o) => o.id), ...calls.map((c) => `call-${c.id}`), ...bookings.filter((b) => b.status === 'pending').map((b) => b.id), ...chats.rows.filter((t) => t.unread && !t.muted).map((t) => `chat-${t.id}-${t.lastAt}`), ...orders.filter((o) => o.cancelledBy === 'customer').map((o) => `gone-${o.id}`), ...asks.filter((a) => a.status === 'waiting').map((a) => `ask-${a.id}`)]);
         if (team.unread && lastT && !lastT.mine && !(team.muted && !(lastT.mentions || []).length)) ids.add(`team-${lastT.id}`); // a muted room rings only for an @mention
@@ -120,7 +120,7 @@ export function Provider({ children }) {
       }
       setData(next); setLoaded(true); setOffline(false);
     } catch (e) {
-      if (e.status === 401 || e.status === 403) { await setSession(null); return; }
+      if (e.status === 401) { await setSession(null); return; } // a 403 only means "this login may not see that": it never logs the phone out
       setOffline(true);
     }
   }, [setSession]);

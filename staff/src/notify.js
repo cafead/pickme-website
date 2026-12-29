@@ -36,8 +36,25 @@ const toneOf = (id) => TONES.find((t) => t.id === id) || TONES[0];
 const chan = (id) => `${loud ? 'ringa' : 'ring'}-${id || tone}`;
 export const getTone = () => tone;
 export const getLoud = () => loud;
+// 2.3.0: a tap that OPENED the app comes before anybody listens (the phone still reads its login), so it waits here and
+// is handed to the first listener. The same tap can arrive twice (as "the last one" and through the listener): its own
+// number and time are remembered.
 const tapped = new Set();
-export const onTap = (fn) => { tapped.add(fn); return () => tapped.delete(fn); };
+const early = [];
+const handled = new Set();
+export const onTap = (fn) => { tapped.add(fn); early.splice(0).forEach((f) => f()); return () => tapped.delete(fn); };
+const tell = (data) => { if (tapped.size) tapped.forEach((fn) => fn(data)); else early.push(() => tell(data)); };
+export function gotResponse(r) {
+  const n = r && r.notification;
+  if (!n || !n.request) return;
+  const id = `${n.request.identifier}|${n.date}|${r.actionIdentifier}`;
+  if (handled.has(id)) return;
+  handled.add(id);
+  const data = (n.request.content && n.request.content.data) || {};
+  const text = r.actionIdentifier === 'reply' && r.userText ? r.userText.trim() : '';
+  if (!text) return tell(data);
+  if (tapped.size) quickReply(data, text); else early.push(() => quickReply(data, text)); // needs the login
+}
 
 export async function setupNotifications() {
   try {
@@ -67,11 +84,12 @@ export async function setupNotifications() {
       ]);
       canReply = true;
     } catch (e) { canReply = false; }
-    Notifications.addNotificationResponseReceivedListener((r) => {
-      const data = (r && r.notification && r.notification.request && r.notification.request.content && r.notification.request.content.data) || {};
-      if (r && r.actionIdentifier === 'reply' && r.userText && r.userText.trim()) { quickReply(data, r.userText.trim()); return; }
-      tapped.forEach((fn) => fn(data));
-    });
+    Notifications.addNotificationResponseReceivedListener(gotResponse);
+    // Once, at the start: the tap that opened a closed app. Then forgotten, so it never opens the same thing again.
+    try {
+      const last = await Notifications.getLastNotificationResponseAsync();
+      if (last) { gotResponse(last); await Notifications.clearLastNotificationResponseAsync(); }
+    } catch (e) { /* not on this phone (the web version) */ }
     ready = true;
   } catch (e) { /* the app still works without notifications */ }
 }
@@ -186,5 +204,5 @@ async function quickReply(d, text) {
     else if (d.kind === 'dm') await dmPost(d.id || 'owner', body);
     else await teamPost(body);
   } catch (e) { /* not sent: the chat opens below, so it can be written there */ }
-  tapped.forEach((fn) => fn(d)); // the app opens on that chat (the answer shows in it)
+  tell(d); // the app opens on that chat (the answer shows in it)
 }

@@ -50,7 +50,8 @@ export const cashReceived = (o) => post(`/api/desk/orders/${id(o)}/cash-received
 export const riderStatus = () => get('/api/desk/rider-status');
 export const riderPhone = (o, riderMin, readyMin) => post(`/api/desk/orders/${id(o)}/rider-phone`, { riderMin, readyMin });
 export const qrSeen = (o) => post(`/api/desk/orders/${id(o)}/qr-seen`);
-export const refundDone = (o, how) => post(`/api/desk/orders/${id(o)}/refund`, { how });
+// `way`: cash | online (how the money went back), so the drawer's count is right.
+export const refundDone = (o, how, way) => post(`/api/desk/orders/${id(o)}/refund`, { how, ...(way ? { way } : {}) });
 export const driverCash = () => get('/api/desk/driver-cash');
 export const driverRecord = (from, to) => get(`/api/desk/driver-record?from=${from || ''}&to=${to || ''}`);
 export const billsSummary = (from, to) => get(`/api/desk/bills-summary?from=${from}&to=${to}`);

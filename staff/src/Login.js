@@ -35,23 +35,23 @@ export default function Login() {
     setBusy(false);
   };
   return (
-    <LinearGradient colors={['#1A120C', '#3A2819', '#6B4A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
+    <LinearGradient colors={['#1F1610', '#33241A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 22, paddingTop: inset.top + 30, paddingBottom: inset.bottom + 30 }} keyboardShouldPersistTaps="handled">
           <Rise style={{ alignItems: 'center', marginBottom: 26 }}>
             <View style={s.logo}><Image source={require('../assets/logo.png')} style={{ width: 84, height: 84 }} resizeMode="contain" /></View>
             <Text style={s.title}>Pick Me Cafe</Text>
-            <Text style={s.sub}>STAFF</Text>
+            <Text style={s.sub}>Staff</Text>
           </Rise>
           <Rise delay={120} style={s.card}>
             <View style={s.seg}>
               {[[false, 'Staff or driver'], [true, 'Owner']].map(([v, t]) => (
-                <Press key={t} testID={v ? 'login-owner' : 'login-staff'} onPress={() => { setOwner(v); setErr(''); }} style={[s.segBtn, owner === v && s.segOn]}><Text style={[s.segText, owner === v && { color: '#fff' }]}>{t}</Text></Press>
+                <Press key={t} accessibilityRole="button" testID={v ? 'login-owner' : 'login-staff'} onPress={() => { setOwner(v); setErr(''); }} style={[s.segBtn, owner === v && s.segOn]}><Text style={[s.segText, owner === v && { color: '#fff' }]}>{t}</Text></Press>
               ))}
             </View>
             {!owner ? <Field testID="login-id" label="Login ID" value={id} onChangeText={setId} autoCapitalize="none" autoCorrect={false} placeholder="your login ID" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => pwBox.current && pwBox.current.focus()} /> : null}
             <Field testID="login-pw" inputRef={pwBox} label={owner ? 'Owner password' : 'Password'} value={pw} onChangeText={setPw} secureTextEntry={!see} autoCapitalize="none" autoCorrect={false} placeholder="••••••" onSubmitEditing={go} returnKeyType="go" />
-            <Press testID="login-see" onPress={() => setSee((v) => !v)} style={{ alignSelf: 'flex-end', marginTop: -6, marginBottom: 10, paddingVertical: 4, paddingHorizontal: 6 }}><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 13 }}>{see ? 'Hide the password' : 'Show the password'}</Text></Press>
+            <Press testID="login-see" onPress={() => setSee((v) => !v)} style={{ alignSelf: 'flex-end', marginTop: -6, marginBottom: 10, minHeight: 40, justifyContent: 'center', paddingHorizontal: 6 }}><Text style={{ color: C.goldDark, fontWeight: '600', fontSize: 13 }}>{see ? 'Hide the password' : 'Show the password'}</Text></Press>
             {err ? <Note kind="bad" style={{ marginBottom: 12 }}>{err}</Note> : null}
             <Btn title="Log in" onPress={go} busy={busy} />
             <Text style={{ color: C.muted, fontSize: 12, textAlign: 'center', marginTop: 14, lineHeight: 17 }}>The same login as the cafe's website. Ask the owner if you do not have one.</Text>
@@ -63,11 +63,11 @@ export default function Login() {
 }
 const s = themed(() => ({
   logo: { width: 112, height: 112, borderRadius: 56, backgroundColor: '#FAF6EF', alignItems: 'center', justifyContent: 'center', ...shadow, elevation: 10 },
-  title: { color: '#fff', fontSize: 30, fontWeight: '800', marginTop: 16, letterSpacing: -0.5 },
-  sub: { color: '#D9BF86', fontSize: 14, fontWeight: '800', letterSpacing: 6, marginTop: 2 },
-  card: { backgroundColor: C.bg, borderRadius: 28, padding: 20, ...shadow, elevation: 12 },
-  seg: { flexDirection: 'row', backgroundColor: '#EAE1D0', borderRadius: 14, padding: 4, marginBottom: 16 },
-  segBtn: { flex: 1, paddingVertical: 10, borderRadius: 11, alignItems: 'center' },
+  title: { color: '#fff', fontSize: 30, fontWeight: '700', marginTop: 16, letterSpacing: -0.5 },
+  sub: { color: '#D9BF86', fontSize: 14, fontWeight: '600', letterSpacing: 0, marginTop: 2 },
+  card: { backgroundColor: C.bg, borderRadius: 20, padding: 20, ...shadow, elevation: 12 },
+  seg: { flexDirection: 'row', backgroundColor: C.soft2, borderRadius: 14, padding: 4, marginBottom: 16 },
+  segBtn: { flex: 1, minHeight: 40, justifyContent: 'center', borderRadius: 8, alignItems: 'center' },
   segOn: { backgroundColor: C.dark },
-  segText: { fontWeight: '700', color: C.muted, fontSize: 14 },
+  segText: { fontWeight: '600', color: C.muted, fontSize: 14 },
 }));

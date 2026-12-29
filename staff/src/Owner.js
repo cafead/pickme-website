@@ -6,17 +6,18 @@ import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import * as api from './api';
 import { useApp } from './store';
-import { C, rs, shadow, themed } from './theme';
-import { Top, Card, Btn, Rise, Small, H2, Press, Sheet, Pulse, Field, useToast } from './ui';
+import { C, SP, R, NUM, rs, shadow, themed } from './theme';
+import { Top, Card, Btn, Rise, Small, H2, Press, Sheet, Pulse, Field, Icon, useToast } from './ui';
 import TeamNow from './TeamNow';
 
 const ed = (titles) => `/admin#edit=${encodeURIComponent(titles)}`;
 const vw = (name) => `/admin#view=${name}`;
 const GROUPS = [
-  // Build of 9 Dec 2026: supplies (milk, coffee, cups...) that are low or asked for.
+  // The shopping list and the supplies are one page of Billing (the list on top), so they are one tile; the things sold in
+  // pieces are the other.
   ['Today', [
-    ['🛒', 'Shopping list', 'Supplies that are low or asked for', '/bill#supplies', 'Supplies'],
-    ['📦', 'Supplies', 'Milk, coffee, cups: what is left', '/bill#supplies', 'Supplies'],
+    ['🛒', 'Shopping list', 'What to buy, what is left', '/bill#shopping', 'Supplies'],
+    ['📦', 'Update inventory', 'Count cakes, pastries, ramen', '/bill#stock', 'Update inventory'],
   ]],
   ['Menu and what customers see', [
     ['🍰', 'Menu and prices', 'Items, prices, sizes, each item\'s photo', ed('Menu, prices'), 'Menu and prices'],
@@ -25,8 +26,14 @@ const GROUPS = [
     ['📸', 'Guest moments', 'Albums of guests\' photos', ed('Guest moments'), 'Guest moments'],
     ['⭐', 'Reviews shown', 'Choose the reviews on the website', ed('Reviews section'), 'Reviews on the website'],
     ['🚪', 'Closed notice', 'Holiday or emergency notice', ed('Closed notice'), 'Closed notice'],
-    ['📱', 'Payment QR codes', 'Fonepay picture, delivery charge', ed('Payment QR'), 'Payment QR codes'],
-    ['🔗', 'Social media', 'The round buttons next to WhatsApp', ed('Social media'), 'Social media buttons'],
+    ['🔳', 'Payment QR codes', 'Fonepay picture, delivery charge', ed('Payment QR'), 'Payment QR codes'],
+    ['🔗', 'Social media', 'Facebook, Instagram, TikTok links', ed('Social media'), 'Social media buttons'],
+    ['✨', 'Top of page', 'First photo, New Year greeting', ed('Top of page'), 'Top of page'],
+    ['🎄', 'Christmas look', 'On or off, dates, snow and garland', ed('Christmas look'), 'Christmas look'],
+    ['❓', 'Questions and answers', 'The FAQ in the app and on the website', ed('Questions and answers'), 'Questions and answers'],
+    ['🔢', 'Me page in the app', 'Order and names of its rows', ed('App: order of the Me page'), 'Me page in the app'],
+    ['🎓', 'Barista School', 'Classes, levels, certificates', ed('Barista School'), 'Barista School'],
+    ['💼', 'Work at Pick Me', 'Hiring or not, the roles you look for', ed('Work at Pick Me'), 'Work at Pick Me'],
   ]],
   ['Ordering rules', [
     ['🕖', 'Hours and cafe details', 'Opening hours, phone, address, logo', ed('Cafe details'), 'Cafe details'],
@@ -34,40 +41,43 @@ const GROUPS = [
     ['🥤', 'Drink extras', 'Less sugar, extra shot and their rules', ed('Drink extras|Goes well with'), 'Drink extras'],
     ['🎂', 'Cake pre-order', 'Notice hours and cake options', ed('Cake pre-order'), 'Cake pre-order'],
     ['📅', 'Table booking', 'What the booking form asks', ed('Table booking'), 'Table booking'],
-    ['🎁', 'Points rules', 'Percent back, minimum, birthday points', ed('Loyalty points'), 'Points rules'],
-    ['🎚', 'Feature switches', 'Accounts, points, cash on delivery, map pin', ed('New features'), 'Feature switches'],
+    ['🎁', 'Points rules', 'Percent back, birthday points', ed('Loyalty points'), 'Points rules'],
+    ['🎚', 'Feature switches', 'Accounts, points, map pin', ed('New features'), 'Feature switches'],
     ['📶', 'Table Wi-Fi and buttons', 'What guests see at their table', ed('Table buttons'), 'Table Wi-Fi'],
   ]],
   ['Money and reports', [
     ['📊', 'Sales report', 'Totals, best sellers, busiest hours', vw('sales'), 'Sales'],
-    ['🧾', 'Bills', 'Any day\'s bills, cancel a bill, cash drawer', '/bill#bills', 'Bills'],
-    ['🛒', 'Expenses', 'What was bought for the cafe; add a purchase you paid online (Fonepay, bank)', '/bill#expense', 'Expenses'],
-    ['💵', 'Cash, deposit and bank', 'Morning and evening cash, the deposit, cash handed to you, online money seen in the bank', '/bill#cash', 'Cash and deposit'],
-    ['🛠', 'Billing set-up', 'Bill text, payment types, tables, discount limit', '/bill#setup', 'Billing set-up'],
-    ['📋', 'Daily summary', 'Any day: sales, cancellations, discounts', 'summary', ''],
-    ['⭐', 'Customers and points', 'Accounts, add or take points', vw('customers'), 'Customers and points'],
-    ['🤝', 'Referrals', 'Who referred whom, points given, take back', vw('referrals'), 'Referrals'],
+    ['🧾', 'Bills', 'Any day\'s bills, cancel a bill', '/bill#bills', 'Bills'],
+    ['💸', 'Expenses', 'What was bought, in cash or online', '/bill#expense', 'Expenses'],
+    ['💵', 'Cash, deposit and bank', 'Drawer, deposit, online money', '/bill#cash', 'Cash and deposit'],
+    ['🛠', 'Billing set-up', 'Bill text, tables, payment types', '/bill#setup', 'Billing set-up'],
+    ['📋', 'Daily summary', 'Any day: sales, discounts', 'summary', ''],
+    ['👥', 'Customers and points', 'Accounts, add or take points', vw('customers'), 'Customers and points'],
+    ['🤝', 'Referrals', 'Who referred whom, points given', vw('referrals'), 'Referrals'],
   ]],
   ['Bring customers back', [
-    ['📣', 'Offer notifications', 'Send an offer to customers\' phones; Google review asks', vw('offers'), 'Offer notifications'],
-    ['🤝', 'Refer friends rules', 'Rs off for the friend, points, the most per customer', ed('Refer friends'), 'Refer friends rules'],
+    ['📣', 'Offer notifications', 'Send an offer to customers\' phones', vw('offers'), 'Offer notifications'],
+    ['🎁', 'Refer friends rules', 'Rs off, points, the limit', ed('Refer friends'), 'Refer friends rules'],
+    ['🎡', 'Spin the wheel', "Santa's wheel: on or off, rules, every spin", vw('spin'), 'Spin the wheel'],
+    ['📨', 'SMS to customers', 'Texts, a test, the last messages', ed('SMS to customers|SMS: test'), 'SMS to customers'],
   ]],
   ['Run the cafe', [
     ['🧾', 'All orders', 'Past orders, cancel a paid order', vw('orders'), 'Orders'],
     ['🪑', 'Bookings', 'Confirm, seat, decline', vw('bookings'), 'Bookings'],
-    ['💬', 'Customer reviews', 'Approve or hide reviews', vw('reviews'), 'Reviews'],
-    ['✉️', 'Website messages', 'Messages sent from the website', vw('messages'), 'Messages'],
-    ['📦', 'Update inventory', 'Count what is left of cakes, pastries, ramen', '/bill#stock', 'Update inventory'],
-    ['📞', 'Which phone rings first', 'The cafe phone rings first for online orders; the others after a minute', '/bill#setup', 'Billing set-up'],
+    ['⭐', 'Customer reviews', 'Approve or hide reviews', vw('reviews'), 'Reviews'],
+    ['✉', 'Website messages', 'Messages sent from the website', vw('messages'), 'Messages'],
+    ['📞', 'Which phone rings first', 'For new online orders', '/bill#setup', 'Billing set-up'],
     ['🚫', 'Sold out today', 'Hide an item for today', '/counter#soldout', 'Sold out today'],
     ['⭐', 'Points lookup', 'A guest\'s points by phone number', '/counter#points', 'Points lookup'],
     ['🔳', 'Table QR codes', 'A QR code for every table', vw('tables'), 'Table QR codes'],
     ['📄', 'Print menu', 'The paper menu, A4 view', '/admin/print-menu', 'Print menu'],
+    ['🎨', 'Design studio', 'Posts, stories, flyers and reels', '/admin/studio', 'Design studio'],
+    ['📲', 'iPad wishes', 'Wishes and problems from the iPad app', vw('ipad'), 'iPad wishes'],
   ]],
   ['Safety', [
-    ['📱', 'Phones and versions', 'Which app version each staff member uses; release a new version after testing', '/bill#phones', 'Phones and versions'],
-    ['👥', 'Staff and passwords', 'Staff logins, drivers, your password, sign out all', vw('security'), 'Staff and security'],
-    ['🗂', 'History and backup', 'Backups, deleted items, activity log', vw('history'), 'History and backup'],
+    ['📱', 'Phones and versions', 'Who has which; release a new one', '/bill#phones', 'Phones and versions'],
+    ['🔒', 'Staff and passwords', 'Staff, rider and owner logins', vw('security'), 'Staff and security'],
+    ['💾', 'History and backup', 'Backups, deleted items, activity log', vw('history'), 'History and backup'],
   ]],
 ];
 const np = (ms) => new Date(ms + 345 * 60e3).toISOString().slice(0, 10);
@@ -78,7 +88,7 @@ export function Approvals() {
   const toast = useToast();
   const answer = async (a, ok) => { try { await api.approve(a.id, ok); toast(ok ? 'Discount approved' : 'Discount refused'); } catch (e) { toast(e.message, 'bad'); } refresh(); };
   return (data.approvals || []).map((a) => (
-    <Rise key={a.id}><Card style={{ backgroundColor: C.badSoft }} accent={C.bad}>
+    <Rise key={a.id}><Card accent={C.bad}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Pulse /><H2 style={{ flex: 1 }}>{a.by} asks for {a.percent}% off</H2></View>
       <Small style={{ marginTop: 4 }}>{a.what ? `${a.what} · ` : ''}{rs(a.amount)} off a bill of {rs(a.total)}</Small>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
@@ -102,7 +112,7 @@ export function Handovers() {
   return (
     <>
       {rows.map((h) => (
-        <Rise key={h.id}><Card style={{ backgroundColor: C.goldSoft }} accent={C.gold}>
+        <Rise key={h.id}><Card accent={C.gold}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Pulse color={C.gold} /><H2 style={{ flex: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{rs(h.amount)} from {String(h.name || 'staff').split(' ')[0]}</H2></View>
           <Small style={{ marginTop: 2 }}>Cash handed to you{h.note ? ` · ${h.note}` : ''}. Tap Received when you have it.</Small>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
@@ -129,19 +139,19 @@ export default function Owner({ openWeb, onBack }) {
   return (
     <View style={{ flex: 1 }}>
       <Top sub="Pick Me Cafe" title={session && session.second ? 'Owner dashboard' : "Arpana's dashboard"} right={onBack ? <Btn small kind="soft" title="‹ More" onPress={onBack} /> : null} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: SP.lg, paddingBottom: 120 }}>
         <Approvals />
         <Handovers />
         <TeamNow />
         <Small style={{ marginBottom: 12 }}>In Menu, Events and the other editing tools: swipe right to see the website with your changes before saving, swipe left to come back.</Small>
         {GROUPS.map(([title, tiles]) => (
-          <View key={title} style={{ marginBottom: 6 }}>
+          <View key={title} style={{ marginBottom: SP.sm }}>
             <Text style={s.group}>{title}</Text>
             <View style={s.grid}>
               {tiles.map(([icon, name, sub, path, head]) => (
-                <Rise key={name} delay={Math.min(n++, 10) * 30} style={{ width: '48%' }}>
-                  <Press scale={0.95} style={s.tile} onPress={() => openWeb(path === 'summary' ? '/bill#summary' : path, path === 'summary' ? 'Summary' : head)}>
-                    <Text style={{ fontSize: 24 }}>{icon}</Text>
+                <Rise key={name} delay={Math.min(n++, 10) * 30} style={{ width: '48.8%' }}>
+                  <Press scale={0.97} style={s.tile} accessibilityRole="button" accessibilityLabel={name} onPress={() => openWeb(path === 'summary' ? '/bill#summary' : path, path === 'summary' ? 'Summary' : head)}>
+                    <Icon e={icon} color={C.goldDark} />
                     <Text style={s.tileT}>{name}</Text>
                     <Text style={s.tileS} numberOfLines={2}>{sub}</Text>
                   </Press>
@@ -163,9 +173,9 @@ export default function Owner({ openWeb, onBack }) {
   );
 }
 const s = themed(() => ({
-  group: { color: C.muted, fontSize: 13, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 8, marginTop: 6 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginBottom: 10 },
-  tile: { flex: 1, height: '100%', backgroundColor: C.card, borderRadius: 20, padding: 14, minHeight: 112, ...shadow }, // flex 1: both tiles of a row are the same height (10 Dec 2026)
-  tileT: { color: C.ink, fontWeight: '800', fontSize: 15, marginTop: 6 },
-  tileS: { color: C.muted, fontSize: 12, marginTop: 2, lineHeight: 16 },
+  group: { color: C.ink, fontSize: 17, fontWeight: '600', marginBottom: SP.sm, marginTop: SP.lg },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: SP.sm },
+  tile: { flex: 1, height: '100%', backgroundColor: C.card, borderRadius: R.card, padding: SP.md, minHeight: 104, ...shadow }, // flex 1: both tiles of a row are the same height (10 Dec 2026)
+  tileT: { color: C.ink, fontWeight: '600', fontSize: 15, lineHeight: 20, marginTop: SP.sm },
+  tileS: { color: C.muted, fontSize: 13, marginTop: 2, lineHeight: 17 },
 }));

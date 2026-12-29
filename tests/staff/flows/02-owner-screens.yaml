@@ -37,7 +37,9 @@ appId: np.com.pickmecafe.staff
       - waitForAnimationToEnd
       - inputText: "650"
       - takeScreenshot: b02-other-amount-keyboard-up
-      - tapOn: "✕"
+      # 2.3.0: the ✕ is a drawn icon now, so it is tapped by its test name
+      - tapOn:
+          id: "sheet-x"
       - waitForAnimationToEnd
       - tapOn: "Received"
       - waitForAnimationToEnd
@@ -98,6 +100,28 @@ appId: np.com.pickmecafe.staff
     id: "owner-dash"
 - waitForAnimationToEnd
 - takeScreenshot: b13-owner-dashboard
+# 2.3.0: the tiles added with this version, and one of them opened (the website's own panel)
+- scrollUntilVisible:
+    element: "Questions and answers"
+    direction: DOWN
+- takeScreenshot: b13b-dashboard-website-tiles
+- scrollUntilVisible:
+    element: "Spin the wheel"
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: b13c-dashboard-customers-tiles
+- tapOn: "Spin the wheel"
+- extendedWaitUntil:
+    visible: "Close"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: b13d-spin-the-wheel
+- tapOn: "Close"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Design studio"
+    direction: DOWN
+- takeScreenshot: b13e-dashboard-end
 # the phone's Back button: from the dashboard to More, from More to the Counter
 - back
 - takeScreenshot: b14-back-to-more
@@ -112,6 +136,29 @@ appId: np.com.pickmecafe.staff
     visible: "Notifications"
     timeout: 20000
 - takeScreenshot: b16-bell
+# 2.3.0: a row behind the bell opens what it is about (here: the order)
+- runFlow:
+    when:
+      visible:
+        id: "note-order"
+    commands:
+      - tapOn:
+          id: "note-order"
+          index: 0
+          waitToSettleTimeoutMs: 3000
+      - extendedWaitUntil:
+          visible: ".*PM-.*"
+          timeout: 15000
+      - takeScreenshot: b16b-bell-row-opens-the-order
+      - tapOn:
+          id: "sheet-x"
+          waitToSettleTimeoutMs: 3000
+      - tapOn:
+          id: "bell"
+          waitToSettleTimeoutMs: 3000
+      - extendedWaitUntil:
+          visible: "Notifications"
+          timeout: 20000
 - back
 - assertVisible:
     id: "tab-home"

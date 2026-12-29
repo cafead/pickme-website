@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Modal, Animated, Easing } from 'react-native';
 import { C, shadow } from './theme';
-import { Btn, Bar, Small } from './ui';
+import { Btn, Bar, Small, Icon } from './ui';
 import { installUpdate, canAuto } from './update';
 
 const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
@@ -25,18 +25,18 @@ export default function Updater({ update, open, onClose }) {
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={state === 'loading' ? undefined : onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: C.shade, alignItems: 'center', justifyContent: 'center', padding: 22 }}>
-        <View style={{ width: '100%', backgroundColor: C.bg, borderRadius: 26, padding: 22, ...shadow, elevation: 14 }}>
-          <Text style={{ fontSize: 22, fontWeight: '800', color: C.ink }}>Version {update.version || `1.${update.build}`}</Text>
+        <View style={{ width: '100%', backgroundColor: C.bg, borderRadius: 14, padding: 22, ...shadow, elevation: 14 }}>
+          <Text style={{ fontSize: 22, fontWeight: '700', color: C.ink }}>Version {update.version || `1.${update.build}`}</Text>
           {(update.notes || []).slice(0, 6).map((x) => <Small key={x} style={{ marginTop: 4 }}>• {x}</Small>)}
           {state === 'ask' && canAuto() ? <Small style={{ marginTop: 12 }}>This phone updates by itself when nothing is open. You can also update now.</Small> : null}
           {state === 'ask' ? <Btn kind="blue" title={`${canAuto() ? 'Update now' : 'Download and update'}${update.size ? ` (${mb(update.size)})` : ''}`} style={{ marginTop: 18 }} onPress={go} /> : null}
           {state === 'loading' || state === 'ready' ? (
             <View style={{ marginTop: 18 }}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginBottom: 8 }}>
-                <Text style={{ fontSize: 38, fontWeight: '800', color: C.blue, flex: 1 }}>{pct}%</Text>
-                {state === 'loading' ? <Animated.Text style={{ fontSize: 22, marginBottom: 6, transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>⏳</Animated.Text> : null}
+                <Text style={{ fontSize: 38, fontWeight: '700', color: C.blue, flex: 1 }}>{pct}%</Text>
+                {state === 'loading' ? <Animated.View style={{ marginBottom: 8, transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}><Icon e="↻" color={C.blue} /></Animated.View> : null}
               </View>
-              <Bar value={p.f} color={C.blue} height={14} />
+              <Bar value={p.f} color={C.blue} height={8} />
               <Small style={{ marginTop: 8 }}>{state === 'ready' ? (how === 'silent' ? 'Installing by itself. The app closes for a moment and comes back updated (tap the notice "Pick Me Cafe Staff is updated" if it does not open).' : 'Downloaded. Android now asks: tap Install (or Update).') : p.total ? `${mb(p.done)} of ${mb(p.total)}. Keep the app open.` : 'Downloading… keep the app open.'}</Small>
               {state === 'ready' && how !== 'silent' ? <Btn kind="blue" title="Open the installer again" style={{ marginTop: 14 }} onPress={go} /> : null}
             </View>

@@ -8,7 +8,7 @@ import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASE, ORIGINS, getToken } from './api';
 import { C, themed } from './theme';
-import { Btn, Small, Note, Sheet, Press, KeyboardLift } from './ui';
+import { Btn, Small, Note, Sheet, Press, KeyboardLift, Icon } from './ui';
 import * as printer from './printer';
 import { tap } from './press';
 import { DRIVER_ONLY_COD } from './rules';
@@ -63,7 +63,7 @@ function PrinterSheet({ b }) {
     <Sheet open={b.choose} onClose={() => b.setChoose(false)} title="Choose the printer">
       <Small>These are the devices paired with this phone. If the printer is not here: switch it on, pair it in the phone's Bluetooth settings (Settings › Bluetooth), then tap "Look again".</Small>
       <View style={{ height: 12 }} />
-      {b.found.map((d) => <View key={d.id} style={{ marginBottom: 8 }}><Btn kind="line" title={`🖨  ${d.name}`} onPress={() => b.pick(d)} /></View>)}
+      {b.found.map((d) => <View key={d.id} style={{ marginBottom: 8 }}><Btn kind="line" icon="🖨" title={d.name} onPress={() => b.pick(d)} /></View>)}
       {b.looking ? <ActivityIndicator color={C.gold} style={{ marginVertical: 12 }} /> : <Btn title={b.found.length ? 'Look again' : 'Look for printers'} onPress={b.look} />}
       {!b.looking && !b.found.length ? <Small style={{ marginTop: 10 }}>No paired Bluetooth device yet.</Small> : null}
       {b.msg && b.msg.kind === 'bad' ? <Note kind="bad" style={{ marginTop: 10 }}>{b.msg.text}</Note> : null}
@@ -72,8 +72,8 @@ function PrinterSheet({ b }) {
 }
 // Under the title: which printer this phone uses. An iPhone cannot print (no classic Bluetooth for apps), so it says so.
 function PrinterLine({ b }) {
-  if (Platform.OS === 'ios') return <Text style={{ color: '#D9BF86', fontSize: 13 }}>🖨  Bills print from an Android phone</Text>;
-  return <Press onPress={() => { b.setChoose(true); b.look(); }}><Text style={{ color: '#D9BF86', fontSize: 13 }}>{b.saved ? `🖨  ${b.saved.name} · change` : '🖨  Choose the printer'}</Text></Press>;
+  if (Platform.OS === 'ios') return <Text style={{ color: '#D9BF86', fontSize: 13 }}>Bills print from an Android phone</Text>;
+  return <Press onPress={() => { b.setChoose(true); b.look(); }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon e="🖨" size={16} color="#D9BF86" /><Text style={{ color: '#D9BF86', fontSize: 13 }}>{b.saved ? `${b.saved.name} · change` : 'Choose the printer'}</Text></View></Press>;
 }
 const Loading = () => <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.gold} size="large" /></View>;
 
@@ -155,7 +155,7 @@ export function BillingTab({ active, pad, cmd, back, onLeave }) {
           <Text style={s.title}>Billing</Text>
           <PrinterLine b={b} />
         </View>
-        <Press onPress={again} scale={0.85} style={{ padding: 8 }} accessibilityLabel="Load billing again"><Text style={{ color: '#E8D5A8', fontSize: 24, fontWeight: '700' }}>↻</Text></Press>
+        <Press onPress={again} scale={0.85} style={{ padding: 8 }} accessibilityLabel="Load billing again"><Icon e="↻" color="#E8D5A8" /></Press>
       </View>
       {b.msg ? <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Note kind={b.msg.kind}>{b.msg.text}</Note></View> : null}
       <View style={{ flex: 1, backgroundColor: C.bg, paddingBottom: pad }}>
@@ -165,8 +165,8 @@ export function BillingTab({ active, pad, cmd, back, onLeave }) {
           setSupportMultipleWindows={false} originWhitelist={ORIGINS} sharedCookiesEnabled thirdPartyCookiesEnabled domStorageEnabled />
         {failed ? (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 30 }]}>
-            <Text style={{ fontSize: 34 }}>📶</Text>
-            <Text style={{ color: C.ink, fontWeight: '800', fontSize: 18, marginTop: 10, textAlign: 'center' }}>Billing could not load</Text>
+            <Icon e="📶" size={28} color={C.muted} />
+            <Text style={{ color: C.ink, fontWeight: '600', fontSize: 18, marginTop: 10, textAlign: 'center' }}>Billing could not load</Text>
             <Small style={{ textAlign: 'center', marginTop: 6, marginBottom: 14 }}>Check the internet on this phone, then try again.</Small>
             <Btn title="Try again" onPress={again} />
           </View>
@@ -178,5 +178,5 @@ export function BillingTab({ active, pad, cmd, back, onLeave }) {
 }
 const s = themed(() => ({
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
-  title: { fontSize: 20, fontWeight: '800', color: '#fff' },
+  title: { fontSize: 24, fontWeight: '700', color: '#fff' },
 }));

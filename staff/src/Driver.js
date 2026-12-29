@@ -10,13 +10,15 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
-import { C, rs, clock, minsLeft, shadow, themed } from './theme';
-import { Top, Card, Pill, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Note, Press, Bar, Sheet, Field, Toggle, Avatar, useToast, useTick } from './ui';
+import { C, SP, R, NUM, rs, clock, minsLeft, themed } from './theme';
+import { Top, Card, Pill, Btn, Rise, Pulse, Empty, Skeleton, Small, P, H2, Note, Press, Bar, Sheet, Field, Toggle, Icon, useToast, useTick } from './ui';
 import { startSharing, stopSharing, isSharing, locState, fixLoc } from './driverTask';
 import { quiet, ring } from './notify';
 import ComingUp, { useComingUp } from './ComingUp';
 
 // Next build (owner, 5 Dec 2026): "Received, going to the cafe" with 5 / 10 / 15 / 20 / other minutes (and "Here").
+// What he takes at the door: the waiting bill's total when the cafe gave a discount on it (the server's `due`).
+const dueOf = (o) => (o.due != null ? o.due : o.total);
 const TIMES = [5, 10, 15, 20, 0];
 const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const navTo = (o) => {
@@ -37,30 +39,30 @@ function Delivery({ o, n, run, busy, onPay, locOk, askLoc }) {
   const give = (m) => { setRetime(false); setOther(''); run(`eta-${o.id}`, () => api.driverEta(o.id, m), m ? `Told the cafe: ${m} min` : 'Told the cafe: you are there'); };
   return (
     <Rise delay={n * 70}>
-      <Card accent={moving ? C.ok : eta ? C.blue : C.bad} style={{ padding: 18 }}>
+      <Card accent={moving ? C.ok : eta ? C.blue : C.bad}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {!eta && !moving ? <Pulse /> : null}
           <Text style={[s.id, { flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{o.id}</Text>
-          <Text style={s.total}>{rs(o.total)}</Text>
+          <Text style={s.total}>{rs(dueOf(o))}</Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: SP.sm, marginTop: SP.xs }}>
           <Small style={{ flex: 1 }} numberOfLines={2}>{o.name || 'Customer'}{o.schedule ? ` · for ${o.schedule.time}` : ''}</Small>
-          <Pill text={o.prepaid ? 'PAID ONLINE' : o.paid ? 'PAID' : 'COLLECT: CASH OR QR'} color={o.paid || o.prepaid ? C.ok : C.bad} soft={o.paid || o.prepaid ? C.okSoft : C.badSoft} />
+          <Pill text={o.prepaid ? 'Paid online' : o.paid ? 'Paid' : 'Collect cash or QR'} color={o.paid || o.prepaid ? C.ok : C.bad} soft={o.paid || o.prepaid ? C.okSoft : C.badSoft} />
         </View>
-        <P style={{ marginTop: 10 }}>📍 {o.address || 'See the map pin'}</P>
-        {o.route && o.route.km ? <Small style={{ marginTop: 2 }}>🛣️ {o.route.km} km by road from the cafe{o.route.min ? ` · about ${o.route.min} min` : ''}</Small> : null}
+        <View style={s.where}><Icon e="📍" color={C.goldDark} /><P style={{ flex: 1 }}>{o.address || 'See the map pin'}</P></View>
+        {o.route && o.route.km ? <Small style={{ marginTop: 2, marginLeft: 30 }}>{o.route.km} km by road from the cafe{o.route.min ? ` · about ${o.route.min} min` : ''}</Small> : null}
         {o.payment.change ? <Note kind="warn" style={{ marginTop: 8 }}>Bring change for a Rs. {o.payment.change} note</Note> : null}
         {o.notes ? <Small style={{ marginTop: 6 }}>Note: {o.notes}</Small> : null}
         <Small style={{ marginTop: 6 }}>{(o.lines || []).map((l) => `${l.qty}× ${l.name}`).join(', ')}</Small>
 
         {!moving && (!eta || retime) ? (
           <View style={s.ask}>
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 17 }}>Received, going to the cafe</Text>
-            <Text style={{ color: '#D9BF86', fontSize: 13, marginTop: 2 }}>I reach the cafe in… The kitchen makes the order fresh for that time.</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+            <H2>Received, going to the cafe</H2>
+            <Small style={{ marginTop: 2 }}>I reach the cafe in… The kitchen makes the order fresh for that time.</Small>
+            <View style={{ flexDirection: 'row', gap: SP.sm, marginTop: SP.md }}>
               {TIMES.map((m) => <Press key={m} onPress={() => give(m)} style={s.time}><Text style={s.timeN}>{m || 'Here'}</Text><Text style={s.timeL}>{m ? 'min' : 'now'}</Text></Press>)}
             </View>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', gap: SP.sm, marginTop: SP.md, alignItems: 'center' }}>
               <Field value={other} onChangeText={setOther} keyboardType="number-pad" placeholder="other minutes" style={{ flex: 1, marginBottom: 0 }} maxLength={3} />
               <Btn title="OK" onPress={() => (Number(other) >= 0 && other !== '' ? give(Number(other)) : null)} />
             </View>
@@ -69,42 +71,42 @@ function Delivery({ o, n, run, busy, onPay, locOk, askLoc }) {
         {!moving && eta && !retime ? (
           <View style={{ marginTop: 12 }}>
             <Note kind={o.status === 'ready' ? 'ok' : 'info'}>{o.status === 'ready' ? 'The order is READY at the cafe.' : o.prep && o.prep.readyAt ? (minsLeft(o.prep.readyAt) > 0 ? `Ready at the cafe about ${clock(o.prep.readyAt)} (${minsLeft(o.prep.readyAt)} min)` : `Should be ready at the cafe now (${clock(o.prep.readyAt)})`) : o.status === 'pending' ? 'Waiting for the cafe to acknowledge…' : 'The cafe is on it.'}{o.status === 'ready' || !(o.prep && o.prep.readyAt) ? ' ' : '. '}You said {eta.min} min at {clock(eta.at)}.</Note>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <View style={{ flexDirection: 'row', gap: SP.sm, marginTop: SP.md }}>
               <Btn small kind="line" title="Need more time" style={{ flex: 1 }} onPress={() => setRetime(true)} />
               {o.phone ? <Btn small kind="soft" icon="📞" title="Customer" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${o.phone}`)} /> : null}
             </View>
             {/* Next build (owner, 5 Dec 2026): the second line says what the tap means; the ride cannot start without location. */}
-            <Btn kind="ok" icon="🛵" title="Start ride" sub="(I am leaving the cafe with the order)" testID="start-ride" style={{ marginTop: 10 }} busy={busy === `go-${o.id}`}
+            <Btn kind="ok" icon="🛵" title="Start ride" sub="(I am leaving the cafe with the order)" testID="start-ride" style={{ marginTop: SP.md }} busy={busy === `go-${o.id}`}
               onPress={() => (locOk ? run(`go-${o.id}`, async () => { await api.driverStep(o.id, 'picked'); await api.driverStep(o.id, 'onway'); }, 'Ride started: the customer can see you', true) : askLoc())} />
-            {!locOk ? <Small style={{ marginTop: 6, color: C.bad, fontWeight: '700' }}>Turn location on first, so the customer can see you.</Small> : null}
+            {!locOk ? <Small style={{ marginTop: 6, color: C.bad, fontWeight: '600' }}>Turn location on first, so the customer can see you.</Small> : null}
           </View>
         ) : null}
 
         {moving ? (
           <View style={{ marginTop: 12 }}>
             <View style={s.ride}>
-              <View style={{ flex: 1 }}><Text style={s.rideL}>ON THE WAY</Text><Text style={s.rideN}>{started ? mmss(Date.now() - Date.parse(started)) : '0:00'}</Text></View>
+              <View style={{ flex: 1 }}><Text style={s.rideL}>On the way</Text><Text style={s.rideN}>{started ? mmss(Date.now() - Date.parse(started)) : '0:00'}</Text></View>
               <Btn small kind="blue" icon="🧭" title="Navigate" onPress={() => navTo(o)} />
             </View>
             {un ? (
               <View style={s.wait}>
-                <Text style={{ color: C.bad, fontWeight: '800', fontSize: 16 }}>Can't reach the customer</Text>
-                <Text style={{ color: C.bad, fontSize: 34, fontWeight: '800', marginVertical: 2 }}>{left > 0 ? mmss(left) : '0:00'}</Text>
-                <Bar value={1 - Math.max(0, left) / (10 * 60e3)} color={C.bad} track="#F3CFC7" />
+                <Text style={{ color: C.bad, fontWeight: '600', fontSize: 16 }}>Can't reach the customer</Text>
+                <Text style={{ color: C.bad, fontSize: 32, fontWeight: '700', ...NUM, marginVertical: 2 }}>{left > 0 ? mmss(left) : '0:00'}</Text>
+                <Bar value={1 - Math.max(0, left) / (10 * 60e3)} color={C.bad} track={C.card} />
                 <Small style={{ marginTop: 8 }}>{left > 0 ? 'Keep calling. The cafe is calling too. After 10 minutes you can take the order back.' : 'The 10 minutes are over. Take the order back to the cafe.'}</Small>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <View style={{ flexDirection: 'row', gap: SP.sm, marginTop: SP.md }}>
                   <Btn small kind="ok" title="Customer is here" style={{ flex: 1 }} onPress={() => run(`un-${o.id}`, () => api.unreachable(o.id, true), 'Good: carry on')} />
                   <Btn small kind="danger" title="Return to cafe" style={{ flex: 1 }} disabled={left > 0} onPress={() => Alert.alert('Take the order back?', 'It will be marked Not delivered.', [{ text: 'No', style: 'cancel' }, { text: 'Return to cafe', style: 'destructive', onPress: () => run(`back-${o.id}`, () => api.giveBack(o.id), 'Marked not delivered') }])} />
                 </View>
               </View>
             ) : null}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <View style={{ flexDirection: 'row', gap: SP.sm, marginTop: SP.md }}>
               {o.phone ? <Btn small kind="soft" icon="📞" title="Call customer" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${o.phone}`)} /> : null}
               {!un ? <Btn small kind="line" title="Can't reach customer" style={{ flex: 1 }} onPress={() => run(`un-${o.id}`, () => api.unreachable(o.id, false), 'The cafe is told: 10 minutes start now')} /> : null}
             </View>
-            {!d.arrivedAt && !un ? <Btn small kind="soft" icon="🏠" title="I am at the address" style={{ marginTop: 10 }} busy={busy === `arr-${o.id}`} onPress={() => run(`arr-${o.id}`, () => api.driverArrived(o.id), 'The customer is told you have arrived')} /> : null}
-            {o.prepaid ? <Text style={{ marginTop: 10, color: C.ok, fontWeight: '800', textAlign: 'center' }}>Paid online · do not take money</Text> : null}
-            <Btn kind="gold" icon={o.paid || o.prepaid ? '✅' : '💵'} title={o.paid || o.prepaid ? 'Delivered' : `At the door: take ${rs(o.total)}`} style={{ marginTop: 10 }} busy={busy === `done-${o.id}`}
+            {!d.arrivedAt && !un ? <Btn small kind="soft" icon="🏠" title="I am at the address" style={{ marginTop: SP.md }} busy={busy === `arr-${o.id}`} onPress={() => run(`arr-${o.id}`, () => api.driverArrived(o.id), 'The customer is told you have arrived')} /> : null}
+            {o.prepaid ? <Text style={{ marginTop: SP.md, color: C.ok, fontWeight: '600', textAlign: 'center' }}>Paid online · do not take money</Text> : null}
+            <Btn kind="gold" icon={o.paid || o.prepaid ? '✅' : '💵'} title={o.paid || o.prepaid ? 'Delivered' : `At the door: take ${rs(dueOf(o))}`} style={{ marginTop: SP.md }} busy={busy === `done-${o.id}`}
               onPress={() => (o.paid || o.prepaid ? run(`done-${o.id}`, () => api.driverStep(o.id, 'delivered'), 'Delivered. Well done!') : onPay(o))} />
           </View>
         ) : null}
@@ -147,27 +149,27 @@ function PaySheet({ o, onClose, onDone }) {
   const q = qr && pay ? pay[qr] : null;
   return (
     <>
-      <Sheet open={Boolean(o) && !qr} onClose={onClose} title={`Take ${rs(o.total)}`}>
+      <Sheet open={Boolean(o) && !qr} onClose={onClose} title={`Take ${rs(dueOf(o))}`}>
         <Small>How does the customer pay?</Small>
-        <Btn icon="💵" title="Cash" sub={o.payment.change ? `bring change for Rs. ${o.payment.change}` : undefined} style={{ marginTop: 12 }} busy={busy} onPress={() => Alert.alert(`Got ${rs(o.total)} in cash?`, 'The order will be marked delivered and paid.', [{ text: 'Not yet', style: 'cancel' }, { text: 'Yes, done', onPress: () => finish('cash') }])} />
-        {pay && pay.fonepay ? <Btn kind="dark" icon="▣" title="Fonepay QR" style={{ marginTop: 10 }} onPress={openFonepay} /> : null}
-        {fqMsg ? <Note kind="warn" style={{ marginTop: 10 }}>{fqMsg}</Note> : null}
-        {pay && pay.esewa ? <Btn kind="ok" icon="▣" title="eSewa QR" style={{ marginTop: 10 }} onPress={() => setQr('esewa')} /> : null}
-        {pay && !pay.fonepay && !pay.esewa ? <Note kind="warn" style={{ marginTop: 10 }}>The cafe has no QR picture on the website yet (Admin › Payment). Cash only for now.</Note> : null}
+        <Btn icon="💵" title="Cash" sub={o.payment.change ? `bring change for Rs. ${o.payment.change}` : undefined} style={{ marginTop: 12 }} busy={busy} onPress={() => Alert.alert(`Got ${rs(dueOf(o))} in cash?`, 'The order will be marked delivered and paid.', [{ text: 'Not yet', style: 'cancel' }, { text: 'Yes, done', onPress: () => finish('cash') }])} />
+        {pay && pay.fonepay ? <Btn kind="dark" icon="▣" title="Fonepay QR" style={{ marginTop: SP.md }} onPress={openFonepay} /> : null}
+        {fqMsg ? <Note kind="warn" style={{ marginTop: SP.md }}>{fqMsg}</Note> : null}
+        {pay && pay.esewa ? <Btn kind="ok" icon="▣" title="eSewa QR" style={{ marginTop: SP.md }} onPress={() => setQr('esewa')} /> : null}
+        {pay && !pay.fonepay && !pay.esewa ? <Note kind="warn" style={{ marginTop: SP.md }}>The cafe has no QR picture on the website yet (Admin › Payment). Cash only for now.</Note> : null}
       </Sheet>
       <Modal visible={Boolean(fq)} animationType="fade" onRequestClose={() => { if (fq && fq.status === 'waiting') api.fonepayCancel(fq.ref).catch(() => {}); setFq(null); }} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: fq && fq.status === 'paid' ? '#1F7A3A' : C.card, paddingTop: inset.top + 10, paddingBottom: inset.bottom + 14, paddingHorizontal: 18 }}>
           {fq && fq.status === 'paid' ? (
             <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-              <Text style={{ fontSize: 72, color: '#fff' }}>✓</Text>
-              <Text style={{ fontSize: 40, fontWeight: '800', color: '#fff' }}>{rs(o.total)}</Text>
+              <Icon e="✓" size={72} color="#fff" />
+              <Text style={{ fontSize: 40, fontWeight: '700', color: '#fff' }}>{rs(dueOf(o))}</Text>
               <Text style={{ fontSize: 18, color: '#fff', marginTop: 6 }}>Paid · Fonepay confirmed</Text>
             </View>
           ) : (
             <>
-              <Text style={{ textAlign: 'center', fontSize: 20, fontWeight: '800', color: C.ink }}>Fonepay · scan to pay</Text>
+              <Text style={{ textAlign: 'center', fontSize: 20, fontWeight: '700', color: C.ink }}>Fonepay · scan to pay</Text>
               <Text style={{ textAlign: 'center', fontSize: 15, color: C.muted, marginTop: 2 }}>Amount (already in the QR)</Text>
-              <Text style={{ textAlign: 'center', fontSize: 40, fontWeight: '800', color: C.ink }}>{rs(o.total)}</Text>
+              <Text style={{ textAlign: 'center', fontSize: 40, fontWeight: '700', color: C.ink }}>{rs(dueOf(o))}</Text>
               <View style={{ flex: 1, justifyContent: 'center' }}>{fq && fq.qrPng ? <Image source={{ uri: api.imageUrl(fq.qrPng) }} style={{ width: '100%', height: '100%' }} resizeMode="contain" /> : null}</View>
               <Small style={{ textAlign: 'center', marginBottom: 10, color: fq && fq.status !== 'waiting' ? C.bad : C.muted }}>{!fq || fq.status === 'waiting' ? 'Waiting for the payment. This closes by itself when Fonepay confirms the money: no need to look at the customer\'s phone.' : fq.status === 'mismatch' ? 'Fonepay shows a different amount. Do not leave the order: call the cafe.' : 'This QR did not work (ran out or failed). Go back and make a new one, or take cash.'}</Small>
               <Btn kind="ghost" title="Back" style={{ marginTop: 6 }} onPress={() => { if (fq && fq.status === 'waiting') api.fonepayCancel(fq.ref).catch(() => {}); setFq(null); }} />
@@ -177,9 +179,9 @@ function PaySheet({ o, onClose, onDone }) {
       </Modal>
       <Modal visible={Boolean(q)} animationType="fade" onRequestClose={() => setQr(null)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: C.card, paddingTop: inset.top + 10, paddingBottom: inset.bottom + 14, paddingHorizontal: 18 }}>
-          <Text style={{ textAlign: 'center', fontSize: 20, fontWeight: '800', color: C.ink }}>{q ? q.name : ''}{q && q.account ? ` · ${q.account}` : ''}</Text>
+          <Text style={{ textAlign: 'center', fontSize: 20, fontWeight: '700', color: C.ink }}>{q ? q.name : ''}{q && q.account ? ` · ${q.account}` : ''}</Text>
           <Text style={{ textAlign: 'center', fontSize: 15, color: C.muted, marginTop: 2 }}>Amount to pay</Text>
-          <Text style={{ textAlign: 'center', fontSize: 40, fontWeight: '800', color: C.ink }}>{rs(o.total)}</Text>
+          <Text style={{ textAlign: 'center', fontSize: 40, fontWeight: '700', color: C.ink }}>{rs(dueOf(o))}</Text>
           <View style={{ flex: 1, justifyContent: 'center' }}>{q ? <Image source={{ uri: api.imageUrl(q.qr) }} style={{ width: '100%', height: '100%' }} resizeMode="contain" /> : null}</View>
           <Small style={{ textAlign: 'center', marginBottom: 10 }}>The customer scans this. Look at the customer's phone: when it shows the payment was successful, tap the green button.</Small>
           <Btn kind="ok" icon="✅" title="Customer paid: done" busy={busy} onPress={() => finish(qr)} />
@@ -202,10 +204,10 @@ function LocGate({ open, st, moving, onFix }) {
   return (
     <Modal visible={Boolean(open)} animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: C.dark, paddingTop: inset.top + 30, paddingBottom: inset.bottom + 20, paddingHorizontal: 24, justifyContent: 'center' }} testID="loc-gate">
-        <Text style={{ fontSize: 56, textAlign: 'center' }}>📍</Text>
-        <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800', textAlign: 'center', marginTop: 12 }}>Turn on location so the customer can see you</Text>
-        <Text style={{ color: '#D9BF86', fontSize: 16, textAlign: 'center', marginTop: 10 }}>{w[0]}. {w[1]}</Text>
-        {moving ? <Text style={{ color: '#F3B4A8', fontSize: 15, textAlign: 'center', marginTop: 10, fontWeight: '700' }}>You are on a delivery: the cafe has been told your location is off.</Text> : <Text style={{ color: '#D9BF86', fontSize: 14, textAlign: 'center', marginTop: 10 }}>Start ride works once it is on.</Text>}
+        <View style={{ alignItems: 'center' }}><Icon e="📍" size={48} color="#D9BF86" /></View>
+        <Text style={{ color: '#fff', fontSize: 24, fontWeight: '700', textAlign: 'center', marginTop: 12 }}>Turn on location so the customer can see you</Text>
+        <Text style={{ color: '#D9BF86', fontSize: 16, textAlign: 'center', marginTop: SP.md }}>{w[0]}. {w[1]}</Text>
+        {moving ? <Text style={{ color: '#F3B4A8', fontSize: 15, textAlign: 'center', marginTop: SP.md, fontWeight: '600' }}>You are on a delivery: the cafe has been told your location is off.</Text> : <Text style={{ color: '#D9BF86', fontSize: 14, textAlign: 'center', marginTop: SP.md }}>Start ride works once it is on.</Text>}
         <Btn kind="gold" title={w[2]} style={{ marginTop: 26 }} onPress={onFix} testID="loc-fix" />
       </View>
     </Modal>
@@ -270,34 +272,34 @@ export default function Driver({ openRecord }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ alignItems: 'center' }}>
             <Toggle value={!leave} onValueChange={(v) => setLeave(!v)} color={C.ok} />
-            <Text style={{ color: leave ? '#E6A79C' : '#A9E0BF', fontSize: 11, fontWeight: '800' }}>{leave ? 'ON LEAVE' : 'ON DUTY'}</Text>
+            <Text style={{ color: leave ? '#E6A79C' : '#A9E0BF', fontSize: 12, marginTop: 2 }}>{leave ? 'On leave' : 'On duty'}</Text>
           </View>
         </View>
       )}>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+        <View style={{ flexDirection: 'row', gap: SP.sm, marginTop: SP.lg }}>
           <View style={s.stat}><Text style={s.statN}>{active.length}</Text><Text style={s.statL}>To deliver</Text></View>
           <View style={s.stat}><Text style={s.statN}>{done.length}</Text><Text style={s.statL}>Done today</Text></View>
           <View style={[s.stat, { flex: 1.5 }, data.cash.total > 0 && { backgroundColor: C.amber }]}><Text style={s.statN}>{rs(data.cash.total)}</Text><Text style={[s.statL, data.cash.total > 0 && { color: '#fff' }]}>Cash with me</Text></View>
         </View>
       </Top>
       {offline ? <View style={{ backgroundColor: C.bad, paddingVertical: 6 }}><Text style={{ color: '#fff', fontWeight: '700', textAlign: 'center' }}>No internet</Text></View> : null}
-      {up && up.rows.length ? <Press testID="coming-up" onPress={() => setUpOpen(true)} style={{ margin: 16, marginBottom: 0, minHeight: 48, borderRadius: 14, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, justifyContent: 'center' }}><Text style={{ color: C.ink, fontWeight: '800' }}>📅 Coming up: {up.rows.length} {up.rows.length === 1 ? 'delivery' : 'deliveries'} booked for later ›</Text></Press> : null}
+      {up && up.rows.length ? <Press testID="coming-up" onPress={() => setUpOpen(true)} style={{ margin: 16, marginBottom: 0, minHeight: 52, borderRadius: R.card, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, paddingHorizontal: SP.lg, flexDirection: 'row', alignItems: 'center', gap: SP.md }}><Icon e="📅" color={C.goldDark} /><Text style={{ flex: 1, color: C.ink, fontSize: 15, fontWeight: '500' }}>{up.rows.length} {up.rows.length === 1 ? 'delivery' : 'deliveries'} booked for later</Text><Icon e="›" color={C.muted} /></Press> : null}
       <ComingUp open={upOpen} onClose={() => setUpOpen(false)} data={up} reload={reloadUp} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={pull} onRefresh={async () => { setPull(true); await refresh(); setPull(false); }} colors={[C.gold]} />}>
         {leave ? <Note kind="warn" style={{ marginBottom: 12 }}>You are on leave. Customers cannot choose delivery until you switch back to On duty.</Note> : null}
         {data.state.adminOff ? <Note kind="warn" style={{ marginBottom: 12 }}>The owner has switched delivery off on the website.</Note> : null}
-        {returning && !moving ? <Card style={{ backgroundColor: C.blueSoft }}><H2>🛵 Riding back to the cafe</H2><Small style={{ marginTop: 4 }}>The counter sees you coming back. It stops by itself when you are there.</Small><Btn small kind="blue" title="I am back at the cafe" style={{ marginTop: 10 }} onPress={() => run('back', () => api.driverBack(), 'Welcome back')} /></Card> : null}
-        {share ? <Note kind="ok" style={{ marginBottom: 12 }}>📡 Your location is shared with the cafe while you have a delivery. The customer sees it only while you ride to them.</Note> : null}
-        {data.cash.total > 0 ? <Note kind="warn" style={{ marginBottom: 12 }}>💵 You carry {rs(data.cash.total)} of the cafe's cash. Hand it to the counter: they tap "Cash received".</Note> : null}
+        {returning && !moving ? <Card style={{ backgroundColor: C.blueSoft }}><H2>Riding back to the cafe</H2><Small style={{ marginTop: 4 }}>The counter sees you coming back. It stops by itself when you are there.</Small><Btn small kind="blue" title="I am back at the cafe" style={{ marginTop: SP.md }} onPress={() => run('back', () => api.driverBack(), 'Welcome back')} /></Card> : null}
+        {share ? <Note kind="ok" style={{ marginBottom: 12 }}>Your location is shared with the cafe while you have a delivery. The customer sees it only while you ride to them.</Note> : null}
+        {data.cash.total > 0 ? <Note kind="warn" style={{ marginBottom: 12 }}>You carry {rs(data.cash.total)} of the cafe's cash. Hand it to the counter: they tap "Cash received".</Note> : null}
         {!loaded ? <><Skeleton height={220} /><Skeleton height={120} /></> : null}
         {loaded && !active.length ? <Empty icon="🛵" title="No delivery right now" text="When an order for delivery comes in, this phone rings and it shows here." /> : null}
         {active.map((o, n) => <Delivery key={o.id} o={o} n={n} run={run} busy={busy} onPay={setPaying} locOk={loc.ok} askLoc={() => setGate(true)} />)}
-        {done.length ? <H2 style={{ marginTop: 10, marginBottom: 10 }}>Delivered today</H2> : null}
+        {done.length ? <H2 style={{ marginTop: SP.md, marginBottom: 10 }}>Delivered today</H2> : null}
         {done.map((o) => (
-          <Card key={o.id} style={{ paddingVertical: 12 }}>
+          <Card key={o.id} style={{ paddingVertical: SP.md, marginBottom: SP.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <View style={{ flex: 1 }}><Text style={{ fontWeight: '800', color: C.ink }}>{o.id}</Text><Small>{o.address || ''}{o.delivery && o.delivery.km ? ` · ${o.delivery.km} km` : ''}</Small></View>
-              <Text style={{ fontWeight: '800', color: C.ink }}>{rs(o.total)}</Text>
+              <View style={{ flex: 1 }}><Text style={{ fontWeight: '500', fontSize: 15, color: C.ink }}>{o.id}</Text><Small>{o.address || ''}{o.delivery && o.delivery.km ? ` · ${o.delivery.km} km` : ''}</Small></View>
+              <Text style={{ fontWeight: '600', fontSize: 15, color: C.ink, ...NUM }}>{rs(dueOf(o))}</Text>
             </View>
           </Card>
         ))}
@@ -309,17 +311,18 @@ export default function Driver({ openRecord }) {
   );
 }
 const s = themed(() => ({
-  id: { color: C.ink, fontWeight: '800', fontSize: 18 },
-  total: { color: C.ink, fontWeight: '800', fontSize: 18, marginBottom: 4 },
-  ask: { backgroundColor: C.dark, borderRadius: 18, padding: 16, marginTop: 14 },
-  time: { width: '18%', backgroundColor: C.gold, borderRadius: 14, paddingVertical: 10, alignItems: 'center' },
-  timeN: { color: '#fff', fontSize: 19, fontWeight: '800' },
-  timeL: { color: '#fff', opacity: 0.85, fontSize: 10, fontWeight: '700' },
-  ride: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.okSoft, borderRadius: 16, padding: 14 },
-  rideL: { color: C.ok, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  rideN: { color: C.ok, fontSize: 30, fontWeight: '800' },
-  wait: { backgroundColor: C.badSoft, borderRadius: 16, padding: 14, marginTop: 10 },
-  stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 10 },
-  statN: { color: '#fff', fontSize: 20, fontWeight: '800' },
-  statL: { color: '#D9BF86', fontSize: 11, fontWeight: '700' },
+  id: { color: C.ink, fontWeight: '600', fontSize: 16 },
+  total: { color: C.ink, fontWeight: '700', fontSize: 20, ...NUM, textAlign: 'right' },
+  where: { flexDirection: 'row', gap: SP.sm, marginTop: SP.md },
+  ask: { borderTopWidth: 1, borderTopColor: C.line, paddingTop: SP.lg, marginTop: SP.lg },
+  time: { flex: 1, height: 56, backgroundColor: C.goldBtn, borderRadius: R.sm, alignItems: 'center', justifyContent: 'center' },
+  timeN: { color: C.onFill, fontSize: 18, lineHeight: 22, fontWeight: '600', ...NUM },
+  timeL: { color: C.onFill, fontSize: 12, lineHeight: 15 },
+  ride: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.okSoft, borderRadius: R.sm, padding: SP.md },
+  rideL: { color: C.ok, fontSize: 13, fontWeight: '500' },
+  rideN: { color: C.ok, fontSize: 28, fontWeight: '700', ...NUM },
+  wait: { backgroundColor: C.badSoft, borderRadius: R.sm, padding: SP.md, marginTop: SP.md },
+  stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.09)', borderRadius: R.btn, paddingVertical: SP.sm, paddingHorizontal: SP.md },
+  statN: { color: '#fff', fontSize: 20, fontWeight: '700', ...NUM },
+  statL: { color: '#D9BF86', fontSize: 12 },
 }));

@@ -124,3 +124,30 @@ appId: np.com.pickmecafe.staff
     timeout: 30000
 - takeScreenshot: e08-points-lookup
 - tapOn: "Close"
+# 2.3.0: a table's bill printed in one tap from its card (no printer here: the paper shows); on an iPhone the button is
+# not there (bills print from an Android phone), so the step is skipped
+- tapOn:
+    id: "tab-home"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Table 2"
+    direction: DOWN
+    optional: true
+- swipe:
+    start: "50%, 72%"
+    end: "50%, 45%"
+- waitForAnimationToEnd
+- takeScreenshot: e09-table-card
+- runFlow:
+    when:
+      visible:
+        id: "print-tab-bill"
+    commands:
+      - tapOn:
+          id: "print-tab-bill"
+          index: 0
+      - extendedWaitUntil:
+          visible: ".*TO PAY.*"
+          timeout: 40000
+          optional: true
+      - takeScreenshot: e10-table-bill-paper

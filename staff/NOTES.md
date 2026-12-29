@@ -1,3 +1,9 @@
-- Report a problem can send a picture of the screen you were on (tap to leave it out)
-- The Customers' and team chats, orders and SMS work the same; the website's safety fixes are on the server
-- Phones and versions: only the phones in use now, with each person's name
+- A calmer look: drawn icons, even spacing, clearer amounts; everything is where it was
+- An order now shows every line of its total: wheel discount, friend's welcome, points, bill discount, delivery
+- The rider sees the amount on the printed bill, also when a discount was given on it
+- "Print the bill" is on table, takeaway and at-the-cafe orders too, with a "Bill printed" tag after it
+- Refunds: say how the money went back (in cash, online or as points), and see it on the order
+- If someone else already changed an order or booking, the app says so and shows the newest one
+- Tap a notification, or a row behind the bell, and it opens what it is about, also when the app was closed
+- Owner: new tiles for the wheel, Christmas look, top of the page, questions and answers, SMS, Barista School, jobs, Design studio and iPad wishes
+- The Sales number counts bills on the day they are paid, like Billing

@@ -7,25 +7,14 @@ import { Platform } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as api from './api';
 import { useApp } from './store';
-import { C, rs, shadow, themed } from './theme';
-import { Top, Card, Btn, Rise, Small, P, H2, Note, Press, Sheet, Chip, Bar, Field, Toggle, Avatar, useToast } from './ui';
+import { C, SP, R, NUM, rs, themed } from './theme';
+import { Top, Card, Btn, Rise, Small, P, H2, Note, Press, Sheet, Chip, Bar, Field, Toggle, Avatar, Icon, useToast } from './ui';
 import { VERSION } from './notify';
 import { hold } from './update';
 import Settings from './Settings';
 
 const np = (ms) => new Date(ms + 345 * 60e3).toISOString().slice(0, 10);
 
-function Tile({ icon, title, sub, onPress, color = C.gold, n }) {
-  return (
-    <Rise delay={n * 45} style={{ width: '48%' }}>
-      <Press onPress={onPress} scale={0.95} style={s.tile}>
-        <View style={[s.tileIcon, { backgroundColor: color }]}><Text style={{ fontSize: 22 }}>{icon}</Text></View>
-        <Text style={s.tileT}>{title}</Text>
-        <Text style={s.tileS} numberOfLines={2}>{sub}</Text>
-      </Press>
-    </Rise>
-  );
-}
 // Bills between two days: total, cash apart from online, day by day.
 export function Totals({ open, onClose }) {
   const [range, setRange] = useState('today');
@@ -62,19 +51,19 @@ export function Totals({ open, onClose }) {
       {err ? <Note kind="bad" style={{ marginBottom: 12 }}>{err}</Note> : null}
       {t ? (
         <>
-          <Card style={{ backgroundColor: C.dark }}>
-            <Text style={{ color: '#D9BF86', fontWeight: '700' }}>{t.from === t.to ? t.from : `${t.from} to ${t.to}`} · {t.sum.count} bills</Text>
-            <Text style={{ color: '#fff', fontSize: 34, fontWeight: '800', marginTop: 2 }}>{rs(t.sum.total)}</Text>
+          <Card>
+            <Small>{t.from === t.to ? t.from : `${t.from} to ${t.to}`} · {t.sum.count} bills</Small>
+            <Text style={{ color: C.ink, fontSize: 32, fontWeight: '700', ...NUM, marginTop: 2 }}>{rs(t.sum.total)}</Text>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-              <View style={s.split}><Text style={s.splitL}>💵 CASH</Text><Text style={s.splitN}>{rs(t.sum.cash)}</Text></View>
-              <View style={s.split}><Text style={s.splitL}>📱 ONLINE</Text><Text style={s.splitN}>{rs(t.sum.online)}</Text></View>
+              <View style={s.split}><Text style={s.splitL}>Cash</Text><Text style={s.splitN}>{rs(t.sum.cash)}</Text></View>
+              <View style={s.split}><Text style={s.splitL}>Online</Text><Text style={s.splitN}>{rs(t.sum.online)}</Text></View>
             </View>
-            {t.sum.total > 0 ? <View style={{ marginTop: 12 }}><Bar value={t.sum.cash / t.sum.total} color="#7FD4A0" track="#6E8FD8" height={8} /></View> : null}
+            {t.sum.total > 0 ? <View style={{ marginTop: 12 }}><Bar value={t.sum.cash / t.sum.total} color={C.ok} track={C.blue} height={6} /></View> : null}
           </Card>
-          {Object.entries(t.sum.byPayment).length ? <Card>{Object.entries(t.sum.byPayment).map(([k, v]) => <View key={k} style={s.rowLine}><P style={{ flex: 1 }}>{k}</P><P style={{ fontWeight: '700' }}>{rs(v)}</P></View>)}{t.sum.discount ? <View style={s.rowLine}><P style={{ flex: 1, color: C.muted }}>Discounts given</P><P>{rs(t.sum.discount)}</P></View> : null}{t.sum.cancelled ? <View style={s.rowLine}><P style={{ flex: 1, color: C.muted }}>Cancelled bills</P><P>{t.sum.cancelled}</P></View> : null}</Card> : null}
+          {Object.entries(t.sum.byPayment).length ? <Card>{Object.entries(t.sum.byPayment).map(([k, v]) => <View key={k} style={s.rowLine}><P style={{ flex: 1 }}>{k}</P><P style={s.amt}>{rs(v)}</P></View>)}{t.sum.discount ? <View style={s.rowLine}><P style={{ flex: 1, color: C.muted }}>Discounts given</P><P>{rs(t.sum.discount)}</P></View> : null}{t.sum.cancelled ? <View style={s.rowLine}><P style={{ flex: 1, color: C.muted }}>Cancelled bills</P><P>{t.sum.cancelled}</P></View> : null}</Card> : null}
           {t.days.length > 1 ? <Card><H2 style={{ marginBottom: 8 }}>Day by day</H2>{t.days.map((d) => (
             <View key={d.day} style={{ marginBottom: 10 }}>
-              <View style={{ flexDirection: 'row' }}><P style={{ flex: 1 }}>{d.day} · {d.count} bills</P><P style={{ fontWeight: '700' }}>{rs(d.total)}</P></View>
+              <View style={{ flexDirection: 'row' }}><P style={{ flex: 1 }}>{d.day} · {d.count} bills</P><P style={s.amt}>{rs(d.total)}</P></View>
               <Bar value={d.total / max} height={5} />
               <Small>Cash {rs(d.cash)} · Online {rs(d.online)}</Small>
             </View>
@@ -107,18 +96,18 @@ export function Record({ open, onClose }) {
       </ScrollView>
       {r ? (
         <>
-          <Card style={{ backgroundColor: C.dark }}>
-            <Text style={{ color: '#D9BF86', fontWeight: '700' }}>{r.from} to {r.to}</Text>
+          <Card>
+            <Small>{r.from} to {r.to}</Small>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-              <View style={s.split}><Text style={s.splitL}>DELIVERIES</Text><Text style={s.splitN}>{r.sum.count}</Text></View>
-              <View style={s.split}><Text style={s.splitL}>KM</Text><Text style={s.splitN}>{r.sum.km}</Text></View>
+              <View style={s.split}><Text style={s.splitL}>Deliveries</Text><Text style={s.splitN}>{r.sum.count}</Text></View>
+              <View style={s.split}><Text style={s.splitL}>Km</Text><Text style={s.splitN}>{r.sum.km}</Text></View>
             </View>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-              <View style={s.split}><Text style={s.splitL}>CASH HANDLED</Text><Text style={s.splitN}>{rs(r.sum.cash)}</Text></View>
-              <View style={s.split}><Text style={s.splitL}>NOT DELIVERED</Text><Text style={s.splitN}>{r.sum.notDelivered}</Text></View>
+              <View style={s.split}><Text style={s.splitL}>Cash handled</Text><Text style={s.splitN}>{rs(r.sum.cash)}</Text></View>
+              <View style={s.split}><Text style={s.splitL}>Not delivered</Text><Text style={s.splitN}>{r.sum.notDelivered}</Text></View>
             </View>
           </Card>
-          {r.days.map((d) => <Card key={d.day} style={{ paddingVertical: 12 }}><View style={{ flexDirection: 'row' }}><P style={{ flex: 1, fontWeight: '700' }}>{d.day}</P><P>{d.count} deliveries · {d.km} km</P></View><Small>Cash {rs(d.cash)}{d.online ? ` · QR ${rs(d.online)}` : ''}{d.notDelivered ? ` · ${d.notDelivered} not delivered` : ''}</Small></Card>)}
+          {r.days.map((d) => <Card key={d.day} style={{ paddingVertical: 12 }}><View style={{ flexDirection: 'row' }}><P style={{ flex: 1, fontWeight: '500' }}>{d.day}</P><P>{d.count} deliveries · {d.km} km</P></View><Small>Cash {rs(d.cash)}{d.online ? ` · QR ${rs(d.online)}` : ''}{d.notDelivered ? ` · ${d.notDelivered} not delivered` : ''}</Small></Card>)}
           {!r.days.length ? <Small>No deliveries in this month.</Small> : null}
         </>
       ) : <Small>Loading…</Small>}
@@ -151,11 +140,10 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
     setPhotoBusy(false);
   };
   const Row = ({ icon, title, sub, onPress, last, testID }) => (
-    <Press testID={testID} onPress={onPress} style={[s.row, last && { borderBottomWidth: 0 }]} scale={0.98}>
-      <Text style={s.rowI}>{icon}</Text>
-      <P style={{ flex: 1, fontWeight: '700' }}>{title}</P>
-      {sub ? <Small>{sub}</Small> : null}
-      <Text style={s.chev}>›</Text>
+    <Press testID={testID} accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={[s.row, last && { borderBottomWidth: 0 }]} scale={0.98}>
+      <Icon e={icon} color={C.goldDark} />
+      <View style={{ flex: 1 }}><P style={{ fontWeight: '500' }}>{title}</P>{sub ? <Small>{sub}</Small> : null}</View>
+      <Icon e="›" color={C.muted} />
     </Press>
   );
   const tools = [
@@ -168,22 +156,22 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
       <Top sub={owner ? 'Owner' : driver ? 'Rider' : 'Counter staff'} title={name} right={(
         <Press onPress={choosePhoto} scale={0.92} style={{ alignItems: 'center' }}>
           <Avatar uri={photo ? api.imageUrl(photo) : ''} name={name} size={56} ring />
-          <Text style={{ color: '#D9BF86', fontSize: 11, fontWeight: '700', marginTop: 4 }}>{photoBusy ? 'Saving…' : 'Change photo'}</Text>
+          <Text style={{ color: '#D9BF86', fontSize: 12, marginTop: SP.xs }}>{photoBusy ? 'Saving…' : 'Change photo'}</Text>
         </Press>
       )} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: SP.lg, paddingBottom: 120 }}>
         {owner && openOwner ? (
           <Rise><Press testID="owner-dash" onPress={openOwner} scale={0.98} style={s.dash}>
-            <Text style={{ fontSize: 24 }}>👑</Text>
-            <Text style={{ flex: 1, color: '#fff', fontWeight: '800', fontSize: 17 }}>{session.second ? 'Owner dashboard' : "Arpana's dashboard"}</Text>
-            <Text style={{ color: '#D9BF86', fontSize: 22, fontWeight: '700' }}>›</Text>
+            <Icon e="👑" color="#D9BF86" />
+            <Text style={{ flex: 1, color: '#fff', fontWeight: '600', fontSize: 17 }}>{session.second ? 'Owner dashboard' : "Arpana's dashboard"}</Text>
+            <Icon e="›" color="#D9BF86" />
           </Press></Rise>
         ) : null}
         {upd ? (
           <Press onPress={openUpdate} style={[s.card, { backgroundColor: C.blueSoft, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-            <Text style={{ fontSize: 20 }}>⬆️</Text>
-            <P style={{ flex: 1, fontWeight: '700' }}>{upd.test ? 'Test version' : 'Version'} {upd.version || upd.build} {auto ? 'is coming' : 'is ready'}</P>
-            <Text style={s.chev}>›</Text>
+            <Icon e="⬆" color={C.blue} />
+            <P style={{ flex: 1, fontWeight: '500' }}>{upd.test ? 'Test version' : 'Version'} {upd.version || upd.build} {auto ? 'is coming' : 'is ready'}</P>
+            <Icon e="›" color={C.muted} />
           </Press>
         ) : null}
         <Text style={s.group}>Tools</Text>
@@ -192,15 +180,15 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
           <>
             <Text style={s.group}>Delivery</Text>
             <View style={s.card}>
-              {owner ? <View style={s.row}><Text style={s.rowI}>🛵</Text><P style={{ flex: 1, fontWeight: '700' }}>Open for customers</P><Small>{data.state.adminOff ? 'off on the website' : data.state.deliveryOff ? 'closed' : 'open'}</Small></View> : null}
+              {owner ? <View style={s.row}><Icon e="🛵" color={C.goldDark} /><P style={{ flex: 1, fontWeight: '500' }}>Open for customers</P><Small>{data.state.adminOff ? 'off on the website' : data.state.deliveryOff ? 'closed' : 'open'}</Small></View> : null}
               {data.state.drivers.map((d, n) => (
-                <View key={d.id} style={[s.row, n === data.state.drivers.length - 1 && { borderBottomWidth: 0 }]}><Text style={s.rowI}>👤</Text><View style={{ flex: 1 }}><P style={{ fontWeight: '700' }}>{d.name}</P><Small>{d.leave ? 'On leave' : 'On duty'}</Small></View><Toggle value={!d.leave} onValueChange={() => leaveOf(d)} color={C.ok} /></View>
+                <View key={d.id} style={[s.row, n === data.state.drivers.length - 1 && { borderBottomWidth: 0 }]}><Icon e="👤" color={C.goldDark} /><View style={{ flex: 1 }}><P style={{ fontWeight: '500' }}>{d.name}</P><Small>{d.leave ? 'On leave' : 'On duty'}</Small></View><Toggle value={!d.leave} onValueChange={() => leaveOf(d)} color={C.ok} /></View>
               ))}
             </View>
           </>
         ) : null}
         <Text style={s.group}>This phone</Text>
-        <View style={s.card}><Row testID="settings" icon="⚙️" title="Settings" sub="ring, alerts, screen, printing" onPress={() => setSettings(true)} last /></View>
+        <View style={s.card}><Row testID="settings" icon="⚙" title="Settings" sub="Ring, alerts, screen, printing" onPress={() => setSettings(true)} last /></View>
         <Press testID="logout" onPress={() => setBye(true)} style={{ alignSelf: 'center', padding: 14, marginTop: 6 }}><Text style={{ color: C.bad, fontWeight: '700', fontSize: 15 }}>Log out</Text></Press>
         <Small style={{ textAlign: 'center' }}>Pick Me Cafe Staff · version {VERSION}</Small>
       </ScrollView>
@@ -214,20 +202,13 @@ export default function More({ openWeb, openRecord, openUpdate, update, auto, op
   );
 }
 const s = themed(() => ({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, marginBottom: 14 },
-  tile: { backgroundColor: C.card, borderRadius: 22, padding: 16, minHeight: 132, ...shadow },
-  tileIcon: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  tileT: { color: C.ink, fontWeight: '800', fontSize: 16 },
-  tileS: { color: C.muted, fontSize: 12, marginTop: 2, lineHeight: 16 },
-  setRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
-  split: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 14, padding: 12 },
-  splitL: { color: '#D9BF86', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
-  splitN: { color: '#fff', fontSize: 20, fontWeight: '800', marginTop: 2 },
-  rowLine: { flexDirection: 'row', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.line },
-  group: { color: C.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6, marginLeft: 4, marginTop: 4 },
-  card: { backgroundColor: C.card, borderRadius: 18, paddingHorizontal: 14, borderWidth: 1, borderColor: C.line, marginBottom: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line },
-  rowI: { fontSize: 18, width: 26, textAlign: 'center' },
-  chev: { color: C.muted, fontSize: 20, fontWeight: '700' },
-  dash: { backgroundColor: C.dark, borderRadius: 18, padding: 16, marginBottom: 14, flexDirection: 'row', alignItems: 'center', gap: 12, ...shadow },
+  split: { flex: 1, backgroundColor: C.soft2, borderRadius: R.sm, padding: SP.md },
+  splitL: { color: C.muted, fontSize: 13 },
+  splitN: { color: C.ink, fontSize: 18, fontWeight: '600', ...NUM, marginTop: 2 },
+  amt: { ...NUM, textAlign: 'right' },
+  rowLine: { flexDirection: 'row', paddingVertical: SP.sm, borderBottomWidth: 1, borderBottomColor: C.line },
+  group: { color: C.muted, fontSize: 13, fontWeight: '600', marginBottom: SP.sm, marginTop: SP.lg },
+  card: { backgroundColor: C.card, borderRadius: R.card, paddingHorizontal: SP.lg, borderWidth: 1, borderColor: C.line },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SP.md, minHeight: 52, paddingVertical: SP.sm, borderBottomWidth: 1, borderBottomColor: C.line },
+  dash: { backgroundColor: C.dark, borderRadius: R.card, paddingHorizontal: SP.lg, minHeight: 60, marginBottom: SP.sm, flexDirection: 'row', alignItems: 'center', gap: SP.md, borderWidth: 1, borderColor: C.line },
 }));

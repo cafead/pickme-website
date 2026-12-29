@@ -933,7 +933,7 @@ const json = express.json({ limit: '3mb' });
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 // Version 25: the owner is told when the same thing is refused or fails again and again (server/watch.js), and the
 // billing page, which stays open for days in the staff app, hears about a new version.
-require('./watch')({ app, tell: (title, text) => { console.error(`Alert: ${title}. ${text}`); ownerEmail(`Pick Me Cafe: ${title}`, text).catch(() => {}); try { ALERTS.owner(title, text.split('\n\nThis was sent')[0].replace(/\n+/g, ' '), { page: 'security' }); } catch (e) { /* the email still goes */ } } });
+require('./watch')({ app, tell: (title, text) => { console.error(`Alert: ${title}. ${text}`); ownerEmail(`Pick Me Cafe: ${title}`, text).catch(() => {}); try { ALERTS.owner(title, text.split('\n\nThis was sent')[0].replace(/\n+/g, ' '), { kind: 'security', page: 'security' }); } catch (e) { /* the email still goes */ } } });
 app.use('/api/desk', (req, res, next) => { res.set('X-PM-Build', BUILD); next(); });
 app.use('/api', require('./once')(readSession)); // a second press after a lost answer is not done twice (iPad app)
 // 28 Dec 2026: the owner's iPad says which state of the order it shows (?from=<status>.<delivery>.<rider id>, as many of the
@@ -2373,11 +2373,18 @@ app.get('/api/desk/proof/:file', desk, (req, res) => {
 const riderOnly = (o, req) => Boolean(o && o.type === 'delivery' && o.driver && !['esewa', 'fonepay'].includes((o.payment || {}).method) && req.session && req.session.role === 'staff');
 const RIDER_ONLY_TEXT = 'The rider delivers this order, takes the payment at the door and closes it. You can prepare it, mark it ready and print its bill.';
 // Next build (5 Dec 2026): an open delivery carries what its customer reads now (`delivery.stage`), for the counter.
+// 29 Dec 2026: the money still to take for an order (`due`): the total of its waiting "pay later" bill, else its own
+// total. The rider's screens and the staff app's counter show this one number.
+const dueOf = (o) => {
+  const b = BILLS && o && o.billNo ? BILLS.book.get().bills.find((v) => v.no === o.billNo && !v.cancelled) : null;
+  return b && (b.unpaid || (o.payment && o.payment.collected)) ? b.total : (o ? o.total : 0);
+};
+const withDue = (list) => list.map((o) => (o && o.billNo && o.status !== 'cancelled' && (!o.paid || (o.payment || {}).cashHeld) ? Object.assign({}, o, { due: dueOf(o) }) : o));
 const withStage = (list) => (TEAM && TEAM.stageOf ? list.map((o) => (o && o.type === 'delivery' && o.delivery && !['done', 'cancelled'].includes(o.status) ? Object.assign({}, o, { delivery: Object.assign({}, o.delivery, { stage: TEAM.stageOf(o, null) }) }) : o)) : list);
 function listRoutes(base, name, store, fields, guard) {
   app.get(`/api/${base}/${name}`, guard, (req, res) => {
     const d = String(req.query.date || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.json(name === 'orders' ? withStage(ALERTS ? ALERTS.hush(store.get().slice(0, 400), req) : store.get().slice(0, 400)) : store.get().slice(0, 400));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.json(name === 'orders' ? withStage(withDue(ALERTS ? ALERTS.hush(store.get().slice(0, 400), req) : store.get().slice(0, 400))) : store.get().slice(0, 400));
     // One day: placed that day, or due that day (?by=due).
     const day = (iso) => new Date(Date.parse(iso) + NP_OFFSET).toISOString().slice(0, 10);
     const due = (x) => (x.schedule && x.schedule.date) || x.date || day(x.createdAt);
@@ -2504,10 +2511,11 @@ CUST = require('./customers')({
   app, Store, json, str, bad, limit, content, orders, bookings, reviews, messages, audit, desk, admin, who, meta, AdmZip, notify,
   sign: (body) => sign(body), makeHash, checkHash, NP_OFFSET, DATA_DIR,
   onTableCall: (c) => DELIV && DELIV.onTableCall(c),
-  ownerNotice: (title, body, page) => (ALERTS ? ALERTS.owner(title, body, { page: page || 'sms' }) : null),
+  ownerNotice: (title, body, page) => (ALERTS ? ALERTS.owner(title, body, { kind: page || 'sms', page: page || 'sms' }) : null),
 });
 DELIV = require('./delivery')({
   app, Store, json, str, bad, limit, content, orders, auth, audit, allow, who, readSession, staffPublic,
+  dueOf, // 29 Dec 2026: what the rider takes at the door
   readCust: (req) => CUST.readCust(req),
   onStatusChange: (o, before, by) => CUST.onStatus(o, before, by),
   onCustomerNote: (o, ev) => (CUST && CUST.orderSms ? CUST.orderSms(o, ev) : null),
@@ -2570,8 +2578,8 @@ ALERTS = require('./alerts')({
   padIn: (dev) => !IPAD || IPAD.known(dev),
 });
 // A data file that was damaged at start-up (read from its .prev copy) is told to the owner (13 Dec 2026).
-if (Store.damaged.length) setTimeout(() => { try { ALERTS.owner('A data file was damaged', `${Store.damaged.join(', ')} could not be read at start-up; the copy from before the last change was used. Check today's records.`, { page: 'history' }); } catch (e) { /* log only */ } }, 5000).unref();
-setTimeout(() => { if (Store.empty.length) try { ALERTS.owner('A file of the iPad app was damaged', `${Store.empty.join(', ')} could not be read at start-up, so that part of the iPad app starts empty. The damaged file is kept on the server. The newest backup has these records: Admin > History and backup.`, { page: 'history' }); } catch (e) { /* log only */ } }, 5000).unref();
+if (Store.damaged.length) setTimeout(() => { try { ALERTS.owner('A data file was damaged', `${Store.damaged.join(', ')} could not be read at start-up; the copy from before the last change was used. Check today's records.`, { kind: 'history', page: 'history' }); } catch (e) { /* log only */ } }, 5000).unref();
+setTimeout(() => { if (Store.empty.length) try { ALERTS.owner('A file of the iPad app was damaged', `${Store.empty.join(', ')} could not be read at start-up, so that part of the iPad app starts empty. The damaged file is kept on the server. The newest backup has these records: Admin > History and backup.`, { kind: 'history', page: 'history' }); } catch (e) { /* log only */ } }, 5000).unref();
 // The cafe phone on the billing paper follows the website's number (30 Nov 2026), once.
 (function billPhone() {
   const st = BILLS.setup.get();
@@ -2642,7 +2650,7 @@ IPAD = require('./ipad')({
     return ow && checkHash(ow, password) ? { owner: ow } : null;
   },
   issueFor: (owner, dev, ms) => issue('admin', true, null, owner, { dev, ms }),
-  notifyOwner: (title, body) => (ALERTS ? ALERTS.owner(title, body, { page: 'ipad' }) : null),
+  notifyOwner: (title, body) => (ALERTS ? ALERTS.owner(title, body, { kind: 'ipad', page: 'ipad' }) : null),
   dropPush: (dev) => DELIV.tokens.set(DELIV.tokens.get().filter((t) => t.dev !== dev)),
   quote: () => (ALERTS ? ALERTS.quoteToday() : null),
 });
@@ -2650,7 +2658,7 @@ IPAD = require('./ipad')({
 OWNERAPP = require('./owner')({
   app, Store, json, str, bad, admin, audit, who, limit, DATA_DIR, UPLOADS, express, content, orders, bookings, messages, reviews,
   BILLS, CAFE, CUST, TEAM, DELIV, ALERTS, FP,
-  notifyOwner: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, Object.assign({ page: 'ipad' }, data)) : null),
+  notifyOwner: (title, body, data) => (ALERTS ? ALERTS.owner(title, body, Object.assign({ kind: 'ipad', page: 'ipad' }, data)) : null),
 });
 // Design studio (15 Dec 2026): owner only, page /admin/studio.
 STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DATA_DIR, UPLOADS, content, express });

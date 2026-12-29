@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
 import { C, themed } from './theme';
-import { Press, Avatar } from './ui';
+import { Press, Avatar, Icon } from './ui';
 import ChatRoom from './ChatRoom';
 
 const first = (n) => String(n || '').split(' ')[0];
@@ -58,10 +58,9 @@ export default function Team({ active, pad = 0, switcher, room = 'team', onRoom 
       <View style={[s.top, { paddingTop: inset.top + 10 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#D9BF86', fontSize: 13, fontWeight: '600' }}>{sub}</Text>
-            <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }} numberOfLines={1}>{title}</Text>
+            <Text style={{ color: '#fff', fontSize: 24, fontWeight: '700' }} numberOfLines={1}>{title}</Text>
+            <Text style={{ color: '#D9BF86', fontSize: 13, marginTop: 2 }}>{sub}</Text>
           </View>
-          <Text style={{ fontSize: 26 }}>{priv ? '🔒' : '👥'}</Text>
         </View>
         {switcher || null}
         {/* The rooms: everyone, then the private chats (the owner: one per staff member; staff: only the owner). */}
@@ -71,11 +70,11 @@ export default function Team({ active, pad = 0, switcher, room = 'team', onRoom 
             return (
               <Press key={c.id} testID={`room-${c.id === 'team' ? 'team' : owner ? c.id : 'owner'}`} onPress={() => onRoom && onRoom(c.id)} scale={0.96} style={[s.room, on && s.roomOn]}>
                 <View>
-                  {c.photo ? <Avatar uri={api.imageUrl(c.photo)} name={c.label} size={22} /> : <Text style={{ fontSize: 14 }}>{c.icon}</Text>}
+                  {c.photo ? <Avatar uri={api.imageUrl(c.photo)} name={c.label} size={22} /> : <Icon e={c.icon} size={16} color={on ? '#2B2118' : '#E9DCC3'} />}
                   {c.online ? <View style={s.dot} /> : null}
                 </View>
-                <Text style={{ color: on ? C.ink : '#E9DCC3', fontWeight: '800', fontSize: 14 }} numberOfLines={1}>{c.label}</Text>
-                {c.count ? <View style={s.badge}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{c.count > 99 ? '99+' : c.count}</Text></View> : null}
+                <Text style={{ color: on ? '#2B2118' : '#E9DCC3', fontWeight: '600', fontSize: 14 }} numberOfLines={1}>{c.label}</Text>
+                {c.count ? <View style={s.badge}><Text style={{ color: '#fff', fontSize: 12, fontWeight: '600' }}>{c.count > 99 ? '99+' : c.count}</Text></View> : null}
               </Press>
             );
           })}
@@ -86,13 +85,13 @@ export default function Team({ active, pad = 0, switcher, room = 'team', onRoom 
         isMine={(m) => Boolean(m.mine)} whoOf={(m) => (m.mine ? 'You' : m.name)} showHead={!priv} dark mineColor={C.dark}
         members={!priv ? team.members : null} canDelAll={(m, mine) => mine || owner} pad={pad}
         inputId="team-input" sendId="team-send"
-        placeholder={priv ? (owner ? `Write to ${first(title)}` : 'Write to the owner') : 'Write to the team (@ to mention)'}
+        placeholder={priv ? (owner ? `Write to ${first(title)}` : 'Write to the owner') : 'Write to the team'}
         empty={priv ? { icon: '🔒', text: owner ? `Write to ${first(title)} here. Only the two of you see this chat.` : 'Write to the owner here. Only you and the owner see this chat.' } : { icon: '👥', text: 'Write to the whole team here: staff, the rider and the owner. Customers never see this.' }} />
     </View>
   );
 }
 const s = themed(() => ({
-  top: { backgroundColor: C.dark, paddingHorizontal: 18, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  top: { backgroundColor: '#2B1E15', paddingHorizontal: 16, paddingBottom: 16, borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
   room: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)', maxWidth: 180 },
   roomOn: { backgroundColor: '#fff' },
   dot: { position: 'absolute', right: -2, bottom: -2, width: 9, height: 9, borderRadius: 5, backgroundColor: C.ok, borderWidth: 1.5, borderColor: C.dark },

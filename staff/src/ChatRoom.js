@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, FlatList, TextInput, Keyboard, ScrollView, PanResponder, Share, Platform } from 'react-native';
 import * as api from './api';
 import { C, clock, themed } from './theme';
-import { Press, Empty, KeyboardLift, useToast, Btn } from './ui';
+import { Press, Empty, KeyboardLift, useToast, Btn, Icon } from './ui';
 import { Bubble, ReplyBar, HoldSheet, WhoSheet, InfoSheet, ForwardSheet, AttachSheet, PhotoViewer, SkeletonChat } from './ChatBits';
 import * as K from './chatkit';
 
@@ -224,23 +224,23 @@ export default function ChatRoom(props) {
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <TextInput testID="chat-find" autoFocus value={find} onChangeText={setFind} placeholder="Search in this chat" placeholderTextColor={C.muted} style={s.find} />
               <Text style={{ color: C.muted, fontSize: 12, minWidth: 30, textAlign: 'center' }} accessibilityLiveRegion="polite">{hits.length ? `${findAt + 1}/${hits.length}` : find.trim().length >= 2 ? 'None' : ''}</Text>
-              <Press onPress={() => stepFind(-1)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Earlier match"><Text style={s.iconT}>▲</Text></Press>
-              <Press onPress={() => stepFind(1)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Later match"><Text style={s.iconT}>▼</Text></Press>
-              <Press onPress={() => setFind(null)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close the search"><Text style={s.iconT}>✕</Text></Press>
+              <Press onPress={() => stepFind(-1)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Earlier match"><Icon e="▲" color={C.ink} /></Press>
+              <Press onPress={() => stepFind(1)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Later match"><Icon e="▼" color={C.ink} /></Press>
+              <Press onPress={() => setFind(null)} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close the search"><Icon e="✕" color={C.ink} /></Press>
             </View>
           ) : (
             <>
               <Text style={{ flex: 1, color: typingNow ? C.ok : C.muted, fontSize: 13, fontWeight: typingNow ? '700' : '500' }} numberOfLines={1}>{status}</Text>
-              <Press testID="chat-search" onPress={() => setFind('')} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Search in this chat"><Text style={s.iconT}>🔍</Text></Press>
-              {mute ? <Press testID="chat-mute" onPress={async () => { try { await mute(!(view && view.muted)); refresh(); toast(view && view.muted ? 'Sound on for this chat' : 'Muted: no ring for this chat'); } catch (e) { toast(e.message, 'bad'); } }} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel={view && view.muted ? 'Turn the sound on for this chat' : 'Mute this chat'}><Text style={s.iconT}>{view && view.muted ? '🔕' : '🔔'}</Text></Press> : null}
+              <Press testID="chat-search" onPress={() => setFind('')} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Search in this chat"><Icon e="🔍" color={C.ink} /></Press>
+              {mute ? <Press testID="chat-mute" onPress={async () => { try { await mute(!(view && view.muted)); refresh(); toast(view && view.muted ? 'Sound on for this chat' : 'Muted: no ring for this chat'); } catch (e) { toast(e.message, 'bad'); } }} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel={view && view.muted ? 'Turn the sound on for this chat' : 'Mute this chat'}><Icon e={view && view.muted ? '🔕' : '🔔'} color={C.ink} /></Press> : null}
             </>
           )}
         </View>
         {pin ? (
           <Press testID="chat-pin" onPress={() => { jump(pin.id); setPinAt((n) => n + 1); }} scale={0.99} style={s.pin}>
-            <Text style={{ fontSize: 14 }}>📌</Text>
+            <Icon e="📌" size={16} color={C.goldDark} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: C.goldDark, fontWeight: '800', fontSize: 12 }}>Pinned{pins.length > 1 ? ` ${(pinAt % pins.length) + 1} of ${pins.length}` : ''}</Text>
+              <Text style={{ color: C.goldDark, fontWeight: '600', fontSize: 12 }}>Pinned{pins.length > 1 ? ` ${(pinAt % pins.length) + 1} of ${pins.length}` : ''}</Text>
               <Text style={{ color: C.ink, fontSize: 13 }} numberOfLines={1}>{pin.text}</Text>
             </View>
           </Press>
@@ -264,7 +264,7 @@ export default function ChatRoom(props) {
             return (
               <View>
                 {newDay ? <Text style={s.day}>{dayName(m.at)}</Text> : null}
-                {newLine === m.id ? <View style={s.newLine}><Text style={{ color: C.goldDark, fontWeight: '800', fontSize: 12 }}>New messages</Text></View> : null}
+                {newLine === m.id ? <View style={s.newLine}><Text style={{ color: C.goldDark, fontWeight: '600', fontSize: 12 }}>New messages</Text></View> : null}
                 <Bubble m={m} mine={mine} head={head} name={whoOf(m)} avatar={avatarOf ? avatarOf(m) : m.photo} showAvatar={showHead} dark={dark} mineColor={mineColor} names={names}
                   hit={flash === m.id || (find && hits[findAt] === m.id)}
                   onReply={startReply} onHold={openMenu} onReacts={setWho} onQuote={jump} onPhotos={(l, i) => setPhotos({ l, i })}
@@ -274,13 +274,13 @@ export default function ChatRoom(props) {
           }} />
         {down.show ? (
           <Press testID="chat-down" onPress={() => scrollEnd(true)} style={[s.down, { bottom: 120 + pad }]} accessibilityRole="button" accessibilityLabel={down.n ? `Go to the newest message, ${down.n} new` : 'Go to the newest message'}>
-            <Text style={{ color: C.ink, fontSize: 18, fontWeight: '800' }}>⌄</Text>
-            {down.n ? <View style={s.downN}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{down.n}</Text></View> : null}
+            <Icon e="⌄" color={C.ink} />
+            {down.n ? <View style={s.downN}><Text style={{ color: '#fff', fontSize: 12, fontWeight: '600' }}>{down.n}</Text></View> : null}
           </Press>
         ) : null}
         {tagList.length ? (
           <ScrollView horizontal keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={s.tags}>
-            {tagList.map((p) => <Press key={p.id} onPress={() => tag(p)} style={s.tag}><Text style={{ color: C.ink, fontWeight: '700' }} numberOfLines={1}>@{p.name}</Text></Press>)}
+            {tagList.map((p) => <Press key={p.id} onPress={() => tag(p)} style={s.tag}><Text style={{ color: C.ink, fontWeight: '600' }} numberOfLines={1}>@{p.name}</Text></Press>)}
           </ScrollView>
         ) : null}
         {editing ? <ReplyBar title="Edit message" reply={{ text: editing.text }} onClose={() => { setEditing(null); setText(''); }} /> : <ReplyBar reply={reply && { who: mineOf(reply) ? 'yourself' : whoOf(reply), text: K.lineOf(reply) }} onClose={() => setReply(null)} />}
@@ -298,18 +298,18 @@ export default function ChatRoom(props) {
         {rec.on ? (
           <View style={[s.form, { paddingBottom: pad + 10, alignItems: 'center' }]}>
             <Text style={{ color: C.bad, fontSize: 18 }}>●</Text>
-            <Text style={{ color: C.ink, fontWeight: '800', fontSize: 16, width: 54 }}>{K.dur(rec.secs)}</Text>
-            <Text style={{ flex: 1, color: rec.cancelling ? C.bad : C.muted, fontWeight: '700' }} numberOfLines={1}>{rec.cancelling ? 'Let go to cancel' : '‹ Slide left to cancel'}</Text>
-            <View {...holdMic.panHandlers} style={[s.send, { backgroundColor: C.bad, transform: [{ scale: 1.25 }] }]}><Text style={{ color: '#fff', fontSize: 20 }}>🎤</Text></View>
+            <Text style={{ color: C.ink, fontWeight: '600', fontSize: 16, width: 54 }}>{K.dur(rec.secs)}</Text>
+            <Text style={{ flex: 1, color: rec.cancelling ? C.bad : C.muted, fontWeight: '600' }} numberOfLines={1}>{rec.cancelling ? 'Let go to cancel' : '‹ Slide left to cancel'}</Text>
+            <View {...holdMic.panHandlers} style={[s.send, { backgroundColor: C.bad, transform: [{ scale: 1.25 }] }]}><Icon e="🎤" color="#fff" /></View>
           </View>
         ) : (
           <View style={[s.form, { paddingBottom: pad + 10 }]}>
-            {!editing ? <Press testID="chat-attach" onPress={() => { Keyboard.dismiss(); setAttach(true); }} style={s.plus} accessibilityRole="button" accessibilityLabel="Send a photo, a file or your location"><Text style={{ color: C.goldDark, fontSize: 24, fontWeight: '700' }}>＋</Text></Press> : null}
+            {!editing ? <Press testID="chat-attach" onPress={() => { Keyboard.dismiss(); setAttach(true); }} style={s.plus} accessibilityRole="button" accessibilityLabel="Send a photo, a file or your location"><Icon e="＋" size={24} color={C.goldDark} /></Press> : null}
             <TextInput ref={input} testID={inputId} value={text} onChangeText={onType} placeholder={editing ? 'Change the message' : placeholder} placeholderTextColor="#B3A794" style={s.input} multiline maxLength={2000} textBreakStrategy="simple" />
             {text.trim() || editing ? (
-              <Press testID={sendId} onPress={() => send()} style={[s.send, { backgroundColor: mineColor || C.dark }]} accessibilityRole="button" accessibilityLabel={editing ? 'Save the change' : 'Send'}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>{editing ? '✓' : '➤'}</Text></Press>
+              <Press testID={sendId} onPress={() => send()} style={[s.send, { backgroundColor: mineColor || C.dark }]} accessibilityRole="button" accessibilityLabel={editing ? 'Save the change' : 'Send'}><Icon e={editing ? '✓' : '➤'} color="#fff" /></Press>
             ) : (
-              <View testID="chat-mic" {...holdMic.panHandlers} style={[s.send, { backgroundColor: mineColor || C.dark }]} accessible accessibilityRole="button" accessibilityLabel="Voice message" accessibilityHint="Hold to record, let go to send, slide left to cancel"><Text style={{ color: '#fff', fontSize: 19 }}>🎤</Text></View>
+              <View testID="chat-mic" {...holdMic.panHandlers} style={[s.send, { backgroundColor: mineColor || C.dark }]} accessible accessibilityRole="button" accessibilityLabel="Voice message" accessibilityHint="Hold to record, let go to send, slide left to cancel"><Icon e="🎤" color="#fff" /></View>
             )}
           </View>
         )}
@@ -380,21 +380,20 @@ function useRecorder() {
 }
 
 const s = themed(() => ({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 44 },
-  icon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft2 },
-  iconT: { fontSize: 14, color: C.ink },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 4, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 44 },
+  icon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   find: { flex: 1, minWidth: 0, height: 36, borderRadius: 18, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, color: C.ink, fontSize: 15 },
   pin: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: C.goldSoft, borderBottomWidth: 1, borderBottomColor: C.line },
-  day: { alignSelf: 'center', color: C.muted, fontSize: 12, fontWeight: '700', marginVertical: 8, backgroundColor: C.soft2, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
-  newLine: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 4, marginVertical: 6, backgroundColor: C.goldSoft, borderRadius: 10 },
+  day: { alignSelf: 'center', color: C.muted, fontSize: 12, fontWeight: '600', marginVertical: 8, backgroundColor: C.soft2, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
+  newLine: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 4, marginVertical: 6, backgroundColor: C.goldSoft, borderRadius: 8 },
   down: { position: 'absolute', right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, elevation: 4 },
   downN: { position: 'absolute', top: -6, right: -4, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.ok, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   tags: { paddingHorizontal: 12, paddingVertical: 6, gap: 8 },
   tag: { paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: C.goldSoft, borderWidth: 1, borderColor: C.gold, justifyContent: 'center', maxWidth: 200 },
   quick: { backgroundColor: C.goldSoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, minHeight: 38, justifyContent: 'center', borderWidth: 1, borderColor: C.gold, flexShrink: 0, flexGrow: 0 },
-  quickText: { color: C.ink, fontWeight: '700', fontSize: 14, includeFontPadding: false, flexShrink: 0 },
+  quickText: { color: C.ink, fontWeight: '600', fontSize: 14, includeFontPadding: false, flexShrink: 0 },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingTop: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
   plus: { width: 42, height: 46, alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, maxHeight: 120, minHeight: 46, backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.line, borderRadius: 22, paddingHorizontal: 16, paddingVertical: Platform.OS === 'ios' ? 12 : 9, fontSize: 16, color: C.ink },
+  input: { flex: 1, maxHeight: 120, minHeight: 46, backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.line, borderRadius: 23, paddingHorizontal: 16, paddingVertical: Platform.OS === 'ios' ? 12 : 9, fontSize: 16, color: C.ink },
   send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
 }));

@@ -16,7 +16,8 @@ import * as prefs from './src/prefs';
 import { quoteFor } from './src/quotes';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ToastHost, Press, Bar, Btn, Seg, backSheet, onSheetGone } from './src/ui';
+import { whereTo } from './src/where';
+import { ToastHost, Press, Btn, Seg, backSheet, onSheetGone, Icon } from './src/ui';
 import { setupNotifications, onTap, quiet, clearShade } from './src/notify';
 import './src/driverTask';
 import Login from './src/Login';
@@ -46,12 +47,12 @@ function TabBar({ tabs, tab, setTab }) {
     <View style={[s.bar, { paddingBottom: inset.bottom + 8 }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {w ? <Animated.View style={[s.blob, { width: each - 12, transform: [{ translateX: x.interpolate({ inputRange: [0, Math.max(1, tabs.length - 1)], outputRange: [6, 6 + each * Math.max(1, tabs.length - 1)] }) }] }]} /> : null}
       {tabs.map((t) => (
-        <Press key={t.key} testID={`tab-${t.key}`} onPress={() => setTab(t.key)} style={s.tab} scale={0.9}>
+        <Press key={t.key} testID={`tab-${t.key}`} onPress={() => setTab(t.key)} style={s.tab} scale={0.9} accessibilityRole="tab" accessibilityState={{ selected: tab === t.key }}>
           <View>
-            <Text style={{ fontSize: 21, textAlign: 'center' }}>{t.icon}</Text>
+            <Icon e={t.icon} size={22} color={tab === t.key ? '#fff' : '#B9A896'} />
             {t.badge ? <View style={s.badge}><Text style={s.badgeText}>{t.badge > 99 ? '99+' : t.badge}</Text></View> : null}
           </View>
-          <Text style={[s.tabText, tabs.length > 5 && { fontSize: 10 }, tab === t.key && { color: '#fff' }]} numberOfLines={1}>{t.label}</Text>
+          <Text style={[s.tabText, tab === t.key && { color: '#fff' }]} numberOfLines={1}>{t.label}</Text>
         </Press>
       ))}
     </View>
@@ -194,7 +195,8 @@ function Shell() {
     setWeb({ open: true, path, title });
   };
   // A tap on a notification opens what it is about.
-  useEffect(() => onTap((d) => {
+  // It listens only once the login is known: a tap that opened the app waits for it (notify.js).
+  useEffect(() => (ready && session ? onTap((d) => {
     quiet();
     if (!d) return;
     if (d.kind === 'chat' && d.id) { setThread(String(d.id)); setSide('cust'); setTab('chat'); }
@@ -203,8 +205,12 @@ function Shell() {
     else if (d.kind === 'update' && d.page === 'phones') openWeb('/bill#phones', 'Phones and versions'); // the owner: a version waits for her test and her "Release to everyone"
     else if (d.kind === 'update') { setOwnerOpen(false); setTab('more'); }
     else if (d.kind === 'approval' || d.kind === 'handover') setTab('home'); // the request is on top of the owner's Counter
-    else if (d.id && ['order', 'eta', 'start', 'unreach', 'cancel'].includes(d.kind)) { setTab('home'); setOrder(String(d.id)); } else setTab('home');
-  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    else {
+      // 2.3.0: the owner's notices (a booking, a review, supplies, security…) open their own page (src/where.js).
+      const to = driver ? null : whereTo(d, session.role === 'admin');
+      if (to && to.web) openWeb(...to.web); else { setTab('home'); if (to && to.order) setOrder(to.order); }
+    }
+  }) : undefined), [ready, session && session.token]); // eslint-disable-line react-hooks/exhaustive-deps
   // Looks for a newer version when the app opens, and every half hour. What is of no use any more is cleared then too.
   useEffect(() => {
     if (!session) return undefined;
@@ -275,7 +281,7 @@ function Shell() {
       {upd && tab === 'home' ? (
         <View style={s.update}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>{upd.test ? 'Test version' : 'Version'} {upd.version || `1.${upd.build}`} {silent ? 'is coming' : 'is ready'}</Text>
+            <Text style={{ color: '#fff', fontWeight: '600' }}>{upd.test ? 'Test version' : 'Version'} {upd.version || `1.${upd.build}`} {silent ? 'is coming' : 'is ready'}</Text>
             <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>{silent ? 'It installs by itself when nothing is open. Nothing to tap.' : 'Takes a minute. Tap Install when Android asks.'}</Text>
           </View>
           <Btn small kind="soft" title={silent ? 'Now' : 'Update'} onPress={() => setUpdOpen(true)} />
@@ -303,7 +309,7 @@ class Oops extends React.Component {
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: '#FAF6EF' }}>
         <Text style={{ fontSize: 20, fontWeight: '700', color: '#2B2118', textAlign: 'center' }}>Something went wrong</Text>
         <Text style={{ fontSize: 15, color: '#7A6A58', textAlign: 'center', marginTop: 8, lineHeight: 21 }}>Nothing you did. Tap Try again; if it keeps happening, close the app and open it again.</Text>
-        <Text onPress={() => this.setState((s) => ({ err: null, n: s.n + 1 }))} accessibilityRole="button" style={{ marginTop: 20, backgroundColor: '#8A6A2A', color: '#fff', fontWeight: '700', fontSize: 16, paddingHorizontal: 26, paddingVertical: 13, borderRadius: 999, overflow: 'hidden' }}>Try again</Text>
+        <Text onPress={() => this.setState((s) => ({ err: null, n: s.n + 1 }))} accessibilityRole="button" style={{ marginTop: 20, backgroundColor: '#8A6A2A', color: '#fff', fontWeight: '700', fontSize: 16, paddingHorizontal: 26, paddingVertical: 13, borderRadius: 10, overflow: 'hidden' }}>Try again</Text>
       </View>
     );
   }
@@ -323,17 +329,17 @@ export default function App() {
 }
 const s = themed(() => ({
   screen: { position: 'absolute', top: 0, bottom: 0, width: '100%' },
-  bar: { position: 'absolute', left: 12, right: 12, bottom: 0, flexDirection: 'row', backgroundColor: C.dark, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 8, paddingHorizontal: 0, ...shadow, elevation: 16 },
-  blob: { position: 'absolute', top: 6, height: 56, borderRadius: 20, backgroundColor: 'rgba(184,145,62,0.38)' },
+  bar: { position: 'absolute', left: 12, right: 12, bottom: 0, flexDirection: 'row', backgroundColor: C.dark, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 8, paddingHorizontal: 0, ...shadow, elevation: 16 },
+  blob: { position: 'absolute', top: 6, height: 56, borderRadius: 14, backgroundColor: 'rgba(184,145,62,0.38)' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 56 },
-  tabText: { color: '#A89886', fontSize: 11, fontWeight: '700', marginTop: 2 },
+  tabText: { color: '#B9A896', fontSize: 12, fontWeight: '500', marginTop: 2 },
   badge: { position: 'absolute', top: -5, right: -14, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  badgeText: { color: '#fff', fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] },
   greetWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20,14,8,0.62)', alignItems: 'center', justifyContent: 'center', elevation: 30 },
-  greet: { backgroundColor: C.card, borderRadius: 28, paddingVertical: 28, paddingHorizontal: 24, ...shadow },
-  greetHi: { color: C.goldDark, fontSize: 15, fontWeight: '800', textAlign: 'center', marginTop: 8 },
+  greet: { backgroundColor: C.card, borderRadius: 20, paddingVertical: 28, paddingHorizontal: 24, ...shadow },
+  greetHi: { color: C.goldDark, fontSize: 15, fontWeight: '600', textAlign: 'center', marginTop: 8 },
   greetQ: { color: C.ink, fontSize: 22, fontWeight: '700', textAlign: 'center', marginTop: 12, lineHeight: 30 },
   greetBy: { color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 8, fontStyle: 'italic' },
   greetTap: { color: C.muted, fontSize: 12, textAlign: 'center', marginTop: 18 },
-  update: { position: 'absolute', left: 12, right: 12, bottom: 92, backgroundColor: C.blue, borderRadius: 18, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, ...shadow, elevation: 14 },
+  update: { position: 'absolute', left: 12, right: 12, bottom: 92, backgroundColor: C.blue, borderRadius: 14, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12, ...shadow, elevation: 14 },
 }));

@@ -8,7 +8,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import * as api from './api';
 import { useApp } from './store';
 import { C, themed } from './theme';
-import { Btn, Small, P, Note, Press, Sheet, Chip, Field, Toggle, useToast } from './ui';
+import { Btn, Small, P, Note, Press, Sheet, Chip, Field, Toggle, useToast, Icon } from './ui';
 import { VERSION, ring, registerForPush, TONES, getTone, setTone, playTone, getLoud, setLoud, sendPrefs } from './notify';
 import { vibeOn, setVibe } from './press';
 import * as printer from './printer';
@@ -35,15 +35,15 @@ function Row({ title, info, children, onInfo, last }) {
   return (
     <View style={[s.row, last && { borderBottomWidth: 0 }]}>
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <P style={{ fontWeight: '700' }}>{title}</P>
-        {info ? <Press onPress={() => onInfo(info)} style={s.i} scale={0.9}><Text style={s.iT}>i</Text></Press> : null}
+        <P>{title}</P>
+        {info ? <Press onPress={() => onInfo(info)} hitSlop={12} scale={0.9} accessibilityRole="button" accessibilityLabel="What this does"><Icon e="ⓘ" size={16} color={C.muted} /></Press> : null}
       </View>
       {children}
     </View>
   );
 }
 const Group = ({ title, children }) => (
-  <View style={{ marginBottom: 14 }}>
+  <View style={{ marginBottom: 24 }}>
     <Text style={s.group}>{title}</Text>
     <View style={s.card}>{children}</View>
   </View>
@@ -104,17 +104,17 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
     <Sheet open={open} onClose={onClose} title="Settings" tall>
       <Group title="This phone">
         {!driver ? (lock && lock.locked && !owner
-          ? <Row title="Working at the cafe" info="From opening to closing time every staff phone is on duty by itself and rings for orders. It goes off at closing time and comes on again at opening time." onInfo={setInfo}><Small style={{ color: C.ok, fontWeight: '700' }}>On until {untilText}</Small></Row>
+          ? <Row title="Working at the cafe" info="From opening to closing time every staff phone is on duty by itself and rings for orders. It goes off at closing time and comes on again at opening time." onInfo={setInfo}><Small style={{ color: C.ok, fontWeight: '600' }}>On until {untilText}</Small></Row>
           : <Row title="Working at the cafe" info="On from opening to closing time by itself, off after closing. Staff cannot switch it off during the day; the owner can. After closing you can switch it on by hand." onInfo={setInfo}><Toggle value={working} onValueChange={setWorking} /></Row>) : null}
         <Row title="Vibration" onInfo={setInfo}><Toggle value={vibe} onValueChange={(v) => { setVibe(v); setV(v); }} /></Row>
         <Press onPress={() => setTones((x) => !x)} style={s.row}>
-          <P style={{ flex: 1, fontWeight: '700' }}>Ringtone</P>
-          <Small>{(TONES.find((t) => t.id === tone) || TONES[0]).name}  {tones ? '▴' : '›'}</Small>
+          <P style={{ flex: 1 }}>Ringtone</P>
+          <Small>{(TONES.find((t) => t.id === tone) || TONES[0]).name}</Small><Icon e={tones ? '▲' : '›'} color={C.muted} />
         </Press>
         {tones ? (
           <View style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {TONES.map((t) => <Chip key={t.id} text={`${tone === t.id ? '✓ ' : '♪ '}${t.name}`} on={tone === t.id} onPress={() => chooseTone(t.id)} />)}
+              {TONES.map((t) => <Chip key={t.id} text={`${t.name}`} on={tone === t.id} onPress={() => chooseTone(t.id)} />)}
             </View>
             <Btn small kind="soft" title="Test the ring" style={{ marginTop: 8 }} onPress={() => ring('Test: new order', 'This is how a new order sounds.')} />
           </View>
@@ -138,29 +138,29 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
       </Group>
       <Group title="Screen">
         <Row title="Keep the screen on" info="While the app is open the screen does not go dark. Meant for the cafe phone at the counter." onInfo={setInfo}><Toggle value={Boolean(p.awake)} onValueChange={(v) => prefs.set('awake', v)} /></Row>
-        <View style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Text size</P><Chip text="Normal" on={!p.large} onPress={() => prefs.set('large', false)} /><Chip text="Large" on={Boolean(p.large)} onPress={() => prefs.set('large', true)} /></View>
+        <View style={s.row}><P style={{ flex: 1 }}>Text size</P><View style={{ flexDirection: 'row', marginRight: -8 }}><Chip text="Normal" on={!p.large} onPress={() => prefs.set('large', false)} /><Chip text="Large" on={Boolean(p.large)} onPress={() => prefs.set('large', true)} /></View></View>
         {/* 10 Dec 2026: the label sits above its three choices, so "After 6 PM" no longer drops to a line of its own at 360 px. */}
-        <View style={[s.row, { borderBottomWidth: 0, flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}><P style={{ fontWeight: '700' }}>Night look</P><View style={{ flexDirection: 'row', gap: 8 }}><Chip text="Off" on={p.night === 'off' || !p.night} onPress={() => prefs.set('night', 'off')} /><Chip text="On" on={p.night === 'on'} onPress={() => prefs.set('night', 'on')} /><Chip text="After 6 PM" on={p.night === 'auto'} onPress={() => prefs.set('night', 'auto')} /></View></View>
+        <View style={[s.row, { borderBottomWidth: 0, flexDirection: 'column', alignItems: 'stretch', gap: 8, paddingVertical: 12 }]}><P>Night look</P><View style={{ flexDirection: 'row', gap: 8 }}><Chip text="Off" on={p.night === 'off' || !p.night} onPress={() => prefs.set('night', 'off')} /><Chip text="On" on={p.night === 'on'} onPress={() => prefs.set('night', 'on')} /><Chip text="After 6 PM" on={p.night === 'auto'} onPress={() => prefs.set('night', 'auto')} /></View></View>
       </Group>
       {!driver ? (
         <Group title="Printing">
           {android ? (
             <>
               <Row title="Print the bill by itself" info="After payment the bill goes to the printer at once. Off: press Print on the bill." onInfo={setInfo}><Toggle value={p.autoPrint !== false} onValueChange={(v) => prefs.set('autoPrint', v)} /></Row>
-              <View style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Copies</P><Chip text="1" on={(p.copies || 1) === 1} onPress={() => prefs.set('copies', 1)} /><Chip text="2" on={p.copies === 2} onPress={() => prefs.set('copies', 2)} /></View>
-              <View style={[s.row, { borderBottomWidth: 0 }]}><P style={{ flex: 1, fontWeight: '700' }}>Printer</P><Small>{saved ? saved.name : 'chosen at the first print'}</Small>{saved ? <Btn small kind="ghost" title="Forget" onPress={async () => { await printer.forgetPrinter(); setSaved(null); toast('Printer forgotten'); }} /> : null}</View>
+              <View style={s.row}><P style={{ flex: 1 }}>Copies</P><Chip text="1" on={(p.copies || 1) === 1} onPress={() => prefs.set('copies', 1)} /><Chip text="2" on={p.copies === 2} onPress={() => prefs.set('copies', 2)} /></View>
+              <View style={[s.row, { borderBottomWidth: 0 }]}><P style={{ flex: 1 }}>Printer</P><Small>{saved ? saved.name : 'chosen at the first print'}</Small>{saved ? <Btn small kind="ghost" title="Forget" onPress={async () => { await printer.forgetPrinter(); setSaved(null); toast('Printer forgotten'); }} /> : null}</View>
             </>
-          ) : <Small style={{ padding: 12 }}>An iPhone cannot print on the receipt printer. Print from an Android phone, or send the bill by WhatsApp.</Small>}
+          ) : <Small style={{ paddingVertical: 12 }}>An iPhone cannot print on the receipt printer. Print from an Android phone, or send the bill by WhatsApp.</Small>}
         </Group>
       ) : null}
       {push ? <Note kind="warn" style={{ marginBottom: 10 }}>Alerts with the app closed are not working on this phone: {push}</Note> : null}
-      {push ? <Btn small kind="soft" title="Set up the alerts again" style={{ marginBottom: 10 }} onPress={async () => { const x = await registerForPush(); setPush(x); toast(x ? 'Still not working' : 'Alerts are set up', x ? 'bad' : 'ok'); }} /> : null}
+      {push ? <Btn small kind="soft" title="Set up the alerts again" style={{ marginBottom: 24 }} onPress={async () => { const x = await registerForPush(); setPush(x); toast(x ? 'Still not working' : 'Alerts are set up', x ? 'bad' : 'ok'); }} /> : null}
       {android && push ? <Btn small kind="line" title="Let the app run in the background (battery)" style={{ marginBottom: 14 }} onPress={battery} /> : null}
       <Group title="Account and app">
-        {!owner || session.second ? <Press onPress={() => setPw({ cur: '', next: '' })} style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Change my password</P><Small>›</Small></Press> : null}
-        <View style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Version {VERSION}</P>{android ? <Btn small kind="ghost" title={update ? 'Update' : 'Check'} onPress={update ? openUpdate : look} /> : <Small>App Store</Small>}</View>
-        {android ? <Press onPress={clean} style={s.row}><P style={{ flex: 1, fontWeight: '700' }}>Clear old files</P><Small>{auto ? 'updates install by themselves' : ''}</Small></Press> : null}
-        <Press testID="report" onPress={() => setProb('')} style={[s.row, { borderBottomWidth: 0 }]}><P style={{ flex: 1, fontWeight: '700' }}>Report a problem</P><Small>›</Small></Press>
+        {!owner || session.second ? <Press onPress={() => setPw({ cur: '', next: '' })} style={s.row}><P style={{ flex: 1 }}>Change my password</P><Icon e="›" color={C.muted} /></Press> : null}
+        <View style={s.row}><P style={{ flex: 1 }}>Version {VERSION}</P>{android ? <Btn small kind="ghost" title={update ? 'Update' : 'Check'} onPress={update ? openUpdate : look} /> : <Small>App Store</Small>}</View>
+        {android ? <Press onPress={clean} style={s.row}><P style={{ flex: 1 }}>Clear old files</P><Small>{auto ? 'updates install by themselves' : ''}</Small></Press> : null}
+        <Press testID="report" onPress={() => setProb('')} style={[s.row, { borderBottomWidth: 0 }]}><P style={{ flex: 1 }}>Report a problem</P><Icon e="›" color={C.muted} /></Press>
       </Group>
       <Sheet open={Boolean(info)} onClose={() => setInfo('')} title="What is this?"><P style={{ lineHeight: 22 }}>{info}</P><Btn kind="soft" title="OK" style={{ marginTop: 14 }} onPress={() => setInfo('')} /></Sheet>
       <Sheet open={Boolean(pw)} onClose={() => setPw(null)} title="Change my password" footer={<Btn title="Save" busy={busy} onPress={savePw} />}>
@@ -174,7 +174,7 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
           <Press testID="report-shot" onPress={() => setWithShot((x) => !x)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 }} accessibilityRole="checkbox" accessibilityState={{ checked: withShot }} accessibilityLabel="Send a picture of the screen you were on">
             <Image source={{ uri: shot }} style={{ width: 54, height: 96, borderRadius: 8, borderWidth: 1, borderColor: C.line, opacity: withShot ? 1 : 0.35 }} />
             <View style={{ flex: 1 }}>
-              <P style={{ fontWeight: '700' }}>{withShot ? '☑' : '☐'} Send this picture of the screen</P>
+              <View style={{ flexDirection: 'row', gap: 8 }}><Icon e={withShot ? '☑' : '☐'} color={C.goldDark} /><P style={{ flex: 1 }}>Send this picture of the screen</P></View>
               <Small>The screen you were on before More. Tap to {withShot ? 'leave it out' : 'add it'}.</Small>
             </View>
           </Press>
@@ -184,9 +184,7 @@ export default function Settings({ open, onClose, update, openUpdate, auto }) {
   );
 }
 const s = themed(() => ({
-  group: { color: C.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6, marginLeft: 4 },
-  card: { backgroundColor: C.card, borderRadius: 18, paddingHorizontal: 14, borderWidth: 1, borderColor: C.line },
+  group: { color: C.muted, fontSize: 13, fontWeight: '600', marginBottom: 8 },
+  card: { backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 16, borderWidth: 1, borderColor: C.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line },
-  i: { width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: '#B8A68C', alignItems: 'center', justifyContent: 'center' },
-  iT: { color: '#8A7458', fontSize: 11, fontStyle: 'italic', fontWeight: '700' },
 }));
