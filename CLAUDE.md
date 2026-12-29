@@ -575,3 +575,10 @@ The website of Pick Me Cafe, Sigreni, Hetauda-12, Makawanpur, Nepal (open 7 AM t
 - Recording starts only after the other owner says yes, shows red at both, 90 minutes at most, `DATA_DIR/walk-talks/` + `walk-talks.json` (not in the backups), deletable in the page.
 - Writing down + list of changes only on an owner's press. Google Gemini writes the talk down (Claude takes no sound): `TALKS_GEMINI_KEY` (paid), or `GEMINI_FREE_KEY` once an owner switches the free service on in the page (Google may use what it gets). Claude makes the list with `ANTHROPIC_API_KEY` (`TALKS_CLAUDE_MODEL`, default `claude-opus-5-6`), without it Gemini does. `TALKS_MONTHLY_USD` (3) stops it for the month. The list is a suggestion: never start a build from it; the owner pastes the approved list.
 - Test: `node tests/together/two-owners.js` (stand-ins for Google and Claude, costs nothing).
+
+## Fonepay not answering, and the counter QR with the amount (29 Dec 2026)
+- From 24 Dec 2026 Fonepay's address stopped answering the live server (connections never open; last good payment 22 Dec). Cause on Fonepay's side or a block of the server's address: not known on 29 Dec. The code cannot repair that; it can only fall back well.
+- `server/fonepay.js` `health`: asks Fonepay by itself every 10 min (every 2 min while silent; `FONEPAY_RETRY_MS` is for tests). While silent, `/api/pay/fonepay/available` answers `customers: false, counter: false, up: false`, so website, customers' app, counter and rider use the printed Fonepay QR; it comes back by itself. The owner is told once after 10 min and once when it works again. Railway log lines: "Fonepay does not answer: …", "Fonepay answers again".
+- Never answer 502 or 504 from our routes: Cloudflare replaces them with its own page and the app can only say "Something went wrong (502)". Use 424.
+- Billing > Set-up "Fonepay QR with the amount" was off on the live site, so staff always got the printed QR; it is switched on once (`fonepayQrOn29` in bill-setup.json), the owner can switch it off.
+- Test: `node tests/fonepay/silent.js` (stand-in Fonepay that goes silent and comes back).

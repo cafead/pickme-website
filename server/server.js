@@ -1595,7 +1595,7 @@ app.post('/api/orders', limit('order', 80, 15 * 60e3), json, onceOnly(orders, or
         return res.json({ ok: true, pay: 'fonepay', id: order.id, key: order.key, total: order.total, points: order.points || null, welcome: (order.referral && order.referral.welcome) || 0, wheel: order.wheel || null, fonepay: await FP.withBanks(p, order.phone) });
       } catch (e) {
         console.error(`Fonepay start ${order.id}: ${e.message}`);
-        return res.status(502).json({ error: 'Fonepay is not answering right now. Choose "Pay later" (at the counter or to the rider), or try again in a minute.', code: 'fonepay' });
+        return res.status(424).json({ error: 'Fonepay is not answering right now, so nothing was ordered or charged. Please choose another way to pay.', code: 'fonepay' }); // not 502: Cloudflare would replace the message
       }
     }
   }
@@ -1753,7 +1753,7 @@ app.get('/api/geo/search', limit('geo', 120, 15 * 60e3), async (req, res) => {
     if (geoCache.size > 500) geoCache.delete(geoCache.keys().next().value);
     res.json({ results });
   } catch (e) {
-    res.status(502).json({ error: 'The place search is not answering. Move the map to the spot instead.', results: [] });
+    res.status(424).json({ error: 'The place search is not answering. Move the map to the spot instead.', results: [] });
   }
 });
 

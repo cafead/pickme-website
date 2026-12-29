@@ -7,7 +7,8 @@
 const WINDOW = 10 * 60e3;
 const QUIET = 6 * 3600e3;
 // Refusals that belong to normal use: wrong passwords and codes, "why is it taken off", the owner's password.
-const NORMAL = new Set(['reason', 'owner', 'rider', 'locked', 'newer']);
+// 'fonepay' = Fonepay does not answer: server/fonepay.js tells the owner itself.
+const NORMAL = new Set(['reason', 'owner', 'rider', 'locked', 'newer', 'fonepay']);
 
 module.exports = function watch({ app, tell }) {
   const seen = new Map(); // "what" -> [times]
