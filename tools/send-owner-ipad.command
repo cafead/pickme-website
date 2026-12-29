@@ -8,12 +8,13 @@ case "$URL" in https://expo.dev/*) ;; *) stop "The address of the file is missin
 # The app's code and parts come from the first run's folder; the work is done in a copy outside Desktop, so that Expo's tool
 # can never see the cafe's other files (29 Dec 2026). This run packs nothing and sends no file from the Mac.
 OLD=
-for D in "$HOME"/Pick-Me-iPad-*(N/om) "$HOME"/Desktop/Work/Pick-Me-iPad-*(N/om); do [ "$D" = "$HOME/Pick-Me-iPad-send" ] && continue; grep -q '"projectId"' "$D/ipad/app.json" 2> /dev/null && [ -d "$D/ipad/node_modules" ] && { OLD=$D; break; }; done
+for D in "$HOME"/Pick-Me-iPad-*(N/om) "$HOME"/Desktop/Work/Pick-Me-iPad-*(N/om); do [ "$D" = "$HOME/Pick-Me-iPad-send" ] && continue; [ -f "$D/ipad/app.config.js" ] && [ -d "$D/ipad/node_modules" ] && { OLD=$D; break; }; done
 [ -n "$OLD" ] || stop "The folder Pick-Me-iPad-... of the first run was not found."
 DIR="$HOME/Pick-Me-iPad-send"
 mkdir -p "$DIR" && rm -rf "$DIR/ipad"
 cp -Rc "$OLD/ipad" "$DIR/ipad" 2> /dev/null || cp -R "$OLD/ipad" "$DIR/ipad" || stop "The app's folder could not be copied."
 cd "$DIR/ipad" || exit 1
+echo '{"expo":{"extra":{"eas":{"projectId":"e2baba98-9910-4915-b60c-e66eebaf803a"}}}}' > app.json
 git rev-parse --show-toplevel > /dev/null 2>&1 && stop "This folder belongs to a bigger git folder. Nothing was sent."
 export npm_config_cache="$OLD/npm-cache"
 LOG="$DIR/send-log.txt"

@@ -29,8 +29,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ipad:
+  # one Mac builds the app, then the test Macs use it: fewer Macs are needed at the same time
+  build:
     if: github.event_name == 'workflow_dispatch' || github.ref_name == 'owner-test-ios' || contains(github.event.head_commit.message, '[sim]')
+    name: Build the app
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Which Xcode and iPads
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -i ipad | head -40
+      # Only built again when the app itself changed (a change to the test steps uses the same app).
+      - id: app
+        uses: actions/cache/restore@v4
+        with:
+          path: sim-owner
+          key: owner-test-ios-app-signed-macos-26-${{ hashFiles('ipad/*.js*', 'ipad/src/**', 'ipad/assets/**', 'ipad/plugins/**') }}
+      - name: Build the app for the iPad simulator
+        if: steps.app.outputs.cache-hit != 'true'
+        working-directory: ipad
+        env:
+          EXPO_PUBLIC_PM_SERVER: http://localhost:3111
+          EXPO_NO_TELEMETRY: 1
+          CI: 1
+        run: |
+          npm ci
+          npx expo prebuild --platform ios --no-install --clean
+          # Without these words Apple closes the app the moment the 3D cafe asks for the microphone.
+          grep -q NSMicrophoneUsageDescription ios/*/Info.plist || echo "::warning::The app has no microphone text (ipad/app.config.js: take microphonePermission: false out of expo-image-picker)."
+          cd ios && pod install
+          WS=$(ls -d *.xcworkspace | head -1); SCHEME="${WS%.xcworkspace}"
+          echo "workspace $WS scheme $SCHEME"
+          set -o pipefail
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee ../../xcodebuild-owner.log | grep -E "error:|warning: unable|BUILD|^\*\*" | tail -60
+          APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+          # Without a signature the iPad's Keychain refuses the app ("A required entitlement isn't present") and nobody can sign in.
+          EXE="$APP/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")"
+          codesign -dv "$APP" 2>&1 | grep -iE "identifier|signature" || true
+          grep -aq "application-identifier" "$EXE" && echo "Signed for the simulator's Keychain." || echo "::warning::No application-identifier in the app: the Keychain may refuse it."
+          mkdir -p ../../sim-owner && cp -R "$APP" ../../sim-owner/Owner.app
+      # kept at once: a test that fails later must not cost a new build
+      - name: Keep the built app
+        if: steps.app.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: sim-owner
+          key: ${{ steps.app.outputs.cache-primary-key }}
+      - name: The build log, if the build failed
+        if: failure()
+        run: tail -150 xcodebuild-owner.log || true
+  ipad:
+    needs: build
     # Several iPads side by side, each with its own part of the test (owner, 29 Dec 2026). GitHub gives at most 5 Macs at the
     # same time; for a public repository they cost nothing. Apple-chip Macs build the app in 16 minutes, Intel ones in 49;
     # GitHub sometimes has no Apple-chip Mac free ("not acquired"): then change `runner` to macos-26-intel.
@@ -60,7 +119,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: sim-owner
-          key: owner-test-ios-app-${{ matrix.runner }}-${{ hashFiles('ipad/*.js*', 'ipad/src/**', 'ipad/assets/**', 'ipad/plugins/**') }}
+          key: owner-test-ios-app-signed-${{ matrix.runner }}-${{ hashFiles('ipad/*.js*', 'ipad/src/**', 'ipad/assets/**', 'ipad/plugins/**') }}
       - name: Build the app for the iPad simulator
         if: steps.app.outputs.cache-hit != 'true'
         working-directory: ipad
@@ -77,8 +136,12 @@ jobs:
           WS=$(ls -d *.xcworkspace | head -1); SCHEME="${WS%.xcworkspace}"
           echo "workspace $WS scheme $SCHEME"
           set -o pipefail
-          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee ../../xcodebuild-owner.log | grep -E "error:|warning: unable|BUILD|^\*\*" | tail -60
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee ../../xcodebuild-owner.log | grep -E "error:|warning: unable|BUILD|^\*\*" | tail -60
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+          # Without a signature the iPad's Keychain refuses the app ("A required entitlement isn't present") and nobody can sign in.
+          EXE="$APP/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")"
+          codesign -dv "$APP" 2>&1 | grep -iE "identifier|signature" || true
+          grep -aq "application-identifier" "$EXE" && echo "Signed for the simulator's Keychain." || echo "::warning::No application-identifier in the app: the Keychain may refuse it."
           mkdir -p ../../sim-owner && cp -R "$APP" ../../sim-owner/Owner.app
       # kept at once: a test that fails later must not cost a new build
       - name: Keep the built app
