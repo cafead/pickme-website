@@ -117,7 +117,7 @@ function Favourites({ c, push }) {
         {picks.map(({ g, it }) => { const p = (it.prices || []).find((x) => Number(x.price) > 0); return (
           <Press key={it.id} onPress={() => push('item', { id: it.id, group: g.id })} label={`${it.name}${p ? `, ${rs(p.price)}` : ''}`} style={{ width: 132, gap: S.xs, alignItems: 'center' }}>
             <Photo uri={it.image} px={320} style={{ width: 120, height: 120, borderRadius: 60 }} />
-            <Txt t="small" center numberOfLines={2} style={{ fontWeight: '600' }}>{it.name}</Txt>
+            <View style={{ flexGrow: 1 }}><Txt t="small" center numberOfLines={2} style={{ fontWeight: '600' }}>{it.name}</Txt></View>
             {p ? <Txt t="small" c="goldText">{rs(p.price)}</Txt> : null}
           </Press>); })}
       </Strip>

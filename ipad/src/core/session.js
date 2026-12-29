@@ -57,10 +57,10 @@ export function SessionProvider({ children }) {
     setState({ ready: true, in: false, name: '', second: false, why: [why, why && n ? 'What you had not saved is kept on this iPad and comes back when you sign in.' : ''].filter(Boolean).join(' '), turn: 0 });
   }, []);
   // `turn` moves with every new sign-in, so what belongs to a sign-in (the notices) is set up again.
-  const keep = useCallback(async (r, at = 0) => {
+  const enter = useCallback((r, at) => setState({ ready: true, in: true, name: r.name, second: Boolean(r.second), why: '', turn: at }), []);
+  const store = useCallback(async (r) => {
     if (r.token) { api.setToken(r.token); await secret.write(KEY, r.token); }
     await secret.write(WHO, JSON.stringify({ name: r.name, second: r.second, owner: r.owner }));
-    setState({ ready: true, in: true, name: r.name, second: Boolean(r.second), why: '', turn: at });
   }, []);
   useEffect(() => {
     api.whenSignedOut(() => out('This iPad was signed out from another place. Sign in again to go on.'));
@@ -70,9 +70,9 @@ export function SessionProvider({ children }) {
       if (!t) { setState((s) => ({ ...s, ready: true })); return; }
       api.setToken(t);
       setState({ ready: true, in: true, name: who.name || 'Arpana', second: Boolean(who.second), why: '', turn: 0 });
-      try { await keep(await api.post('/api/admin/ipad/open', { device: device(), version: VERSION })); } catch (e) { /* no internet: goes on with the sign-in it has */ }
+      try { const r = await api.post('/api/admin/ipad/open', { device: device(), version: VERSION }); await store(r); enter(r, 0); } catch (e) { /* no internet: goes on with the sign-in it has */ }
     })();
-  }, [keep, out]);
+  }, [enter, store, out]);
   const value = useMemo(() => ({
     ...state,
     signIn: async (username, password) => {
@@ -80,9 +80,14 @@ export function SessionProvider({ children }) {
       api.goTo(review);
       try {
         const r = await api.post('/api/ipad/login', { username: review ? '' : username, password, device: device(), version: VERSION });
-        if (review) await secret.write(WHERE, 'review');
+        // The iPad could not keep the sign-in: said in plain words, and nothing of it stays, here or at the cafe.
+        try { if (review) await secret.write(WHERE, 'review'); await store(r); } catch (e) {
+          api.setToken(''); tell(r.token, api.BASE);
+          await Promise.all([KEY, WHO, WHERE].map((k) => secret.drop(k).catch(() => {})));
+          throw new Error('Your password is right, but this iPad could not keep you signed in. Restart the iPad and try again.');
+        }
         await bringBack(owner(r, review)); // by login, not by name: a name can be changed
-        await keep(r, Date.now());
+        enter(r, Date.now());
       } catch (e) { api.goTo(false); throw e; }
     },
     signOut: async () => {
@@ -91,7 +96,7 @@ export function SessionProvider({ children }) {
       await out(told ? '' : 'Signed out here. No internet: the cafe has not been told yet. It is told by itself when the internet is back and the app is open.');
       if (!told) { try { await secret.write(LEFT, JSON.stringify([...(await left()), { t: token, at: base }].slice(-5))); } catch (e) { /* signed out here anyway */ } }
     },
-  }), [state, keep, out]);
+  }), [state, enter, store, out]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useSession = () => useContext(Ctx);

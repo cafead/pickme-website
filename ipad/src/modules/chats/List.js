@@ -23,7 +23,7 @@ export function teamRow(t) {
   return { key: 'team', name: 'The team', group: true, note: 'Everyone', at: m && m.at, text: m ? what : 'No messages yet', you: m && m.mine, by: m && !m.mine ? String(m.name).split(' ')[0] : '', unread: t.unread, muted: t.muted };
 }
 
-export default function List({ side, setSide, chosen, onOpen }) {
+export default function List({ side, setSide, chosen, onOpen, page }) {
   const C = useC(); const slim = useNav().width < 360; const offline = useOffline();
   const [past, setPast] = useState(false); const [find, setFind] = useState(''); const q = useDeferredValue(find.trim().toLowerCase());
   const [menu, setMenu] = useState(null); const [fresh, setFresh] = useState(false); const box = useRef(null);
@@ -38,7 +38,7 @@ export default function List({ side, setSide, chosen, onOpen }) {
   const hold = (r, node) => box.current.measureInWindow((bx, by) => node.measureInWindow((x, y, width, height) => setMenu({ r, at: { x: x - bx + 60, y: y - by, width, height } })));
   const count = (n) => n || undefined;
   return (
-    <View ref={box} collapsable={false} style={{ flex: 1, backgroundColor: C.card }}>
+    <View ref={box} collapsable={false} style={{ flex: 1, backgroundColor: page ? C.bg : C.card }}>
       <View style={{ paddingHorizontal: S.lg, paddingTop: S.lg, gap: S.md, paddingBottom: S.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: S.sm }}>
           {past ? <IconBtn icon={I.ChevronLeft} size={26} label="Back to the open chats" onPress={() => setPast(false)} style={{ marginLeft: -12 }} testID="past-back" /> : null}

@@ -43,14 +43,14 @@ function Body({ d, path, q, view, push }) {
     const words = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return d.rows.filter((r) => (!f.person || r.name === f.person) && (!f.day || r.day === f.day) && (f.only === 'all' || (f.only === 'look' ? r.look : r.isNew)) && words.every((w) => `${r.title} ${r.text} ${r.name} ${r.billNo} ${r.orderId} ${(r.seen && r.seen.note) || ''}`.toLowerCase().includes(w)));
   }, [d, f]);
-  const rows = f.kind ? base.filter((r) => r.kind === f.kind) : base; const count = (k) => base.filter((r) => r.kind === k).length;
-  const fresh = rows.filter((r) => r.isNew); const news = d.rows.filter((r) => r.isNew).length; const unseen = d.rows.filter((r) => r.look && !r.seen).length; const chosen = d.rows.find((r) => r.id === picked) || rows.find((r) => r.isNew) || rows[0];
+  const count = (k) => base.filter((r) => r.kind === k).length; const news = d.rows.filter((r) => r.isNew).length; const unseen = d.rows.filter((r) => r.look && !r.seen).length;
+  // Opened with nothing left to look at: the newest entries, under their own heading, not an empty list under a filter she never chose.
+  const calm = tab === 'entries' && !base.length && f.only === 'look' && !f.kind && !f.person && !f.day && !f.q && !news && !unseen && d.total > 0;
+  const rows = calm ? d.rows.slice(0, 8) : f.kind ? base.filter((r) => r.kind === f.kind) : base; const fresh = rows.filter((r) => r.isNew); const chosen = d.rows.find((r) => r.id === picked) || rows.find((r) => r.isNew) || rows[0];
   // The entry stays chosen after it is marked, although it is not new any more.
   useEffect(() => { if (two && !picked && chosen) setPicked(chosen.id); }, [two, picked, chosen, setPicked]);
   const id = chosen ? chosen.id : ''; useEffect(() => { if (right.current) right.current.scrollTo({ y: 0, animated: false }); }, [id]);
   const open = (v) => { if (two) setPicked(v); else push('entry', { ...q, id: v }); };
-  // Opened with nothing left to look at: only the card that says so, not an empty list under a filter she never chose.
-  const calm = tab === 'entries' && !base.length && f.only === 'look' && !f.kind && !f.person && !f.day && !f.q && !news && !unseen && d.total > 0;
   const filtered = Boolean(f.kind || f.person || f.day || f.q || f.only !== 'all');
   const all = async () => { if (await ask(`Mark ${plural(fresh.length, 'entry', 'entries')} as seen?`, 'They stay in the list, and each can be marked as not seen again.', 'Mark as seen', { bad: false, no: 'Not now' })) markSeen(path, fresh.map((r) => r.id)); };
   return (
@@ -77,7 +77,8 @@ function Body({ d, path, q, view, push }) {
             {d.total > d.rows.length ? <Txt t="small" c="faint">These are the newest {d.rows.length} of {d.total}. Choose fewer days to see the others.</Txt> : null}
           </View>
         ) : null}
-        {calm ? null : tab === 'entries' ? <Entries rows={rows} chosen={two && chosen ? chosen.id : ''} onPick={open} filtered={filtered && d.total > 0} onClear={() => set(NONE)} /> : tab === 'people' ? <People d={d} onPick={(person) => set({ ...NONE, person })} /> : tab === 'days' ? <Days d={d} onPick={(day) => set({ ...NONE, day })} /> : <Usual d={d} onPick={(kind) => set({ ...NONE, kind })} />}
+        {calm && d.total > rows.length ? <Txt t="strong" accessibilityRole="header">The newest {rows.length} of {d.total}</Txt> : null}
+        {tab === 'entries' ? <Entries rows={rows} chosen={two && chosen ? chosen.id : ''} onPick={open} filtered={filtered && d.total > 0} onClear={() => set(NONE)} /> : tab === 'people' ? <People d={d} onPick={(person) => set({ ...NONE, person })} /> : tab === 'days' ? <Days d={d} onPick={(day) => set({ ...NONE, day })} /> : <Usual d={d} onPick={(kind) => set({ ...NONE, kind })} />}
       </>
     )} />
   );

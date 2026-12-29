@@ -45,7 +45,7 @@ export function Chats({ params, push, navigation }) {
   // Turned to portrait with a chat open: that chat as a page.
   const [was, setWas] = useState(both);
   useEffect(() => { if (was !== both) { setWas(both); if (!both && open.key && navigation.isFocused()) push('chat'); } }, [both, was, open.key, push, navigation]);
-  const list = <List side={side} setSide={turn} chosen={both ? open.key : ''} onOpen={go} />;
+  const list = <List side={side} setSide={turn} chosen={both ? open.key : ''} onOpen={go} page={!both} />;
   if (!both) return <View style={{ flex: 1 }}>{list}</View>;
   return (
     <View style={{ flex: 1, flexDirection: 'row' }}>
