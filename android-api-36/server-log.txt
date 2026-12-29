@@ -1,0 +1,3 @@
+Firebase push for staff phones: NOT set up (phones ring only while the app is open)
+Pick Me Cafe is running on port 3111. Data folder: /tmp/pm-test
+Working hours: 0 phone(s) switched on at opening time

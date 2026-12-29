@@ -1,0 +1,51 @@
+Running on test
+ > Flow 08-build-9dec
+Launch app "np.com.pickmecafe.staff" with clear state... COMPLETED
+Tap on (Optional) "Wait"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Wait
+Assert that "Log in" is visible... COMPLETED
+Tap on id: login-owner... COMPLETED
+Tap on id: login-pw... COMPLETED
+Input text test-pass-123... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Log in"... COMPLETED
+Assert that id: tab-more is visible... COMPLETED
+Tap on (Optional) "Tap to (start the day|go on)"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Tap to (start the day|go on)
+Assert that id: coming-up is visible... COMPLETED
+Tap on id: coming-up... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot n01-coming-up... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: tab-chat... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot n02-messages-past-button... COMPLETED
+Tap on id: past-chats... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot n03-past-chats... COMPLETED
+Tap on id: past-chats... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on id: tab-more... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling DOWN until "Settings" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Settings"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot n04-settings-top... COMPLETED
+Scrolling DOWN until id: keep-running is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Take screenshot n05-settings-keep-running... COMPLETED
+Press back... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling UP until id: owner-dash is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: owner-dash... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that id: team-now is visible... COMPLETED
+Take screenshot n06-owner-team-now... COMPLETED
+Tap on "Shopping list"... COMPLETED
+Wait for animation to end... COMPLETED
+Assert that ".*Supplies.*" is visible... COMPLETED
+Take screenshot n07-supplies... COMPLETED

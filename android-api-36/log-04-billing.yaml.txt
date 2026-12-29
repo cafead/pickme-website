@@ -1,0 +1,47 @@
+Running on test
+ > Flow 04-billing
+Launch app "np.com.pickmecafe.staff"... COMPLETED
+Tap on (Optional) "Wait"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Wait
+Assert that id: tab-bill is visible... COMPLETED
+Tap on id: tab-bill... COMPLETED
+Assert that ".*Take a new order.*" is visible... COMPLETED
+Take screenshot d01-billing... COMPLETED
+Tap on ".*Take a new order.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d01b-billing-picker... COMPLETED
+Tap on "Takeaway\s+pay now"... COMPLETED
+Assert that "Search an item" is visible... COMPLETED
+Take screenshot d01c-billing-order-screen... COMPLETED
+Tap on "Search an item"... COMPLETED
+Input text latte... COMPLETED
+Take screenshot d02-billing-search-keyboard-up... COMPLETED
+Hide Keyboard... COMPLETED
+Take screenshot d03-billing-search-result... COMPLETED
+Tap on ".*Orders"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Bills"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot d03b-billing-bills... COMPLETED
+Assert that "Cash" is visible... COMPLETED
+Tap on "Cash"... COMPLETED
+Assert that "Cash in the drawer now" is visible... COMPLETED
+Take screenshot d04-billing-cash... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot d05-billing-cash-scrolled... COMPLETED
+Scrolling UP until ".*Expense" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".*Expense"... COMPLETED
+Assert that "Add an expense" is visible... COMPLETED
+Take screenshot d06-expense-form... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until "Note \(if any\)" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Note \(if any\)"... COMPLETED
+Input text typed with the keyboard up... COMPLETED
+Take screenshot d07-expense-form-keyboard-up... COMPLETED
+Hide Keyboard... COMPLETED
+Press back... COMPLETED
+Take screenshot d08-back-closed-the-form... COMPLETED
+Press back... COMPLETED
+Take screenshot d09-back-to-counter... COMPLETED
