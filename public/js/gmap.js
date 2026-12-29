@@ -56,7 +56,9 @@
       zoomControl: true, zoomControlOptions: { position: gm.ControlPosition.RIGHT_CENTER },
     });
     // The delivery area and the cafe.
-    if (Number(o.radiusKm) > 0) new gm.Circle({ map, center: cafe, radius: Number(o.radiusKm) * 1000, strokeColor: '#A8843A', strokeWeight: 1.5, fillColor: '#A8843A', fillOpacity: 0.04, clickable: false });
+    const ring = Number(o.radiusKm) > 0 && new gm.Circle({ map, center: cafe, radius: Number(o.radiusKm) * 1000, strokeColor: '#A8843A', strokeWeight: 1.5, fillColor: '#A8843A', fillOpacity: 0.04, clickable: false });
+    // No spot chosen yet: the whole delivery area is in view (29 Dec 2026).
+    if (o.wide && ring) map.fitBounds(ring.getBounds(), 0);
     new gm.Marker({ map, position: cafe, clickable: false, title: 'Pick Me Cafe', label: { text: '☕', fontSize: '15px' }, icon: { path: gm.SymbolPath.CIRCLE, scale: 15, fillColor: '#fff', fillOpacity: 1, strokeColor: '#A8843A', strokeWeight: 2 } });
     // The pin stays in the middle; the map moves under it (a tap on the map moves the map there).
     const pin = document.createElement('div');
@@ -66,7 +68,10 @@
     el.appendChild(pin);
     const center = () => { const c = map.getCenter(); return { lat: c.lat(), lng: c.lng() }; };
     map.addListener('idle', () => { if (o.onMove) o.onMove(center()); });
-    map.addListener('click', (e) => { if (e.latLng) map.panTo(e.latLng); });
+    map.addListener('click', (e) => {
+      if (!e.latLng) return;
+      if (map.getZoom() < 15) { map.setCenter(e.latLng); map.setZoom(16); } else map.panTo(e.latLng); // from the wide view a tap also goes closer
+    });
     // The place search: Nepal only, places near the cafe first. Needs "Places API (New)"; without it the map still works.
     try {
       const places = await gm.importLibrary('places');
