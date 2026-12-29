@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Local from 'expo-local-authentication';
+import { renewing } from './renew';
 
 // The cover must also lie over an open panel, which iPadOS draws above the whole app: kit's Sheet puts <LockCover /> in itself.
 const Cover = createContext(null);
@@ -16,7 +17,7 @@ export function useLock(on) {
   const left = useRef(0);
   const asking = useRef(false);
   const open = useCallback(async () => {
-    if (asking.current) return;
+    if (asking.current || renewing()) return; // changing over to a new fix: the app opens again at once and asks then
     asking.current = true; setNote('');
     try {
       const level = await Local.getEnrolledLevelAsync();

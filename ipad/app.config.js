@@ -1,6 +1,9 @@
 // "Pick Me Owner": Arpana's own iPad app (owner, 28 Dec 2026). iPad only, an unlisted App Store app on her account.
 // Test builds (EXPO_PUBLIC_PM_SERVER, a plain http test server on the build machine) may use http; real builds never.
 const test = /^http:\/\//.test(process.env.EXPO_PUBLIC_PM_SERVER || '');
+// Fixes that arrive by themselves (src/core/renew.js, scripts/native-hash.js). Test builds never look for any.
+const NATIVE = require('./native.json');
+const PROJECT = 'e2baba98-9910-4915-b60c-e66eebaf803a';
 module.exports = ({ config = {} } = {}) => ({
   expo: {
     // The Expo project's id comes from app.json. reviewServer: the https address of the made-up cafe for Apple's reviewer
@@ -17,7 +20,8 @@ module.exports = ({ config = {} } = {}) => ({
     userInterfaceStyle: 'automatic',
     backgroundColor: '#F8F6F1',
     primaryColor: '#A87A1E',
-    runtimeVersion: { policy: 'fingerprint' },
+    runtimeVersion: NATIVE.runtime,
+    updates: test ? { enabled: false } : { url: `https://u.expo.dev/${PROJECT}`, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0, requestHeaders: { 'expo-channel-name': 'production' } },
     ios: {
       bundleIdentifier: 'np.com.pickmecafe.owner',
       supportsTablet: true,

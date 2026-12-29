@@ -1,0 +1,32 @@
+# Sends a small fix of the owner's iPad app straight to her iPad, without TestFlight (src/core/renew.js in ipad/).
+# ONLY after the owner's yes for that fix: the commit's first line must START with [ipad-live].
+# Works only while the native parts are those of the last build (ipad/native.json).
+name: Owner iPad update (over the air)
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: read
+concurrency:
+  group: owner-ipad-update-${{ startsWith(github.event.head_commit.message, '[ipad-live]') && 'run' || github.run_id }}
+jobs:
+  update:
+    if: startsWith(github.event.head_commit.message, '[ipad-live]')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ipad
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_NO_TELEMETRY: 1
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: The same native parts as the last build
+        run: node scripts/native-hash.js --check
+      - name: Send the fix
+        run: npx --yes eas-cli@28.5.0 update --channel production --platform ios --non-interactive --message "$(printf '%s' "$MSG" | head -n 1 | cut -c1-200)"

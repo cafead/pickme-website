@@ -10,6 +10,7 @@ import { useOutbox } from '../../core/outbox';
 import { useUnsent } from '../chats/outbox';
 import { ago, dayName, dayOf } from '../../core/format';
 import { VERSION } from '../../core/version';
+import { fixedAt } from '../../core/renew';
 import { act, ask, Btn, Load, Row, Screen, Section, Seg, Txt, Icons as I } from '../../ui';
 
 export default function Settings() {
@@ -34,7 +35,7 @@ export default function Settings() {
         <Txt t="small" c="soft">The app asks for your finger each time it opens. You sign in only once.</Txt>
         <Btn kind="bad" icon={I.LogOut} title="Sign out of this iPad" onPress={leave} style={{ alignSelf: 'flex-start' }} testID="sign-out" />
       </Section>
-      <Txt t="small" c="faint" center style={{ paddingTop: S.sm }}>Pick Me Owner {VERSION}</Txt>
+      <Txt t="small" c="faint" center style={{ paddingTop: S.sm }}>Pick Me Owner {VERSION}{fixedAt() ? `, with the fixes of ${dayName(dayOf(fixedAt())).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}` : ''}</Txt>
     </Screen>
   );
 }
