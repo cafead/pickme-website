@@ -1753,9 +1753,27 @@
   // Liquid glass lens over the top photo (16 Dec 2026, /js/glass.js): Edit website > Home > "Liquid glass lens",
   // or ?glass=1 / ?glass=0 to try it either way. Only on the home page, with WebGL2, not with Data saver or on phones
   // with under 2 GB of memory; reduced motion gets one still lens.
+  // A greeting on the home photo in place of the glass (owner, 29 Dec 2026: "in place of floating liquid glass, keep
+  // happy new year 2027"). hero.greet: show, line (handwritten), big, until (last Nepal day; then the glass is back).
+  function heroGreet(c, hero) {
+    const g = (c.hero && c.hero.greet) || {};
+    const media = hero && $('.hero-media', hero);
+    if (!media || !g.show || !(g.line || g.big) || (/^\d{4}-\d{2}-\d{2}$/.test(g.until || '') && BS.todayAD() > g.until)) return false;
+    const rays = (n, r1, r2) => Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), out = i % 2 ? r2 : r2 * .78;
+      return `<line x1="${(x * r1).toFixed(1)}" y1="${(y * r1).toFixed(1)}" x2="${(x * out).toFixed(1)}" y2="${(y * out).toFixed(1)}" pathLength="1"/>`;
+    }).join('');
+    const burst = (k, n) => `<svg class="greet-burst greet-burst--${k}" viewBox="-50 -50 100 100" aria-hidden="true">${rays(n, 13, 46)}</svg>`;
+    const box = document.createElement('div');
+    box.className = 'greet';
+    box.innerHTML = `${burst('a', 16)}${burst('b', 12)}${burst('c', 12)}<p>${g.line ? `<span class="greet-line">${esc(g.line)}</span> ` : ''}${g.big ? `<strong class="greet-big">${esc(g.big)}</strong>` : ''}</p>`;
+    media.appendChild(box);
+    return true;
+  }
   function heroGlass(c) {
     const q = location.search;
     const hero = PAGE === 'home' ? $('#hero') : null;
+    if (!/[?&]glass=1/.test(q) && heroGreet(c, hero)) { if (window.PMGlass) window.PMGlass.unmount(); return; }
     const mem = navigator.deviceMemory;
     const ok = hero && 'WebGL2RenderingContext' in window && !(navigator.connection && navigator.connection.saveData) && !(mem && mem < 2)
       && (/[?&]glass=1/.test(q) || (!/[?&]glass=0/.test(q) && c.hero && c.hero.glass === true));
