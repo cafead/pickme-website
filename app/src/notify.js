@@ -46,11 +46,11 @@ export async function askPermission() {
   } catch (e) { return false; }
 }
 
-export async function notify(title, body) {
+export async function notify(title, body, data) {
   if (Platform.OS === 'web' || !ready) return;
   try {
     await Notifications.scheduleNotificationAsync({
-      content: { title, body, sound: true }, // Android uses the 'orders' channel, set as default in app.json
+      content: { title, body, sound: true, ...(data ? { data } : {}) }, // Android uses the 'orders' channel, set as default in app.json
       trigger: null,
     });
   } catch (e) { /* ignore */ }

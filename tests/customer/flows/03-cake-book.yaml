@@ -17,28 +17,28 @@ appId: np.com.pickmecafe.app
 - tapOn: "Continue.*"
 - waitForAnimationToEnd
 - takeScreenshot: c02-cake-details
-- scroll
-- takeScreenshot: c03-cake-details-scrolled
-# the box can be above or below after the scroll (the iPhone scrolls further than Android: 3 Dec run)
+# The words box first, then the rest of the page. 29 Dec 2026: after a scroll to the end the box lay just above the
+# sheet's edge, the iPhone still called it visible, and the tap landed on the dim area and closed the sheet.
 - scrollUntilVisible:
     element:
       id: "f-name-or-words-on-the-cake"
     direction: DOWN
-    timeout: 8000
-    optional: true
-- scrollUntilVisible:
-    element:
-      id: "f-name-or-words-on-the-cake"
-    direction: UP
 - tapOn:
     id: "f-name-or-words-on-the-cake"
 - inputText: "Happy Birthday Sita"
+- assertVisible: "Order details"
 - takeScreenshot: c04-cake-words-keyboard-up
-# a tap on plain text closes the keyboard (hideKeyboard acts as Back on Android)
-- tapOn:
-    text: "Cakes need at least.*"
-    optional: true
+# Android: a tap on plain text closes the keyboard (hideKeyboard acts as Back there); on an iPhone the scroll does
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: "Cakes need at least.*"
+          optional: true
+- scroll
 - waitForAnimationToEnd
+- takeScreenshot: c03-cake-details-scrolled
 - tapOn: "Close"
 - waitForAnimationToEnd
 # two sheets are stacked here, each with a Close: tap again if the top one is still open
@@ -48,7 +48,13 @@ appId: np.com.pickmecafe.app
     commands:
       - tapOn: "Close"
       - waitForAnimationToEnd
-- tapOn: "Book"
+# Book a table is a sheet opened from Home (29 Dec 2026)
+- tapOn: "Home"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Book a table"
+    direction: UP
+- tapOn: "Book a table"
 - waitForAnimationToEnd
 # the day chip reads "Tomorrow, 18 Mangsir 2083" for screen readers (and Maestro on iPhone)
 - tapOn: "Tomorrow.*"

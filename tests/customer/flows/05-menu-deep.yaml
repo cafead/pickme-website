@@ -44,10 +44,10 @@ appId: np.com.pickmecafe.app
 - assertVisible: "Add to order · Rs. 200"
 - tapOn: "Single(, Rs\\. 140)?"
 - assertVisible: "Add to order · Rs. 140"
-- tapOn: "\\+"
-- tapOn: "\\+"
+- tapOn: "One more"
+- tapOn: "One more"
 - assertVisible: "Add to order · Rs. 420"
-- tapOn: "−"
+- tapOn: "One less"
 - assertVisible: "Add to order · Rs. 280"
 - takeScreenshot: e05-item-two
 - tapOn: "Add to order.*"

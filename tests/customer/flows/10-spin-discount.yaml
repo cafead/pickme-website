@@ -144,8 +144,10 @@ appId: np.com.pickmecafe.app
     direction: DOWN
 - takeScreenshot: j11-checkout-total
 - tapOn: "Place order.*"
+# the order went through: its page is open on the first step (the steps are read out as one line since 2.4.0, so an
+# iPhone no longer finds the single word "Received")
 - extendedWaitUntil:
-    visible: "Received"
+    visible: "Step 1 of 4: Placed"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: j12-placed

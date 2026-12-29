@@ -5,13 +5,14 @@ import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as api from './api';
 import { notify, registerForPush } from './notify';
-import { STATUS, BOOKING_STATUS, finished } from './logic';
+import { STATUS, BOOKING_STATUS, finished, markSoldOut, npNow } from './logic';
+import { wheelName } from './Xmas';
 import { bioSaved, bioOff } from './bio';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
-const KEYS = { content: 'pm.content', cart: 'pm.cart', profile: 'pm.profile', orders: 'pm.orders', device: 'pm.device', cust: 'pm.cust', staff: 'pm.staff', hidden: 'pm.hidden', favs: 'pm.favs', offers: 'pm.offers', updates: 'pm.updates' };
+const KEYS = { content: 'pm.content', cart: 'pm.cart', profile: 'pm.profile', orders: 'pm.orders', device: 'pm.device', cust: 'pm.cust', staff: 'pm.staff', hidden: 'pm.hidden', favs: 'pm.favs', offers: 'pm.offers', updates: 'pm.updates', seen: 'pm.chatSeen' };
 const load = async (k, fallback) => {
   try { const v = await AsyncStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
 };
@@ -40,9 +41,15 @@ export function AppProvider({ children }) {
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
 
+  const contentRef = useRef(null); // the newest content, for notifications written outside a screen
+  const fetchedAt = useRef(0);
   const refresh = useCallback(async () => {
     try {
       const c = await api.getContent();
+      c.day = npNow().date; // "sold out today" of a kept copy counts only on its own day
+      markSoldOut(c);
+      contentRef.current = c;
+      fetchedAt.current = Date.now();
       setContent(c);
       setLoadError('');
       save(KEYS.content, c);
@@ -89,7 +96,7 @@ export function AppProvider({ children }) {
       const dev = /^[a-f0-9]{32}$/.test(d || '') ? d : newDevice();
       if (dev !== d) save(KEYS.device, dev);
       setDevice(dev);
-      if (c) setContent(c);
+      if (c) { if (c.day !== npNow().date) c.soldOut = []; markSoldOut(c); contentRef.current = c; setContent(c); }
       setCart(ct);
       if (p) setProfile(p);
       setOrders(o);
@@ -155,7 +162,7 @@ export function AppProvider({ children }) {
         const s = o.kind === 'booking' ? await api.bookingStatus(o.id, o.key) : await api.orderStatus(o.id, o.key);
         // A new message from the cafe's staff in this order's chat.
         const unread = s.chat ? s.chat.unread : 0;
-        if (unread > (o.chat ? o.chat.unread : 0)) notify('Pick Me Cafe sent you a message', `About order ${o.id}. Open the order to read it.`);
+        if (unread > (o.chat ? o.chat.unread : 0)) notify('Pick Me Cafe sent you a message', `About order ${o.id}. Tap to read it.`, { kind: 'chat', id: o.id });
         if (s.status && s.status !== o.status) updates[o.id] = s;
         else if (s.status) updates[o.id] = { ...s, quiet: true };
       } catch (e) { /* offline or not found: try again later */ }
@@ -166,11 +173,11 @@ export function AppProvider({ children }) {
       if (!s) return o;
       if (!s.quiet && s.status !== o.status) {
         const info = (o.kind === 'booking' ? BOOKING_STATUS : STATUS)[s.status];
-        if (info) notify(`${o.kind === 'booking' ? 'Table booking' : 'Order'} ${o.id}: ${info.label}`, info.text);
+        if (info) notify(`${o.kind === 'booking' ? 'Table booking' : 'Order'} ${o.id}: ${info.label}`, info.text, { id: o.id });
       }
       const { quiet, ...rest } = s;
       // 14 Dec 2026: the cashback wheel opens once the order is paid.
-      if (s.spin && s.spin.state === 'ready' && !(o.spin && o.spin.state === 'ready')) notify("Santa's magical wheel 🎅", `Order ${o.id} is paid. Open it to spin for up to 50% cashback.`);
+      if (s.spin && s.spin.state === 'ready' && !(o.spin && o.spin.state === 'ready')) notify(wheelName(contentRef.current), `Order ${o.id} is paid. Open it to spin for up to 50% cashback.`, { id: o.id });
       return { ...o, ...rest, kind: o.kind, key: o.key, checkedAt: Date.now() };
     }));
   }, []);
@@ -179,9 +186,50 @@ export function AppProvider({ children }) {
     // Keeps checking while the app is open, and for as long as the phone lets it run in the background.
     check();
     const timer = setInterval(check, 10000);
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') { check(); if (custToken) refreshAccount(); } });
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') { check(); if (custToken) refreshAccount(); if (Date.now() - fetchedAt.current > 5 * 60e3) refresh(); } });
     return () => { clearInterval(timer); sub.remove(); };
-  }, [check, custToken, refreshAccount]);
+  }, [check, custToken, refreshAccount, refresh]);
+
+  // ---- Messages tab (29 Dec 2026) ----
+  // Every chat of this phone: the general one (g-<device>) and one per order. chatInfo[id] = { last: { text, at, mine }, unread }.
+  // The server keeps no "unread" number for the general chat, so the time this phone last read a chat is kept here.
+  const [chatInfo, setChatInfo] = useState({});
+  const seenRef = useRef({});
+  useEffect(() => { load(KEYS.seen, {}).then((v) => { seenRef.current = Object.assign({}, v, seenRef.current); }); }, []);
+  const generalId = device ? `g-${device}` : '';
+  const loadChats = useCallback(async (list) => {
+    const got = {};
+    await Promise.all(list.map(async ({ id, key }) => {
+      try {
+        const msgs = ((await api.chatGet(id, key)).msgs || []);
+        const last = msgs[msgs.length - 1];
+        let seen = seenRef.current[id] || '';
+        // Never read on this version of the app: only what the cafe wrote after the guest's own last message, and not older than 3 days.
+        if (!seen) { const mine = msgs.filter((m) => m.from === 'customer').pop(); const old = new Date(Date.now() - 3 * 86400e3).toISOString(); seen = mine && mine.at > old ? mine.at : old; }
+        got[id] = { last: last ? { at: last.at, mine: last.from === 'customer', m: last } : null, unread: msgs.filter((m) => m.from === 'staff' && !m.deleted && m.at > seen).length };
+      } catch (e) { if (e.status === 404) got[id] = { last: null, unread: 0 }; /* offline: keep what is shown */ }
+    }));
+    setChatInfo((x) => ({ ...x, ...got }));
+  }, []);
+  const seeChat = useCallback((id) => {
+    if (!id) return;
+    seenRef.current = { ...seenRef.current, [id]: new Date().toISOString() };
+    const keep = Object.entries(seenRef.current).sort((a, b) => String(b[1]).localeCompare(String(a[1]))).slice(0, 80);
+    save(KEYS.seen, Object.fromEntries(keep));
+    setChatInfo((x) => (x[id] && x[id].unread ? { ...x, [id]: { ...x[id], unread: 0 } } : x));
+    setOrders((list) => (list.some((o) => o.id === id && o.chat && o.chat.unread) ? list.map((o) => (o.id === id ? { ...o, chat: { ...o.chat, unread: 0 } } : o)) : list));
+  }, []);
+  // The general chat is asked for once a minute while the app is in front, for the number on the Messages tab.
+  useEffect(() => {
+    if (!generalId || !ready) return undefined;
+    const ask = () => { if (AppState.currentState !== 'background') loadChats([{ id: generalId, key: device }]); };
+    const first = setTimeout(ask, 1500);
+    const t = setInterval(ask, 60000);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') ask(); });
+    return () => { clearTimeout(first); clearInterval(t); sub.remove(); };
+  }, [generalId, device, ready, loadChats]);
+  // What waits to be read: the general chat, and each order's own chat.
+  const unreadOf = useCallback((o) => { const a = chatInfo[o.id]; const b = o.chat; return finished(o) ? (a ? a.unread : 0) : b ? b.unread || 0 : a ? a.unread : 0; }, [chatInfo]);
 
   const addToCart = useCallback((line) => {
     setCart((list) => {
@@ -227,12 +275,13 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     favourites, toggleFav, offers, setOffers, updates, setUpdates, setAccount,
+    chatInfo, loadChats, seeChat, unreadOf, generalId,
     content, loadError, refresh, ready, platform: Platform.OS,
     cart, addToCart, setQty, clearCart,
     profile, setProfile,
     orders, addOrder, patchOrder, removeOrder, checkOrders: check,
     device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses,
-  }), [favourites, toggleFav, offers, setOffers, updates, setUpdates, content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, patchOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses]);
+  }), [chatInfo, loadChats, seeChat, unreadOf, generalId, favourites, toggleFav, offers, setOffers, updates, setUpdates, content, loadError, refresh, ready, cart, addToCart, setQty, clearCart, profile, orders, addOrder, patchOrder, removeOrder, check, device, cfg, account, custToken, signedIn, signOut, refreshAccount, addresses, saveAddresses]);
 
   return React.createElement(Ctx.Provider, { value }, children);
 }

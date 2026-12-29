@@ -32,7 +32,7 @@ export default function TeamNow() {
       </View>
       {rows.map((r) => (
         <Press key={r.id} onPress={() => (r.phone ? Linking.openURL(`tel:${r.phone}`) : null)} style={s.row} accessibilityLabel={`${r.name}, ${r.online ? 'online' : 'offline'}`}>
-          <View style={[s.dot, { backgroundColor: r.online ? C.ok : '#C9BEAD' }]} />
+          <View style={[s.dot, { backgroundColor: r.online ? C.ok : C.line }]} />
           <View style={{ flex: 1 }}>
             <Text style={s.name} numberOfLines={1}>{r.name}<Text style={s.role}>{r.role === 'rider' ? '  · rider' : r.role === 'owner' ? '  · owner' : ''}</Text></Text>
             <Small numberOfLines={1}>{r.online ? 'Online now' : r.lastSeen ? `Last seen ${ago(r.lastSeen)}` : 'Not opened the app yet'}{r.app ? ` · ${r.app}` : ''}</Small>
@@ -40,15 +40,15 @@ export default function TeamNow() {
           {!r.canRing ? <Text style={[s.tag, { backgroundColor: C.badSoft, color: C.bad }]}>no alerts</Text> : !r.working ? <Text style={[s.tag, { backgroundColor: C.amberSoft, color: C.amber }]}>off duty</Text> : r.lastRing && r.lastRing.ok === false ? <Text style={[s.tag, { backgroundColor: C.badSoft, color: C.bad }]}>ring failed</Text> : null}
         </Press>
       ))}
-      {d.rows.length > 6 ? <Press onPress={() => setAll((x) => !x)} style={{ minHeight: 40, justifyContent: 'center' }}><Text style={{ color: C.goldDark, fontWeight: '700' }}>{all ? 'Show fewer' : `Show all ${d.rows.length}`}</Text></Press> : null}
+      {d.rows.length > 6 ? <Press onPress={() => setAll((x) => !x)} style={{ minHeight: 40, justifyContent: 'center' }}><Text style={{ color: C.goldDark, fontWeight: '600' }}>{all ? 'Show fewer' : `Show all ${d.rows.length}`}</Text></Press> : null}
     </View>
   );
 }
 const s = themed(() => ({
-  card: { backgroundColor: C.card, borderRadius: 20, padding: 14, marginBottom: 14, ...shadow },
+  card: { backgroundColor: C.card, borderRadius: 14, padding: 16, marginBottom: 12, ...shadow },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line },
-  dot: { width: 12, height: 12, borderRadius: 6 },
-  name: { color: C.ink, fontWeight: '800', fontSize: 15 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  name: { color: C.ink, fontWeight: '600', fontSize: 15 },
   role: { color: C.muted, fontWeight: '600', fontSize: 13 },
-  tag: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
+  tag: { fontSize: 12, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' },
 }));

@@ -273,7 +273,7 @@ module.exports = function delivery(x) {
   const myId = (req) => (req.session.staff ? req.session.staff.id : 'owner');
   const driverView = (o) => ({
     id: o.id, key: o.key, status: o.status, paid: Boolean(o.paid), createdAt: o.createdAt, name: o.name, phone: o.phone, address: o.address, notes: o.notes,
-    location: o.location || null, total: o.total, payment: { method: o.payment.method, change: o.payment.change || 0 }, schedule: o.schedule,
+    location: o.location || null, total: o.total, due: x.dueOf ? x.dueOf(o) : o.total, payment: { method: o.payment.method, change: o.payment.change || 0 }, schedule: o.schedule,
     lines: (o.lines || []).map((l) => ({ name: l.name, label: l.label, qty: l.qty, extras: l.extras || [] })),
     delivery: o.delivery || null, driver: o.driver || null, prep: o.prep || null, ack: o.ack || null, type: o.type,
     collected: o.payment.collected || null, cashHeld: Boolean(o.payment.cashHeld),

@@ -5,9 +5,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Linking } from 'react-native';
 import * as api from './api';
 import { C, rs, themed } from './theme';
-import { Sheet, Small, Empty, Press, Btn } from './ui';
+import { Sheet, Small, Empty, Press, Btn, Icon } from './ui';
 
-const KIND = { booking: '🍽 Table', delivery: '🛵 Delivery', pickup: '🥡 Pickup', dinein: '☕ At the cafe', table: '🍽 Table' };
+const KIND = { booking: ['🍽', 'Table'], delivery: ['🛵', 'Delivery'], pickup: ['🛍', 'Pickup'], dinein: ['☕', 'At the cafe'], table: ['🍽', 'Table'] };
 const t12 = (hm) => { const [h, m] = String(hm || '00:00').split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 function dayName(d, today) {
   const n = Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400e3);
@@ -36,17 +36,18 @@ export default function ComingUp({ open, onClose, data, reload }) {
         <View key={g.date} style={{ marginBottom: 14 }}>
           <Text style={s.day}>{dayName(g.date, today)}{g.rows[0].bs ? `  ·  ${g.rows[0].bs}` : ''}</Text>
           {g.rows.map((r) => (
-            <View key={`${r.kind}-${r.id}`} style={[s.row, r.cake && { borderLeftColor: C.gold }, r.kind === 'booking' && { borderLeftColor: C.blue }]}>
+            <View key={`${r.kind}-${r.id}`} style={s.row}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text style={s.time}>{t12(r.time)}</Text>
-                <Text style={s.kind} numberOfLines={1}>{r.cake ? '🎂 Cake · ' : ''}{KIND[r.kind === 'booking' ? 'booking' : r.type] || r.type}{r.kind === 'tab' ? ' · counter' : ''}</Text>
+                <Icon e={r.cake ? '🎂' : (KIND[r.kind === 'booking' ? 'booking' : r.type] || ['☕'])[0]} size={16} color={C.muted} />
+                <Text style={s.kind} numberOfLines={1}>{r.cake ? 'Cake · ' : ''}{(KIND[r.kind === 'booking' ? 'booking' : r.type] || ['', r.type])[1]}{r.kind === 'tab' ? ' · counter' : ''}</Text>
                 {r.total ? <Text style={[s.money, r.paid && { color: C.ok }]}>{rs(r.total)}{r.paid ? ' paid' : ''}</Text> : null}
               </View>
               <Text style={s.name} numberOfLines={1}>{r.name || 'No name'}{r.people ? ` · ${r.people} people` : ''}{r.status === 'pending' && r.kind === 'booking' ? ' · not confirmed yet' : ''}</Text>
               {r.what ? <Small numberOfLines={3}>{r.what}</Small> : null}
-              {r.address ? <Small numberOfLines={2}>📍 {r.address}</Small> : null}
+              {r.address ? <Small numberOfLines={2}>{r.address}</Small> : null}
               {r.note ? <Small numberOfLines={3} style={{ fontStyle: 'italic' }}>{r.note}</Small> : null}
-              {r.phone ? <Press onPress={() => Linking.openURL(`tel:${r.phone}`)} style={s.call} accessibilityRole="button" accessibilityLabel={`Call ${r.name || ''}`}><Text style={s.callT}>📞 {r.phone}</Text></Press> : null}
+              {r.phone ? <Press onPress={() => Linking.openURL(`tel:${r.phone}`)} style={s.call} accessibilityRole="button" accessibilityLabel={`Call ${r.name || ''}`}><Icon e="📞" size={16} color={C.blue} /><Text style={s.callT}>{r.phone}</Text></Press> : null}
             </View>
           ))}
         </View>
@@ -56,12 +57,12 @@ export default function ComingUp({ open, onClose, data, reload }) {
   );
 }
 const s = themed(() => ({
-  day: { color: C.muted, fontSize: 13, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
-  row: { backgroundColor: C.card, borderRadius: 14, padding: 12, marginBottom: 8, borderLeftWidth: 4, borderLeftColor: C.line, borderWidth: 1, borderColor: C.line, gap: 2 },
-  time: { color: C.ink, fontWeight: '800', fontSize: 15, fontVariant: ['tabular-nums'] },
-  kind: { flex: 1, color: C.muted, fontWeight: '700', fontSize: 13 },
-  money: { color: C.ink, fontWeight: '700', fontSize: 13, fontVariant: ['tabular-nums'] },
-  name: { color: C.ink, fontWeight: '700', fontSize: 15 },
-  call: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center', marginTop: 2 },
-  callT: { color: C.blue, fontWeight: '700' },
+  day: { color: C.muted, fontSize: 13, fontWeight: '600', marginBottom: 6 },
+  row: { backgroundColor: C.card, borderRadius: 14, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: C.line, gap: 2 },
+  time: { color: C.ink, fontWeight: '600', fontSize: 15, fontVariant: ['tabular-nums'] },
+  kind: { flex: 1, color: C.muted, fontWeight: '600', fontSize: 13 },
+  money: { color: C.ink, fontWeight: '600', fontSize: 15, fontVariant: ['tabular-nums'] },
+  name: { color: C.ink, fontWeight: '600', fontSize: 15 },
+  call: { alignSelf: 'flex-start', minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  callT: { color: C.blue, fontWeight: '600' },
 }));

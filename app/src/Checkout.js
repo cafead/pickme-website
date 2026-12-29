@@ -4,20 +4,21 @@ import * as Location from 'expo-location';
 import { View, Text, StyleSheet, Modal, Image, ScrollView } from 'react-native';
 import { useFrame } from './frame';
 import { Pressable } from './press';
-import { C, SERIF } from './theme';
+import { C, SERIF, S, R, T, NUM } from './theme';
+import { wheelName, xmasLook } from './Xmas';
 import { useApp } from './store';
 import { CheckoutSpin, useWheel, wheelDiscountOn } from './Spin';
 import { placeOrder, uploadPhoto, lookup, deliveryEstimate, deliveryQuote, fonepayAvailable } from './api';
 import { startFonepay } from './Fonepay';
 import { MapPicker } from './MapView';
 import { askPermission } from './notify';
-import { rs, openState, servedNow, firstSlot, slotText } from './logic';
+import { rs, openState, servedNow, firstSlot, slotText, lineOff } from './logic';
 import { imageUrl } from './api';
-import { Sheet, Button, Chip, Field, DatePick, TimePick, Note, Small, Body, Photo } from './ui';
+import { Sheet, Button, Chip, Field, DatePick, TimePick, Note, Small, Body, Photo, Stepper } from './ui';
 
 // The cart, then the order details: dine-in, pickup or delivery, when, contact and payment.
 export default function Checkout({ open, onClose, onPlaced, startAt }) {
-  const { content: c, cart, setQty, clearCart, profile, setProfile, addOrder, device, account, cfg, refreshAccount, addresses, saveAddresses } = useApp();
+  const { content: c, refresh, cart, setQty, clearCart, profile, setProfile, addOrder, device, account, cfg, refreshAccount, addresses, saveAddresses } = useApp();
   const [saveAddr, setSaveAddr] = useState(true);
   const on = (k) => ((c.features || {})[k] !== false);
   const [step, setStep] = useState(startAt || 'cart');
@@ -52,10 +53,13 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const [refBusy, setRefBusy] = useState(false);
   const [guestPts, setGuestPts] = useState({});
   const [est, setEst] = useState(null); // delivery right now: { off } or { busy, text } or { rideMin }
-  const [spin, setSpin] = useState(null); // Santa's wheel: the spin won at checkout, until the order is made
+  const [spin, setSpin] = useState(null); // the wheel: the spin won at checkout, until the order is made
   const [wheelAgain, setWheelAgain] = useState(0);
   const [wheelInfo] = useWheel(open && step === 'details' ? device : '', wheelAgain);
-  useEffect(() => { if (wheelInfo) setSpin(wheelInfo.open && !wheelInfo.open.used ? wheelInfo.open : null); }, [wheelInfo]);
+  useEffect(() => { if (wheelInfo) setSpin(wheelDiscountOn(wheelInfo) && wheelInfo.open && !wheelInfo.open.used ? wheelInfo.open : null); }, [wheelInfo]);
+  // What is sold out is asked again when the order opens; a line that cannot be made any more stops the order here.
+  useEffect(() => { if (open) refresh(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gone = cart.filter((l) => lineOff(c, l));
 
   const pay = c.payment || {};
   const hasWhole = cart.some((l) => l.whole);
@@ -80,7 +84,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
     deliveryQuote(loc).then((q) => { if (live && q && q.road) setLoc((p) => (p && p.lat === loc.lat && p.lng === loc.lng ? { ...p, km: q.km, road: true, min: q.min, fee: q.fee } : p)); }).catch(() => {});
     return () => { live = false; };
   }, [loc && loc.lat, loc && loc.lng, loc && loc.road]);
-  // Points (5% back): an account with a confirmed phone spends them at once; otherwise staff take them off at the counter.
+  // Points (2% back, content.loyalty.percent): an account with a confirmed phone spends them at once; otherwise staff take them off at the counter.
   const L = (cfg && cfg.loyalty) || c.loyalty || {};
   const ptsOn = Boolean(cfg && cfg.points);
   const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
@@ -94,8 +98,9 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   const ptsUse = canPts ? Math.min(bal, Math.floor((subtotal - welcome) / value)) : 0;
   const ptsOff = canPts && usePts && sure ? ptsUse * value : 0;
   const earn = ptsOn ? Math.floor(Math.max(0, subtotal - ptsOff - welcome) * (Number(L.percent) || 0) / 100 / value) : 0;
-  // Santa's wheel (15 Dec 2026, rules "discount"): the spin's % comes off the food before paying; the server checks it.
-  const wheelOff = spin ? Math.min(Math.floor(Math.max(0, subtotal - ptsOff - welcome) * spin.percent / 100), Number(wheelInfo && wheelInfo.maxRs) > 0 ? Number(wheelInfo.maxRs) : Infinity) : 0;
+  // The wheel (15 Dec 2026, rules "discount"): the spin's % comes off the food before paying; the server checks it. Only
+  // while those rules are on, as in `spinId` below, so the total shown is the total charged.
+  const wheelOff = spin && wheelDiscountOn(wheelInfo) ? Math.min(Math.floor(Math.max(0, subtotal - ptsOff - welcome) * spin.percent / 100), Number(wheelInfo && wheelInfo.maxRs) > 0 ? Number(wheelInfo.maxRs) : Infinity) : 0;
   const total = Math.max(0, subtotal + fee - ptsOff - welcome - wheelOff);
   const codOn = on('cod');
   const pinOn = on('mapPin');
@@ -176,6 +181,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
 
   const send = async () => {
     setErr('');
+    if (gone.length) return setErr(`${gone.map((l) => l.name).join(', ')}: sold out or no longer on the menu. Go back to your order and take it off.`);
     if (!type) return setErr('Please choose how you would like it: At the cafe, Pickup or Delivery.');
     if (!/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number so we can reach you.'); // 13 Dec 2026: every order
     if (screenshot && !/^\+?\d[\d\s-]{6,17}$/.test(phone.trim())) return setErr('Please enter your phone number: we call you to confirm the payment.');
@@ -229,23 +235,23 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
   if (step === 'cart') {
     return (
       <Sheet open={open} onClose={close} title="Your order"
-        footer={cart.length ? <View style={{ gap: 6 }}>{c.deliveryOff ? null : <Small style={{ textAlign: 'center' }}>Delivery (inside Hetauda) adds {feeRule(c)}.</Small>}<Button title={`Continue · ${rs(subtotal)}`} onPress={() => setStep('details')} /></View> : null}>
+        footer={cart.length ? <View style={{ gap: 6 }}>{c.deliveryOff ? null : <Small style={{ textAlign: 'center' }}>Delivery (inside Hetauda) adds {feeRule(c)}.</Small>}{gone.length ? <Note kind="bad">{gone.length === 1 ? `${gone[0].name} cannot be ordered now.` : 'Some items cannot be ordered now.'} Take {gone.length === 1 ? 'it' : 'them'} off to go on.</Note> : null}<Button title={`Continue · ${rs(subtotal)}`} onPress={() => setStep('details')} disabled={gone.length > 0} /></View> : null}>
         {!cart.length ? <Body style={{ paddingVertical: 30, textAlign: 'center' }}>Your order is empty. Add something from the menu.</Body> : null}
-        {cart.map((l) => (
-          <View key={l.uid} style={s.line}>
-            <Photo uri={l.image} style={{ width: 54, height: 54 }} round />
-            <View style={{ flex: 1, marginHorizontal: 12 }}>
-              <Text style={s.lineName}>{l.name}{l.label ? ` (${l.label})` : ''}</Text>
-              {(l.extraNames || []).length ? <Small>+ {l.extraNames.join(', ')}</Small> : null}
-              <Text style={s.linePrice}>{rs(l.price * l.qty)}</Text>
+        {cart.map((l, i) => {
+          const off = lineOff(c, l);
+          return (
+            <View key={l.uid} style={[s.line, i === cart.length - 1 && { borderBottomWidth: 0 }]}>
+              <Photo uri={l.image} style={{ width: 56, height: 56 }} round />
+              <View style={{ flex: 1 }}>
+                <Text style={T.head}>{l.name}{l.label ? ` (${l.label})` : ''}</Text>
+                {(l.extraNames || []).length ? <Small>+ {l.extraNames.join(', ')}</Small> : null}
+                {off ? <Text style={s.off}>{off}</Text> : null}
+                <Text style={[T.price, { fontWeight: '400' }]}>{rs(l.price * l.qty)}</Text>
+              </View>
+              <Stepper bin n={l.qty} onLess={() => setQty(l.uid, l.qty - 1)} onMore={() => setQty(l.uid, l.qty + 1)} less={`One less ${l.name}`} more={`One more ${l.name}`} />
             </View>
-            <View style={s.qty}>
-              <Pressable onPress={() => setQty(l.uid, l.qty - 1)} style={s.qBtn} accessibilityLabel={`One less ${l.name}`}><Text style={s.qText}>{l.qty === 1 ? '🗑' : '−'}</Text></Pressable>
-              <Text style={s.qNum}>{l.qty}</Text>
-              <Pressable onPress={() => setQty(l.uid, l.qty + 1)} style={s.qBtn} accessibilityLabel={`One more ${l.name}`}><Text style={s.qText}>+</Text></Pressable>
-            </View>
-          </View>
-        ))}
+          );
+        })}
       </Sheet>
     );
   }
@@ -255,18 +261,18 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       footer={<View style={{ gap: 8 }}>
         {fee || ptsOff || welcome || wheelOff ? (
           <View style={{ gap: 2 }}>
-            <View style={s.sumRow}><Small>Subtotal</Small><Small>{rs(subtotal)}</Small></View>
-            {fee ? <View style={s.sumRow}><Small>Delivery charge</Small><Small>+{rs(fee)}</Small></View> : null}
-            {welcome ? <View style={s.sumRow}><Small>Friend's welcome (first order)</Small><Small>−{rs(welcome)}</Small></View> : null}
-            {ptsOff ? <View style={s.sumRow}><Small>Points</Small><Small>−{rs(ptsOff)}</Small></View> : null}
-            {wheelOff ? <View style={s.sumRow}><Small>Santa's wheel {spin.percent}%</Small><Small>−{rs(wheelOff)}</Small></View> : null}
+            <View style={s.sumRow}><Small>Subtotal</Small><Small style={NUM}>{rs(subtotal)}</Small></View>
+            {fee ? <View style={s.sumRow}><Small>Delivery charge</Small><Small style={NUM}>+{rs(fee)}</Small></View> : null}
+            {welcome ? <View style={s.sumRow}><Small>Friend's welcome (first order)</Small><Small style={NUM}>−{rs(welcome)}</Small></View> : null}
+            {ptsOff ? <View style={s.sumRow}><Small>Points</Small><Small style={NUM}>−{rs(ptsOff)}</Small></View> : null}
+            {wheelOff ? <View style={s.sumRow}><Small>{xmasLook(c) ? "Santa's wheel" : wheelName(c)} {spin.percent}%</Small><Small style={NUM}>−{rs(wheelOff)}</Small></View> : null}
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Small>Total to pay</Small><Text style={s.total}>{rs(total)}</Text></View>
         {err ? <Note kind="bad">{err}</Note> : null}{/* next to the button, so it is seen without scrolling */}
         <Button title={busy ? 'Sending…' : slot ? `Place order for ${slot}` : 'Place order'} onPress={send} disabled={busy} />
       </View>}>
-      <Pressable onPress={() => setStep('cart')}><Text style={s.back}>‹ Back to your order</Text></Pressable>
+      <Pressable onPress={() => setStep('cart')} accessibilityRole="button" accessibilityLabel="Back to your order" style={{ minHeight: 44, justifyContent: 'center' }}><Text style={s.back}>‹ Back to your order</Text></Pressable>
       {shut ? (
         <View style={{ marginTop: 8 }}>
           <Note>We are closed {st.notice ? 'today' : 'now'}. {slot ? `Your order will come ${slot}.` : 'Please choose a day and a time.'}</Note>
@@ -276,7 +282,7 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       <CheckoutSpin w={wheelInfo} spin={spin} onSpin={setSpin} />
 
       <Text style={s.h}>How</Text>
-      {oneWay ? <Note>{{ dinein: '☕ At the cafe', pickup: '🛍 Pickup from the cafe', delivery: '🛵 Delivery in Hetauda' }[ways[0]]}</Note> : (
+      {oneWay ? <Note>{{ dinein: 'At the cafe', pickup: 'Pickup from the cafe', delivery: 'Delivery in Hetauda' }[ways[0]]}</Note> : (
         <View style={s.wrap}>
           {[['dinein', 'At the cafe'], ['pickup', 'Pickup'], ['delivery', 'Delivery']].filter(([k]) => ways.includes(k)).map(([k, t]) => <Chip key={k} testID={`how-${k}`} text={t} on={type === k} onPress={() => { setType(k); setErr(''); }} />)}
         </View>
@@ -284,11 +290,11 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       {noDelivery ? <Small style={{ marginTop: 8 }}>{ways.length > 1 || !ways.includes('delivery') ? 'Delivery is not available right now.' : 'Delivery is not available right now. Please call us or try again later.'}</Small> : null}
       {type === 'delivery' && est && est.busy ? <View style={{ marginTop: 8 }}><Note kind="bad">{est.text}</Note></View> : null}
       {type === 'delivery' && est && !est.busy && est.rideMin ? <Small style={{ marginTop: 8 }}>About {est.rideMin} minutes' ride from the cafe to you, after your order is ready.</Small> : null}
-      {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>🛵 Delivery charge {loc && feeFar(c) ? `${rs(fee)}${loc.km ? ` (${loc.km} km${loc.road ? ' by road' : ''})` : ''}` : feeRule(c)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
+      {type === 'delivery' ? <View style={{ marginTop: 8 }}><Note>Delivery charge {loc && feeFar(c) ? `${rs(fee)}${loc.km ? ` (${loc.km} km${loc.road ? ' by road' : ''})` : ''}` : feeRule(c)}, added to your total. {pay.deliveryNote || 'Delivery inside Hetauda only.'}</Note></View> : null}
       {type === 'delivery' && pinOn ? (
         <View style={{ marginTop: 10 }}>
-          {loc ? <Note kind="ok">📍 Delivery spot set on the map{loc.km ? ` · ${loc.km} km${loc.road ? ' by road' : ''} from the cafe` : ''}</Note> : null}
-          <Button kind="soft" icon="📍" title={loc ? 'Change the spot' : 'Pin it on the map'} onPress={() => setMapOpen(true)} style={{ marginTop: loc ? 8 : 0 }} />
+          {loc ? <Note kind="ok">Delivery spot set on the map{loc.km ? ` · ${loc.km} km${loc.road ? ' by road' : ''} from the cafe` : ''}</Note> : null}
+          <Button kind="soft" icon="map-pin" title={loc ? 'Change the spot' : 'Pin it on the map'} onPress={() => setMapOpen(true)} style={{ marginTop: loc ? 8 : 0 }} />
         </View>
       ) : null}
       {type === 'dinein' ? (
@@ -323,9 +329,9 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
           <Field label="Name or words on the cake" value={cakeMessage} onChangeText={setCakeMessage} placeholder="Happy Birthday Sita" maxLength={120} />
           <Field label="Occasion (optional)" value={occasion} onChangeText={setOccasion} placeholder="Birthday, anniversary…" maxLength={80} />
           <Text style={[s.h, { marginTop: 4 }]}>Have a picture of the cake you want?</Text>
-          {ref ? <Image source={{ uri: ref.uri }} style={{ width: 120, height: 120, borderRadius: 14, marginBottom: 8 }} accessibilityLabel="Your cake picture" /> : null}
+          {ref ? <Image source={{ uri: ref.uri }} style={{ width: 120, height: 120, borderRadius: R.m, marginBottom: 8 }} accessibilityLabel="Your cake picture" /> : null}
           <View style={s.wrap}>
-            <Button kind="soft" icon="🖼" title={refBusy ? 'Sending…' : ref ? 'Choose another' : 'Add a photo'} onPress={pickRef} disabled={refBusy} />
+            <Button kind="soft" icon="image" title={refBusy ? 'Sending…' : ref ? 'Choose another' : 'Add a photo'} onPress={pickRef} disabled={refBusy} />
             {ref ? <Button kind="line" title="Remove" onPress={() => setRef(null)} /> : null}
           </View>
           <Small style={{ marginTop: 6 }}>A photo you downloaded or made with AI. We make a cake like it, as close as we can.</Small>
@@ -370,8 +376,8 @@ export default function Checkout({ open, onClose, onPlaced, startAt }) {
       ) : null}
       {ptsOn && (canPts || bal > 0 || earn > 0) ? (
         <View style={{ marginTop: 14 }}>
-          {canPts ? <Chip text={`🎁 Use ${ptsUse} of my ${bal} points · ${rs(ptsUse * value)} off`} sub={sure ? '' : 'staff take them off at the counter'} on={usePts} onPress={() => setUsePts(!usePts)} style={{ alignSelf: 'flex-start' }} />
-            : bal > 0 ? <Small>🎁 This number has {bal} points.{Math.min(bal, Math.floor(subtotal / value)) < (Number(L.minSpend) || 0) ? ` You can use them from ${L.minSpend} points.` : ' To use them with an online payment, sign in first, or pay in cash.'}</Small> : null}
+          {canPts ? <Chip text={`Use ${ptsUse} of my ${bal} points · ${rs(ptsUse * value)} off`} sub={sure ? '' : 'staff take them off at the counter'} on={usePts} onPress={() => setUsePts(!usePts)} style={{ alignSelf: 'flex-start' }} />
+            : bal > 0 ? <Small>This number has {bal} points.{Math.min(bal, Math.floor(subtotal / value)) < (Number(L.minSpend) || 0) ? ` You can use them from ${L.minSpend} points.` : ' To use them with an online payment, sign in first, or pay in cash.'}</Small> : null}
           {earn > 0 ? <Small style={{ marginTop: 6 }}>{digits(phone).length >= 7 ? `This order gives ${earn} points to ${phone.trim()} when it is done.` : `Add your phone number to get ${earn} points for this order.`}</Small> : null}
         </View>
       ) : null}
@@ -438,16 +444,11 @@ function PaySteps({ total, pay }) {
 const s = StyleSheet.create({
   bigName: { color: C.brown, fontSize: 16, fontWeight: '600' },
   bigAmount: { fontFamily: SERIF, fontSize: 30, color: C.brown, marginBottom: 6 },
-  line: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
-  lineName: { color: C.brown, fontSize: 15, fontWeight: '600' },
-  linePrice: { color: C.goldDark, marginTop: 2 },
-  qty: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.line, borderRadius: 999, backgroundColor: '#fff' },
-  qBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  qText: { fontSize: 18, color: C.brown },
-  qNum: { minWidth: 20, textAlign: 'center', color: C.brown, fontWeight: '600' },
-  h: { color: C.muted, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 18, marginBottom: 8 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: S.m, paddingVertical: S.m, borderBottomWidth: 1, borderBottomColor: C.line },
+  off: { color: C.bad, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  h: { ...T.label, marginTop: S.xl, marginBottom: S.s },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  back: { color: C.goldDark, fontWeight: '600', marginBottom: 4 },
-  total: { fontFamily: SERIF, fontSize: 22, color: C.brown },
+  back: { color: C.goldDark, fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  total: { fontFamily: SERIF, fontSize: 24, lineHeight: 30, color: C.brown, ...NUM },
   sumRow: { flexDirection: 'row', justifyContent: 'space-between' },
 });

@@ -14,7 +14,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Animated, PanResponder, Image, Modal, Linking, FlatList, Dimensions, Platform, StatusBar, Easing, AccessibilityInfo } from 'react-native';
 import { tap } from './press';
 import { C, shadow, themed, clock } from './theme';
-import { Press, Sheet, Btn, Small, Avatar } from './ui';
+import { Press, Sheet, Btn, Small, Avatar, Icon } from './ui';
 import * as api from './api';
 import { parts, firstUrl, preview, dur, mapUrl, fileIcon, size, bigEmoji } from './chatkit';
 
@@ -48,7 +48,7 @@ export function Swipe({ onReply, onHold, onDouble, style, children }) {
   const { alignItems, ...outer } = flat;
   return (
     <View style={outer}>
-      <Animated.Text style={[s.replyHint, { opacity: hint }]}>↩</Animated.Text>
+      <Animated.View style={[s.replyHint, { opacity: hint }]}><Icon e="↩" color={C.muted} /></Animated.View>
       <Animated.View {...pan.panHandlers} style={[{ alignItems: alignItems || 'flex-start' }, { transform: [{ translateX: x }] }]}>
         <Press quiet scale={0.98} onPress={onDouble ? tapTwice : undefined} onLongPress={onHold ? () => { tap(); onHold(); } : undefined} delayLongPress={320}>{children}</Press>
       </Animated.View>
@@ -72,7 +72,7 @@ export function Reacts({ list, right, onPress }) {
   if (!list || !list.length) return null;
   return (
     <Press quiet scale={0.95} onPress={onPress} style={[s.reacts, right ? { alignSelf: 'flex-end', marginRight: 8 } : { alignSelf: 'flex-start', marginLeft: 8 }]}>
-      {list.map((r) => <Text key={r.e} style={{ fontSize: 14, color: C.ink }}>{r.e}{r.n > 1 ? <Text style={{ fontSize: 11, color: C.muted }}> {r.n}</Text> : null}</Text>)}
+      {list.map((r) => <Text key={r.e} style={{ fontSize: 14, color: C.ink }}>{r.e}{r.n > 1 ? <Text style={{ fontSize: 12, color: C.muted }}> {r.n}</Text> : null}</Text>)}
     </Press>
   );
 }
@@ -83,10 +83,10 @@ export function ReplyBar({ reply, onClose, title }) {
   return (
     <View style={s.replyBar}>
       <View style={{ flex: 1, borderLeftWidth: 3, borderLeftColor: C.gold, paddingLeft: 10 }}>
-        <Text style={{ color: C.goldDark, fontWeight: '800', fontSize: 13 }} numberOfLines={1}>{title || `Reply to ${reply.who}`}</Text>
+        <Text style={{ color: C.goldDark, fontWeight: '600', fontSize: 13 }} numberOfLines={1}>{title || `Reply to ${reply.who}`}</Text>
         <Text style={{ color: C.muted, fontSize: 13 }} numberOfLines={1}>{reply.text || '📷 Photo'}</Text>
       </View>
-      <Press testID="reply-x" onPress={onClose} style={s.replyX}><Text style={{ color: C.muted, fontWeight: '800' }}>✕</Text></Press>
+      <Press testID="reply-x" onPress={onClose} style={s.replyX}><Icon e="✕" size={16} color={C.muted} /></Press>
     </View>
   );
 }
@@ -96,7 +96,7 @@ const TICK = { sent: '✓', got: '✓✓', seen: '✓✓', wait: '🕓', sending
 export function Ticks({ tick, dark }) {
   if (!tick) return null;
   const color = tick === 'seen' ? '#4FB6F0' : tick === 'failed' ? C.bad : dark ? 'rgba(255,255,255,0.75)' : C.muted;
-  return <Text style={{ color, fontSize: 11.5, fontWeight: '800', marginLeft: 4 }} accessibilityLabel={tick === 'seen' ? 'Seen' : tick === 'got' ? 'Delivered' : tick === 'sent' ? 'Sent' : 'Waiting to send'}>{TICK[tick]}</Text>;
+  return <Text style={{ color, fontSize: 12.5, fontWeight: '600', marginLeft: 4 }} accessibilityLabel={tick === 'seen' ? 'Seen' : tick === 'got' ? 'Delivered' : tick === 'sent' ? 'Sent' : 'Waiting to send'}>{TICK[tick]}</Text>;
 }
 // Text with links, phone numbers and @names that can be tapped.
 export function RichText({ text, style, dark, names }) {
@@ -106,7 +106,7 @@ export function RichText({ text, style, dark, names }) {
     <Text style={style} textBreakStrategy="simple" selectable={false}>
       {list.map((p, i) => (p.url ? <Text key={i} style={link} onPress={() => Linking.openURL(p.url)}>{p.t}</Text>
         : p.tel ? <Text key={i} style={link} onPress={() => Linking.openURL(`tel:${p.tel}`)}>{p.t}</Text>
-          : p.at && (!names || names.some((n) => n.toLowerCase().startsWith(p.at.toLowerCase()))) ? <Text key={i} style={{ fontWeight: '800', color: dark ? '#F3DFAE' : C.goldDark }}>{p.t}</Text>
+          : p.at && (!names || names.some((n) => n.toLowerCase().startsWith(p.at.toLowerCase()))) ? <Text key={i} style={{ fontWeight: '600', color: dark ? '#F3DFAE' : C.goldDark }}>{p.t}</Text>
             : <Text key={i}>{p.t}</Text>))}
     </Text>
   );
@@ -121,7 +121,7 @@ export function LinkCard({ text, dark }) {
     <Press quiet scale={0.98} onPress={() => Linking.openURL(p.url)} style={[s.link, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: C.soft2 }]}>
       {p.image ? <Image source={{ uri: p.image }} style={{ width: 52, height: 52, borderRadius: 8, backgroundColor: C.line }} /> : null}
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={2} style={{ color: dark ? '#fff' : C.ink, fontWeight: '800', fontSize: 13 }}>{p.title}</Text>
+        <Text numberOfLines={2} style={{ color: dark ? '#fff' : C.ink, fontWeight: '600', fontSize: 13 }}>{p.title}</Text>
         <Text numberOfLines={1} style={{ color: dark ? 'rgba(255,255,255,0.75)' : C.muted, fontSize: 12 }}>{p.host}</Text>
       </View>
     </Press>
@@ -138,9 +138,9 @@ export function Photos({ list, onOpen }) {
         const w = one ? W : list.length === 3 && i === 0 ? W : (W - 3) / 2;
         const h = one ? Math.max(150, Math.min(300, p.w && p.h ? (W * p.h) / p.w : W)) : list.length === 3 && i === 0 ? 140 : (W - 3) / 2;
         return (
-          <Press key={i} quiet scale={0.98} onPress={() => !p.gone && onOpen(i)} style={{ width: w, height: h, borderRadius: 12, overflow: 'hidden', backgroundColor: C.line }}>
+          <Press key={i} quiet scale={0.98} onPress={() => !p.gone && onOpen(i)} style={{ width: w, height: h, borderRadius: 8, overflow: 'hidden', backgroundColor: C.line }}>
             {p.gone ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.muted, fontSize: 12 }}>📷 Removed</Text></View> : <Image source={{ uri: api.imageUrl(p.url) }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />}
-            {i === 3 && list.length > 4 ? <View style={s.more}><Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }}>+{list.length - 4}</Text></View> : null}
+            {i === 3 && list.length > 4 ? <View style={s.more}><Text style={{ color: '#fff', fontSize: 26, fontWeight: '700' }}>+{list.length - 4}</Text></View> : null}
           </Press>
         );
       })}
@@ -153,7 +153,7 @@ export function FileCard({ f, dark }) {
     <Press quiet scale={0.98} onPress={open} style={[s.file, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: C.soft2 }]}>
       <Text style={{ fontSize: 28 }}>{fileIcon(f)}</Text>
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={2} style={{ color: dark ? '#fff' : C.ink, fontWeight: '800', fontSize: 14 }} textBreakStrategy="simple">{f.name}</Text>
+        <Text numberOfLines={2} style={{ color: dark ? '#fff' : C.ink, fontWeight: '600', fontSize: 14 }} textBreakStrategy="simple">{f.name}</Text>
         <Text style={{ color: dark ? 'rgba(255,255,255,0.75)' : C.muted, fontSize: 12 }}>{f.gone ? 'Removed' : `${size(f.size)}${f.size ? ' · ' : ''}Tap to open`}</Text>
       </View>
     </Press>
@@ -162,9 +162,9 @@ export function FileCard({ f, dark }) {
 export function LocCard({ loc, dark }) {
   return (
     <Press quiet scale={0.98} onPress={() => Linking.openURL(mapUrl(loc))} style={[s.file, dark ? { backgroundColor: 'rgba(255,255,255,0.12)' } : { backgroundColor: C.soft2 }]}>
-      <Text style={{ fontSize: 28 }}>📍</Text>
+      <Icon e="📍" color={C.goldDark} />
       <View style={{ flex: 1 }}>
-        <Text style={{ color: dark ? '#fff' : C.ink, fontWeight: '800', fontSize: 14 }}>{loc.label || 'Location'}</Text>
+        <Text style={{ color: dark ? '#fff' : C.ink, fontWeight: '600', fontSize: 14 }}>{loc.label || 'Location'}</Text>
         <Text style={{ color: dark ? 'rgba(255,255,255,0.75)' : C.muted, fontSize: 12 }}>Open in Maps</Text>
       </View>
     </Press>
@@ -184,12 +184,12 @@ function VoiceRow({ dark, playing, at, total, onPlay, speed, onSpeed }) {
   const frac = total ? Math.min(1, at / total) : 0;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: 220, paddingVertical: 2 }}>
-      <Press testID="voice-play" onPress={onPlay} style={[s.play, { backgroundColor: dark ? 'rgba(255,255,255,0.18)' : C.goldSoft }]}><Text style={{ color: dark ? '#fff' : C.goldDark, fontSize: 16, fontWeight: '800' }}>{playing ? '❚❚' : '▶'}</Text></Press>
+      <Press testID="voice-play" onPress={onPlay} style={[s.play, { backgroundColor: dark ? 'rgba(255,255,255,0.18)' : C.goldSoft }]}><Icon e={playing ? '❚' : '▶'} color={dark ? '#fff' : C.goldDark} /></Press>
       <View style={{ flex: 1 }}>
         <View style={{ height: 4, borderRadius: 2, backgroundColor: dark ? 'rgba(255,255,255,0.3)' : C.line }}><View style={{ height: 4, borderRadius: 2, width: `${frac * 100}%`, backgroundColor: dark ? '#fff' : C.gold }} /></View>
-        <Text style={{ color: dark ? 'rgba(255,255,255,0.8)' : C.muted, fontSize: 11.5, marginTop: 4 }}>🎤 {dur(playing || at ? at : total)}</Text>
+        <Text style={{ color: dark ? 'rgba(255,255,255,0.8)' : C.muted, fontSize: 12.5, marginTop: 4 }}>{dur(playing || at ? at : total)}</Text>
       </View>
-      <Press onPress={onSpeed} style={s.speed}><Text style={{ color: dark ? '#fff' : C.goldDark, fontWeight: '800', fontSize: 12 }}>{speed}x</Text></Press>
+      <Press onPress={onSpeed} style={s.speed}><Text style={{ color: dark ? '#fff' : C.goldDark, fontWeight: '600', fontSize: 12 }}>{speed}x</Text></Press>
     </View>
   );
 }
@@ -215,8 +215,8 @@ export function Bubble({ m, mine, head, name, avatar, dark, mineColor, names, hi
   const body = (
     <View style={[big ? s.big : [s.msg, mine ? [s.me, { backgroundColor: mineColor || C.dark }] : s.them], { minWidth: big ? 58 * big : head && !mine ? 128 : 86 }, hit && s.hit]}>
       {head && !mine ? <Text style={s.name} numberOfLines={1}>{name}</Text> : null}
-      {m.fwd ? <Text style={{ color: sub, fontSize: 12, fontStyle: 'italic', marginBottom: 2 }} numberOfLines={1}>↪ Forwarded</Text> : null}
-      {m.deleted ? <Text style={{ color: sub, fontStyle: 'italic', fontSize: 14 }} textBreakStrategy="simple">🚫 {mine ? 'You deleted this message' : 'This message was deleted'}</Text> : (
+      {m.fwd ? <Text style={{ color: sub, fontSize: 12, fontStyle: 'italic', marginBottom: 2 }} numberOfLines={1}>Forwarded</Text> : null}
+      {m.deleted ? <Text style={{ color: sub, fontStyle: 'italic', fontSize: 14 }} textBreakStrategy="simple">{mine ? 'You deleted this message' : 'This message was deleted'}</Text> : (
         <View>
           <Quote reply={m.reply} dark={ownDark} onPress={() => m.reply && onQuote && onQuote(m.reply.id)} />
           {photos ? <Photos list={photos} onOpen={(i) => onPhotos && onPhotos(photos, i)} /> : null}
@@ -229,9 +229,9 @@ export function Bubble({ m, mine, head, name, avatar, dark, mineColor, names, hi
         </View>
       )}
       <View style={s.foot}>
-        {m.pinned ? <Text style={{ fontSize: 10, marginRight: 4 }}>📌</Text> : null}
-        {m.edited && !m.deleted ? <Text style={{ color: sub, fontSize: 11, marginRight: 4 }} numberOfLines={1}>edited</Text> : null}
-        <Text style={{ color: big ? C.muted : sub, fontSize: 11 }} numberOfLines={1}>{m.byLine ? `${m.byLine} · ` : ''}{clock(m.at)}</Text>
+        {m.pinned ? <Icon e="📌" size={14} color={sub} style={{ marginRight: 4 }} /> : null}
+        {m.edited && !m.deleted ? <Text style={{ color: sub, fontSize: 12, marginRight: 4 }} numberOfLines={1}>edited</Text> : null}
+        <Text style={{ color: big ? C.muted : sub, fontSize: 12 }} numberOfLines={1}>{m.byLine ? `${m.byLine} · ` : ''}{clock(m.at)}</Text>
         {mine ? <Ticks tick={m.tick} dark={ownDark && !big} /> : null}
       </View>
     </View>
@@ -252,7 +252,7 @@ export function SkeletonChat() {
   const rows = [[0, 180], [1, 120], [0, 220], [1, 160], [0, 90]];
   return (
     <View style={{ padding: 14, gap: 10 }} accessibilityLabel="Loading the messages">
-      {rows.map(([me, w], i) => <View key={i} style={{ alignSelf: me ? 'flex-end' : 'flex-start', width: w, height: 44, borderRadius: 18, backgroundColor: C.soft2 }} />)}
+      {rows.map(([me, w], i) => <View key={i} style={{ alignSelf: me ? 'flex-end' : 'flex-start', width: w, height: 44, borderRadius: 14, backgroundColor: C.soft2 }} />)}
     </View>
   );
 }
@@ -270,7 +270,7 @@ export function HoldSheet({ msg, onClose, onReact, onReply, onCopy, onForward, o
       {msg ? (
         del ? (
           <View style={{ gap: 10 }}>
-            <Text style={{ color: C.ink, fontSize: 18, fontWeight: '800' }}>Delete this message?</Text>
+            <Text style={{ color: C.ink, fontSize: 18, fontWeight: '600' }}>Delete this message?</Text>
             {can.delAll ? <Btn testID="del-all" kind="dark" title="Delete for everyone" onPress={act(() => onDelete(true))} /> : null}
             <Btn testID="del-me" kind="line" title="Delete for me" onPress={act(() => onDelete(false))} />
             <Btn kind="ghost" title="Cancel" onPress={() => setDel(false)} />
@@ -311,8 +311,8 @@ export function HoldSheet({ msg, onClose, onReact, onReply, onCopy, onForward, o
 function Item({ icon, label, onPress, bad, testID }) {
   return (
     <Press testID={testID} onPress={onPress} scale={0.97} style={s.item}>
-      <Text style={{ width: 26, fontSize: 17, color: bad ? C.bad : C.goldDark, textAlign: 'center' }}>{icon}</Text>
-      <Text style={{ color: bad ? C.bad : C.ink, fontSize: 16, fontWeight: '700' }}>{label}</Text>
+      <Icon e={icon} color={bad ? C.bad : C.goldDark} />
+      <Text style={{ color: bad ? C.bad : C.ink, fontSize: 16 }}>{label}</Text>
     </Press>
   );
 }
@@ -347,7 +347,7 @@ export function InfoSheet({ info, onClose }) {
           {info.edited ? <Text style={{ color: C.muted }}>Edited {when(info.edited)}</Text> : null}
           {(info.people || []).length ? (info.people.map((p) => (
             <View key={p.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Text style={{ flex: 1, color: C.ink, fontSize: 15, fontWeight: '700' }}>{p.name}</Text>
+              <Text style={{ flex: 1, color: C.ink, fontSize: 15, fontWeight: '600' }}>{p.name}</Text>
               <Ticks tick={p.seen ? 'seen' : p.got ? 'got' : 'sent'} />
               <Text style={{ color: C.muted, width: 80 }}>{p.seen ? 'Seen' : p.got ? 'Delivered' : 'Not yet'}</Text>
             </View>
@@ -371,9 +371,9 @@ export function ForwardSheet({ open, onClose, onSend }) {
       <View style={{ gap: 8 }}>
         {rows.map((r) => (
           <Press key={r.id} testID={`fwd-${r.id}`} onPress={() => flip(r.id)} scale={0.98} style={[s.place, pick.includes(r.id) && { borderColor: C.gold, backgroundColor: C.goldSoft }]}>
-            <Text style={{ fontSize: 18 }}>{r.icon}</Text>
-            <Text style={{ flex: 1, color: C.ink, fontWeight: '700', fontSize: 15 }} numberOfLines={1}>{r.name}</Text>
-            <Text style={{ fontSize: 18, color: pick.includes(r.id) ? C.goldDark : C.line }}>{pick.includes(r.id) ? '●' : '○'}</Text>
+            <Icon e={r.icon} color={C.muted} />
+            <Text style={{ flex: 1, color: C.ink, fontWeight: '600', fontSize: 15 }} numberOfLines={1}>{r.name}</Text>
+            <Icon e={pick.includes(r.id) ? '☑' : '☐'} color={pick.includes(r.id) ? C.goldDark : C.muted} />
           </Press>
         ))}
       </View>
@@ -389,8 +389,8 @@ export function AttachSheet({ open, onClose, onPick }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {opts.map(([k, icon, label]) => (
           <Press key={k} testID={`attach-${k}`} onPress={() => onPick(k)} scale={0.96} style={s.attach}>
-            <Text style={{ fontSize: 28 }}>{icon}</Text>
-            <Text style={{ color: C.ink, fontWeight: '700', fontSize: 13, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
+            <Icon e={icon} size={24} color={C.goldDark} />
+            <Text style={{ color: C.ink, fontWeight: '600', fontSize: 13, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
           </Press>
         ))}
       </View>
@@ -413,9 +413,9 @@ export function PhotoViewer({ list, start, onClose }) {
           onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / W))}
           renderItem={({ item }) => <ZoomImage uri={api.imageUrl(item.url)} width={W} height={H} onZoom={setZoomed} />} />
         <View style={[s.viewerTop, { top: (Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 44) + 6 }]}>
-          <Press testID="viewer-x" onPress={onClose} style={s.viewerBtn}><Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>✕</Text></Press>
-          <Text style={{ color: '#fff', fontWeight: '700' }}>{list.length > 1 ? `${at + 1} of ${list.length}` : ''}</Text>
-          <Press onPress={() => Linking.openURL(api.imageUrl(list[at].url))} style={[s.viewerBtn, { width: 'auto', paddingHorizontal: 14 }]}><Text style={{ color: '#fff', fontWeight: '800' }}>Save</Text></Press>
+          <Press testID="viewer-x" onPress={onClose} style={s.viewerBtn}><Icon e="✕" color="#fff" /></Press>
+          <Text style={{ color: '#fff', fontWeight: '600' }}>{list.length > 1 ? `${at + 1} of ${list.length}` : ''}</Text>
+          <Press onPress={() => Linking.openURL(api.imageUrl(list[at].url))} style={[s.viewerBtn, { width: 'auto', paddingHorizontal: 14 }]}><Text style={{ color: '#fff', fontWeight: '600' }}>Save</Text></Press>
         </View>
       </View>
     </Modal>
@@ -454,33 +454,33 @@ function ZoomImage({ uri, width, height, onZoom }) {
 }
 
 const s = themed(() => ({
-  quote: { borderLeftWidth: 3, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 6 },
+  quote: { borderLeftWidth: 3, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 6 },
   quoteDark: { backgroundColor: 'rgba(255,255,255,0.14)', borderLeftColor: '#F3DFAE' },
   quoteLight: { backgroundColor: C.soft2, borderLeftColor: C.gold },
-  quoteName: { color: C.goldDark, fontWeight: '800', fontSize: 12.5 },
+  quoteName: { color: C.goldDark, fontWeight: '600', fontSize: 12.5 },
   reacts: { flexDirection: 'row', gap: 6, marginTop: -6, backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: C.line, ...shadow },
-  replyHint: { position: 'absolute', left: 4, top: '40%', fontSize: 18, color: C.muted },
+  replyHint: { position: 'absolute', left: 4, top: '40%' },
   replyBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
   replyX: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft2 },
   emoji: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft2 },
   emojiOn: { backgroundColor: C.gold },
-  input: { backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.line, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, color: C.ink },
-  msg: { borderRadius: 18, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6 },
+  input: { backgroundColor: C.bg, borderWidth: 1.5, borderColor: C.line, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, color: C.ink },
+  msg: { borderRadius: 14, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6 },
   me: { borderBottomRightRadius: 6 },
   them: { backgroundColor: C.card, borderBottomLeftRadius: 6, ...shadow },
   big: { paddingHorizontal: 4 },
   hit: { borderWidth: 2, borderColor: C.amber },
-  name: { color: C.goldDark, fontWeight: '800', fontSize: 12.5, marginBottom: 2 },
+  name: { color: C.goldDark, fontWeight: '600', fontSize: 12.5, marginBottom: 2 },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 3, flexShrink: 0 },
-  link: { flexDirection: 'row', gap: 8, alignItems: 'center', borderRadius: 10, padding: 6, marginTop: 6, width: 236 },
-  file: { flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: 12, padding: 10, marginBottom: 4, width: 236 },
+  link: { flexDirection: 'row', gap: 8, alignItems: 'center', borderRadius: 8, padding: 6, marginTop: 6, width: 236 },
+  file: { flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: 8, padding: 10, marginBottom: 4, width: 236 },
   more: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   play: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   speed: { paddingHorizontal: 8, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(160,140,100,0.5)' },
-  menu: { borderRadius: 16, backgroundColor: C.bg, overflow: 'hidden' },
+  menu: { borderRadius: 14, backgroundColor: C.bg, overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, height: 50, borderBottomWidth: 1, borderBottomColor: C.line },
   place: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card },
-  attach: { width: '47%', height: 96, borderRadius: 16, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8 },
+  attach: { width: '47%', height: 96, borderRadius: 14, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8 },
   viewerTop: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   viewerBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
 }));

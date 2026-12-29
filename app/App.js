@@ -8,14 +8,15 @@ import { xmasLook, useXmasMine, XmasGarland, XmasSnow, XmasSky, noelFeel } from 
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store';
 import { setupNotifications } from './src/notify';
-import { C, SERIF, shadow } from './src/theme';
+import { C, SERIF, shadow, S, R, T, NUM } from './src/theme';
 import { frameStyle } from './src/frame';
-import { rs } from './src/logic';
-import { Button, Body, Sheet, Small } from './src/ui';
+import { rs, finished } from './src/logic';
+import { Button, Body, Sheet, Small, Icon } from './src/ui';
 import Home, { EventSheet } from './src/Home';
 import Menu, { ItemSheet } from './src/Menu';
 import Cake from './src/Cake';
-import Book from './src/Book';
+import BookSheet from './src/Book';
+import Messages from './src/Messages';
 import Orders, { OrderSheet } from './src/Orders';
 import Checkout from './src/Checkout';
 import FonepayPay from './src/Fonepay';
@@ -26,12 +27,12 @@ import { UpdatePrompt } from './src/Updates';
 import { askPermission } from './src/notify';
 
 const TABS = [
-  { id: 'home', label: 'Home', icon: '⌂' },
-  { id: 'menu', label: 'Menu', icon: '☕' },
-  { id: 'cake', label: 'Cakes', icon: '🎂' },
-  { id: 'book', label: 'Book', icon: '🪑' },
-  { id: 'orders', label: 'Orders', icon: '🧾' },
-  { id: 'me', label: 'Me', icon: '☺' },
+  { id: 'home', label: 'Home', icon: 'house' },
+  { id: 'menu', label: 'Menu', icon: 'coffee' },
+  { id: 'cake', label: 'Cakes', icon: 'cake' },
+  { id: 'chat', label: 'Messages', icon: 'message-circle' }, // 29 Dec 2026 (owner): every chat with the cafe; Book a table moved to Home, Orders and Me
+  { id: 'orders', label: 'Orders', icon: 'receipt-text' },
+  { id: 'me', label: 'Me', icon: 'user-round' },
 ];
 
 // 13 Dec 2026: a screen that breaks shows "Something went wrong" with Try again, instead of a white screen.
@@ -45,7 +46,7 @@ class Oops extends React.Component {
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: '#FAF6EF' }}>
         <Text style={{ fontSize: 20, fontWeight: '700', color: '#2B2118', textAlign: 'center' }}>Something went wrong</Text>
         <Text style={{ fontSize: 15, color: '#7A6A58', textAlign: 'center', marginTop: 8, lineHeight: 21 }}>Nothing you did. Tap Try again; if it keeps happening, close the app and open it again.</Text>
-        <Text onPress={() => this.setState((s) => ({ err: null, n: s.n + 1 }))} accessibilityRole="button" style={{ marginTop: 20, backgroundColor: '#8A6A2A', color: '#fff', fontWeight: '700', fontSize: 16, paddingHorizontal: 26, paddingVertical: 13, borderRadius: 999, overflow: 'hidden' }}>Try again</Text>
+        <Text onPress={() => this.setState((s) => ({ err: null, n: s.n + 1 }))} accessibilityRole="button" style={{ marginTop: 20, backgroundColor: '#8A6A2A', color: '#fff', fontWeight: '700', fontSize: 16, paddingHorizontal: 26, paddingVertical: 13, borderRadius: 8, overflow: 'hidden' }}>Try again</Text>
       </View>
     );
   }
@@ -94,13 +95,13 @@ function Welcome() {
       <View style={{ gap: 10 }}>
         {Platform.OS !== 'web' ? (
           <Pressable testID="b-welcome-news" onPress={() => setNews(!news)} accessibilityRole="checkbox" accessibilityState={{ checked: news }} style={st.wNews}>
-            <View style={[st.wBox, news && st.wBoxOn]}>{news ? <Text style={{ color: '#fff', fontWeight: '800' }}>✓</Text> : null}</View>
+            <View style={[st.wBox, news && st.wBoxOn]}>{news ? <Icon name="check" size={16} color="#fff" /> : null}</View>
             <View style={{ flex: 1 }}><Text style={st.wNewsT}>Get offers and news</Text><Text style={st.wNewsS}>At most 2 a week. Change it any time in Me &gt; App settings.</Text></View>
           </Pressable>
         ) : null}
         <Button testID="b-welcome-signin" title="Sign in" onPress={() => { consent(); setForm('in'); }} />
         <Button testID="b-welcome-create" kind="line" title="Create an account" onPress={() => { consent(); setForm('new'); }} />
-        <Pressable testID="b-welcome-guest" onPress={done} style={{ padding: 14, alignItems: 'center' }} accessibilityRole="button"><Text style={{ color: C.goldDark, fontWeight: '700', fontSize: 16 }}>Continue as a guest</Text></Pressable>
+        <Pressable testID="b-welcome-guest" onPress={done} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button"><Text style={{ color: C.goldDark, fontWeight: '600', fontSize: 16 }}>Continue as a guest</Text></Pressable>
       </View>
       <Sheet open={Boolean(form)} onClose={() => setForm('')} title="Your account">{form ? <SignedOut key={form} start={form} onDone={done} /> : null}</Sheet>
     </View>
@@ -108,7 +109,7 @@ function Welcome() {
 }
 
 function Shell() {
-  const { content, loadError, refresh, ready, cart, addToCart, orders, device, profile } = useApp();
+  const { content, loadError, refresh, ready, cart, addToCart, orders, device, profile, chatInfo, unreadOf, seeChat, generalId } = useApp();
   const [review, setReview] = useState(null); // { id, url }: "How was your visit?" from a notification
   const inset = useSafeAreaInsets();
   const [tab, setTabState] = useState('home');
@@ -126,13 +127,16 @@ function Shell() {
   const [cartOpen, setCartOpen] = useState(false);
   const [cartStep, setCartStep] = useState('cart');
   const [orderId, setOrderId] = useState(null);
+  const [bookOpen, setBookOpen] = useState(false); // Book a table: a sheet since 29 Dec 2026, opened with go('book')
   const [chat, setChat] = useState(null); // { id, key, title }
   const [toast, setToast] = useState('');
   const fade = useRef(new Animated.Value(0)).current;
 
-  const go = useCallback((t, id) => { setTab(t); if (t === 'cake' && id) setCakeId(id); }, [setTab]);
+  const go = useCallback((t, id) => { if (t === 'book') { setBookOpen(true); return; } setTab(t); if (t === 'cake' && id) setCakeId(id); }, [setTab]);
   // Chat with the cafe's staff: about an order, or before ordering (kept by this phone's id).
   const openChat = useCallback((o) => setChat(o && o.id ? { id: o.id, key: o.key, title: o.id } : { id: `g-${device}`, key: device, title: '' }), [device]);
+  // Reading a chat clears its number: when it opens, and again when it closes (what came in while it was open).
+  useEffect(() => { if (!chat) return undefined; seeChat(chat.id); return () => seeChat(chat.id); }, [chat, seeChat]);
   const say = useCallback((text) => {
     setToast(text);
     Animated.sequence([Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }), Animated.delay(1600), Animated.timing(fade, { toValue: 0, duration: 250, useNativeDriver: true })]).start();
@@ -141,6 +145,7 @@ function Shell() {
   // Version 16: a tap on a notification. Offers open the menu, an item or the cake page; the review ask shows the stars;
   // order updates open the order.
   const pickRef = useRef(null);
+  const ordersRef = useRef(orders); ordersRef.current = orders;
   const onTap = useCallback((data) => {
     if (!data) return;
     if (data.kind === 'offer') {
@@ -148,8 +153,15 @@ function Shell() {
       if (data.item && pickRef.current) { if (!pickRef.current(data.item)) setTab('menu'); } else if (data.page === 'cake') setTab('cake'); else if (data.page === 'menu') setTab('menu'); else setTab('home');
     } else if (data.kind === 'review') setReview({ id: data.id || '', url: data.url || '' });
     else if (data.kind === 'referral') setTab('me');
+    // A message from the cafe: straight into its chat, with the Messages tab behind it.
+    else if (data.kind === 'chat' && data.id) {
+      const id = String(data.id);
+      const o = ordersRef.current.find((x) => x.id === id);
+      setTab('chat');
+      if (/^g-/.test(id)) openChat(null); else if (o && o.key) openChat(o); else if (/^PM-/.test(id)) { setTab('orders'); setOrderId(id); }
+    }
     else if (data.id && /^PM-/.test(String(data.id))) { setTab('orders'); setOrderId(String(data.id)); }
-  }, [device, setTab]);
+  }, [device, setTab, openChat]);
   useEffect(() => {
     if (Platform.OS === 'web' || !content) return undefined;
     let sub;
@@ -163,7 +175,7 @@ function Shell() {
   // Android back button: close what is open, then go back to Home.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (pick || event || cartOpen || orderId || chat || review) return false; // the open sheet closes itself
+      if (pick || event || cartOpen || orderId || chat || review || bookOpen) return false; // the open sheet closes itself
       if (tabs.current.length > 1) {
         tabs.current = tabs.current.slice(0, -1);
         setTabState(tabs.current[tabs.current.length - 1]);
@@ -173,7 +185,7 @@ function Shell() {
       return false;
     });
     return () => sub.remove();
-  }, [tab, pick, event, cartOpen, orderId, chat, review]);
+  }, [tab, pick, event, cartOpen, orderId, chat, review, bookOpen]);
 
   // The keyboard (1 Dec 2026, seen in the Android Studio emulator): Android no longer shrinks the app for the keyboard,
   // so a box near the bottom (Book a table: name, phone) stayed hidden behind it. The screen now ends above the
@@ -209,7 +221,8 @@ function Shell() {
 
   const count = cart.reduce((s, l) => s + l.qty, 0);
   const total = cart.reduce((s, l) => s + l.qty * l.price, 0);
-  const live = orders.filter((o) => !['done', 'cancelled', 'declined'].includes(o.status)).length;
+  const live = orders.filter((o) => !finished(o) && o.status !== 'cancelled').length;
+  const unread = ((chatInfo[generalId] || {}).unread || 0) + orders.reduce((n, o) => n + (o.kind === 'booking' ? 0 : unreadOf(o)), 0);
   const pickItem = (item, groupId, price) => setPick({ item, groupId, price, n: Date.now() });
   // An offer about one item: open it (false when the item is gone from the menu).
   pickRef.current = (id) => {
@@ -226,32 +239,40 @@ function Shell() {
     <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={{ flex: 1, backgroundColor: C.bg, paddingTop: inset.top }} onTouchStart={(e) => noelFeel(e, false)} onTouchMove={(e) => noelFeel(e, true)}>
       {xm && xm.garland ? <XmasGarland look={xm} /> : null}
       <View style={{ flex: 1 }}>
-        {tab === 'home' ? <Home go={go} openEvent={setEvent} orderUsual={orderUsual} /> : null}
+        {tab === 'home' ? <Home go={go} openEvent={setEvent} orderUsual={orderUsual} pickRef={pickRef} /> : null}
         {tab === 'menu' ? <Menu go={go} pickItem={pickItem} /> : null}
         {tab === 'cake' ? <Cake preselect={cakeId} startCheckout={(line) => { addToCart(line); setCartStep('details'); setCartOpen(true); }} /> : null}
-        {tab === 'book' ? <Book openOrder={(id) => { setTab('orders'); setOrderId(id); }} /> : null}
+        {tab === 'chat' ? <Messages openChat={openChat} /> : null}
         {tab === 'orders' ? <Orders go={go} openOrder={setOrderId} openChat={openChat} /> : null}
         {tab === 'me' ? <Account go={go} openChat={openChat} /> : null}
       </View>
 
       {count && !kb ? (
-        <Pressable onPress={() => { setCartStep('cart'); setCartOpen(true); }} style={[st.cartBar, { bottom: 72 + Math.max(inset.bottom, 8) }]} accessibilityRole="button" accessibilityLabel={`View your order, ${count} ${count === 1 ? 'item' : 'items'}, ${rs(total)}`} testID="view-order">
-          <View style={st.cartCount}><Text style={{ color: C.gold, fontWeight: '700' }}>{count}</Text></View>
+        <Pressable onPress={() => { setCartStep('cart'); setCartOpen(true); }} style={[st.cartBar, { bottom: (tabsH || 64) + S.s }]} accessibilityRole="button" accessibilityLabel={`View your order, ${count} ${count === 1 ? 'item' : 'items'}, ${rs(total)}`} testID="view-order">
+          <View style={st.cartCount}><Text style={[{ color: C.brown, fontWeight: '700', fontSize: 14 }, NUM]}>{count}</Text></View>
           <Text style={st.cartText}>View your order</Text>
-          <Text style={[st.cartText, { flex: 0, flexShrink: 0 }]} numberOfLines={1}>{rs(total)}</Text>
+          <Text style={[st.cartText, NUM, { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' }]} numberOfLines={1}>{rs(total)}</Text>
         </Pressable>
       ) : null}
 
       {xm && xm.snow ? <XmasSnow look={xm} /> : null}
       {xm && tabsH ? <XmasSky look={xm} top={inset.top} bottom={tabsH} active={!kb} /> : null}
       <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h && h !== tabsH) setTabsH(h); }} style={[st.tabs, { paddingBottom: Math.max(inset.bottom, 8) }, xm && { backgroundColor: xm.band, borderTopColor: xm.mark }, kb && { display: 'none' }]}>
-        {tabList.map((t) => (
-          <Pressable key={t.id} onPress={() => setTab(t.id)} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} accessibilityLabel={t.label}>
-            <Text style={[st.tabIcon, tab === t.id && { opacity: 1 }]}>{t.icon}</Text>
-            <Text style={[st.tabText, xm && { color: xm.ink }, tab === t.id && { color: xm ? xm.on : C.goldDark, fontWeight: '700' }]}>{t.label}</Text>
-            {t.id === 'orders' && live ? <View style={st.badge}><Text style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>{live}</Text></View> : null}
-          </Pressable>
-        ))}
+        {tabList.map((t) => {
+          const on = tab === t.id;
+          const ink = on ? (xm ? xm.on : C.goldDark) : (xm ? xm.ink : C.muted);
+          const n = t.id === 'orders' ? live : t.id === 'chat' ? unread : 0;
+          return (
+            <Pressable key={t.id} onPress={() => setTab(t.id)} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label} accessibilityHint={n ? (t.id === 'chat' ? `${n} new` : `${n} open`) : undefined}>
+              <View>
+                <Icon name={t.icon} color={ink} />
+                {n ? <View style={[st.badge, t.id === 'orders' && { backgroundColor: C.goldDark }]}><Text style={st.badgeText}>{n > 99 ? '99+' : n}</Text></View> : null}
+              </View>
+              <Text style={[st.tabText, { color: ink }, on && { fontWeight: '700' }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t.label}</Text>
+              <View style={[st.tabMark, on && { backgroundColor: ink }]} />
+            </Pressable>
+          );
+        })}
       </View>
 
       {pick ? <ItemSheet key={pick.n} pick={pick} onClose={() => setPick(null)} onAdded={(t) => { setPick(null); say(t); }} /> : null}
@@ -260,6 +281,8 @@ function Shell() {
       <FonepayPay onPlaced={(id) => { setCartOpen(false); setTab('orders'); setOrderId(id); }} />
       {/* 2.0: the chat opens once the order sheet has slid away (Android and iPhone drop a sheet that opens while another closes) */}
       <OrderSheet id={orderId} onClose={() => setOrderId(null)} openChat={(o) => { setOrderId(null); setTimeout(() => openChat(o), 450); }} />
+      {/* the booking's own page opens once this sheet has slid away */}
+      <BookSheet open={bookOpen} onClose={() => setBookOpen(false)} openOrder={(id) => { setBookOpen(false); setTab('orders'); setTimeout(() => setOrderId(id), 450); }} />
       <ChatSheet chat={chat} onClose={() => setChat(null)} name={profile.name} phone={profile.phone} />
       <Sheet open={Boolean(review)} onClose={() => setReview(null)} title="How was your visit?">
         <Small style={{ textAlign: 'center' }}>Tap the stars to rate us on Google. It helps a small cafe a lot.</Small>
@@ -270,7 +293,7 @@ function Shell() {
               const url = (review && review.url) || (r && r.url) || ((content.reviews || {}).googleLink) || ((content.visit || {}).mapLink);
               setReview(null);
               if (url) Linking.openURL(url).catch(() => {});
-            }}><Text style={st.star}>★</Text></Pressable>
+            }} style={st.star}><Icon name="star-fill" size={40} color={C.gold} /></Pressable>
           ))}
         </View>
       </Sheet>
@@ -285,25 +308,26 @@ function Shell() {
 }
 
 const st = StyleSheet.create({
-  welcome: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.bg, paddingHorizontal: 24, zIndex: 50, elevation: 50 },
-  wTitle: { fontFamily: SERIF, fontSize: 28, color: C.ink, textAlign: 'center', marginTop: 20 },
-  wSub: { fontSize: 15, color: C.muted, textAlign: 'center', marginTop: 10, lineHeight: 22, maxWidth: 320 },
-  wNews: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 4, marginBottom: 4 },
-  wBox: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: C.gold, alignItems: 'center', justifyContent: 'center' },
-  wBoxOn: { backgroundColor: C.gold },
-  wNewsT: { color: C.ink, fontSize: 16, fontWeight: '700' },
-  wNewsS: { color: C.muted, fontSize: 13, marginTop: 2 },
+  welcome: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.bg, paddingHorizontal: S.xl, zIndex: 50, elevation: 50 },
+  wTitle: { ...T.page, color: C.ink, textAlign: 'center', marginTop: S.xl },
+  wSub: { ...T.body, color: C.muted, textAlign: 'center', marginTop: S.s, maxWidth: 300 },
+  wNews: { flexDirection: 'row', alignItems: 'center', gap: S.m, minHeight: 56, paddingVertical: S.s, marginBottom: S.xs },
+  wBox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: C.goldDark, alignItems: 'center', justifyContent: 'center' },
+  wBoxOn: { backgroundColor: C.goldDark },
+  wNewsT: { ...T.head, color: C.ink },
+  wNewsS: T.small,
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
-  splash: { fontFamily: SERIF, fontSize: 26, letterSpacing: 4, color: C.brown, marginTop: 12 },
-  tabs: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 },
-  tab: { flex: 1, alignItems: 'center', gap: 2 },
-  tabIcon: { fontSize: 20, opacity: 0.55 },
-  tabText: { fontSize: 11, color: C.muted },
-  badge: { position: 'absolute', top: -4, right: '24%', backgroundColor: C.bad, borderRadius: 9, minWidth: 18, height: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  cartBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', backgroundColor: C.brown, borderRadius: 999, paddingVertical: 12, paddingHorizontal: 14, gap: 12, ...shadow },
-  cartCount: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  cartText: { color: '#fff', fontWeight: '600', fontSize: 15, flex: 1 },
-  stars: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginVertical: 18 },
-  star: { fontSize: 44, color: C.gold },
-  toast: { position: 'absolute', alignSelf: 'center', backgroundColor: 'rgba(43,33,24,0.9)', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
+  splash: { fontFamily: SERIF, fontSize: 24, letterSpacing: 3, color: C.brown, marginTop: S.m },
+  tabs: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingTop: S.s },
+  tab: { flex: 1, alignItems: 'center', gap: 3, minHeight: 48 },
+  tabText: { fontSize: 11, lineHeight: 15, fontWeight: '500' },
+  tabMark: { width: 16, height: 2, borderRadius: 1 },
+  badge: { position: 'absolute', top: -6, left: 11, backgroundColor: C.bad, borderRadius: 9, minWidth: 18, height: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  badgeText: { color: '#fff', fontSize: 11, lineHeight: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  cartBar: { position: 'absolute', left: S.l, right: S.l, flexDirection: 'row', alignItems: 'center', backgroundColor: C.brown, borderRadius: R.m, minHeight: 52, paddingHorizontal: S.l, gap: S.m, ...shadow },
+  cartCount: { minWidth: 28, height: 28, borderRadius: R.s, paddingHorizontal: 6, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  cartText: { color: '#fff', fontWeight: '600', fontSize: 16, flexGrow: 1, flexShrink: 1 },
+  stars: { flexDirection: 'row', justifyContent: 'center', gap: S.s, marginVertical: S.l },
+  star: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  toast: { position: 'absolute', alignSelf: 'center', backgroundColor: C.ink, borderRadius: R.s, paddingHorizontal: S.l, paddingVertical: 10 },
 });

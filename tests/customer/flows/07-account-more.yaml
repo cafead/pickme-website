@@ -135,7 +135,19 @@ appId: np.com.pickmecafe.app
 - waitForAnimationToEnd
 - tapOn: ".*Sign out.*"
 - assertVisible: "Sign out\\?"
-- tapOn: "(?i)sign out"
+# On an iPhone the row behind the question reads "Sign out" too and got the tap: take the one beside "Stay signed in"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Sign out"
+          rightOf: "Stay signed in"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "(?i)sign out"
 - extendedWaitUntil:
     visible: "Sign in or create an account"
     timeout: 20000

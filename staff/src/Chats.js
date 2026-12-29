@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as api from './api';
 import { useApp } from './store';
 import { C, ago, shadow, themed } from './theme';
-import { Press, Rise, Empty, Small, Btn, Seg, useToast } from './ui';
+import { Press, Rise, Empty, Small, Btn, useToast, Icon } from './ui';
 import ChatRoom from './ChatRoom';
 import { Ticks } from './ChatBits';
 
@@ -38,22 +38,21 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
   const mute = useCallback(async (on) => { await api.chatMute(thread, on); refresh(); }, [thread, refresh]);
   const onView = useCallback((v) => setT(v), []);
   const row = data.chats.rows.find((x) => x.id === thread);
-  const name = thread && /^g-/.test(thread) ? ((t && t.name) || (row && row.name) || 'A guest') : thread;
+  const name = thread && /^g-/.test(thread) ? ((t && t.name) || (row && row.name) || 'A guest') : ((t && t.name) || (row && row.name) || thread);
   const phone = (t && t.phone) || (row && row.phone) || '';
   const whoOf = (m) => (m.from === 'staff' ? (m.mine ? 'You' : m.name || 'Pick Me Cafe') : ((t && t.name) || 'Customer'));
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={[s.top, { paddingTop: inset.top + 10 }]}>
         <View style={s.topRow}>
-          {thread ? <Press testID="chat-back" onPress={() => onThread('')} style={s.back}><Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>‹</Text></Press> : null}
+          {thread ? <Press testID="chat-back" onPress={() => onThread('')} style={s.back} accessibilityRole="button" accessibilityLabel="Back to all chats"><Icon e="‹" color="#fff" /></Press> : null}
           <View style={{ flex: 1 }}>
             {!thread ? <Text style={{ color: '#D9BF86', fontSize: 13, fontWeight: '600' }}>From customers</Text> : null}
-            <Text style={{ color: '#fff', fontSize: thread ? 20 : 26, fontWeight: '800' }} numberOfLines={1}>{thread ? name : past ? 'Past chats' : 'Messages'}</Text>
-            {thread && t && t.name && !/^g-/.test(thread) ? <Text style={{ color: '#D9BF86', fontSize: 13 }} numberOfLines={1}>{t.name}</Text> : null}
+            <Text style={{ color: '#fff', fontSize: thread ? 20 : 24, fontWeight: '700' }} numberOfLines={1}>{thread ? name : past ? 'Past chats' : 'Messages'}</Text>
           </View>
           {!thread ? <Press testID="past-chats" onPress={() => showPast(!past)} style={s.pastBtn} scale={0.94} accessibilityRole="button" accessibilityLabel={past ? 'Show open chats' : 'Show past chats'}><Text style={s.pastT}>{past ? 'Open chats' : `Past${data.chats.pastCount ? ` · ${data.chats.pastCount}` : ''}`}</Text></Press> : null}
-          {thread && phone ? <Btn small kind="soft" icon="📞" title="Call" onPress={() => Linking.openURL(`tel:${phone}`)} /> : null}
-          {thread && t ? (t.closed ? <Btn small kind="soft" title="Open again" onPress={reopen} /> : <Btn testID="chat-close" small kind="soft" icon="✓" title="Close" onPress={closeIt} />) : null}
+          {thread && phone ? <Btn small kind="soft" title="Call" onPress={() => Linking.openURL(`tel:${phone}`)} /> : null}
+          {thread && t ? (t.closed ? <Btn small kind="soft" title="Open again" onPress={reopen} /> : <Btn testID="chat-close" small kind="soft" title="Close" onPress={closeIt} />) : null}
         </View>
         {!thread ? switcher || null : null}
         {/* Build of 9 Dec 2026 (owner): no wide Open / Past bar; past chats behind a small button in the top right corner. */}
@@ -63,18 +62,18 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
           {(past || data.chats.rows).length ? (past || data.chats.rows).map((r, n) => (
             <Rise key={r.id} delay={Math.min(n, 8) * 45}>
               <Press onPress={() => onThread(r.id)} scale={0.98} style={s.row}>
-                <View style={[s.avatar, r.unread && !r.muted && { backgroundColor: C.bad }]}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{(r.name || (r.kind === 'guest' ? 'G' : '#')).slice(0, 1).toUpperCase()}</Text></View>
+                <View style={s.avatar}><Text style={{ color: C.goldDark, fontWeight: '600', fontSize: 16 }}>{(r.name || (r.kind === 'guest' ? 'G' : '#')).slice(0, 1).toUpperCase()}</Text></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: C.ink, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>{r.name || (r.kind === 'guest' ? 'A guest' : r.id)}{r.muted ? '  🔕' : ''}</Text>
+                  <Text style={{ color: C.ink, fontWeight: '600', fontSize: 15 }} numberOfLines={1}>{r.name || (r.kind === 'guest' ? 'A guest' : r.id)}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
                     {r.last && r.last.from === 'staff' ? <Ticks tick={r.last.tick} /> : null}
-                    <Text style={{ flex: 1, color: r.unread ? C.ink : C.muted, fontWeight: r.unread ? '700' : '400', marginLeft: r.last && r.last.from === 'staff' ? 4 : 0 }} numberOfLines={2}>{r.last ? `${r.last.from === 'staff' ? 'You: ' : ''}${r.last.text}` : ''}</Text>
+                    <Text style={{ flex: 1, color: r.unread ? C.ink : C.muted, fontWeight: r.unread ? '500' : '400', marginLeft: r.last && r.last.from === 'staff' ? 4 : 0 }} numberOfLines={2}>{r.last ? `${r.last.from === 'staff' ? 'You: ' : ''}${r.last.text}` : ''}</Text>
                   </View>
                   <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{r.kind === 'order' ? `Order ${r.id}` : 'Asked before ordering'}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                  <Small>{ago(r.lastAt)}</Small>
-                  {r.unread ? <View style={[s.badge, r.muted && { backgroundColor: C.muted }]}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>{r.unread}</Text></View> : null}
+                  <View style={{ flexDirection: 'row', gap: 4 }}>{r.muted ? <Icon e="🔕" size={16} color={C.muted} /> : null}<Small>{ago(r.lastAt)}</Small></View>
+                  {r.unread ? <View style={[s.badge, r.muted && { backgroundColor: C.muted }]}><Text style={{ color: '#fff', fontWeight: '600', fontSize: 12 }}>{r.unread}</Text></View> : null}
                 </View>
               </Press>
             </Rise>
@@ -86,18 +85,18 @@ export default function Chats({ open, thread, onClose, onThread, pad = 0, switch
           statusOf={() => (t && t.kind === 'order' ? `Order ${thread}` : 'Asked before ordering')}
           isMine={(m) => m.from === 'staff'} whoOf={whoOf} showHead={false} dark mineColor={C.gold} quick={QUICK}
           canDelAll={(m, mine) => mine && (m.mine || owner)} pad={pad} placeholder="Answer the customer"
-          empty={{ icon: '✍️', text: 'Write the first one. The customer sees it on their order page.' }} />
+          empty={{ icon: '✎', text: 'Write the first one. The customer sees it on their order page.' }} />
       )}
     </View>
   );
 }
 const s = themed(() => ({
   pastBtn: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(217,191,134,0.55)', alignItems: 'center', justifyContent: 'center' },
-  pastT: { color: '#F3E9D2', fontSize: 13, fontWeight: '700' },
+  pastT: { color: '#F3E9D2', fontSize: 13, fontWeight: '600' },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  top: { backgroundColor: C.dark, paddingHorizontal: 14, paddingBottom: 14, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  top: { backgroundColor: '#2B1E15', paddingHorizontal: 16, paddingBottom: 16, borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
   back: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 20, padding: 14, marginBottom: 10, ...shadow },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: C.card, borderRadius: 14, padding: 16, marginBottom: 8, ...shadow },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' },
   badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
 }));
