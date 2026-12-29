@@ -1,5 +1,5 @@
 {
   "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
   "build": { "production": { "autoIncrement": true, "channel": "production", "ios": { "resourceClass": "default" } } },
-  "submit": { "production": { "ios": { "appleTeamId": "Z2244DTV8M" } } }
+  "submit": { "production": { "ios": { "appleTeamId": "Z2244DTV8M", "ascAppId": "6853442127" } } }
 }
