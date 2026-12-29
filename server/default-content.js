@@ -126,6 +126,7 @@ module.exports = {
     glass: true,
     glassText: '',
     glassXmas: 'Merry Christmas',
+    greet: { show: true, line: 'Happy New Year', big: '2027', until: '2027-01-14' },
     marquee: 'Fresh espresso • Baked cheesecake • Handmade mocktails • Ice cream • Celebration cakes',
   },
   highlights: {

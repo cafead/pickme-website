@@ -127,6 +127,8 @@
       f('hero.image', 'Photo', 'image'),
       f('hero.glass', 'Liquid glass lens over the photo', 'toggle'),
       f('hero.glassText', 'Words on the glass (empty = the cafe\'s name)'), f('hero.glassXmas', 'Words on the glass while the Christmas look is on'),
+      f('hero.greet.show', 'Greeting on the photo, in place of the glass', 'toggle'), f('hero.greet.line', 'Greeting, handwritten line'), f('hero.greet.big', 'Greeting, big line'),
+      f('hero.greet.until', 'Last day of the greeting (the glass comes back by itself after it)', 'date'),
       f('hero.layout', 'Photo position', 'select', { options: () => [['right', 'Photo on the right'], ['left', 'Photo on the left'], ['full', 'Photo behind the text']] }),
       f('hero.button', 'First button (goes to the menu)'), f('hero.button2', 'Second button (table booking)'), f('hero.button3', 'Third button (cake order)'),
       f('hero.marquee', 'Moving strip (separate words with •)'),
