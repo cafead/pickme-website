@@ -750,7 +750,7 @@
     const b = S.bill; const t = amount != null ? { total: amount } : totals(b);
     if (!printedOnly && fpOnCounter(method || S.pay.method)) return openFpQr(t.total, doneDo, method);
     const p = qrOf(method || S.pay.method);
-    if (!p) return;
+    if (!p) { closeQr(); return; } // no printed QR picture either: back to the payment sheet, not stuck on "Making the QR"
     closeQr();
     const box = document.createElement('div');
     box.id = 'qrbox';
