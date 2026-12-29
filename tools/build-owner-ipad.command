@@ -14,12 +14,22 @@ echo
 command -v node > /dev/null || stop "This Mac has no Node. Install it from nodejs.org (the green LTS button), then run this line again."
 mkdir -p "$DEST" && cd "$DEST" || stop "The folder $DEST could not be made."
 LOG="$DEST/build-log.txt"
+# A cache of its own: ~/.npm on this Mac holds files of "root" from an old sudo install, and npm stops at them (29 Dec 2026).
+export npm_config_cache="$DEST/npm-cache"
 echo "Step 1 of 4: getting the app's code (into $DEST)"
 if [ -d "$SRC/ipad" ]; then cp -R "$SRC/ipad" ipad
-else curl -fsSL "https://codeload.github.com/cafead/pickme-website/tar.gz/refs/heads/$SRC" | tar xz --strip-components=1; fi
+else curl -fsSL --retry 5 --retry-all-errors "https://codeload.github.com/cafead/pickme-website/tar.gz/refs/heads/$SRC" | tar xz --strip-components=1; fi
 [ -f ipad/app.config.js ] || stop "The code could not be downloaded, or the branch \"$SRC\" has no iPad app. Check the internet."
 cd ipad || exit 1
-npm ci --no-audit --no-fund > "$LOG" 2>&1 || stop "The app's parts could not be installed."
+echo "Node $(node -v), npm $(npm -v)" > "$LOG"
+# About 600 parts come over the internet: a short break in the connection must not end everything (29 Dec 2026).
+OK=
+for N in 1 2 3 4; do
+  [ $N -gt 1 ] && { echo "  The internet or the install stopped halfway, trying again ($N of 4)"; sleep 10; }
+  npm ci --no-audit --no-fund --fetch-retries=6 --fetch-timeout=120000 --maxsockets=6 >> "$LOG" 2>&1 && { OK=1; break; }
+done
+[ -n "$OK" ] || { echo; echo "The reason:"; grep -E "npm (error|ERR!)" "$LOG" | tail -12; stop "The app's parts could not be installed."; }
+echo "  All parts are there."
 
 # The Expo project number is kept in app.json; app.config.js has to hand it on, or the build would not know its project.
 node -e "const c=require('./app.config.js');let r=typeof c==='function'?c({config:{extra:{eas:{projectId:'x'}}}}):c;r=r.expo||r;process.exit(r.extra&&r.extra.eas&&r.extra.eas.projectId==='x'?0:1)" || stop "ipad/app.config.js does not hand on the Expo project number yet (Claude has to change that file first)."
