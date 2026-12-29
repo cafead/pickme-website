@@ -1,0 +1,41 @@
+Running on iPhone 17 Pro Max - iOS 26.2 - 8EAD6859-92EA-4677-8095-6F38CFAA90A9
+ > Flow 03-cake-book
+Launch app "np.com.pickmecafe.app"... COMPLETED
+Tap on (Optional) "Continue as a guest"... COMPLETED
+Assert that "Cakes" is visible... COMPLETED
+Tap on "Cakes"... COMPLETED
+Wait for animation to end... COMPLETED
+Scroll vertically... COMPLETED
+Take screenshot c01-cake-scrolled... COMPLETED
+Scrolling DOWN until "Continue.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Continue.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c02-cake-details... COMPLETED
+Scrolling DOWN until id: f-name-or-words-on-the-cake is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-name-or-words-on-the-cake... COMPLETED
+Input text Happy Birthday Sita... COMPLETED
+Assert that "Order details" is visible... COMPLETED
+Take screenshot c04-cake-words-keyboard-up... COMPLETED
+Run flow when Platform is ANDROID...
+Run flow when Platform is ANDROID... SKIPPED
+Scroll vertically... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c03-cake-details-scrolled... COMPLETED
+Tap on "Close"... COMPLETED
+Wait for animation to end... COMPLETED
+Run flow when "Order details" is visible...
+Run flow when "Order details" is visible... SKIPPED
+Tap on "Home"... COMPLETED
+Wait for animation to end... COMPLETED
+Scrolling UP until "Book a table" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Book a table"... COMPLETED
+Wait for animation to end... COMPLETED
+Tap on "Tomorrow.*"... COMPLETED
+Wait for animation to end... COMPLETED
+Take screenshot c05-book-day... COMPLETED
+Tap on "12:30 AM"... COMPLETED
+Scrolling DOWN until id: f-your-name is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: f-your-name...
+==== Debug output (logs & screenshots) ====
+
+/Users/runner/.maestro/tests/2026-12-29_111952
