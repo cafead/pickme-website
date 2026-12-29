@@ -1,6 +1,20 @@
 appId: np.com.pickmecafe.owner
 name: Find a part in the list, open it and take its picture (ID, TAG)
 ---
+# Upright the iPad shows a narrow strip with five parts; "All" on it opens the whole list.
+- runFlow:
+    when:
+      notVisible:
+        id: "nav-${ID}"
+    commands:
+      - runFlow:
+          when:
+            notVisible: "Make the list narrow"
+          commands:
+            - tapOn:
+                id: "side-toggle"
+            - waitForAnimationToEnd:
+                timeout: 3000
 # scrollUntilVisible swipes in the middle of the screen, which is the page and not the list, so the list is swiped here.
 - repeat:
     times: 12
