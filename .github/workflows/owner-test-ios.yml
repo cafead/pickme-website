@@ -15,6 +15,10 @@ on:
         description: 'Only these flows, for example 02,07 (empty = all; 01 always runs).'
         type: string
         default: ''
+      parts:
+        description: 'Which iPad runs which flows, as a list, for example ["03,04", "06"] (empty = all, on four iPads).'
+        type: string
+        default: ''
       one:
         description: 'Only the 11-inch iPad (quicker).'
         type: boolean
@@ -97,7 +101,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flows: ['07,04', '05', '06', '02,03,08']
+        flows: ${{ fromJSON(inputs.parts || '["07,04", "05", "06", "02,03,08"]') }}
     name: iPad ${{ matrix.flows }}
     runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 340
