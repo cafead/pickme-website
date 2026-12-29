@@ -63,6 +63,8 @@ echo "  - Certificates, provisioning profile, push notifications, App Store Conn
 echo "Keep this window open and the Mac awake until it says FINISHED."
 echo
 # "script" keeps the questions working and writes everything to the log as well; "caffeinate" keeps the Mac awake.
+# Expo packs everything from the nearest git folder ABOVE this one (it packed 1.3 GB on 29 Dec 2026): only this folder may go.
+export EAS_PROJECT_ROOT="$PWD"
 EAS_NO_VCS=1 caffeinate -i script -q "$LOG.build" npx --yes eas-cli@latest build -p ios --profile production --auto-submit
 R=$?
 LOG="$LOG.build"
