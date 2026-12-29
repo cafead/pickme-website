@@ -43,6 +43,7 @@ for NAME in "$@"; do
     wait $pid; local r=$?; kill $w 2>/dev/null; return $r; }
   flow() { # <file> <seconds at most>: a failed flow gets one more try; FIRST-TRY-<flow>.png and first-try-log-<flow>.txt are kept
     local n="${1%%-*}"
+    [ -n "${NOT_IN:-}" ] && return 0
     if [ -n "${ONLY:-}" ] && [ "$n" != "01" ]; then case ",$ONLY," in *",$n,"*) ;; *) return 0 ;; esac; fi
     RAN=$((RAN+1)); echo "=== $1 $(date +%T)"; once "$1" "$2"; local r=$?
     if [ $r -ne 0 ]; then
@@ -53,7 +54,9 @@ for NAME in "$@"; do
     if [ $r -ne 0 ]; then FAILED=$((FAILED+1)); echo "$NAME: $1" >> "$OUT_ALL/FAILED.txt"; shot "FAILED-${1%.yaml}"; tail -15 "$OUT/log-$1.txt"; fi
     gather
   }
-  flow 01-sign-in.yaml 900
+  NOT_IN=''; before=$FAILED; flow 01-sign-in.yaml 900
+  # without a sign-in every other flow only waits and fails: said here once, and an hour is saved
+  if [ $FAILED -gt $before ]; then echo "$NAME: not signed in, so the other flows were left out"; NOT_IN=1; else NOT_IN=''; fi
   flow 02-lock.yaml 600
   flow 03-home-looks.yaml 900
   flow 04-notes.yaml 900

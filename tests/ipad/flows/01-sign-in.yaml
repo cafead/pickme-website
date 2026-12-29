@@ -2,7 +2,9 @@ appId: np.com.pickmecafe.owner
 name: Sign in as Arpana on a new iPad
 ---
 - evalScript: ${http.get('http://localhost:3112/light').body}
-- evalScript: ${http.get('http://localhost:3112/enrol').body}
+# With a finger known to the iPad, Apple itself asks "Touch ID to View Saved Passwords" as soon as the password box is
+# tapped, and that question covers the app. So the finger is made known only once the password is typed.
+- evalScript: ${http.get('http://localhost:3112/unenrol').body}
 - clearKeychain
 - launchApp:
     clearState: true
@@ -18,6 +20,11 @@ name: Sign in as Arpana on a new iPad
 # a wrong password is refused in words
 - tapOn:
     id: "login-pw"
+- runFlow:
+    when:
+      visible: ".*Saved Passwords.*"
+    commands:
+      - tapOn: "Cancel"
 - inputText: "wrong-password"
 - takeScreenshot: "01-sign-in-keyboard"
 - tapOn:
@@ -29,8 +36,14 @@ name: Sign in as Arpana on a new iPad
     id: "login-go"
 - tapOn:
     id: "login-pw"
+- runFlow:
+    when:
+      visible: ".*Saved Passwords.*"
+    commands:
+      - tapOn: "Cancel"
 - eraseText: 40
 - inputText: "test-pass-123"
+- evalScript: ${http.get('http://localhost:3112/enrol').body}
 - tapOn:
     id: "login-go"
 # Apple may offer to keep the password. "Not Now" here is Apple's; the app's own Touch ID question says "Not now" too,
