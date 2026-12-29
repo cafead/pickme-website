@@ -6,7 +6,9 @@
 # It makes the app's Expo project once, builds the app at Expo (nothing heavy runs on the Mac) and sends it to App Store
 # Connect. It does not publish anything: nobody can install the app until that is done by hand in App Store Connect.
 SRC=${1:-main}
-DEST="$HOME/Desktop/Work/Pick-Me-iPad-$(date +%d%b-%H%M)"
+# Never inside another folder that has git (Desktop/cc has): Expo's tool would pack that whole folder, private files too
+# (it began to on 29 Dec 2026). So: a folder of its own in the home folder, and a check of what would be sent (step 4).
+DEST="$HOME/Pick-Me-iPad-$(date +%d%b-%H%M)"
 stop() { echo; echo "STOPPED: $1"; echo "Nothing was published. Send Claude this text and the file ${LOG:-(no log yet)}."; exit 1; }
 
 echo "Pick Me Owner, first iPad build. It takes about 30 minutes, most of it waiting."
@@ -65,6 +67,11 @@ echo
 # "script" keeps the questions working and writes everything to the log as well; "caffeinate" keeps the Mac awake.
 # Expo packs everything from the nearest git folder ABOVE this one (it packed 1.3 GB on 29 Dec 2026): only this folder may go.
 export EAS_PROJECT_ROOT="$PWD"
+PACK="$DEST/what-is-sent"
+EAS_NO_VCS=1 npx --yes eas-cli@latest build:inspect -p ios -e production -s archive -o "$PACK" --force >> "$LOG" 2>&1 || stop "What would be sent could not be checked, so nothing was sent."
+MB=$(du -sm "$PACK" | cut -f1)
+[ "$MB" -le 50 ] && [ -f "$PACK/app.config.js" ] && [ ! -e "$PACK/ipad" ] || stop "The pack for Expo is $MB MB or is not only the app's folder. Nothing was sent."
+echo "Checked: only the app's own folder is sent ($MB MB)."
 EAS_NO_VCS=1 caffeinate -i script -q "$LOG.build" npx --yes eas-cli@latest build -p ios --profile production --auto-submit
 R=$?
 LOG="$LOG.build"
