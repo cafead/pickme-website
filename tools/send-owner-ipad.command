@@ -8,7 +8,7 @@ case "$URL" in https://expo.dev/*) ;; *) stop "The address of the file is missin
 # The app's code and parts come from the first run's folder; the work is done in a copy outside Desktop, so that Expo's tool
 # can never see the cafe's other files (29 Dec 2026). This run packs nothing and sends no file from the Mac.
 OLD=
-for D in "$HOME"/Pick-Me-iPad-*(N/om) "$HOME"/Desktop/Work/Pick-Me-iPad-*(N/om); do grep -q '"projectId"' "$D/ipad/app.json" 2> /dev/null && [ -d "$D/ipad/node_modules" ] && { OLD=$D; break; }; done
+for D in "$HOME"/Pick-Me-iPad-*(N/om) "$HOME"/Desktop/Work/Pick-Me-iPad-*(N/om); do [ "$D" = "$HOME/Pick-Me-iPad-send" ] && continue; grep -q '"projectId"' "$D/ipad/app.json" 2> /dev/null && [ -d "$D/ipad/node_modules" ] && { OLD=$D; break; }; done
 [ -n "$OLD" ] || stop "The folder Pick-Me-iPad-... of the first run was not found."
 DIR="$HOME/Pick-Me-iPad-send"
 mkdir -p "$DIR" && rm -rf "$DIR/ipad"
