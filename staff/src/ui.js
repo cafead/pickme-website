@@ -236,7 +236,7 @@ export function Sheet({ open, onClose, title, icon, children, footer, tall }) {
           {title ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SP.lg, paddingBottom: SP.sm }}>
               {icon ? <Icon e={icon} color={C.muted} style={{ marginRight: SP.sm }} /> : null}
-              <Text style={[s.h1, { flex: 1, fontSize: 20 }]} accessibilityRole="header">{title}</Text>
+              <Text testID="sheet-title" style={[s.h1, { flex: 1, fontSize: 20 }]} accessibilityRole="header">{title}</Text>
               <Press testID="sheet-x" accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={s.x}><Icon e="✕" color={C.muted} /></Press>
             </View>
           ) : null}

@@ -31,15 +31,19 @@ appId: np.com.pickmecafe.staff
 - tapOn:
     id: "bell"
     waitToSettleTimeoutMs: 3000
+# the sheet's own title: the bell itself is also called "Notifications" for screen readers (2.3.0)
 - extendedWaitUntil:
-    visible: "Notifications"
+    visible:
+      id: "sheet-title"
+      text: "Notifications"
     timeout: 20000
 - takeScreenshot: g02-bell-open
 - back
 - waitForAnimationToEnd
 - assertVisible:
     id: "tab-home"
-- assertNotVisible: "Notifications"
+- assertNotVisible:
+    id: "sheet-title"
 - takeScreenshot: g03-after-back-app-still-open
 - tapOn:
     id: "tab-chat"

@@ -188,8 +188,11 @@ appId: np.com.pickmecafe.staff
 - tapOn:
     id: "bell"
     waitToSettleTimeoutMs: 3000
+# the sheet's own title: the bell itself is also called "Notifications" for screen readers (2.3.0)
 - extendedWaitUntil:
-    visible: "Notifications"
+    visible:
+      id: "sheet-title"
+      text: "Notifications"
     timeout: 20000
 - takeScreenshot: b16-bell
 # 2.3.0: a row behind the bell opens what it is about (here: the order)
@@ -213,7 +216,9 @@ appId: np.com.pickmecafe.staff
           id: "bell"
           waitToSettleTimeoutMs: 3000
       - extendedWaitUntil:
-          visible: "Notifications"
+          visible:
+            id: "sheet-title"
+            text: "Notifications"
           timeout: 20000
 - tapOn:
     id: "sheet-x"
