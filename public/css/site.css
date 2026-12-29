@@ -1277,7 +1277,7 @@ body.chat-open #layer { visibility: hidden; }
 
 .sc-top { position: relative; display: flex; flex-direction: column; isolation: isolate; }
 .sc-top-pic { position: relative; width: 100%; height: 46vh; min-height: 260px; max-height: 460px; z-index: -1; }
-.sc-top-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, var(--bg)); }
+.sc-top-pic::after { content: ""; position: absolute; inset: 0 0 -1px; background: linear-gradient(180deg, transparent 55%, var(--bg) 99%); }
 .sc-top-body { margin: -46px auto 0; width: min(560px, 100% - 32px); display: grid; gap: 12px; text-align: center; justify-items: center; padding-bottom: 12px; }
 .sc-top-body h1 { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; }
 .sc-top-body > p:not(.script):not(.sc-batch) { color: var(--muted); }
@@ -1342,8 +1342,8 @@ body.chat-open #layer { visibility: hidden; }
 }
 @media (min-width: 981px) {
   .sc-top { flex-direction: row; align-items: center; min-height: 520px; }
-  .sc-top-pic { position: absolute; inset: 0 auto 0 0; width: 60%; height: auto; max-height: none; }
-  .sc-top-pic::after { background: linear-gradient(90deg, transparent 60%, var(--bg)); }
+  .sc-top-pic { position: absolute; inset: 0 auto 0 0; width: 60%; height: auto; max-height: none; overflow: visible; }
+  .sc-top-pic::after { inset: 0 -1px 0 0; background: linear-gradient(90deg, transparent 60%, var(--bg) 99%); }
   .sc-top-body { margin: 0 max(20px, calc((100vw - var(--wrap, 1180px)) / 2)) 0 auto; width: min(500px, 100% - 40px); text-align: left; justify-items: start; padding: 60px 0; }
 }
 /* The top bar of computers has room for the Barista School link only from 1280 px; below that it is in the
