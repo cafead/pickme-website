@@ -89,7 +89,7 @@
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); asked = ''; go(); } });
   }
   if (window.PMGoogleMap && q.get('free') !== '1') {
-    window.PMGoogleMap.open(document.getElementById('map'), { cafe: cafe, radiusKm: radius, start: start, zoom: q.get('lat') ? 17 : 14, onMove: tellAt, onFail: function () { location.replace(location.pathname + location.search + (location.search ? '&' : '?') + 'free=1'); } })
+    window.PMGoogleMap.open(document.getElementById('map'), { cafe: cafe, radiusKm: radius, start: start, zoom: q.get('lat') ? 17 : 14, wide: !q.get('lat'), onMove: tellAt, onFail: function () { location.replace(location.pathname + location.search + (location.search ? '&' : '?') + 'free=1'); } })
       .then(function (h) { gmap = h; document.querySelector('.centre').style.display = 'none'; window.pmGoto = function (lat, lng) { h.map.setView([lat, lng], 17); }; window.PMRouteDraw = function (poly) { window.PMGoogleMap.route(h.map, poly); }; })
       .catch(freeMap);
   } else freeMap();
@@ -97,10 +97,12 @@
   var map = L.map('map', { zoomControl: false }).setView([start.lat, start.lng], q.get('lat') ? 17 : 14);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
   L.circle([cafe.lat, cafe.lng], { radius: radius * 1000, color: '#A8843A', weight: 1.5, fillOpacity: 0.04 }).addTo(map);
+  // No spot chosen yet: the whole delivery area is in view (29 Dec 2026); a tap or a search goes closer.
+  if (!q.get('lat') && radius > 0) map.fitBounds(L.latLng(cafe.lat, cafe.lng).toBounds(radius * 2000), { animate: false });
   L.marker([cafe.lat, cafe.lng], { icon: L.divIcon({ className: '', html: '<div class="cafe">☕</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), interactive: false }).addTo(map);
   function tell() { var c = map.getCenter(); tellAt({ lat: c.lat, lng: c.lng }); }
   map.on('moveend', tell);
-  map.on('click', function (e) { map.panTo(e.latlng); });
+  map.on('click', function (e) { if (map.getZoom() < 15) map.setView(e.latlng, 16); else map.panTo(e.latlng); });
   // The app sends {type: 'goto', lat, lng} after it finds the phone's location.
   window.pmGoto = function (lat, lng) { map.setView([lat, lng], 17); };
   window.PMRouteDraw = function (poly) {

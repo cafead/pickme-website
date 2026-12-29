@@ -4100,7 +4100,7 @@
       });
     };
     try {
-      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: from ? 17 : 14, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
+      const h = await G.open($('#mp-map'), { cafe: area, radiusKm: area.radiusKm, start, zoom: from ? 17 : 14, wide: !from, onMove: info, onFail: () => { S.noGoogle = true; if ($('#map-pick')) { closeMapRaw(); openMapPicker(); } } });
       S.mp = { map: h.map, pin: h.pin, acc: 0, google: true };
     } catch (e) {
       S.noGoogle = true; closeMapRaw(); return false; // the free map opens instead
@@ -4135,6 +4135,8 @@
     const map = L.map('mp-map', { zoomControl: true }).setView([start.lat, start.lng], from ? 17 : 14);
     tiles(L).addTo(map);
     L.circle([area.lat, area.lng], { radius: (Number(area.radiusKm) || 7) * 1000, color: '#A8843A', weight: 1.5, fillOpacity: 0.04 }).addTo(map);
+    // No spot chosen yet: the whole delivery area is in view (29 Dec 2026); a tap goes closer.
+    if (!from) map.fitBounds(L.latLng(area.lat, area.lng).toBounds((Number(area.radiusKm) || 7) * 2000), { animate: false });
     L.marker([area.lat, area.lng], { icon: pinIcon(L, 'cafe', '☕'), interactive: false }).addTo(map);
     const pin = L.marker([start.lat, start.lng], { icon: pinIcon(L, 'home', ''), draggable: true, autoPan: true }).addTo(map);
     const info = () => {
@@ -4147,7 +4149,7 @@
       if (!out) askQuote({ lat: p.lat, lng: p.lng }, (q) => { const e2 = $('#mp-info'); if (e2 && $('#map-pick') && q.road) e2.innerHTML = `${q.km.toFixed(1)} km by road${q.min ? ` (about ${q.min} min)` : ''} · delivery ${rs(q.fee)}.`; });
     };
     // Tapping the map moves the pin there; moving the map keeps the pin in the middle.
-    map.on('click', (e) => { pin.setLatLng(e.latlng); info(); });
+    map.on('click', (e) => { if (map.getZoom() < 15) { map.setView(e.latlng, 16); return; } pin.setLatLng(e.latlng); info(); });
     map.on('move', () => { if (!S.mpDrag) pin.setLatLng(map.getCenter()); });
     map.on('moveend', info);
     pin.on('dragstart', () => { S.mpDrag = true; });
