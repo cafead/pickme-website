@@ -27,8 +27,8 @@ name: Sign in as Arpana on a new iPad
       - tapOn: "Cancel"
 - inputText: "wrong-password"
 - takeScreenshot: "01-sign-in-keyboard"
-- tapOn:
-    id: "login-go"
+# the keyboard covers the Sign in button when the iPad lies down, so the keyboard's own Go key is used, as a person would
+- pressKey: Enter
 - waitForAnimationToEnd:
     timeout: 6000
 - takeScreenshot: "01-sign-in-refused"
@@ -44,8 +44,7 @@ name: Sign in as Arpana on a new iPad
 - eraseText: 40
 - inputText: "test-pass-123"
 - evalScript: ${http.get('http://localhost:3112/enrol').body}
-- tapOn:
-    id: "login-go"
+- pressKey: Enter
 # Apple may offer to keep the password. "Not Now" here is Apple's; the app's own Touch ID question says "Not now" too,
 # so it is only tapped while Apple's words are there.
 - runFlow:

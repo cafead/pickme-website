@@ -57,7 +57,7 @@ jobs:
           xcrun simctl list devices available | grep -i ipad | head -40
       # Only built again when the app itself changed (a change to the test steps uses the same app).
       - id: app
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: sim-owner
           key: owner-test-ios-app-${{ matrix.runner }}-${{ hashFiles('ipad/*.js*', 'ipad/src/**', 'ipad/assets/**', 'ipad/plugins/**') }}
@@ -80,6 +80,14 @@ jobs:
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee ../../xcodebuild-owner.log | grep -E "error:|warning: unable|BUILD|^\*\*" | tail -60
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
           mkdir -p ../../sim-owner && cp -R "$APP" ../../sim-owner/Owner.app
+      # kept at once: a test that fails later must not cost a new build
+      - name: Keep the built app
+        if: steps.app.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: sim-owner
+          key: ${{ steps.app.outputs.cache-primary-key }}
       - name: The build log, if the build failed
         if: failure()
         run: tail -150 xcodebuild-owner.log || true
