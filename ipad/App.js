@@ -40,6 +40,10 @@ function SignIn() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const second = React.useRef(null);
+  // Lying down, the keyboard leaves less than half the iPad: the welcome steps aside so the Sign in button stays in sight.
+  const [low, setLow] = useState(false);
+  const list = React.useRef(null);
+  const down = () => { if (low && list.current) list.current.scrollToEnd({ animated: false }); };
   const go = async () => {
     if (!pw) { setErr('Type the password of the website\'s admin page.'); return; }
     setBusy(true); setErr('');
@@ -47,8 +51,8 @@ function SignIn() {
   };
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: S.xl, gap: S.xl }} keyboardShouldPersistTaps="handled">
-        <View style={{ alignItems: 'center', gap: S.md }}><Mark size={120} /><Txt t="title" accessibilityRole="header" center>Welcome to your cafe</Txt><Txt c="soft" center>Sign in once. After that, only your finger opens it.</Txt></View>
+      <ScrollView ref={list} onLayout={(e) => setLow(e.nativeEvent.layout.height < 600)} onContentSizeChange={down} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: low ? S.md : S.xl, gap: S.xl }} keyboardShouldPersistTaps="handled">
+        {low ? null : <View style={{ alignItems: 'center', gap: S.md }}><Mark size={120} /><Txt t="title" accessibilityRole="header" center>Welcome to your cafe</Txt><Txt c="soft" center>Sign in once. After that, only your finger opens it.</Txt></View>}
         <Card pad={S.xl} style={{ width: 440, maxWidth: '100%', gap: S.lg }}>
           {why ? <Txt t="small" c="warn">{why}</Txt> : null}
           <Field label="Login ID" hint="Leave it empty for Arpana's own login" value={id} onChangeText={setId} autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username" returnKeyType="next" onSubmitEditing={() => second.current && second.current.focus()} testID="login-id" />
