@@ -1,0 +1,68 @@
+# Builds the owner's iPad app "Pick Me Owner" (folder ipad/) on GitHub's own Mac instead of Expo's: Expo's free plan gives
+# 15 iPhone / iPad builds a month, GitHub's Macs cost nothing for a public repository (29 Dec 2026: the 15 were used up).
+# Starts for a push to a working branch with [ipa] in the commit message. It signs with the papers the Mac run
+# (tools/build-owner-ipad.command) saved at Expo, and keeps the finished file at Expo, where only the cafe's account sees it.
+# It sends nothing to Apple: tools/send-owner-ipad.command does that.
+name: Owner iPad build (GitHub Mac)
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: read
+concurrency:
+  group: owner-ios-local-${{ contains(github.event.head_commit.message, '[ipa]') && 'run' || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  ipa:
+    if: contains(github.event.head_commit.message, '[ipa]')
+    name: iPad file for Apple
+    runs-on: macos-26
+    timeout-minutes: 170
+    defaults:
+      run:
+        working-directory: ipad
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_NO_TELEMETRY: 1
+      EAS_NO_VCS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools and parts
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::The repository secret EXPO_TOKEN is missing."; exit 1; }
+          xcodebuild -version; pod --version; fastlane --version | tail -1
+          npm ci
+          npm i -g eas-cli@28.5.0
+      - name: The app's project at Expo
+        run: |
+          if ! grep -q '"projectId"' app.json 2>/dev/null; then
+            printf '{\n  "expo": {\n    "name": "Pick Me Owner",\n    "slug": "pickmecafe-owner",\n    "owner": "pick-me-cafe"\n  }\n}\n' > app.json
+            mv app.config.js app.config.js.off
+            eas init --non-interactive --force
+            mv app.config.js.off app.config.js
+          fi
+          cat app.json
+      - name: Build (waits up to 40 minutes for the signing papers)
+        run: |
+          set -o pipefail
+          for N in $(seq 1 40); do
+            if eas build --local -p ios --profile production --non-interactive --output "$RUNNER_TEMP/PickMeOwner.ipa" 2>&1 | tee "$RUNNER_TEMP/build.log"; then exit 0; fi
+            # only missing signing papers are worth waiting for
+            grep -qiE "credentials.*(not set up|interactive)|(set up|configure|generate).*(non-interactive)|InsufficientAuthentication" "$RUNNER_TEMP/build.log" || exit 1
+            echo "The signing papers are not at Expo yet ($N of 40)"; sleep 60
+          done
+          exit 1
+      - name: What is in the file
+        run: |
+          ls -lh "$RUNNER_TEMP/PickMeOwner.ipa"
+          mkdir "$RUNNER_TEMP/x" && unzip -q "$RUNNER_TEMP/PickMeOwner.ipa" -d "$RUNNER_TEMP/x"
+          APP=$(ls -d "$RUNNER_TEMP"/x/Payload/*.app)
+          for K in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion UIDeviceFamily DTSDKName NSMicrophoneUsageDescription; do echo "$K: $(/usr/libexec/PlistBuddy -c "Print $K" "$APP/Info.plist" | tr '\n' ' ')"; done
+          codesign -d --entitlements - "$APP" 2>&1 | tail -30
+          # a real build must never know the test cafe
+          ! grep -aq "localhost:3111" "$APP/main.jsbundle" || { echo "::error::This file talks to the test cafe."; exit 1; }
+      - name: Keep the file at Expo
+        run: eas upload -p ios --build-path "$RUNNER_TEMP/PickMeOwner.ipa" --non-interactive
