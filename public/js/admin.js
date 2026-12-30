@@ -1512,6 +1512,7 @@
     ['/admin/letters', '✒️', 'Letters', 'Write on the letterhead, signed and stamped; keep scans'],
     ['/admin/walk/', '🚶', '3D cafe and garden', 'Walk through the cafe and garden in 3D (private)'],
     ['/admin/new-cafe/', '🕯️', 'New cafe in 3D', 'The cave-style cafe planned in the city (private)'],
+    ['/admin/furniture/', '🪑', 'Pick furniture', 'Photos of chairs, tables, lamps and decorations to choose from'],
     ['ipad', TABLET, 'iPad app: wishes and faults', 'What you asked for, faults it found, your answers'],
     ['security', '👥', 'Staff and security', 'Staff logins, riders, iPads signed in, your password'],
     ['history', '🗂️', 'History and backup', 'Older versions, backups, activity log'],

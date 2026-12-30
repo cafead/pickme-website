@@ -22,6 +22,7 @@
  *   or the upload page. That press matters, because the scripts of the 3D page run inside the owner login. The key can do
  *   this one thing and nothing else, only its SHA-256 is kept (walk-key.json), and an owner makes or stops it on
  *   /admin/walk/upload. "Go back" shows the version before again.
+ *   Since 30 Dec 2026 the same key also brings the furniture collection (furniture.js): pictures and facts, never scripts.
  * - walk.json / walk-new-cafe.json { current, previous, waiting: { version, files, bytes, at, note }, last: { the same for
  *   previous }, files, bytes, at, note }. Not in the website backups (the ZIP is the copy).
  */
@@ -150,7 +151,7 @@ if(k)document.querySelectorAll('[data-key]').forEach(function(q){q.addEventListe
       parts.push('<p id="msg" role="status" aria-live="polite"></p>');
       parts.push(`<details${s.now || s.waiting ? '' : ' open'}><summary>Upload a ZIP yourself</summary><input type="file" id="zip" accept=".zip,application/zip" aria-label="The ZIP file of the ${esc(P.name)}"><button type="button" class="b${s.now ? ' q' : ''}" id="go">Upload</button><p><small>It is shown at once. Only upload the ZIP made for this page: what is in it runs inside your owner login.</small></p></details>`);
       if (P.id === 'walk') {
-        parts.push(`<details><summary>Sending new versions from the cloud: ${k.hash ? 'on' : 'off'}</summary><p>With this key Claude can send a new 3D version here, for this cafe and the new one. Nothing changes until you press Show it. The key cannot do anything else.</p>${k.hash ? `<p><small>Made ${esc(when(k.at))}. ${k.used ? `Last used ${esc(when(k.used))}.` : 'Not used yet.'}</small></p>` : ''}<div id="key"><button type="button" class="b${k.hash ? ' q' : ''}" data-key="on"${k.hash ? ' data-sure="Press again: the old key stops working"' : ''}>${k.hash ? 'Make a new key' : 'Make the key'}</button>${k.hash ? '<button type="button" class="b q" data-key="off" data-sure="Press again to stop it">Stop the key</button>' : ''}</div></details>`);
+        parts.push(`<details><summary>Sending new versions from the cloud: ${k.hash ? 'on' : 'off'}</summary><p>With this key Claude can send a new 3D version here, for this cafe and the new one. A 3D version changes nothing until you press Show it. The key also brings new pictures and prices to the Pick furniture page, which show at once. It cannot do anything else.</p>${k.hash ? `<p><small>Made ${esc(when(k.at))}. ${k.used ? `Last used ${esc(when(k.used))}.` : 'Not used yet.'}</small></p>` : ''}<div id="key"><button type="button" class="b${k.hash ? ' q' : ''}" data-key="on"${k.hash ? ' data-sure="Press again: the old key stops working"' : ''}>${k.hash ? 'Make a new key' : 'Make the key'}</button>${k.hash ? '<button type="button" class="b q" data-key="off" data-sure="Press again to stop it">Stop the key</button>' : ''}</div></details>`);
         parts.push('<p><a href="/admin/garden/">The earlier garden walkthrough and its notes</a></p>');
       }
       plainPage(res, 200, P.name, parts.join('\n'), UPLOAD_JS);
@@ -262,4 +263,6 @@ if(k)document.querySelectorAll('[data-key]').forEach(function(q){q.addEventListe
   const states = PLACES.map(place);
   // For the dashboard: what is showing and what waits, for both places.
   app.get('/api/admin/walk/state', admin, (req, res) => { res.set('Cache-Control', 'private, no-store'); res.json({ places: states.map((s) => s()) }); });
+  // The same key brings the pictures of the furniture page (furniture.js).
+  return { sender, keyUsed: () => keyStore.set({ ...keyStore.get(), used: new Date().toISOString() }) };
 };

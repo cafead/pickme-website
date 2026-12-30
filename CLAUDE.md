@@ -583,3 +583,10 @@ The website of Pick Me Cafe, Sigreni, Hetauda-12, Makawanpur, Nepal (open 7 AM t
 - Never answer 502 or 504 from our routes: Cloudflare replaces them with its own page and the app can only say "Something went wrong (502)". Use 424.
 - Billing > Set-up "Fonepay QR with the amount" was off on the live site, so staff always got the printed QR; it is switched on once (`fonepayQrOn29` in bill-setup.json), the owner can switch it off.
 - Test: `node tests/fonepay/silent.js` (stand-in Fonepay that goes silent and comes back).
+
+## Pick furniture (owner, 30 Dec 2026: "a different page where i can select and choose between them")
+- `/admin/furniture/?from=walk|new-cafe` (owner logins only; tile "Pick furniture", and a button in the 3D cafes that shows by itself once this address answers): one wall of photos of chairs, tables, lamps, mirrors, vases, rugs, decorations and real cafes, by kind and by where they are sold. A tap opens a piece large (photos, price with the day it was seen, shop, size, link, whether a similar shape is in the 3D cafe); + chooses it for the cave cafe or the first cafe. It is an ordinary page, so the 3D stops completely while it is open.
+- `server/furniture.js`, `public/furniture.html`, `public/js/furniture.js`, `public/css/furniture.css`. Choices are kept on the server per owner login and cafe, and in `localStorage.pm_furniture_picks` for the 3D pages (`{ v, for, picks[{ id, kind, name, shape, img, w, d, h (metres), at }] }`; `shape` = the 3D cafes' own shape id, empty = not in 3D).
+- **The photos and the list are NOT in this repository** (public; the photos belong to the shops and photographers). They are one ZIP (`collection.json` + `photos/`, 60 MB and 500 pieces at most) sent to `POST /api/3d-inbox/furniture` with the 3D sending key; it shows at once. The ZIP and the scripts that made it are in the project files, folder `furniture`.
+- Never guess a price or a size: what the shop does not say stays empty. Rs figures for Indian prices are 1.6 times the rupee price, before transport and customs.
+- Test: `node tests/furniture/choose.js`.

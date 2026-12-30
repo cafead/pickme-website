@@ -960,6 +960,7 @@ const stamp = (html) => html
 const PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'));
 const PRINT_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'print-menu.html'), 'utf8'));
 const STUDIO_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'studio.html'), 'utf8'));
+const FURNITURE_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'furniture.html'), 'utf8'));
 const LETTERS_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'letters.html'), 'utf8'));
 const COUNTER_PAGE = stamp(fs.readFileSync(path.join(ROOT, 'public', 'counter.html'), 'utf8'));
 app.get(['/counter', '/counter/', '/counter.html'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.type('html').send(COUNTER_PAGE); });
@@ -2665,7 +2666,9 @@ STUDIO = require('./studio')({ app, Store, json, str, bad, admin, audit, who, DA
 // Garden design (24 Dec 2026): owner only, page /admin/garden/. The private page lives in DATA_DIR/garden/, never in this repository.
 require('./garden')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
 // The walkable 3D cafe (26 Dec 2026): owner only, page /admin/walk/. Its files live in DATA_DIR/walk/, never in this repository.
-require('./walk')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
+const WALK = require('./walk')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express });
+// Pick furniture (30 Dec 2026): owner only, page /admin/furniture/, photos of real pieces to choose from, without the 3D.
+require('./furniture')({ app, Store, str, bad, admin, audit, who, DATA_DIR, express, sender: WALK.sender, keyUsed: WALK.keyUsed, page: FURNITURE_PAGE, owners: () => auth.get().owners || [] });
 // Both owners in it together: call, voice, walking and sitting, recordings and the list of changes (owner logins only).
 const TOGETHER = require('./together')({
   app, Store, str, bad, admin, audit, who, DATA_DIR, express, readSession, PUBLIC_HOST,
