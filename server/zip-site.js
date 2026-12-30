@@ -86,17 +86,18 @@ module.exports = function zipSite(x) {
     return out;
   }
   // What goes into the folder: every file checked first (names, kinds, sizes), nothing written before all is well.
-  function planBundle(buf) {
+  // top: the file that must lie at the top (the 3D pages: index.html; the furniture collection: collection.json).
+  function planBundle(buf, top = 'index.html', most = MAX_FILES) {
     const all = zipEntries(buf);
     // Folders, and the extras a Mac adds (__MACOSX, .DS_Store), are passed over.
     const files = all.filter((e) => !e.name.endsWith('/') && !e.name.split('/').some((s) => s === '.DS_Store' || s.startsWith('._') || s === '__MACOSX'));
     let base = '';
-    if (!files.some((e) => e.name === 'index.html')) {
+    if (!files.some((e) => e.name === top)) {
       const tops = [...new Set(files.map((e) => e.name.split('/')[0]))];
-      if (tops.length !== 1 || !files.some((e) => e.name === `${tops[0]}/index.html`)) throw new Error('That ZIP has no index.html at its top. Choose the ZIP of the ' + x.what + ' folder.');
+      if (tops.length !== 1 || !files.some((e) => e.name === `${tops[0]}/${top}`)) throw new Error('That ZIP has no ' + top + ' at its top. Choose the ZIP of the ' + x.what + ' folder.');
       base = `${tops[0]}/`;
     }
-    if (files.length > MAX_FILES) throw new Error('That ZIP has too many files.');
+    if (files.length > most) throw new Error('That ZIP has too many files.');
     let total = 0;
     const plan = [];
     for (const e of files) {
