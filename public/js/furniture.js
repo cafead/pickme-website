@@ -18,7 +18,7 @@
 
   const CAFES = [['new-cafe', 'Cave cafe'], ['walk', 'First cafe']];
   const KINDS = [['chair', 'Chairs'], ['stool', 'Stools'], ['table', 'Tables'], ['sofa', 'Sofas'], ['hang', 'Hanging lamps'], ['wlamp', 'Wall lamps'], ['lamp', 'Table and floor lamps'], ['mirror', 'Mirrors'], ['vase', 'Vases'], ['pot', 'Plant pots'], ['cushion', 'Cushions'], ['rug', 'Rugs'], ['decor', 'Decorations'], ['cafe', 'Real cafes']];
-  const FROM = [['', 'From anywhere'], ['Nepal', 'Sold in Nepal'], ['India', 'Sold in India'], ['Designer', 'Designer shops']];
+  const FROM = [['', 'From anywhere'], ['Nepal', 'Sold in Nepal'], ['India', 'Sold in India'], ['USA', 'Sold in the USA'], ['UK', 'Sold in the UK'], ['Designer', 'Designer shops']];
   const PLACE = { walk: '/admin/walk/', 'new-cafe': '/admin/new-cafe/' };
   const q = new URLSearchParams(location.search), from = PLACE[q.get('from')] ? q.get('from') : '';
   const keep = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
