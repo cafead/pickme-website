@@ -12,7 +12,9 @@
  * - One section for both (owner, 26 Dec 2026: "these 2 were planned to be same"): the dashboard has one tile, which opens
  *   /admin/walk/. Until the first ZIP is here that leads to the garden walkthrough (garden.js); after that a new build
  *   always takes the place of the one before, never a new tile. The garden page and its notes stay at /admin/garden/.
- * - The looks someone chooses stay in their own browser. Nothing is saved here. Calls between the owners: together.js.
+ * - The looks someone chooses save by themselves (owner, 30 Dec 2026: "it should auto save and open from that from next time"):
+ *   GET / PUT <api>/design, one design for each owner login in walk-design.json / walk-new-cafe-design.json. The page keeps a
+ *   copy in the browser too and goes on with that when this is not reachable. Calls between the owners: together.js.
  * - Two places since 27 Dec 2026 (owner: "make a new area on admin dashboard which will open this new cafe ... make a
  *   separate project for that"): PLACES below. Each has its own address, folder, files and versions; nothing is shared.
  * - A new version can come from the cloud (owner, 27 Dec 2026, "Yes"): POST /api/3d-inbox/<place> with the sending key. It
@@ -34,6 +36,7 @@ const EXTRA = {
 // The scene may load only its own files; it may not talk to any other site.
 const CSP = "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const VERSION = /^[a-z0-9]{6,14}$/;
+const LOOKS = ['choices', 'lights', 'people'];
 const PLACES = [
   { id: 'walk', name: '3D cafe', tile: '3D cafe and garden', dir: 'walk', file: 'walk.json', page: '/admin/walk', api: '/api/admin/walk' },
   { id: 'new-cafe', name: 'New cafe in 3D', tile: 'New cafe in 3D', dir: 'walk-new-cafe', file: 'walk-new-cafe.json', page: '/admin/new-cafe', api: '/api/admin/new-cafe' },
@@ -42,6 +45,7 @@ const PLACES = [
 module.exports = function walk(x) {
   const { app, express, Store, str, bad, admin, audit, who, DATA_DIR } = x;
   const small = express.json({ limit: '2kb' });
+  const design = express.json({ limit: '300kb' });
   const rawZip = express.raw({ type: () => true, limit: '60mb' });
   const zipError = (err, req, res, next) => { // eslint-disable-line no-unused-vars
     const big = err && err.type === 'entity.too.large';
@@ -226,6 +230,32 @@ if(k)document.querySelectorAll('[data-key]').forEach(function(q){q.addEventListe
     });
     choose('back', (d, v) => (d.previous === v && there(v) ? { ...shown(d, v, card(d.last || {})), waiting: d.waiting || null } : null));
     choose('drop', (d, v) => (d.waiting && d.waiting.version === v ? { ...d, waiting: null } : null));
+
+    /* ---------- what each owner changed (chairs, colours, lamps, people), so that it is there next time, on any device ---------- */
+    const looks = new Store(P.file.replace('.json', '-design.json'), {}, { soft: true });
+    const mine = (req) => (req.session.owner ? String(req.session.owner.id) : 'main');
+    const noStore = (req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); };
+    app.get(`${P.api}/design`, noStore, admin, (req, res) => {
+      const d = looks.get()[mine(req)] || {};
+      res.json({ who: mine(req), rev: d.rev || 0, at: d.at || 0, keys: d.keys || {} });
+    });
+    app.put(`${P.api}/design`, noStore, admin, design, async (req, res) => {
+      const sent = req.body && req.body.keys;
+      if (!sent || typeof sent !== 'object' || Array.isArray(sent)) return bad(res, 'Nothing to save.');
+      const id = mine(req), old = looks.get()[id] || {}, keys = { ...old.keys };
+      for (const k of LOOKS) { // each one is a piece of JSON the page wrote; the server only keeps it
+        if (sent[k] === undefined) continue;
+        if (typeof sent[k] !== 'string' || sent[k].length > 200000) return bad(res, 'That could not be saved.');
+        if (!sent[k]) { delete keys[k]; continue; }
+        try { const o = JSON.parse(sent[k]); if (!o || typeof o !== 'object') throw new Error('not a look'); } catch { return bad(res, 'That could not be saved.'); }
+        keys[k] = sent[k];
+      }
+      const next = { rev: (old.rev || 0) + 1, at: Date.now(), keys };
+      await looks.set({ ...looks.get(), [id]: next });
+      res.json({ ok: true, who: id, rev: next.rev, at: next.at });
+    }, (err, req, res, next) => { // eslint-disable-line no-unused-vars
+      res.status(err && err.type === 'entity.too.large' ? 413 : 400).json({ error: 'That could not be saved.' });
+    });
     return state;
   }
 
